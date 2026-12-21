@@ -446,7 +446,7 @@ export default function CommonsView({
               posts={posts}
               profilesByHandle={profilesByHandle}
               signedIn={signedIn}
-              onRequireSignIn={join}
+              onRequireSignIn={() => join('build on this')}
               onOpenRoom={openRoom}
               onOpenThread={openThread}
               onOpenFilm={openFilm}

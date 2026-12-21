@@ -152,13 +152,13 @@ export default function BlogDraftStudio({ artifact, onClose }: PublishDestinatio
     }
     if (target === 'ghost') {
       const check = validateGhostSiteUrl(siteUrl);
-      if (!check.ok) {
+      if ('error' in check) {
         setError(check.error);
         return;
       }
     } else if (target === 'wordpress') {
       const check = validateWordPressSiteUrl(siteUrl);
-      if (!check.ok) {
+      if ('error' in check) {
         setError(check.error);
         return;
       }

@@ -48,7 +48,7 @@ const MIME_BY_EXTENSION: Record<string, string> = {
 
 export function cleanFileName(value: unknown): string {
   if (typeof value !== "string") throw new ValidationError("name is required");
-  const name = value.split(/[\\/]/).pop()?.replaceAll("\u0000", "").trim().slice(0, 255) ?? "";
+  const name = value.split(/[\\/]/).pop()?.replace(/\u0000/g, "").trim().slice(0, 255) ?? "";
   if (!name || name === "." || name === ".." || name.startsWith(".")) throw new ValidationError("Invalid file name");
   return name;
 }

@@ -158,7 +158,7 @@ export async function invokeSensoryIngest(
   opts: InvokeSensoryIngestOptions,
 ): Promise<SensoryIngestResult> {
   const validated = validateSensoryIngestRequest(opts.request);
-  if (!validated.ok) {
+  if ('error' in validated) {
     return { ok: false, error: validated.error };
   }
 

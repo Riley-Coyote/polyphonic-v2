@@ -34,7 +34,7 @@ export function MindMailClaimCard({
 
   useEffect(() => {
     const pre = prevalidateLocalPart(localPart);
-    if (!pre.ok) {
+    if ('error' in pre) {
       setChecking(false);
       setAvailable(false);
       setStatusMessage(pre.error);
@@ -79,7 +79,7 @@ export function MindMailClaimCard({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const pre = prevalidateLocalPart(localPart);
-    if (!pre.ok) {
+    if ('error' in pre) {
       setSubmitError(pre.error);
       return;
     }

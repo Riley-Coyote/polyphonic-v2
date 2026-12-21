@@ -55,7 +55,7 @@ async function linearGraphQL<T>(opts: {
     },
     fetchImpl: opts.fetchImpl,
   });
-  if (!fetched.ok) {
+  if ('error' in fetched) {
     return { ok: false, status: 503, error: `Linear request failed: ${fetched.error}` };
   }
   const { response } = fetched;
@@ -146,7 +146,7 @@ export async function listLinearAssignedIssues(opts: {
     fetchImpl: opts.fetchImpl,
   });
 
-  if (!gql.ok) {
+  if ('error' in gql) {
     return {
       ok: false,
       code: gql.status === 401 || gql.status === 403 ? "needs_reconnect" : "api_error",
@@ -259,7 +259,7 @@ export async function executeCreateLinearIssue(opts: {
   if (!created.ok || !created.data?.issueCreate?.success) {
     return {
       ok: false,
-      error: created.ok ? "Linear rejected issue creation." : created.error,
+      error: 'error' in created ? created.error : "Linear rejected issue creation.",
     };
   }
 
@@ -329,7 +329,7 @@ export async function executeCreateLinearComment(opts: {
   if (!created.ok || !created.data?.commentCreate?.success) {
     return {
       ok: false,
-      error: created.ok ? "Linear rejected comment creation." : created.error,
+      error: 'error' in created ? created.error : "Linear rejected comment creation.",
     };
   }
 

@@ -108,7 +108,7 @@ export async function createWordPressDraft(opts: {
   error: string;
 }> {
   const siteCheck = validateWordPressSiteUrl(opts.siteUrl);
-  if (!siteCheck.ok) {
+  if ('error' in siteCheck) {
     return { ok: false, error: siteCheck.error };
   }
   const username = opts.username.trim();

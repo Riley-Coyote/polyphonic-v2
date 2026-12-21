@@ -228,14 +228,14 @@ export function createRhythmTools(deps: RhythmToolRuntimeDeps = {}): ToolPluginD
         if (gcal.ok) {
           sources.push("google_calendar");
           events.push(...gcal.events);
-        } else if (gcal.code !== "not_connected") {
+        } else if ('code' in gcal && gcal.code !== "not_connected") {
           notices.push(`google_calendar: ${gcal.error}`);
         }
 
         if (outlookCal.ok) {
           sources.push("microsoft_calendar");
           events.push(...outlookCal.events);
-        } else if (outlookCal.code !== "not_connected") {
+        } else if ('code' in outlookCal && outlookCal.code !== "not_connected") {
           notices.push(`microsoft_calendar: ${outlookCal.error}`);
         }
 
@@ -267,7 +267,7 @@ export function createRhythmTools(deps: RhythmToolRuntimeDeps = {}): ToolPluginD
                 source: "ics",
               });
             }
-          } else {
+          } else if ('error' in ics) {
             notices.push(`ics: ${ics.error}`);
           }
         }
@@ -363,14 +363,14 @@ export function createRhythmTools(deps: RhythmToolRuntimeDeps = {}): ToolPluginD
         if (gmail.ok) {
           sources.push("gmail");
           messages.push(...gmail.messages);
-        } else if (gmail.code !== "not_connected") {
+        } else if ('code' in gmail && gmail.code !== "not_connected") {
           notices.push(`gmail: ${gmail.error}`);
         }
 
         if (outlook.ok) {
           sources.push("outlook");
           messages.push(...outlook.messages);
-        } else if (outlook.code !== "not_connected") {
+        } else if ('code' in outlook && outlook.code !== "not_connected") {
           notices.push(`outlook: ${outlook.error}`);
         }
 
@@ -467,14 +467,14 @@ export function createRhythmTools(deps: RhythmToolRuntimeDeps = {}): ToolPluginD
         if (linear.ok) {
           sources.push("linear");
           tasks.push(...linear.tasks);
-        } else if (linear.code !== "not_connected") {
+        } else if ('code' in linear && linear.code !== "not_connected") {
           notices.push(`linear: ${linear.error}`);
         }
 
         if (todoist.ok) {
           sources.push("todoist");
           tasks.push(...todoist.tasks);
-        } else if (todoist.code !== "not_connected") {
+        } else if ('code' in todoist && todoist.code !== "not_connected") {
           notices.push(`todoist: ${todoist.error}`);
         }
 
@@ -926,7 +926,7 @@ export const rhythmDraftExecutors: Record<string, DraftExecutor> = {
         event: draft.payload ?? {},
       },
     });
-    if (!enqueued.ok) {
+    if ('error' in enqueued) {
       return { ok: false, error: enqueued.error };
     }
     return {
@@ -951,7 +951,7 @@ export const rhythmDraftExecutors: Record<string, DraftExecutor> = {
         reminder: draft.payload ?? {},
       },
     });
-    if (!enqueued.ok) {
+    if ('error' in enqueued) {
       return { ok: false, error: enqueued.error };
     }
     return {

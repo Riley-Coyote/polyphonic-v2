@@ -57,7 +57,7 @@ export async function listTodoistTasks(opts: {
     init: { method: "GET", headers: { Accept: "application/json" } },
     fetchImpl: opts.fetchImpl,
   });
-  if (!fetched.ok) {
+  if ('error' in fetched) {
     return { ok: false, code: "api_error", error: `Todoist request failed: ${fetched.error}` };
   }
   const { response } = fetched;
@@ -167,7 +167,7 @@ export async function executeCreateTodoistTask(opts: {
     },
     fetchImpl: opts.fetchImpl,
   });
-  if (!fetched.ok) {
+  if ('error' in fetched) {
     return { ok: false, error: `Todoist create task failed: ${fetched.error}` };
   }
   const { response } = fetched;
@@ -224,7 +224,7 @@ export async function executeCompleteTodoistTask(opts: {
     init: { method: "POST" },
     fetchImpl: opts.fetchImpl,
   });
-  if (!fetched.ok) {
+  if ('error' in fetched) {
     return { ok: false, error: `Todoist complete task failed: ${fetched.error}` };
   }
   const { response } = fetched;

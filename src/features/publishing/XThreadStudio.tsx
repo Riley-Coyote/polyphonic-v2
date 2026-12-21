@@ -130,7 +130,7 @@ export default function XThreadStudio({ artifact, onClose }: PublishDestinationP
   };
 
   const handleCreateDraft = async () => {
-    if (!validation.ok) {
+    if ('errors' in validation) {
       setError(validation.errors[0]?.error ?? 'Fix tweet character counts before preparing draft.');
       return;
     }

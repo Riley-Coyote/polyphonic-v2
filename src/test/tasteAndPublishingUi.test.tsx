@@ -149,7 +149,7 @@ describe('Team G frontend lazy slot registration and publishing studios', () => 
       ],
     });
 
-    const { unmount } = render(<TastePanel agentId="luca" agentName="Luca" />);
+    const { unmount } = render(<TastePanel agentId="luca" />);
 
     await waitFor(() => {
       expect(screen.getByText('Ambient Study 01')).toBeInTheDocument();

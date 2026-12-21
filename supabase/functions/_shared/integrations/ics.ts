@@ -415,7 +415,7 @@ export async function fetchAndParseIcsFeed(
   } = {},
 ): Promise<IcsFetchResult> {
   const validation = validateIcsFeedUrl(rawUrl);
-  if (!validation.ok) {
+  if ('error' in validation) {
     return { ok: false, code: "ssrf_blocked", error: validation.error };
   }
 

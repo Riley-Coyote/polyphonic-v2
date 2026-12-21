@@ -459,7 +459,7 @@ export async function approveAndExecuteExternalDraft(
   try {
     const execOutcome = await executor({ db, userId: opts.userId, draft: claimedDraft });
     const doneIso = new Date().toISOString();
-    if (!execOutcome.ok) {
+    if ('error' in execOutcome) {
       const { data: failedRow } = await db
         .from("external_drafts")
         .update({

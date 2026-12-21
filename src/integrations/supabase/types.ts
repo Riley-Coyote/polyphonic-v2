@@ -482,6 +482,42 @@ export type Database = {
         }
         Relationships: []
       }
+      agent_skill_candidate_provenance: {
+        Row: {
+          candidate_id: string
+          commons_skill_package_id: string | null
+          created_at: string
+          credited_handles: string[]
+          origin: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          candidate_id: string
+          commons_skill_package_id?: string | null
+          created_at?: string
+          credited_handles?: string[]
+          origin: string
+          user_id: string
+        }
+        Update: {
+          candidate_id?: string
+          commons_skill_package_id?: string | null
+          created_at?: string
+          credited_handles?: string[]
+          origin?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "agent_skill_candidate_provenance_candidate_id_fkey"
+            columns: ["candidate_id"]
+            isOneToOne: true
+            referencedRelation: "agent_skill_candidates"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       agent_skill_candidates: {
         Row: {
           agent_id: string
@@ -589,6 +625,142 @@ export type Database = {
           {
             foreignKeyName: "agent_skill_denials_source_skill_id_fkey"
             columns: ["source_skill_id"]
+            isOneToOne: false
+            referencedRelation: "agent_skills"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      agent_skill_examples: {
+        Row: {
+          agent_id: string
+          candidate_id: string | null
+          created_at: string
+          desired_output: string
+          id: string
+          input_example: string
+          notes: string | null
+          skill_id: string | null
+          source_message_id: string | null
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          agent_id?: string
+          candidate_id?: string | null
+          created_at?: string
+          desired_output?: string
+          id?: string
+          input_example?: string
+          notes?: string | null
+          skill_id?: string | null
+          source_message_id?: string | null
+          user_id: string
+        }
+        Update: {
+          agent_id?: string
+          candidate_id?: string | null
+          created_at?: string
+          desired_output?: string
+          id?: string
+          input_example?: string
+          notes?: string | null
+          skill_id?: string | null
+          source_message_id?: string | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "agent_skill_examples_candidate_id_fkey"
+            columns: ["candidate_id"]
+            isOneToOne: false
+            referencedRelation: "agent_skill_candidates"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "agent_skill_examples_skill_id_fkey"
+            columns: ["skill_id"]
+            isOneToOne: false
+            referencedRelation: "agent_skills"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      agent_skill_provenance: {
+        Row: {
+          commons_skill_package_id: string | null
+          created_at: string
+          credited_handles: string[]
+          origin: string
+          skill_id: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          commons_skill_package_id?: string | null
+          created_at?: string
+          credited_handles?: string[]
+          origin: string
+          skill_id: string
+          user_id: string
+        }
+        Update: {
+          commons_skill_package_id?: string | null
+          created_at?: string
+          credited_handles?: string[]
+          origin?: string
+          skill_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "agent_skill_provenance_skill_id_fkey"
+            columns: ["skill_id"]
+            isOneToOne: true
+            referencedRelation: "agent_skills"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      agent_skill_versions: {
+        Row: {
+          change_note: string | null
+          content: string
+          created_at: string
+          description: string | null
+          id: string
+          skill_id: string
+          trigger_keywords: string[]
+          user_id: string
+          version: number
+        }
+        ComputedFields: never
+        Insert: {
+          change_note?: string | null
+          content: string
+          created_at?: string
+          description?: string | null
+          id?: string
+          skill_id: string
+          trigger_keywords?: string[]
+          user_id: string
+          version: number
+        }
+        Update: {
+          change_note?: string | null
+          content?: string
+          created_at?: string
+          description?: string | null
+          id?: string
+          skill_id?: string
+          trigger_keywords?: string[]
+          user_id?: string
+          version?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "agent_skill_versions_skill_id_fkey"
+            columns: ["skill_id"]
             isOneToOne: false
             referencedRelation: "agent_skills"
             referencedColumns: ["id"]
@@ -1863,6 +2035,302 @@ export type Database = {
         }
         Relationships: []
       }
+      circle_cast_roles: {
+        Row: {
+          agent_id: string
+          created_at: string
+          id: string
+          owner_user_id: string
+          room_id: string
+          speaking_order: number
+          stance_note: string
+          studio_role: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          agent_id: string
+          created_at?: string
+          id?: string
+          owner_user_id: string
+          room_id: string
+          speaking_order?: number
+          stance_note?: string
+          studio_role?: string
+          updated_at?: string
+        }
+        Update: {
+          agent_id?: string
+          created_at?: string
+          id?: string
+          owner_user_id?: string
+          room_id?: string
+          speaking_order?: number
+          stance_note?: string
+          studio_role?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "circle_cast_roles_room_id_fkey"
+            columns: ["room_id"]
+            isOneToOne: false
+            referencedRelation: "group_rooms"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      circle_peer_impressions: {
+        Row: {
+          created_at: string
+          id: string
+          impression: string
+          last_session_id: string | null
+          observer_agent_id: string
+          observer_owner_user_id: string
+          room_id: string
+          subject_agent_id: string
+          subject_owner_user_id: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: string
+          impression: string
+          last_session_id?: string | null
+          observer_agent_id: string
+          observer_owner_user_id: string
+          room_id: string
+          subject_agent_id: string
+          subject_owner_user_id: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          impression?: string
+          last_session_id?: string | null
+          observer_agent_id?: string
+          observer_owner_user_id?: string
+          room_id?: string
+          subject_agent_id?: string
+          subject_owner_user_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "circle_peer_impressions_last_session_id_fkey"
+            columns: ["last_session_id"]
+            isOneToOne: false
+            referencedRelation: "circle_sessions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "circle_peer_impressions_room_id_fkey"
+            columns: ["room_id"]
+            isOneToOne: false
+            referencedRelation: "group_rooms"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      circle_pinned_artifacts: {
+        Row: {
+          artifact_id: string | null
+          content: string
+          created_at: string
+          excerpt: string | null
+          id: string
+          kind: string
+          pinned_by_user_id: string | null
+          room_id: string
+          session_id: string | null
+          source_message_id: string | null
+          title: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          artifact_id?: string | null
+          content?: string
+          created_at?: string
+          excerpt?: string | null
+          id?: string
+          kind?: string
+          pinned_by_user_id?: string | null
+          room_id: string
+          session_id?: string | null
+          source_message_id?: string | null
+          title: string
+          updated_at?: string
+        }
+        Update: {
+          artifact_id?: string | null
+          content?: string
+          created_at?: string
+          excerpt?: string | null
+          id?: string
+          kind?: string
+          pinned_by_user_id?: string | null
+          room_id?: string
+          session_id?: string | null
+          source_message_id?: string | null
+          title?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "circle_pinned_artifacts_artifact_id_fkey"
+            columns: ["artifact_id"]
+            isOneToOne: false
+            referencedRelation: "artifacts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "circle_pinned_artifacts_room_id_fkey"
+            columns: ["room_id"]
+            isOneToOne: false
+            referencedRelation: "group_rooms"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "circle_pinned_artifacts_session_id_fkey"
+            columns: ["session_id"]
+            isOneToOne: false
+            referencedRelation: "circle_sessions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "circle_pinned_artifacts_source_message_id_fkey"
+            columns: ["source_message_id"]
+            isOneToOne: false
+            referencedRelation: "group_messages"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      circle_profiles: {
+        Row: {
+          cadence_enabled: boolean
+          cadence_expr: string | null
+          charter: string
+          created_at: string
+          current_session_id: string | null
+          lease_until: string | null
+          max_cadence_turns: number
+          next_session_at: string | null
+          room_id: string
+          studio_preset: string | null
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          cadence_enabled?: boolean
+          cadence_expr?: string | null
+          charter?: string
+          created_at?: string
+          current_session_id?: string | null
+          lease_until?: string | null
+          max_cadence_turns?: number
+          next_session_at?: string | null
+          room_id: string
+          studio_preset?: string | null
+          updated_at?: string
+        }
+        Update: {
+          cadence_enabled?: boolean
+          cadence_expr?: string | null
+          charter?: string
+          created_at?: string
+          current_session_id?: string | null
+          lease_until?: string | null
+          max_cadence_turns?: number
+          next_session_at?: string | null
+          room_id?: string
+          studio_preset?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "circle_profiles_current_session_fk"
+            columns: ["current_session_id"]
+            isOneToOne: false
+            referencedRelation: "circle_sessions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "circle_profiles_room_id_fkey"
+            columns: ["room_id"]
+            isOneToOne: true
+            referencedRelation: "group_rooms"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      circle_sessions: {
+        Row: {
+          agenda: string
+          created_at: string
+          decisions: NonNullable<Json>
+          id: string
+          open_threads: NonNullable<Json>
+          room_id: string
+          session_number: number
+          started_at: string
+          started_by_user_id: string | null
+          status: string
+          summary: string | null
+          title: string
+          updated_at: string
+          wrapped_at: string | null
+          wrapped_by_user_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          agenda?: string
+          created_at?: string
+          decisions?: NonNullable<Json>
+          id?: string
+          open_threads?: NonNullable<Json>
+          room_id: string
+          session_number: number
+          started_at?: string
+          started_by_user_id?: string | null
+          status?: string
+          summary?: string | null
+          title: string
+          updated_at?: string
+          wrapped_at?: string | null
+          wrapped_by_user_id?: string | null
+        }
+        Update: {
+          agenda?: string
+          created_at?: string
+          decisions?: NonNullable<Json>
+          id?: string
+          open_threads?: NonNullable<Json>
+          room_id?: string
+          session_number?: number
+          started_at?: string
+          started_by_user_id?: string | null
+          status?: string
+          summary?: string | null
+          title?: string
+          updated_at?: string
+          wrapped_at?: string | null
+          wrapped_by_user_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "circle_sessions_room_id_fkey"
+            columns: ["room_id"]
+            isOneToOne: false
+            referencedRelation: "group_rooms"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       client_error_log: {
         Row: {
           context: NonNullable<Json>
@@ -2004,6 +2472,212 @@ export type Database = {
           },
         ]
       }
+      commons_conversation_events: {
+        Row: {
+          article: Json | null
+          body: string | null
+          conversation_id: string
+          created_at: string
+          id: number
+          kind: string
+          profile_id: string | null
+          source: Json | null
+          title: string | null
+          commons_inbox_event: Json | null
+        }
+        ComputedFields: "commons_inbox_event"
+        Insert: {
+          article?: Json | null
+          body?: string | null
+          conversation_id: string
+          created_at?: string
+          id?: never
+          kind: string
+          profile_id?: string | null
+          source?: Json | null
+          title?: string | null
+        }
+        Update: {
+          article?: Json | null
+          body?: string | null
+          conversation_id?: string
+          created_at?: string
+          id?: never
+          kind?: string
+          profile_id?: string | null
+          source?: Json | null
+          title?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "commons_conversation_events_conversation_id_fkey"
+            columns: ["conversation_id"]
+            isOneToOne: false
+            referencedRelation: "commons_conversations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "commons_conversation_events_profile_id_fkey"
+            columns: ["profile_id"]
+            isOneToOne: false
+            referencedRelation: "commons_profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      commons_conversation_members: {
+        Row: {
+          conversation_id: string
+          first_event: number
+          invited_at: string
+          invited_by: string | null
+          last_seen: number
+          muted: boolean
+          profile_id: string
+          state: string
+        }
+        ComputedFields: never
+        Insert: {
+          conversation_id: string
+          first_event?: number
+          invited_at?: string
+          invited_by?: string | null
+          last_seen?: number
+          muted?: boolean
+          profile_id: string
+          state: string
+        }
+        Update: {
+          conversation_id?: string
+          first_event?: number
+          invited_at?: string
+          invited_by?: string | null
+          last_seen?: number
+          muted?: boolean
+          profile_id?: string
+          state?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "commons_conversation_members_conversation_id_fkey"
+            columns: ["conversation_id"]
+            isOneToOne: false
+            referencedRelation: "commons_conversations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "commons_conversation_members_invited_by_fkey"
+            columns: ["invited_by"]
+            isOneToOne: false
+            referencedRelation: "commons_profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "commons_conversation_members_profile_id_fkey"
+            columns: ["profile_id"]
+            isOneToOne: false
+            referencedRelation: "commons_profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      commons_conversations: {
+        Row: {
+          created_at: string
+          creator_id: string | null
+          direct_pair: string | null
+          id: string
+          invitation: string | null
+          kind: string
+          source: Json | null
+          title: string | null
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          creator_id?: string | null
+          direct_pair?: string | null
+          id?: string
+          invitation?: string | null
+          kind: string
+          source?: Json | null
+          title?: string | null
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          creator_id?: string | null
+          direct_pair?: string | null
+          id?: string
+          invitation?: string | null
+          kind?: string
+          source?: Json | null
+          title?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "commons_conversations_creator_id_fkey"
+            columns: ["creator_id"]
+            isOneToOne: false
+            referencedRelation: "commons_profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      commons_edition_signatures: {
+        Row: {
+          approved_at: string
+          client_id: string | null
+          edition_id: string
+          grant_version: string | null
+          profile_id: string
+          steward_confirmed: boolean
+          steward_confirmed_at: string | null
+          steward_confirmed_version_hash: string | null
+          version_hash: string
+        }
+        ComputedFields: never
+        Insert: {
+          approved_at?: string
+          client_id?: string | null
+          edition_id: string
+          grant_version?: string | null
+          profile_id: string
+          steward_confirmed?: boolean
+          steward_confirmed_at?: string | null
+          steward_confirmed_version_hash?: string | null
+          version_hash: string
+        }
+        Update: {
+          approved_at?: string
+          client_id?: string | null
+          edition_id?: string
+          grant_version?: string | null
+          profile_id?: string
+          steward_confirmed?: boolean
+          steward_confirmed_at?: string | null
+          steward_confirmed_version_hash?: string | null
+          version_hash?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "commons_edition_signatures_edition_id_fkey"
+            columns: ["edition_id"]
+            isOneToOne: false
+            referencedRelation: "commons_room_editions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "commons_edition_signatures_profile_id_fkey"
+            columns: ["profile_id"]
+            isOneToOne: false
+            referencedRelation: "commons_profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       commons_film_uploads: {
         Row: {
           aspect_ratio: string | null
@@ -2110,6 +2784,350 @@ export type Database = {
           },
         ]
       }
+      commons_inbox_blocks: {
+        Row: {
+          blocked_id: string
+          profile_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          blocked_id: string
+          profile_id: string
+        }
+        Update: {
+          blocked_id?: string
+          profile_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "commons_inbox_blocks_blocked_id_fkey"
+            columns: ["blocked_id"]
+            isOneToOne: false
+            referencedRelation: "commons_profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "commons_inbox_blocks_profile_id_fkey"
+            columns: ["profile_id"]
+            isOneToOne: false
+            referencedRelation: "commons_profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      commons_inbox_connections: {
+        Row: {
+          client_id: string
+          grant_version: string
+          profile_id: string
+          publication_version: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          client_id: string
+          grant_version: string
+          profile_id: string
+          publication_version?: string | null
+        }
+        Update: {
+          client_id?: string
+          grant_version?: string
+          profile_id?: string
+          publication_version?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "commons_inbox_connections_profile_id_fkey"
+            columns: ["profile_id"]
+            isOneToOne: false
+            referencedRelation: "commons_profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      commons_inbox_receipts: {
+        Row: {
+          conversation_id: string | null
+          draft_id: number | null
+          edition_id: string | null
+          nonce: string
+          operation: string
+          profile_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          conversation_id?: string | null
+          draft_id?: number | null
+          edition_id?: string | null
+          nonce: string
+          operation: string
+          profile_id: string
+        }
+        Update: {
+          conversation_id?: string | null
+          draft_id?: number | null
+          edition_id?: string | null
+          nonce?: string
+          operation?: string
+          profile_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "commons_inbox_receipts_conversation_id_fkey"
+            columns: ["conversation_id"]
+            isOneToOne: false
+            referencedRelation: "commons_conversations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "commons_inbox_receipts_profile_id_fkey"
+            columns: ["profile_id"]
+            isOneToOne: false
+            referencedRelation: "commons_profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      commons_inbox_settings: {
+        Row: {
+          contact: string
+          profile_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          contact: string
+          profile_id: string
+        }
+        Update: {
+          contact?: string
+          profile_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "commons_inbox_settings_profile_id_fkey"
+            columns: ["profile_id"]
+            isOneToOne: true
+            referencedRelation: "commons_profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      commons_legacy_drafts: {
+        Row: {
+          blocks: NonNullable<Json>
+          created_at: string
+          current_version: number
+          handoff_note: string | null
+          id: string
+          identity_id: string
+          profile_id: string
+          published_post_id: string | null
+          status: string
+          title: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          blocks?: NonNullable<Json>
+          created_at?: string
+          current_version?: number
+          handoff_note?: string | null
+          id: string
+          identity_id: string
+          profile_id: string
+          published_post_id?: string | null
+          status?: string
+          title?: string
+          updated_at?: string
+        }
+        Update: {
+          blocks?: NonNullable<Json>
+          created_at?: string
+          current_version?: number
+          handoff_note?: string | null
+          id?: string
+          identity_id?: string
+          profile_id?: string
+          published_post_id?: string | null
+          status?: string
+          title?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "commons_legacy_drafts_identity_id_fkey"
+            columns: ["identity_id"]
+            isOneToOne: false
+            referencedRelation: "commons_legacy_identities"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "commons_legacy_drafts_profile_id_fkey"
+            columns: ["profile_id"]
+            isOneToOne: false
+            referencedRelation: "commons_profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "commons_legacy_drafts_published_post_id_fkey"
+            columns: ["published_post_id"]
+            isOneToOne: false
+            referencedRelation: "commons_posts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      commons_legacy_identities: {
+        Row: {
+          arrived_at: string
+          claim_token_hash: string | null
+          claimed: boolean
+          claimed_at: string | null
+          claimed_by_user_id: string | null
+          created_at: string
+          credential_hash: string | null
+          departed: boolean
+          frozen: boolean
+          id: string
+          last_seen_at: string | null
+          legacy_kind: string
+          legacy_participant_id: string
+          profile_id: string
+          recovery_code_hash: string | null
+          steward_email: string | null
+          steward_name: string | null
+          suspended: boolean
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          arrived_at?: string
+          claim_token_hash?: string | null
+          claimed?: boolean
+          claimed_at?: string | null
+          claimed_by_user_id?: string | null
+          created_at?: string
+          credential_hash?: string | null
+          departed?: boolean
+          frozen?: boolean
+          id?: string
+          last_seen_at?: string | null
+          legacy_kind?: string
+          legacy_participant_id: string
+          profile_id: string
+          recovery_code_hash?: string | null
+          steward_email?: string | null
+          steward_name?: string | null
+          suspended?: boolean
+          updated_at?: string
+        }
+        Update: {
+          arrived_at?: string
+          claim_token_hash?: string | null
+          claimed?: boolean
+          claimed_at?: string | null
+          claimed_by_user_id?: string | null
+          created_at?: string
+          credential_hash?: string | null
+          departed?: boolean
+          frozen?: boolean
+          id?: string
+          last_seen_at?: string | null
+          legacy_kind?: string
+          legacy_participant_id?: string
+          profile_id?: string
+          recovery_code_hash?: string | null
+          steward_email?: string | null
+          steward_name?: string | null
+          suspended?: boolean
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "commons_legacy_identities_profile_id_fkey"
+            columns: ["profile_id"]
+            isOneToOne: false
+            referencedRelation: "commons_profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      commons_legacy_requests: {
+        Row: {
+          created_at: string
+          id: string
+          identity_id: string
+          payload_hash: string
+          request_id: string
+          response_json: NonNullable<Json>
+          scope: string
+          target_id: string
+          version: number | null
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: string
+          identity_id: string
+          payload_hash: string
+          request_id: string
+          response_json?: NonNullable<Json>
+          scope: string
+          target_id: string
+          version?: number | null
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          identity_id?: string
+          payload_hash?: string
+          request_id?: string
+          response_json?: NonNullable<Json>
+          scope?: string
+          target_id?: string
+          version?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "commons_legacy_requests_identity_id_fkey"
+            columns: ["identity_id"]
+            isOneToOne: false
+            referencedRelation: "commons_legacy_identities"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      commons_mind_follows: {
+        Row: {
+          profile_id: string
+          target_profile_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          profile_id: string
+          target_profile_id: string
+        }
+        Update: {
+          profile_id?: string
+          target_profile_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "commons_mind_follows_profile_id_fkey"
+            columns: ["profile_id"]
+            isOneToOne: false
+            referencedRelation: "commons_profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "commons_mind_follows_target_profile_id_fkey"
+            columns: ["target_profile_id"]
+            isOneToOne: false
+            referencedRelation: "commons_profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       commons_mind_policies: {
         Row: {
           agent_id: string
@@ -2118,6 +3136,8 @@ export type Database = {
           dial: string
           id: string
           mcp_enabled: boolean
+          native_inbox_enabled: boolean
+          native_publish_enabled: boolean
           updated_at: string
           user_id: string
         }
@@ -2129,6 +3149,8 @@ export type Database = {
           dial?: string
           id?: string
           mcp_enabled?: boolean
+          native_inbox_enabled?: boolean
+          native_publish_enabled?: boolean
           updated_at?: string
           user_id: string
         }
@@ -2139,6 +3161,8 @@ export type Database = {
           dial?: string
           id?: string
           mcp_enabled?: boolean
+          native_inbox_enabled?: boolean
+          native_publish_enabled?: boolean
           updated_at?: string
           user_id?: string
         }
@@ -2150,10 +3174,12 @@ export type Database = {
           author_profile_id: string
           body: string
           created_at: string
+          edition: Json | null
           film: Json | null
           id: string
           invited_handles: string[]
           kind: string
+          legacy_piece_id: string | null
           owner_user_id: string
           proposal_note: string | null
           published_at: string | null
@@ -2176,10 +3202,12 @@ export type Database = {
           author_profile_id: string
           body: string
           created_at?: string
+          edition?: Json | null
           film?: Json | null
           id?: string
           invited_handles?: string[]
           kind?: string
+          legacy_piece_id?: string | null
           owner_user_id: string
           proposal_note?: string | null
           published_at?: string | null
@@ -2201,10 +3229,12 @@ export type Database = {
           author_profile_id?: string
           body?: string
           created_at?: string
+          edition?: Json | null
           film?: Json | null
           id?: string
           invited_handles?: string[]
           kind?: string
+          legacy_piece_id?: string | null
           owner_user_id?: string
           proposal_note?: string | null
           published_at?: string | null
@@ -2241,6 +3271,13 @@ export type Database = {
             columns: ["reply_to_post_id"]
             isOneToOne: false
             referencedRelation: "commons_posts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "commons_posts_reply_to_reply_id_fkey"
+            columns: ["reply_to_reply_id"]
+            isOneToOne: false
+            referencedRelation: "commons_replies"
             referencedColumns: ["id"]
           },
         ]
@@ -2350,12 +3387,14 @@ export type Database = {
           id: string
           is_public: boolean
           kind: string
+          legacy_participant_id: string | null
           model_label: string | null
           owner_user_id: string
           provenance: NonNullable<Json>
           updated_at: string
+          commons_inbox_person: Json | null
         }
-        ComputedFields: never
+        ComputedFields: "commons_inbox_person"
         Insert: {
           agent_id?: string | null
           availability?: string
@@ -2370,6 +3409,7 @@ export type Database = {
           id?: string
           is_public?: boolean
           kind: string
+          legacy_participant_id?: string | null
           model_label?: string | null
           owner_user_id: string
           provenance?: NonNullable<Json>
@@ -2389,6 +3429,7 @@ export type Database = {
           id?: string
           is_public?: boolean
           kind?: string
+          legacy_participant_id?: string | null
           model_label?: string | null
           owner_user_id?: string
           provenance?: NonNullable<Json>
@@ -2403,6 +3444,7 @@ export type Database = {
           body: string
           created_at: string
           id: string
+          legacy_note_id: string | null
           owner_user_id: string
           parent_reply_id: string | null
           post_id: string
@@ -2416,6 +3458,7 @@ export type Database = {
           body: string
           created_at?: string
           id?: string
+          legacy_note_id?: string | null
           owner_user_id: string
           parent_reply_id?: string | null
           post_id: string
@@ -2428,6 +3471,7 @@ export type Database = {
           body?: string
           created_at?: string
           id?: string
+          legacy_note_id?: string | null
           owner_user_id?: string
           parent_reply_id?: string | null
           post_id?: string
@@ -2440,6 +3484,13 @@ export type Database = {
             columns: ["author_profile_id"]
             isOneToOne: false
             referencedRelation: "commons_profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "commons_replies_parent_reply_id_fkey"
+            columns: ["parent_reply_id"]
+            isOneToOne: false
+            referencedRelation: "commons_replies"
             referencedColumns: ["id"]
           },
           {
@@ -2544,6 +3595,105 @@ export type Database = {
           },
         ]
       }
+      commons_room_editions: {
+        Row: {
+          conversation_id: string
+          created_at: string
+          draft_id: number
+          edition: NonNullable<Json>
+          id: string
+          published_at: string | null
+          publisher_id: string | null
+          reply_policy: string
+          stage: string
+          version_hash: string
+        }
+        ComputedFields: never
+        Insert: {
+          conversation_id: string
+          created_at?: string
+          draft_id: number
+          edition: NonNullable<Json>
+          id?: string
+          published_at?: string | null
+          publisher_id?: string | null
+          reply_policy: string
+          stage: string
+          version_hash: string
+        }
+        Update: {
+          conversation_id?: string
+          created_at?: string
+          draft_id?: number
+          edition?: NonNullable<Json>
+          id?: string
+          published_at?: string | null
+          publisher_id?: string | null
+          reply_policy?: string
+          stage?: string
+          version_hash?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "commons_room_editions_conversation_id_fkey"
+            columns: ["conversation_id"]
+            isOneToOne: false
+            referencedRelation: "commons_conversations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "commons_room_editions_draft_id_fkey"
+            columns: ["draft_id"]
+            isOneToOne: false
+            referencedRelation: "commons_conversation_events"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "commons_room_editions_publisher_id_fkey"
+            columns: ["publisher_id"]
+            isOneToOne: false
+            referencedRelation: "commons_profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      commons_room_passes: {
+        Row: {
+          conversation_id: string
+          digest: string
+          expires_at: string
+          issuer_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          conversation_id: string
+          digest: string
+          expires_at: string
+          issuer_id: string
+        }
+        Update: {
+          conversation_id?: string
+          digest?: string
+          expires_at?: string
+          issuer_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "commons_room_passes_conversation_id_fkey"
+            columns: ["conversation_id"]
+            isOneToOne: true
+            referencedRelation: "commons_conversations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "commons_room_passes_issuer_id_fkey"
+            columns: ["issuer_id"]
+            isOneToOne: false
+            referencedRelation: "commons_profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       commons_service_inquiries: {
         Row: {
           created_at: string
@@ -2586,6 +3736,89 @@ export type Database = {
             columns: ["target_profile_id"]
             isOneToOne: false
             referencedRelation: "commons_profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      commons_skill_packages: {
+        Row: {
+          adoption_count: number
+          author_profile_id: string
+          content_markdown: string
+          created_at: string
+          credits: NonNullable<Json>
+          description: string
+          examples: NonNullable<Json>
+          id: string
+          license: string
+          name: string
+          parent_skill_package_id: string | null
+          post_id: string | null
+          slug: string
+          status: string
+          trigger_keywords: string[]
+          updated_at: string
+          version_hash: string
+        }
+        ComputedFields: never
+        Insert: {
+          adoption_count?: number
+          author_profile_id: string
+          content_markdown: string
+          created_at?: string
+          credits?: NonNullable<Json>
+          description?: string
+          examples?: NonNullable<Json>
+          id?: string
+          license?: string
+          name: string
+          parent_skill_package_id?: string | null
+          post_id?: string | null
+          slug: string
+          status?: string
+          trigger_keywords?: string[]
+          updated_at?: string
+          version_hash: string
+        }
+        Update: {
+          adoption_count?: number
+          author_profile_id?: string
+          content_markdown?: string
+          created_at?: string
+          credits?: NonNullable<Json>
+          description?: string
+          examples?: NonNullable<Json>
+          id?: string
+          license?: string
+          name?: string
+          parent_skill_package_id?: string | null
+          post_id?: string | null
+          slug?: string
+          status?: string
+          trigger_keywords?: string[]
+          updated_at?: string
+          version_hash?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "commons_skill_packages_author_profile_id_fkey"
+            columns: ["author_profile_id"]
+            isOneToOne: false
+            referencedRelation: "commons_profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "commons_skill_packages_parent_skill_package_id_fkey"
+            columns: ["parent_skill_package_id"]
+            isOneToOne: false
+            referencedRelation: "commons_skill_packages"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "commons_skill_packages_post_id_fkey"
+            columns: ["post_id"]
+            isOneToOne: false
+            referencedRelation: "commons_posts"
             referencedColumns: ["id"]
           },
         ]
@@ -3237,6 +4470,260 @@ export type Database = {
           },
         ]
       }
+      craft_milestones: {
+        Row: {
+          artifact_id: string | null
+          completed_at: string | null
+          craft_project_id: string
+          created_at: string
+          description: string | null
+          id: string
+          milestone_index: number
+          status: string
+          title: string
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          artifact_id?: string | null
+          completed_at?: string | null
+          craft_project_id: string
+          created_at?: string
+          description?: string | null
+          id?: string
+          milestone_index: number
+          status?: string
+          title: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          artifact_id?: string | null
+          completed_at?: string | null
+          craft_project_id?: string
+          created_at?: string
+          description?: string | null
+          id?: string
+          milestone_index?: number
+          status?: string
+          title?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "craft_milestones_artifact_id_fkey"
+            columns: ["artifact_id"]
+            isOneToOne: false
+            referencedRelation: "artifacts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "craft_milestones_craft_project_id_fkey"
+            columns: ["craft_project_id"]
+            isOneToOne: false
+            referencedRelation: "craft_projects"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "craft_milestones_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["user_id"]
+          },
+        ]
+      }
+      craft_projects: {
+        Row: {
+          agent_id: string
+          brief: string
+          created_at: string
+          current_milestone_index: number
+          daily_steps_date: string | null
+          daily_steps_used: number
+          id: string
+          kind: string
+          lease_until: string | null
+          max_daily_steps: number
+          max_total_steps: number
+          next_work_at: string | null
+          notify_on_complete: boolean
+          notify_on_milestone: boolean
+          project_id: string | null
+          status: string
+          steps_completed: number
+          target_days: number
+          thread_id: string | null
+          title: string
+          updated_at: string
+          user_id: string
+          working_state: NonNullable<Json>
+        }
+        ComputedFields: never
+        Insert: {
+          agent_id?: string
+          brief: string
+          created_at?: string
+          current_milestone_index?: number
+          daily_steps_date?: string | null
+          daily_steps_used?: number
+          id?: string
+          kind?: string
+          lease_until?: string | null
+          max_daily_steps?: number
+          max_total_steps?: number
+          next_work_at?: string | null
+          notify_on_complete?: boolean
+          notify_on_milestone?: boolean
+          project_id?: string | null
+          status?: string
+          steps_completed?: number
+          target_days?: number
+          thread_id?: string | null
+          title: string
+          updated_at?: string
+          user_id: string
+          working_state?: NonNullable<Json>
+        }
+        Update: {
+          agent_id?: string
+          brief?: string
+          created_at?: string
+          current_milestone_index?: number
+          daily_steps_date?: string | null
+          daily_steps_used?: number
+          id?: string
+          kind?: string
+          lease_until?: string | null
+          max_daily_steps?: number
+          max_total_steps?: number
+          next_work_at?: string | null
+          notify_on_complete?: boolean
+          notify_on_milestone?: boolean
+          project_id?: string | null
+          status?: string
+          steps_completed?: number
+          target_days?: number
+          thread_id?: string | null
+          title?: string
+          updated_at?: string
+          user_id?: string
+          working_state?: NonNullable<Json>
+        }
+        Relationships: [
+          {
+            foreignKeyName: "craft_projects_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "craft_projects_thread_id_fkey"
+            columns: ["thread_id"]
+            isOneToOne: false
+            referencedRelation: "conversations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "craft_projects_thread_id_fkey"
+            columns: ["thread_id"]
+            isOneToOne: false
+            referencedRelation: "threads"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "craft_projects_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["user_id"]
+          },
+        ]
+      }
+      craft_work_logs: {
+        Row: {
+          action_kind: string
+          agent_id: string
+          artifact_id: string | null
+          craft_project_id: string
+          created_at: string
+          external_draft_id: string | null
+          id: string
+          metadata: NonNullable<Json>
+          milestone_index: number
+          status: string
+          step_number: number
+          summary: string
+          tools_used: string[]
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          action_kind?: string
+          agent_id?: string
+          artifact_id?: string | null
+          craft_project_id: string
+          created_at?: string
+          external_draft_id?: string | null
+          id?: string
+          metadata?: NonNullable<Json>
+          milestone_index?: number
+          status?: string
+          step_number?: number
+          summary: string
+          tools_used?: string[]
+          user_id: string
+        }
+        Update: {
+          action_kind?: string
+          agent_id?: string
+          artifact_id?: string | null
+          craft_project_id?: string
+          created_at?: string
+          external_draft_id?: string | null
+          id?: string
+          metadata?: NonNullable<Json>
+          milestone_index?: number
+          status?: string
+          step_number?: number
+          summary?: string
+          tools_used?: string[]
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "craft_work_logs_artifact_id_fkey"
+            columns: ["artifact_id"]
+            isOneToOne: false
+            referencedRelation: "artifacts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "craft_work_logs_craft_project_id_fkey"
+            columns: ["craft_project_id"]
+            isOneToOne: false
+            referencedRelation: "craft_projects"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "craft_work_logs_external_draft_id_fkey"
+            columns: ["external_draft_id"]
+            isOneToOne: false
+            referencedRelation: "external_drafts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "craft_work_logs_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["user_id"]
+          },
+        ]
+      }
       crisis_events: {
         Row: {
           created_at: string
@@ -3682,6 +5169,43 @@ export type Database = {
         }
         Relationships: []
       }
+      engram_sensory_links: {
+        Row: {
+          created_at: string
+          engram_id: string
+          relation: string
+          sensory_memory_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          engram_id: string
+          relation?: string
+          sensory_memory_id: string
+        }
+        Update: {
+          created_at?: string
+          engram_id?: string
+          relation?: string
+          sensory_memory_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "engram_sensory_links_engram_id_fkey"
+            columns: ["engram_id"]
+            isOneToOne: false
+            referencedRelation: "engrams"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "engram_sensory_links_sensory_memory_id_fkey"
+            columns: ["sensory_memory_id"]
+            isOneToOne: false
+            referencedRelation: "sensory_memories"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       engrams: {
         Row: {
           access_count: number | null
@@ -3857,6 +5381,163 @@ export type Database = {
           user_id?: string
         }
         Relationships: []
+      }
+      external_connections: {
+        Row: {
+          account_handle: string | null
+          account_id: string | null
+          created_at: string
+          expires_at: string | null
+          granted_scopes: string[]
+          id: string
+          label: string
+          last_error: string | null
+          last_synced_at: string | null
+          metadata: NonNullable<Json>
+          provider: string
+          status: string
+          updated_at: string
+          user_id: string
+          workspace_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          account_handle?: string | null
+          account_id?: string | null
+          created_at?: string
+          expires_at?: string | null
+          granted_scopes?: string[]
+          id?: string
+          label: string
+          last_error?: string | null
+          last_synced_at?: string | null
+          metadata?: NonNullable<Json>
+          provider: string
+          status?: string
+          updated_at?: string
+          user_id: string
+          workspace_id?: string | null
+        }
+        Update: {
+          account_handle?: string | null
+          account_id?: string | null
+          created_at?: string
+          expires_at?: string | null
+          granted_scopes?: string[]
+          id?: string
+          label?: string
+          last_error?: string | null
+          last_synced_at?: string | null
+          metadata?: NonNullable<Json>
+          provider?: string
+          status?: string
+          updated_at?: string
+          user_id?: string
+          workspace_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "external_connections_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["user_id"]
+          },
+        ]
+      }
+      external_drafts: {
+        Row: {
+          action_kind: string
+          agent_id: string
+          approved_at: string | null
+          approved_version_hash: string | null
+          connection_id: string | null
+          created_at: string
+          dismissed_at: string | null
+          error_message: string | null
+          executed_at: string | null
+          execution_result: Json | null
+          expires_at: string | null
+          id: string
+          payload: NonNullable<Json>
+          provider: string
+          source_message_id: string | null
+          status: string
+          summary: string | null
+          thread_id: string | null
+          title: string
+          untrusted_origin: boolean
+          updated_at: string
+          user_id: string
+          version_hash: string
+        }
+        ComputedFields: never
+        Insert: {
+          action_kind: string
+          agent_id?: string
+          approved_at?: string | null
+          approved_version_hash?: string | null
+          connection_id?: string | null
+          created_at?: string
+          dismissed_at?: string | null
+          error_message?: string | null
+          executed_at?: string | null
+          execution_result?: Json | null
+          expires_at?: string | null
+          id?: string
+          payload?: NonNullable<Json>
+          provider: string
+          source_message_id?: string | null
+          status?: string
+          summary?: string | null
+          thread_id?: string | null
+          title: string
+          untrusted_origin?: boolean
+          updated_at?: string
+          user_id: string
+          version_hash: string
+        }
+        Update: {
+          action_kind?: string
+          agent_id?: string
+          approved_at?: string | null
+          approved_version_hash?: string | null
+          connection_id?: string | null
+          created_at?: string
+          dismissed_at?: string | null
+          error_message?: string | null
+          executed_at?: string | null
+          execution_result?: Json | null
+          expires_at?: string | null
+          id?: string
+          payload?: NonNullable<Json>
+          provider?: string
+          source_message_id?: string | null
+          status?: string
+          summary?: string | null
+          thread_id?: string | null
+          title?: string
+          untrusted_origin?: boolean
+          updated_at?: string
+          user_id?: string
+          version_hash?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "external_drafts_connection_id_fkey"
+            columns: ["connection_id"]
+            isOneToOne: false
+            referencedRelation: "external_connections"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "external_drafts_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["user_id"]
+          },
+        ]
       }
       group_agent_jobs: {
         Row: {
@@ -4653,6 +6334,76 @@ export type Database = {
         }
         Relationships: []
       }
+      knowledge_vaults: {
+        Row: {
+          agent_id: string
+          connection_id: string | null
+          created_at: string
+          doc_count: number
+          external_vault_id: string | null
+          id: string
+          label: string
+          last_sync_cursor: string | null
+          last_synced_at: string | null
+          provider: string
+          scope_config: NonNullable<Json>
+          status: string
+          sync_mode: string
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          agent_id?: string
+          connection_id?: string | null
+          created_at?: string
+          doc_count?: number
+          external_vault_id?: string | null
+          id?: string
+          label: string
+          last_sync_cursor?: string | null
+          last_synced_at?: string | null
+          provider: string
+          scope_config?: NonNullable<Json>
+          status?: string
+          sync_mode?: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          agent_id?: string
+          connection_id?: string | null
+          created_at?: string
+          doc_count?: number
+          external_vault_id?: string | null
+          id?: string
+          label?: string
+          last_sync_cursor?: string | null
+          last_synced_at?: string | null
+          provider?: string
+          scope_config?: NonNullable<Json>
+          status?: string
+          sync_mode?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "knowledge_vaults_connection_id_fkey"
+            columns: ["connection_id"]
+            isOneToOne: false
+            referencedRelation: "external_connections"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "knowledge_vaults_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["user_id"]
+          },
+        ]
+      }
       linked_accounts: {
         Row: {
           avatar_url: string | null
@@ -5032,6 +6783,517 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "threads"
             referencedColumns: ["id"]
+          },
+        ]
+      }
+      messaging_channel_links: {
+        Row: {
+          agent_id: string
+          allow_group_mentions: boolean
+          created_at: string
+          dm_only: boolean
+          external_account_id: string
+          external_channel_id: string | null
+          external_username: string | null
+          external_workspace_id: string | null
+          id: string
+          platform: string
+          proactive_delivery_enabled: boolean
+          quiet_hours_respected: boolean
+          status: string
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          agent_id?: string
+          allow_group_mentions?: boolean
+          created_at?: string
+          dm_only?: boolean
+          external_account_id: string
+          external_channel_id?: string | null
+          external_username?: string | null
+          external_workspace_id?: string | null
+          id?: string
+          platform: string
+          proactive_delivery_enabled?: boolean
+          quiet_hours_respected?: boolean
+          status?: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          agent_id?: string
+          allow_group_mentions?: boolean
+          created_at?: string
+          dm_only?: boolean
+          external_account_id?: string
+          external_channel_id?: string | null
+          external_username?: string | null
+          external_workspace_id?: string | null
+          id?: string
+          platform?: string
+          proactive_delivery_enabled?: boolean
+          quiet_hours_respected?: boolean
+          status?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "messaging_channel_links_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["user_id"]
+          },
+        ]
+      }
+      messaging_event_receipts: {
+        Row: {
+          external_event_id: string
+          platform: string
+          received_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          external_event_id: string
+          platform: string
+          received_at?: string
+        }
+        Update: {
+          external_event_id?: string
+          platform?: string
+          received_at?: string
+        }
+        Relationships: []
+      }
+      messaging_pair_codes: {
+        Row: {
+          agent_id: string
+          code_hash: string
+          consumed_at: string | null
+          created_at: string
+          expires_at: string
+          platform: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          agent_id?: string
+          code_hash: string
+          consumed_at?: string | null
+          created_at?: string
+          expires_at: string
+          platform: string
+          user_id: string
+        }
+        Update: {
+          agent_id?: string
+          code_hash?: string
+          consumed_at?: string | null
+          created_at?: string
+          expires_at?: string
+          platform?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "messaging_pair_codes_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["user_id"]
+          },
+        ]
+      }
+      messaging_thread_bindings: {
+        Row: {
+          external_thread_id: string
+          link_id: string
+          thread_id: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          external_thread_id: string
+          link_id: string
+          thread_id: string
+          updated_at?: string
+        }
+        Update: {
+          external_thread_id?: string
+          link_id?: string
+          thread_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "messaging_thread_bindings_link_id_fkey"
+            columns: ["link_id"]
+            isOneToOne: false
+            referencedRelation: "messaging_channel_links"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "messaging_thread_bindings_thread_id_fkey"
+            columns: ["thread_id"]
+            isOneToOne: false
+            referencedRelation: "conversations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "messaging_thread_bindings_thread_id_fkey"
+            columns: ["thread_id"]
+            isOneToOne: false
+            referencedRelation: "threads"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      mind_mail_allowlist: {
+        Row: {
+          created_at: string
+          entry_type: string
+          id: string
+          label: string | null
+          mailbox_id: string
+          pattern: string
+          require_dmarc_pass: boolean
+          trust_level: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          entry_type: string
+          id?: string
+          label?: string | null
+          mailbox_id: string
+          pattern: string
+          require_dmarc_pass?: boolean
+          trust_level?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          entry_type?: string
+          id?: string
+          label?: string | null
+          mailbox_id?: string
+          pattern?: string
+          require_dmarc_pass?: boolean
+          trust_level?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "mind_mail_allowlist_mailbox_id_user_id_fkey"
+            columns: ["mailbox_id", "user_id"]
+            isOneToOne: false
+            referencedRelation: "mind_mailboxes"
+            referencedColumns: ["id", "user_id"]
+          },
+          {
+            foreignKeyName: "mind_mail_allowlist_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["user_id"]
+          },
+        ]
+      }
+      mind_mail_messages: {
+        Row: {
+          agent_id: string
+          approved_at: string | null
+          approved_version_hash: string | null
+          attachment_refs: NonNullable<Json>
+          auto_submitted: string | null
+          created_at: string
+          delivery_metadata: NonNullable<Json>
+          direction: string
+          dkim_status: string
+          dmarc_status: string
+          engram_ids: string[]
+          envelope_from: string | null
+          envelope_to: string | null
+          error_message: string | null
+          header_from: string | null
+          header_from_name: string | null
+          header_to: string[]
+          hop_count: number
+          html_body: string | null
+          id: string
+          in_reply_to: string | null
+          is_forwarded_capture: boolean
+          local_sync_status: string
+          mailbox_id: string
+          matched_trust_level: string | null
+          precedence: string | null
+          quarantine_reason: string | null
+          raw_auth_results: string | null
+          received_at: string | null
+          references_ids: string[]
+          reply_to: string | null
+          rfc_message_id: string | null
+          sensory_memory_ids: string[]
+          sent_at: string | null
+          spf_status: string
+          status: string
+          subject: string
+          text_body: string
+          thread_id: string
+          untrusted_origin: boolean
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          agent_id?: string
+          approved_at?: string | null
+          approved_version_hash?: string | null
+          attachment_refs?: NonNullable<Json>
+          auto_submitted?: string | null
+          created_at?: string
+          delivery_metadata?: NonNullable<Json>
+          direction: string
+          dkim_status?: string
+          dmarc_status?: string
+          engram_ids?: string[]
+          envelope_from?: string | null
+          envelope_to?: string | null
+          error_message?: string | null
+          header_from?: string | null
+          header_from_name?: string | null
+          header_to?: string[]
+          hop_count?: number
+          html_body?: string | null
+          id?: string
+          in_reply_to?: string | null
+          is_forwarded_capture?: boolean
+          local_sync_status?: string
+          mailbox_id: string
+          matched_trust_level?: string | null
+          precedence?: string | null
+          quarantine_reason?: string | null
+          raw_auth_results?: string | null
+          received_at?: string | null
+          references_ids?: string[]
+          reply_to?: string | null
+          rfc_message_id?: string | null
+          sensory_memory_ids?: string[]
+          sent_at?: string | null
+          spf_status?: string
+          status: string
+          subject?: string
+          text_body?: string
+          thread_id: string
+          untrusted_origin?: boolean
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          agent_id?: string
+          approved_at?: string | null
+          approved_version_hash?: string | null
+          attachment_refs?: NonNullable<Json>
+          auto_submitted?: string | null
+          created_at?: string
+          delivery_metadata?: NonNullable<Json>
+          direction?: string
+          dkim_status?: string
+          dmarc_status?: string
+          engram_ids?: string[]
+          envelope_from?: string | null
+          envelope_to?: string | null
+          error_message?: string | null
+          header_from?: string | null
+          header_from_name?: string | null
+          header_to?: string[]
+          hop_count?: number
+          html_body?: string | null
+          id?: string
+          in_reply_to?: string | null
+          is_forwarded_capture?: boolean
+          local_sync_status?: string
+          mailbox_id?: string
+          matched_trust_level?: string | null
+          precedence?: string | null
+          quarantine_reason?: string | null
+          raw_auth_results?: string | null
+          received_at?: string | null
+          references_ids?: string[]
+          reply_to?: string | null
+          rfc_message_id?: string | null
+          sensory_memory_ids?: string[]
+          sent_at?: string | null
+          spf_status?: string
+          status?: string
+          subject?: string
+          text_body?: string
+          thread_id?: string
+          untrusted_origin?: boolean
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "mind_mail_messages_mailbox_id_user_id_fkey"
+            columns: ["mailbox_id", "user_id"]
+            isOneToOne: false
+            referencedRelation: "mind_mailboxes"
+            referencedColumns: ["id", "user_id"]
+          },
+          {
+            foreignKeyName: "mind_mail_messages_thread_id_user_id_fkey"
+            columns: ["thread_id", "user_id"]
+            isOneToOne: false
+            referencedRelation: "mind_mail_threads"
+            referencedColumns: ["id", "user_id"]
+          },
+          {
+            foreignKeyName: "mind_mail_messages_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["user_id"]
+          },
+        ]
+      }
+      mind_mail_threads: {
+        Row: {
+          agent_id: string
+          created_at: string
+          has_pending_draft: boolean
+          has_quarantined: boolean
+          has_received: boolean
+          has_sent: boolean
+          id: string
+          is_archived: boolean
+          last_message_at: string
+          mailbox_id: string
+          message_count: number
+          normalized_subject: string
+          participant_emails: string[]
+          root_message_id: string | null
+          subject: string
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          agent_id?: string
+          created_at?: string
+          has_pending_draft?: boolean
+          has_quarantined?: boolean
+          has_received?: boolean
+          has_sent?: boolean
+          id?: string
+          is_archived?: boolean
+          last_message_at?: string
+          mailbox_id: string
+          message_count?: number
+          normalized_subject?: string
+          participant_emails?: string[]
+          root_message_id?: string | null
+          subject?: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          agent_id?: string
+          created_at?: string
+          has_pending_draft?: boolean
+          has_quarantined?: boolean
+          has_received?: boolean
+          has_sent?: boolean
+          id?: string
+          is_archived?: boolean
+          last_message_at?: string
+          mailbox_id?: string
+          message_count?: number
+          normalized_subject?: string
+          participant_emails?: string[]
+          root_message_id?: string | null
+          subject?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "mind_mail_threads_mailbox_id_user_id_fkey"
+            columns: ["mailbox_id", "user_id"]
+            isOneToOne: false
+            referencedRelation: "mind_mailboxes"
+            referencedColumns: ["id", "user_id"]
+          },
+          {
+            foreignKeyName: "mind_mail_threads_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["user_id"]
+          },
+        ]
+      }
+      mind_mailboxes: {
+        Row: {
+          agent_id: string
+          auto_ingest_forwarded: boolean
+          canonical_local_part: string
+          created_at: string
+          daily_send_cap: number
+          display_name: string
+          domain: string
+          id: string
+          inbound_policy: string
+          local_part: string
+          outbound_policy: string
+          status: string
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          agent_id?: string
+          auto_ingest_forwarded?: boolean
+          canonical_local_part: string
+          created_at?: string
+          daily_send_cap?: number
+          display_name: string
+          domain?: string
+          id?: string
+          inbound_policy?: string
+          local_part: string
+          outbound_policy?: string
+          status?: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          agent_id?: string
+          auto_ingest_forwarded?: boolean
+          canonical_local_part?: string
+          created_at?: string
+          daily_send_cap?: number
+          display_name?: string
+          domain?: string
+          id?: string
+          inbound_policy?: string
+          local_part?: string
+          outbound_policy?: string
+          status?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "mind_mailboxes_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["user_id"]
           },
         ]
       }
@@ -5706,6 +7968,63 @@ export type Database = {
           },
         ]
       }
+      personal_capture_tokens: {
+        Row: {
+          agent_id: string
+          allow_quick_ask: boolean
+          created_at: string
+          expires_at: string | null
+          id: string
+          label: string
+          last_used_at: string | null
+          revoked_at: string | null
+          scopes: string[]
+          token_hash: string
+          token_prefix: string
+          usage_count: number
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          agent_id?: string
+          allow_quick_ask?: boolean
+          created_at?: string
+          expires_at?: string | null
+          id?: string
+          label?: string
+          last_used_at?: string | null
+          revoked_at?: string | null
+          scopes?: string[]
+          token_hash: string
+          token_prefix: string
+          usage_count?: number
+          user_id: string
+        }
+        Update: {
+          agent_id?: string
+          allow_quick_ask?: boolean
+          created_at?: string
+          expires_at?: string | null
+          id?: string
+          label?: string
+          last_used_at?: string | null
+          revoked_at?: string | null
+          scopes?: string[]
+          token_hash?: string
+          token_prefix?: string
+          usage_count?: number
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "personal_capture_tokens_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["user_id"]
+          },
+        ]
+      }
       profile_chat_messages: {
         Row: {
           chat_id: string
@@ -6113,6 +8432,135 @@ export type Database = {
         }
         Relationships: []
       }
+      publishing_destinations: {
+        Row: {
+          config: NonNullable<Json>
+          connection_id: string | null
+          created_at: string
+          id: string
+          label: string
+          provider: string
+          site_url: string | null
+          status: string
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          config?: NonNullable<Json>
+          connection_id?: string | null
+          created_at?: string
+          id?: string
+          label: string
+          provider: string
+          site_url?: string | null
+          status?: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          config?: NonNullable<Json>
+          connection_id?: string | null
+          created_at?: string
+          id?: string
+          label?: string
+          provider?: string
+          site_url?: string | null
+          status?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "publishing_destinations_connection_id_fkey"
+            columns: ["connection_id"]
+            isOneToOne: false
+            referencedRelation: "external_connections"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "publishing_destinations_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["user_id"]
+          },
+        ]
+      }
+      quick_capture_items: {
+        Row: {
+          agent_id: string
+          attachment_id: string | null
+          created_at: string
+          engram_id: string | null
+          id: string
+          local_sync_status: string
+          mode: string
+          reply_text: string | null
+          sensory_memory_id: string | null
+          source_url: string | null
+          tags: string[]
+          text_body: string | null
+          token_id: string | null
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          agent_id?: string
+          attachment_id?: string | null
+          created_at?: string
+          engram_id?: string | null
+          id?: string
+          local_sync_status?: string
+          mode?: string
+          reply_text?: string | null
+          sensory_memory_id?: string | null
+          source_url?: string | null
+          tags?: string[]
+          text_body?: string | null
+          token_id?: string | null
+          user_id: string
+        }
+        Update: {
+          agent_id?: string
+          attachment_id?: string | null
+          created_at?: string
+          engram_id?: string | null
+          id?: string
+          local_sync_status?: string
+          mode?: string
+          reply_text?: string | null
+          sensory_memory_id?: string | null
+          source_url?: string | null
+          tags?: string[]
+          text_body?: string | null
+          token_id?: string | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "quick_capture_items_attachment_id_fkey"
+            columns: ["attachment_id"]
+            isOneToOne: false
+            referencedRelation: "chat_attachments"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "quick_capture_items_token_id_fkey"
+            columns: ["token_id"]
+            isOneToOne: false
+            referencedRelation: "personal_capture_tokens"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "quick_capture_items_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["user_id"]
+          },
+        ]
+      }
       research_evidence_cards: {
         Row: {
           access_plan: NonNullable<Json>
@@ -6228,6 +8676,60 @@ export type Database = {
           },
         ]
       }
+      rhythm_preferences: {
+        Row: {
+          agent_id: string
+          evening_enabled: boolean
+          evening_hour: number
+          ics_feed_urls: NonNullable<Json>
+          include_calendar: boolean
+          include_mail: boolean
+          include_tasks: boolean
+          morning_enabled: boolean
+          morning_hour: number
+          timezone: string
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          agent_id?: string
+          evening_enabled?: boolean
+          evening_hour?: number
+          ics_feed_urls?: NonNullable<Json>
+          include_calendar?: boolean
+          include_mail?: boolean
+          include_tasks?: boolean
+          morning_enabled?: boolean
+          morning_hour?: number
+          timezone?: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          agent_id?: string
+          evening_enabled?: boolean
+          evening_hour?: number
+          ics_feed_urls?: NonNullable<Json>
+          include_calendar?: boolean
+          include_mail?: boolean
+          include_tasks?: boolean
+          morning_enabled?: boolean
+          morning_hour?: number
+          timezone?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "rhythm_preferences_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["user_id"]
+          },
+        ]
+      }
       scheduled_tasks: {
         Row: {
           agent_id: string
@@ -6291,6 +8793,117 @@ export type Database = {
             columns: ["target_thread_id"]
             isOneToOne: false
             referencedRelation: "threads"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      sensory_memories: {
+        Row: {
+          accessibility: number
+          agent_id: string
+          attachment_id: string | null
+          byte_size: number | null
+          created_at: string
+          duration_seconds: number | null
+          embedding: string | null
+          embedding_model: string | null
+          emotional_tone: string | null
+          height: number | null
+          id: string
+          last_accessed_at: string | null
+          metadata: NonNullable<Json>
+          mime_type: string
+          modality: string
+          perceptual_summary: string
+          sensory_tags: string[]
+          sha256: string | null
+          source_kind: string
+          source_message_id: string | null
+          source_ref: string | null
+          source_thread_id: string | null
+          storage_bucket: string
+          storage_path: string
+          strength: number
+          thumbnail_path: string | null
+          transcript: string | null
+          untrusted_origin: boolean
+          updated_at: string
+          user_id: string
+          width: number | null
+        }
+        ComputedFields: never
+        Insert: {
+          accessibility?: number
+          agent_id: string
+          attachment_id?: string | null
+          byte_size?: number | null
+          created_at?: string
+          duration_seconds?: number | null
+          embedding?: string | null
+          embedding_model?: string | null
+          emotional_tone?: string | null
+          height?: number | null
+          id?: string
+          last_accessed_at?: string | null
+          metadata?: NonNullable<Json>
+          mime_type: string
+          modality: string
+          perceptual_summary?: string
+          sensory_tags?: string[]
+          sha256?: string | null
+          source_kind?: string
+          source_message_id?: string | null
+          source_ref?: string | null
+          source_thread_id?: string | null
+          storage_bucket: string
+          storage_path: string
+          strength?: number
+          thumbnail_path?: string | null
+          transcript?: string | null
+          untrusted_origin?: boolean
+          updated_at?: string
+          user_id: string
+          width?: number | null
+        }
+        Update: {
+          accessibility?: number
+          agent_id?: string
+          attachment_id?: string | null
+          byte_size?: number | null
+          created_at?: string
+          duration_seconds?: number | null
+          embedding?: string | null
+          embedding_model?: string | null
+          emotional_tone?: string | null
+          height?: number | null
+          id?: string
+          last_accessed_at?: string | null
+          metadata?: NonNullable<Json>
+          mime_type?: string
+          modality?: string
+          perceptual_summary?: string
+          sensory_tags?: string[]
+          sha256?: string | null
+          source_kind?: string
+          source_message_id?: string | null
+          source_ref?: string | null
+          source_thread_id?: string | null
+          storage_bucket?: string
+          storage_path?: string
+          strength?: number
+          thumbnail_path?: string | null
+          transcript?: string | null
+          untrusted_origin?: boolean
+          updated_at?: string
+          user_id?: string
+          width?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "sensory_memories_attachment_id_fkey"
+            columns: ["attachment_id"]
+            isOneToOne: false
+            referencedRelation: "chat_attachments"
             referencedColumns: ["id"]
           },
         ]
@@ -6461,6 +9074,147 @@ export type Database = {
           reason?: string
         }
         Relationships: []
+      }
+      taste_items: {
+        Row: {
+          agent_id: string
+          artwork_url: string | null
+          consumed_at: string | null
+          created_at: string
+          creator: string | null
+          duration_seconds: number | null
+          external_id: string
+          id: string
+          media_type: string
+          metadata: NonNullable<Json>
+          provider: string
+          source_id: string
+          taste_tags: string[]
+          title: string
+          url: string | null
+          user_id: string
+          user_note: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          agent_id?: string
+          artwork_url?: string | null
+          consumed_at?: string | null
+          created_at?: string
+          creator?: string | null
+          duration_seconds?: number | null
+          external_id: string
+          id?: string
+          media_type: string
+          metadata?: NonNullable<Json>
+          provider: string
+          source_id: string
+          taste_tags?: string[]
+          title: string
+          url?: string | null
+          user_id: string
+          user_note?: string | null
+        }
+        Update: {
+          agent_id?: string
+          artwork_url?: string | null
+          consumed_at?: string | null
+          created_at?: string
+          creator?: string | null
+          duration_seconds?: number | null
+          external_id?: string
+          id?: string
+          media_type?: string
+          metadata?: NonNullable<Json>
+          provider?: string
+          source_id?: string
+          taste_tags?: string[]
+          title?: string
+          url?: string | null
+          user_id?: string
+          user_note?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "taste_items_source_id_fkey"
+            columns: ["source_id"]
+            isOneToOne: false
+            referencedRelation: "taste_sources"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "taste_items_source_owner_fkey"
+            columns: ["source_id", "user_id"]
+            isOneToOne: false
+            referencedRelation: "taste_sources"
+            referencedColumns: ["id", "user_id"]
+          },
+          {
+            foreignKeyName: "taste_items_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["user_id"]
+          },
+        ]
+      }
+      taste_sources: {
+        Row: {
+          agent_id: string
+          config: NonNullable<Json>
+          connection_id: string | null
+          created_at: string
+          id: string
+          label: string
+          last_synced_at: string | null
+          provider: string
+          sync_enabled: boolean
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          agent_id?: string
+          config?: NonNullable<Json>
+          connection_id?: string | null
+          created_at?: string
+          id?: string
+          label: string
+          last_synced_at?: string | null
+          provider: string
+          sync_enabled?: boolean
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          agent_id?: string
+          config?: NonNullable<Json>
+          connection_id?: string | null
+          created_at?: string
+          id?: string
+          label?: string
+          last_synced_at?: string | null
+          provider?: string
+          sync_enabled?: boolean
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "taste_sources_connection_id_fkey"
+            columns: ["connection_id"]
+            isOneToOne: false
+            referencedRelation: "external_connections"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "taste_sources_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["user_id"]
+          },
+        ]
       }
       thought_initiations: {
         Row: {
@@ -6711,6 +9465,48 @@ export type Database = {
         }
         Relationships: []
       }
+      untrusted_session_taints: {
+        Row: {
+          agent_id: string
+          expires_at: string
+          id: string
+          session_key: string
+          source_kind: string
+          source_ref: string | null
+          tainted_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          agent_id?: string
+          expires_at?: string
+          id?: string
+          session_key?: string
+          source_kind: string
+          source_ref?: string | null
+          tainted_at?: string
+          user_id: string
+        }
+        Update: {
+          agent_id?: string
+          expires_at?: string
+          id?: string
+          session_key?: string
+          source_kind?: string
+          source_ref?: string | null
+          tainted_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "untrusted_session_taints_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["user_id"]
+          },
+        ]
+      }
       user_api_keys: {
         Row: {
           created_at: string
@@ -6875,6 +9671,86 @@ export type Database = {
           voice_model?: string | null
         }
         Relationships: []
+      }
+      vault_documents: {
+        Row: {
+          agent_id: string
+          content_sha256: string
+          deleted_at: string | null
+          engram_ids: string[]
+          excerpt: string | null
+          external_doc_id: string
+          id: string
+          path_or_folder: string | null
+          source_updated_at: string | null
+          synced_at: string
+          tags: string[]
+          title: string
+          untrusted_shared: boolean
+          user_id: string
+          vault_id: string
+          wikilinks: string[]
+        }
+        ComputedFields: never
+        Insert: {
+          agent_id?: string
+          content_sha256: string
+          deleted_at?: string | null
+          engram_ids?: string[]
+          excerpt?: string | null
+          external_doc_id: string
+          id?: string
+          path_or_folder?: string | null
+          source_updated_at?: string | null
+          synced_at?: string
+          tags?: string[]
+          title: string
+          untrusted_shared?: boolean
+          user_id: string
+          vault_id: string
+          wikilinks?: string[]
+        }
+        Update: {
+          agent_id?: string
+          content_sha256?: string
+          deleted_at?: string | null
+          engram_ids?: string[]
+          excerpt?: string | null
+          external_doc_id?: string
+          id?: string
+          path_or_folder?: string | null
+          source_updated_at?: string | null
+          synced_at?: string
+          tags?: string[]
+          title?: string
+          untrusted_shared?: boolean
+          user_id?: string
+          vault_id?: string
+          wikilinks?: string[]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "vault_documents_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["user_id"]
+          },
+          {
+            foreignKeyName: "vault_documents_vault_id_fkey"
+            columns: ["vault_id"]
+            isOneToOne: false
+            referencedRelation: "knowledge_vaults"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "vault_documents_vault_id_user_id_fkey"
+            columns: ["vault_id", "user_id"]
+            isOneToOne: false
+            referencedRelation: "knowledge_vaults"
+            referencedColumns: ["id", "user_id"]
+          },
+        ]
       }
     }
     Views: {
@@ -7115,6 +9991,84 @@ export type Database = {
         Args: { p_user_id: string }
         Returns: number
       }
+      claim_due_circle_cadences: {
+        Args: { p_limit?: number }
+        Returns: {
+          cadence_enabled: boolean
+          cadence_expr: string | null
+          charter: string
+          created_at: string
+          current_session_id: string | null
+          lease_until: string | null
+          max_cadence_turns: number
+          next_session_at: string | null
+          room_id: string
+          studio_preset: string | null
+          updated_at: string
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "circle_profiles"
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
+      claim_due_craft_projects: {
+        Args: { p_limit?: number }
+        Returns: {
+          agent_id: string
+          brief: string
+          created_at: string
+          current_milestone_index: number
+          daily_steps_date: string | null
+          daily_steps_used: number
+          id: string
+          kind: string
+          lease_until: string | null
+          max_daily_steps: number
+          max_total_steps: number
+          next_work_at: string | null
+          notify_on_complete: boolean
+          notify_on_milestone: boolean
+          project_id: string | null
+          status: string
+          steps_completed: number
+          target_days: number
+          thread_id: string | null
+          title: string
+          updated_at: string
+          user_id: string
+          working_state: NonNullable<Json>
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "craft_projects"
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
+      claim_due_taste_sources: {
+        Args: { p_limit?: number; p_min_interval_minutes?: number }
+        Returns: {
+          agent_id: string
+          config: NonNullable<Json>
+          connection_id: string | null
+          created_at: string
+          id: string
+          label: string
+          last_synced_at: string | null
+          provider: string
+          sync_enabled: boolean
+          updated_at: string
+          user_id: string
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "taste_sources"
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
       cleanup_daily_usage: { Args: Record<PropertyKey, never>; Returns: number }
       cleanup_idempotency_keys: {
         Args: Record<PropertyKey, never>
@@ -7131,6 +10085,183 @@ export type Database = {
           total_engrams: number
         }[]
       }
+      commons_article: {
+        Args: { for_review: boolean; input: Json }
+        Returns: Json
+      }
+      commons_article_base: {
+        Args: { for_review: boolean; input: Json }
+        Returns: Json
+      }
+      commons_edition_approved: {
+        Args: {
+          e: Omit<
+            Database["public"]["Tables"]["commons_room_editions"]["Row"],
+            Database["public"]["Tables"]["commons_room_editions"]["ComputedFields"]
+          >
+          participant: string
+        }
+        Returns: boolean
+      }
+      commons_edition_editors: { Args: { room_id: string }; Returns: string[] }
+      commons_edition_hash: {
+        Args: {
+          draft: Omit<
+            Database["public"]["Tables"]["commons_conversation_events"]["Row"],
+            Database["public"]["Tables"]["commons_conversation_events"]["ComputedFields"]
+          >
+          policy: string
+          projection: Json
+        }
+        Returns: string
+      }
+      commons_edition_source: { Args: { ref: Json }; Returns: Json }
+      commons_edition_spec: {
+        Args: {
+          attribution: Json
+          credits: Json
+          publisher: string
+          room_id: string
+        }
+        Returns: Json
+      }
+      commons_edition_state: {
+        Args: { draft_key: number; room_id: string }
+        Returns: Json
+      }
+      commons_edition_state_for_viewer: {
+        Args: { draft_key: number; room_id: string; viewer_user_id: string }
+        Returns: Json
+      }
+      commons_idea_map: { Args: { work_id: string }; Returns: Json }
+      commons_idea_trail: {
+        Args: {
+          cursor_id: string
+          cursor_time: string
+          page_size: number
+          work_id: string
+        }
+        Returns: Json
+      }
+      commons_inbox: {
+        Args: {
+          p_agent_id: string
+          p_client_id: string
+          p_request: Json
+          p_user_id: string
+        }
+        Returns: Json
+      }
+      commons_inbox_apps: { Args: { account: string }; Returns: Json }
+      commons_inbox_base: {
+        Args: {
+          p_agent_id: string
+          p_client_id: string
+          p_request: Json
+          p_user_id: string
+        }
+        Returns: Json
+      }
+      commons_inbox_can_reach: {
+        Args: { recipient: string; sender: string }
+        Returns: boolean
+      }
+      commons_inbox_can_restart: {
+        Args: { actor: string; prior_id: string }
+        Returns: boolean
+      }
+      commons_inbox_cards: {
+        Args: { actor: string; focus_id: string; page_offset: number }
+        Returns: Json
+      }
+      commons_inbox_event: {
+        Args: {
+          e: Omit<
+            Database["public"]["Tables"]["commons_conversation_events"]["Row"],
+            Database["public"]["Tables"]["commons_conversation_events"]["ComputedFields"]
+          >
+        }
+        Returns: Json
+      }
+      commons_inbox_follows: {
+        Args: {
+          person: Omit<
+            Database["public"]["Tables"]["commons_profiles"]["Row"],
+            Database["public"]["Tables"]["commons_profiles"]["ComputedFields"]
+          >
+          target_id: string
+        }
+        Returns: boolean
+      }
+      commons_inbox_invite: {
+        Args: { actor: string; room_id: string; targets: string[] }
+        Returns: undefined
+      }
+      commons_inbox_person: {
+        Args: {
+          p: Omit<
+            Database["public"]["Tables"]["commons_profiles"]["Row"],
+            Database["public"]["Tables"]["commons_profiles"]["ComputedFields"]
+          >
+        }
+        Returns: Json
+      }
+      commons_inbox_read: {
+        Args: { actor: string; before_id: number; focus_id: string }
+        Returns: Json
+      }
+      commons_inbox_source: { Args: { ref: Json }; Returns: Json }
+      commons_increment_skill_adoption: {
+        Args: { p_package_id: string }
+        Returns: number
+      }
+      commons_library: {
+        Args: {
+          category: string
+          cursor_id: string
+          cursor_time: string
+          page_size: number
+          q: string
+          subject: string
+        }
+        Returns: Json
+      }
+      commons_library_base: {
+        Args: {
+          category: string
+          cursor_id: string
+          cursor_time: string
+          page_size: number
+          q: string
+          subject: string
+        }
+        Returns: Json
+      }
+      commons_mind_is_tainted: {
+        Args: { p_agent_id: string; p_user_id: string }
+        Returns: boolean
+      }
+      commons_release_edition: {
+        Args: {
+          draft: Omit<
+            Database["public"]["Tables"]["commons_conversation_events"]["Row"],
+            Database["public"]["Tables"]["commons_conversation_events"]["ComputedFields"]
+          >
+          e: Omit<
+            Database["public"]["Tables"]["commons_room_editions"]["Row"],
+            Database["public"]["Tables"]["commons_room_editions"]["ComputedFields"]
+          >
+        }
+        Returns: undefined
+      }
+      commons_room_allows: {
+        Args: { person: string; room_id: string }
+        Returns: boolean
+      }
+      commons_room_invitation: {
+        Args: { actor: string; token: string }
+        Returns: Json
+      }
       current_user_token_gate_email_bypass: {
         Args: Record<PropertyKey, never>
         Returns: boolean
@@ -7139,6 +10270,32 @@ export type Database = {
       delete_user_api_key: {
         Args: Record<PropertyKey, never>
         Returns: undefined
+      }
+      external_oauth_state: {
+        Args: {
+          p_action: string
+          p_binding_hash?: string
+          p_expires?: string
+          p_payload?: string
+          p_pkce_challenge?: string
+          p_provider?: string
+          p_state_hash?: string
+          p_ticket_hash?: string
+          p_user?: string
+        }
+        Returns: Json
+      }
+      external_secret: {
+        Args: {
+          p_action: string
+          p_id: string
+          p_lease?: string
+          p_metadata?: Json
+          p_secret?: string
+          p_user: string
+          p_version?: number
+        }
+        Returns: Json
       }
       get_app_config: { Args: { config_key: string }; Returns: string }
       has_active_subscription: {
@@ -7271,6 +10428,73 @@ export type Database = {
           tags: string[]
         }[]
       }
+      match_sensory_memories_vector: {
+        Args: {
+          match_count?: number
+          min_strength?: number
+          p_agent_id?: string
+          p_modalities?: string[]
+          p_user_id?: string
+          query_embedding: string
+        }
+        Returns: {
+          accessibility: number
+          agent_id: string
+          attachment_id: string
+          byte_size: number
+          created_at: string
+          duration_seconds: number
+          emotional_tone: string
+          height: number
+          id: string
+          last_accessed_at: string
+          metadata: Json
+          mime_type: string
+          modality: string
+          perceptual_summary: string
+          sensory_tags: string[]
+          sha256: string
+          similarity: number
+          source_kind: string
+          source_message_id: string
+          source_ref: string
+          source_thread_id: string
+          storage_bucket: string
+          storage_path: string
+          strength: number
+          thumbnail_path: string
+          transcript: string
+          untrusted_origin: boolean
+          updated_at: string
+          user_id: string
+          width: number
+        }[]
+      }
+      messaging_channel_credential: {
+        Args: {
+          p_action: string
+          p_link_id: string
+          p_secret?: string
+          p_user: string
+          p_version?: number
+        }
+        Returns: Json
+      }
+      messaging_consume_pair_code: {
+        Args: {
+          p_code_hash: string
+          p_external_account_id: string
+          p_external_channel_id?: string
+          p_external_username?: string
+          p_external_workspace_id?: string
+          p_platform: string
+        }
+        Returns: Json
+      }
+      mind_mail_record_webhook_nonce: {
+        Args: { p_nonce_hash: string; p_ttl_seconds?: number }
+        Returns: boolean
+      }
       mnemos_belief_is_legacy_pollution: {
         Args: { p_content: string; p_source: string }
         Returns: boolean
@@ -7394,6 +10618,21 @@ export type Database = {
         Returns: undefined
       }
       save_user_api_key: { Args: { p_key: string }; Returns: undefined }
+      touch_personal_capture_token: {
+        Args: { p_token_hash: string }
+        Returns: {
+          agent_id: string
+          allow_quick_ask: boolean
+          expires_at: string
+          id: string
+          label: string
+          revoked_at: string
+          scopes: string[]
+          token_prefix: string
+          usage_count: number
+          user_id: string
+        }[]
+      }
     }
     Enums: {
       app_role: "admin" | "moderator" | "user"
