@@ -6,14 +6,14 @@ export type CompanionMarkMode = 'dust' | 'orb';
 const MARK_MODE_STORAGE_KEY = 'polyphonic:companion-mark-mode';
 
 function readInitialMarkMode(): CompanionMarkMode {
-  if (typeof window === 'undefined') return 'dust';
+  if (typeof window === 'undefined') return 'orb';
   try {
     const raw = window.localStorage.getItem(MARK_MODE_STORAGE_KEY);
     if (raw === 'orb' || raw === 'dust') return raw;
   } catch {
     // Ignore storage read errors in restricted contexts.
   }
-  return 'dust';
+  return 'orb';
 }
 
 export interface ExpandedMindSession {

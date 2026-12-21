@@ -345,7 +345,7 @@
     0 12px 32px -8px hsl(var(--mn-ink) / 0.14);
 }
 
-/* ── The Unified One-Card Surface (shadow-only in dark) ──────────────── */
+/* ── The Unified One-Card Surface (quiet obsidian sheet in pitch-black L-frame) ─ */
 :root[data-luca-shell] .poly-one-card {
   position: relative;
   display: flex;
@@ -355,25 +355,19 @@
   border-radius: var(--r-card);
   overflow: hidden;
   background-color: hsl(var(--mn-surface));
-  background-image: var(--mn-card-finish, none);
-  background-attachment: fixed;
-  background-position: 0 0;
-  background-size: 256px 256px;
-  box-shadow:
-    0 1px 2px rgb(0 0 0 / 0.14),
-    0 8px 24px rgb(0 0 0 / 0.12);
+  background-image: none;
+  border: 1px solid hsl(var(--mn-ink) / 0.042);
+  box-shadow: inset 0 1px 0 hsl(var(--mn-ink) / 0.032);
   z-index: 1;
 }
 
-/* Shadow-only dark one-card: NO lit top hairline, NO inset border, NO ::after bar */
 :root[data-luca-shell].dark .poly-one-card {
-  box-shadow:
-    0 1px 2px rgb(0 0 0 / 0.14),
-    0 8px 24px rgb(0 0 0 / 0.12);
+  border: 1px solid hsl(var(--mn-ink) / 0.042);
+  box-shadow: inset 0 1px 0 hsl(var(--mn-ink) / 0.032);
 }
 
-/* Daylight: zero outlines, shadow carried by shared .poly-shell-shadows layer */
 :root[data-luca-shell]:not(.dark) .poly-one-card {
+  border: 1px solid hsl(var(--mn-ink) / 0.06);
   box-shadow: none;
 }
 
@@ -611,25 +605,29 @@
   flex-direction: column;
   width: var(--luca-frame-rail);
   height: 100%;
-  background: rgb(0 0 0 / 0.2);
+  background: hsl(var(--mn-recess));
 }
 
 :root[data-luca-shell]:not(.dark) .poly-rail-inner {
-  background: hsl(var(--mn-recess) / 0.15);
+  background: color-mix(in srgb, hsl(var(--mn-recess)) 38%, hsl(var(--mn-surface)));
 }
 
 :root[data-luca-shell] .poly-rail-slot[data-peek="true"] .poly-rail-inner {
   background: transparent;
 }
 
-/* Crisp 0.5px inset hairline separating the rail from main content */
+/* Subtle inset hairline separating the rail from main content */
 :root[data-luca-shell] .poly-rail-inner::after {
   content: "";
   position: absolute;
   inset: 0;
   pointer-events: none;
-  box-shadow: inset -0.5px 0 0 hsl(var(--mn-ink) / 0.08);
+  box-shadow: inset -1px 0 0 hsl(var(--mn-ink) / 0.052);
   z-index: 40;
+}
+
+:root[data-luca-shell]:not(.dark) .poly-rail-inner::after {
+  box-shadow: inset -1px 0 0 hsl(var(--mn-ink) / 0.065);
 }
 
 /* While peeking: strip rail tone wash AND hairline (it is a card of its own) */
@@ -1477,7 +1475,7 @@
   background: var(--red-accent);
 }
 
-/* ── Main Stage Inside One-Card (0.5px inner corner clip) ────────────── */
+/* ── Main Stage Inside One-Card ──────────────────────────────────────── */
 :root[data-luca-shell] .poly-stage {
   position: relative;
   display: flex;
@@ -1487,14 +1485,14 @@
   min-height: 0;
   overflow: hidden;
   background: transparent;
-  clip-path: inset(0.5px round 0 calc(var(--radius) - 0.5px) calc(var(--radius) - 0.5px) 0);
+  clip-path: none;
 }
 
 :root[data-luca-shell] .poly-shell[data-rail-open="false"] .poly-stage {
-  clip-path: inset(0.5px round calc(var(--radius) - 0.5px));
+  clip-path: none;
 }
 
-/* Detached right card (4px gap beside main one-card — flat shadow-only elevation) */
+/* Detached right card (4px gap beside main one-card — matching quiet obsidian bevel) */
 :root[data-luca-shell] .poly-right-card {
   position: relative;
   display: flex;
@@ -1505,21 +1503,16 @@
   border-radius: var(--luca-card-radius);
   overflow: hidden;
   background-color: hsl(var(--mn-surface));
-  background-image: var(--mn-card-finish, none);
-  background-attachment: fixed;
-  background-position: 0 0;
-  background-size: 256px 256px;
-  box-shadow:
-    0 1px 2px rgb(0 0 0 / 0.25),
-    0 18px 44px rgb(0 0 0 / 0.32);
+  background-image: none;
+  border: 1px solid hsl(var(--mn-ink) / 0.042);
+  box-shadow: inset 0 1px 0 hsl(var(--mn-ink) / 0.032);
   z-index: 2;
   animation: polyRightCardIn 240ms var(--motion-ease-drawer) both;
 }
 
 :root[data-luca-shell]:not(.dark) .poly-right-card {
-  box-shadow:
-    0 1px 2px hsl(var(--mn-ink) / 0.06),
-    0 12px 32px -8px hsl(var(--mn-ink) / 0.14);
+  border: 1px solid hsl(var(--mn-ink) / 0.06);
+  box-shadow: none;
 }
 
 @keyframes polyRightCardIn {
@@ -1915,6 +1908,7 @@
   }
   :root[data-luca-shell] .poly-shell[data-mobile="true"] .poly-one-card {
     border-radius: 0;
+    border: 0;
     box-shadow: none;
   }
   :root[data-luca-shell] .poly-shell[data-mobile="true"] .poly-stage {

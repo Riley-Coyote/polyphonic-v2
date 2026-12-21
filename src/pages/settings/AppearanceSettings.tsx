@@ -133,8 +133,8 @@ export function MiniCardPreview({
           display: 'grid',
           gridTemplateColumns: '26px 1fr',
           overflow: 'hidden',
-          border: isDesktopShell ? 'none' : `0.5px solid ${ink}18`,
-          boxShadow: isDesktopShell ? '0 1px 3px rgb(0 0 0 / 0.14)' : undefined,
+          border: `1px solid ${ink}12`,
+          boxShadow: isDesktopShell ? 'none' : undefined,
         }}
       >
         <div style={{ borderRight: `0.5px solid ${ink}16`, padding: '7px 5px', display: 'flex', flexDirection: 'column', gap: 4 }}>
@@ -442,8 +442,8 @@ export default function AppearanceSettings() {
               <div className="set-row-control">
                 <SegTrack aria-label="Chat header emblem">
                   {([
-                    { id: 'dust', label: 'Synaptic lens' },
                     { id: 'orb', label: 'Fluid ink' },
+                    { id: 'dust', label: 'Synaptic lens' },
                   ] as Array<{ id: CompanionMarkMode; label: string }>).map((opt) => {
                     const active = companionMarkMode === opt.id;
                     return (

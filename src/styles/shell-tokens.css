@@ -6,35 +6,34 @@
  * ========================================================================== */
 
 :root[data-luca-shell] {
-  /* Default Black bare HSL triplets (overridden live by themeStore) — pure achromatic matte black */
+  /* Default Black bare HSL triplets (overridden live by themeStore) — pitch-black L-frame + obsidian */
   --mn-floor: 0 0% 0%;
-  --mn-recess: 0 0% 0%;
-  --mn-surface: 0 0% 1.6%;
-  --mn-raised: 0 0% 4.3%;
-  --mn-hover: 0 0% 6.7%;
-  --mn-glass: 0 0% 0%;
-  --mn-border: 0 0% 10%;
-  --mn-border-strong: 0 0% 15%;
-  --mn-ink: 0 0% 93.5%;
-  --mn-ink-muted: 0 0% 71%;
-  --mn-ink-faint: 0 0% 53.5%;
-  --mn-ink-ghost: 0 0% 38.7%;
-  --mn-focus: 0 0% 53.5%;
+  --mn-recess: 0 0% 4.3%;
+  --mn-surface: 0 0% 2.35%;
+  --mn-raised: 0 0% 7.1%;
+  --mn-hover: 0 0% 9.4%;
+  --mn-glass: 0 0% 5.1%;
+  --mn-border: 0 0% 11%;
+  --mn-border-strong: 0 0% 17%;
+  --mn-ink: 0 0% 94.5%;
+  --mn-ink-muted: 0 0% 69%;
+  --mn-ink-faint: 0 0% 50%;
+  --mn-ink-ghost: 0 0% 36%;
+  --mn-focus: 0 0% 55%;
 
   /* Action blue & quiet unread slate */
   --mn-act: 210.1 100% 52%;
   --mn-signal: 214 45% 61%;
   --mn-control: color-mix(in srgb, hsl(var(--mn-ink-faint)) 50%, hsl(var(--mn-ink-ghost)));
 
-  /* Bead-blasted dark card grain — fixed window origin so cards, veils &
-   * composer edge register seamlessly without double-inking. */
-  --mn-card-finish: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='256' height='256'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 1 0'/%3E%3C/filter%3E%3Crect width='256' height='256' filter='url(%23n)' opacity='0.025'/%3E%3C/svg%3E");
+  /* Pure flat matte canvas — zero noise veil so #000000 stays crisp true black */
+  --mn-card-finish: none;
 
-  /* Theme-agnostic alpha-ink plates — tight ultra-dark stepping on Black */
-  --mn-plate: hsl(var(--mn-ink) / 0.028);
-  --mn-plate-hover: hsl(var(--mn-ink) / 0.045);
-  --mn-plate-strong: hsl(var(--mn-ink) / 0.044);
-  --mn-plate-strong-hover: hsl(var(--mn-ink) / 0.064);
+  /* Clean borderless-first matte plates stepped cleanly off pure black */
+  --mn-plate: hsl(var(--mn-ink) / 0.045);
+  --mn-plate-hover: hsl(var(--mn-ink) / 0.075);
+  --mn-plate-strong: hsl(var(--mn-raised));
+  --mn-plate-strong-hover: hsl(var(--mn-hover));
   --mn-lit-edge: none;
   --mn-contact-shadow: 0 1px 2px rgb(0 0 0 / 0.28);
   --mn-card-edge:
@@ -42,12 +41,12 @@
     0 12px 32px -6px rgb(0 0 0 / 0.42);
 
   /* Grouped PlacePage plate grammar */
-  --luca-plate-fill: hsl(var(--mn-ink) / 0.018);
-  --luca-plate-hover: hsl(var(--mn-ink) / 0.032);
-  --luca-plate-edge: hsl(var(--mn-ink) / 0.055);
-  --luca-plate-rule: hsl(var(--mn-ink) / 0.055);
+  --luca-plate-fill: hsl(var(--mn-raised));
+  --luca-plate-hover: hsl(var(--mn-hover));
+  --luca-plate-edge: hsl(var(--mn-ink) / 0.065);
+  --luca-plate-rule: hsl(var(--mn-ink) / 0.065);
   --luca-plate-thread: hsl(var(--mn-ink) / 0.14);
-  --luca-pane-divider: color-mix(in srgb, hsl(var(--mn-ink)) 8%, hsl(var(--mn-surface)));
+  --luca-pane-divider: hsl(var(--mn-ink) / 0.085);
 
   /* Frame geometry (fixed px — matches desktop spec) */
   --luca-frame-lip: 36px;
@@ -284,22 +283,22 @@
   --mn-signal: 214 45% 53%;
   --mn-card-finish: none;
 
-  --mn-plate: hsl(var(--mn-ink) / 0.036);
-  --mn-plate-hover: hsl(var(--mn-ink) / 0.062);
-  --mn-plate-strong: color-mix(in srgb, hsl(var(--mn-ink)) 5%, hsl(var(--mn-surface)));
-  --mn-plate-strong-hover: color-mix(in srgb, hsl(var(--mn-ink)) 7.5%, hsl(var(--mn-surface)));
+  --mn-plate: hsl(var(--mn-ink) / 0.04);
+  --mn-plate-hover: hsl(var(--mn-ink) / 0.07);
+  --mn-plate-strong: hsl(var(--mn-raised));
+  --mn-plate-strong-hover: hsl(var(--mn-hover));
   --mn-lit-edge: none;
-  --mn-contact-shadow: 0 1px 2px rgb(0 0 0 / 0.08);
+  --mn-contact-shadow: 0 1px 2px rgb(0 0 0 / 0.06);
   --mn-card-edge:
-    0 1px 3px rgb(0 0 0 / 0.06),
-    0 12px 32px -8px rgb(0 0 0 / 0.12);
+    0 1px 3px rgb(0 0 0 / 0.05),
+    0 10px 28px -8px rgb(0 0 0 / 0.1);
 
-  --luca-plate-fill: hsl(var(--mn-ink) / 0.022);
-  --luca-plate-hover: hsl(var(--mn-ink) / 0.04);
+  --luca-plate-fill: hsl(var(--mn-raised));
+  --luca-plate-hover: hsl(var(--mn-hover));
   --luca-plate-edge: hsl(var(--mn-ink) / 0.065);
   --luca-plate-rule: hsl(var(--mn-ink) / 0.065);
   --luca-plate-thread: hsl(var(--mn-ink) / 0.16);
-  --luca-pane-divider: color-mix(in srgb, hsl(var(--mn-ink)) 9%, hsl(var(--mn-surface)));
+  --luca-pane-divider: hsl(var(--mn-ink) / 0.08);
 
   --type-body-tracking: -0.003em;
 
