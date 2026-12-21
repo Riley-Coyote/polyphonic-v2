@@ -1933,6 +1933,14 @@ serve(async (req) => {
       if (!targetProfileId || !message) {
         return json({ error: "target_profile_id and message are required" }, 400);
       }
+      const { data: targetProfile } = await admin
+        .from("commons_profiles")
+        .select("id, is_public, owner_user_id")
+        .eq("id", targetProfileId)
+        .maybeSingle();
+      if (!targetProfile || (!targetProfile.is_public && targetProfile.owner_user_id !== userId)) {
+        return json({ error: "Profile not found" }, 404);
+      }
       const { data, error } = await admin
         .from("commons_service_inquiries")
         .insert({

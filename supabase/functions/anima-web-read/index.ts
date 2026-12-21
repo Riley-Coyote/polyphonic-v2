@@ -36,7 +36,13 @@ serve(async (req) => {
     const userId = await resolveUserId(supabaseUrl, serviceRoleKey, token, body);
     if (!userId) return jsonResp({ error: "Unauthorized" }, 401, req);
 
-    console.log("Web read URL:", url.slice(0, 200));
+    let safeHost = "invalid_url";
+    try {
+      safeHost = new URL(url).hostname || "unknown_host";
+    } catch {
+      safeHost = "invalid_url";
+    }
+    console.log("Web read dispatched", { host: safeHost });
 
     const raw = await directFetchAndExtract(url, { format, maxChars });
     if (!raw.ok) {
@@ -75,7 +81,7 @@ serve(async (req) => {
       synthesis: false,
     }, 200, req);
   } catch (e) {
-    console.error("anima-web-read error:", e);
+    console.error("anima-web-read error:", e instanceof Error ? e.name : "unexpected_error");
     return jsonResp({ error: "An unexpected error occurred." }, 500, req);
   }
 });
@@ -97,7 +103,7 @@ async function resolveUserId(
     { global: { headers: { Authorization: `Bearer ${token}` } } },
   );
   const { data, error } = await supabaseAuth.auth.getUser(token);
-  if (error || !data?.user?.id) return null;
+  if (error || !data?.user?.id || data.user.is_anonymous) return null;
   return data.user.id;
 }
 

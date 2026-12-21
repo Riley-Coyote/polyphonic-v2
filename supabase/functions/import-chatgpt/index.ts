@@ -281,6 +281,12 @@ serve(async (req) => {
         headers: { ...getCorsHeaders(req), "Content-Type": "application/json" },
       });
     }
+    if (user.is_anonymous) {
+      return new Response(JSON.stringify({ error: "Sign in with an account to import conversations." }), {
+        status: 403,
+        headers: { ...getCorsHeaders(req), "Content-Type": "application/json" },
+      });
+    }
 
     const user_id = user.id;
     const body = await req.json();

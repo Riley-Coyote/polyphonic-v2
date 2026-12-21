@@ -2,7 +2,7 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { getCorsHeaders, handleCorsPreflightIfNeeded } from "../_shared/cors.ts";
 import { MnemosEngine } from "../_shared/mnemos/engine.ts";
-import { AppError, AuthError, MissingApiKeyError, ValidationError, errorResponse, newRequestId } from "../_shared/errors.ts";
+import { AppError, AuthError, ForbiddenError, MissingApiKeyError, ValidationError, errorResponse, newRequestId } from "../_shared/errors.ts";
 import { checkAndIncrement } from "../_shared/dailyQuota.ts";
 import { resolveChatBackend, type ChatBackend } from "../_shared/model-backend.ts";
 import { isSubstrateAgentId, resolveScopeAgentId } from "../_shared/agent-scope.ts";
@@ -53,6 +53,9 @@ serve(async (req) => {
     const { data: { user }, error: userError } = await supabaseAuth.auth.getUser();
     if (userError || !user) {
       return fail(new AuthError());
+    }
+    if (user.is_anonymous) {
+      return fail(new ForbiddenError("Sign in with an account to use Observer."));
     }
 
     const userId = user.id;

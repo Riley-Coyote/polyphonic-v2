@@ -312,4 +312,48 @@ describe('Deep security scan hardening (3 criticals + high-value warnings)', () 
     const skillsManageFn = readRepo('supabase/functions/skills-manage/index.ts');
     expect(skillsManageFn).toContain('--- HABIT DEFINITION (UNTRUSTED USER DATA) ---');
   });
+
+  it('Round 5 Critical & Paid-Key Sweep: rejects anonymous guests across all paid image/sandbox/AI functions, guards private inquiries & deleted triggers, scrubs diagnostic logs, and isolates guide system prompt', () => {
+    // All paid / platform-key / sandbox endpoints reject anonymous guest sessions
+    for (const fn of [
+      'anima-image-create',
+      'anima-image-edit',
+      'generate-image',
+      'anima-code-run',
+      'anima-browser',
+      'anima-tool-execute',
+      'import-chatgpt',
+      'memory-synthesize',
+      'profile-deep-analysis',
+      'journal-write',
+      'chat-guardian',
+      'anima-web-search',
+      'anima-web-read',
+    ]) {
+      const src = readRepo(`supabase/functions/${fn}/index.ts`);
+      expect(src, `${fn} must reject anonymous guest sessions`).toContain('is_anonymous');
+    }
+
+    // Commons inquiries require public target profile (or caller-owned profile)
+    const commonsApi = readRepo('supabase/functions/commons-api/index.ts');
+    expect(commonsApi).toContain('!targetProfile || (!targetProfile.is_public && targetProfile.owner_user_id !== userId)');
+
+    // Group room agent summons reject deleted/hidden trigger messages
+    const groupReq = readRepo('supabase/functions/group-agent-request/index.ts');
+    expect(groupReq).toContain('if (!data || data.state !== "visible")');
+
+    // Diagnostic logs never leak image prompts, full URLs, or model response fragments
+    const genImg = readRepo('supabase/functions/generate-image/index.ts');
+    expect(genImg).not.toContain('Generating image with prompt:');
+    const webRead = readRepo('supabase/functions/anima-web-read/index.ts');
+    expect(webRead).not.toContain('Web read URL:');
+    const obsWatch = readRepo('supabase/functions/observer-watch/index.ts');
+    expect(obsWatch).not.toContain('raw.slice(0, 200)');
+    expect(obsWatch).not.toContain('errText.slice(0, 300)');
+
+    // Guide system prompt never interpolates caller-supplied interfaceModeInstruction
+    const guideFn = readRepo('supabase/functions/luca-app-guide/index.ts');
+    expect(guideFn).not.toContain('context.interfaceModeInstruction');
+    expect(guideFn).toContain('SERVER_INTERFACE_MODE_INSTRUCTIONS');
+  });
 });

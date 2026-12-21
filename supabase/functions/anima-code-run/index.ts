@@ -324,7 +324,8 @@ async function resolveUserId(
     global: { headers: { Authorization: authHeader } },
   });
   const { data: { user } } = await supabaseAuth.auth.getUser();
-  return user?.id || null;
+  if (!user || user.is_anonymous) return null;
+  return user.id;
 }
 
 function sanitizePath(raw: string): string {

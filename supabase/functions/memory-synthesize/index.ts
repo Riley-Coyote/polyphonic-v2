@@ -119,15 +119,21 @@ serve(async (req) => {
     );
 
     const token = authHeader.replace("Bearer ", "");
-    const { data: claimsData, error: authError } = await supabaseAuth.auth.getClaims(token);
-    if (authError || !claimsData?.claims) {
+    const { data: userData, error: authError } = await supabaseAuth.auth.getUser(token);
+    if (authError || !userData?.user) {
       return new Response(JSON.stringify({ error: "Unauthorized" }), {
         status: 401,
         headers: { ...getCorsHeaders(req), "Content-Type": "application/json" },
       });
     }
+    if (userData.user.is_anonymous) {
+      return new Response(JSON.stringify({ error: "Sign in with an account to synthesize memories." }), {
+        status: 403,
+        headers: { ...getCorsHeaders(req), "Content-Type": "application/json" },
+      });
+    }
 
-    const user_id = claimsData.claims.sub as string;
+    const user_id = userData.user.id;
     const body = await req.json();
     const { import_id } = body;
     let agent_id = normalizeAgentId(body.agent_id);

@@ -84,7 +84,7 @@ async function resolveUserId(
     { global: { headers: { Authorization: `Bearer ${token}` } } },
   );
   const { data, error } = await supabaseAuth.auth.getUser(token);
-  if (error || !data?.user?.id) return null;
+  if (error || !data?.user?.id || data.user.is_anonymous) return null;
   return data.user.id;
 }
 

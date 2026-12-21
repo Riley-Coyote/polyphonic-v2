@@ -166,8 +166,8 @@ serve(async (req) => {
     }));
 
     if (!orResponse.ok) {
-      const errText = await orResponse.text().catch(() => "");
-      console.error("observer-watch model error:", orResponse.status, errText.slice(0, 300));
+      await orResponse.text().catch(() => "");
+      console.error("observer-watch model error:", orResponse.status);
       return new Response(JSON.stringify({ ok: false, error: "model_error" }), {
         status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
@@ -191,7 +191,7 @@ serve(async (req) => {
       const cleaned = raw.replace(/^```(?:json)?/i, "").replace(/```$/, "").trim();
       parsed = JSON.parse(cleaned);
     } catch (e) {
-      console.warn("observer-watch JSON parse failed:", e, "raw:", raw.slice(0, 200));
+      console.warn("observer-watch JSON parse failed:", e instanceof Error ? e.name : "parse_error", { raw_length: raw.length });
       return new Response(JSON.stringify({ ok: true, inserted: 0 }), {
         status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
@@ -255,7 +255,7 @@ serve(async (req) => {
     });
   } catch (err) {
     await recordCronFailure("observer-watch", Date.now() - __jobStart, err);
-    console.error("observer-watch error:", err);
+    console.error("observer-watch error:", err instanceof Error ? err.name : "unexpected_error");
     return new Response(JSON.stringify({ error: "Internal error", code: "internal_error" }), {
       status: 500, headers: { ...getCorsHeaders(req), "Content-Type": "application/json" },
     });

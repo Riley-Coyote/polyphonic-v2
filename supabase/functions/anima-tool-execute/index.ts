@@ -839,15 +839,24 @@ serve(async (req) => {
         { global: { headers: { Authorization: authHeader } } }
       );
 
-      const { data: claimsData, error: authError } =
-        await supabaseAuth.auth.getClaims(token);
-      if (authError || !claimsData?.claims) {
+      const { data: userData, error: authError } =
+        await supabaseAuth.auth.getUser(token);
+      if (authError || !userData?.user) {
         return new Response(JSON.stringify({ error: "Unauthorized" }), {
           status: 401,
           headers: jsonHeaders,
         });
       }
-      userId = claimsData.claims.sub as string;
+      if (userData.user.is_anonymous) {
+        return new Response(
+          JSON.stringify({ error: "Sign in with an account to run companion tools." }),
+          {
+            status: 403,
+            headers: jsonHeaders,
+          },
+        );
+      }
+      userId = userData.user.id;
     }
 
     const {

@@ -31,6 +31,12 @@ serve(async (req) => {
         headers: { ...getCorsHeaders(req), "Content-Type": "application/json" },
       });
     }
+    if (userData.user.is_anonymous) {
+      return new Response(JSON.stringify({ error: "Sign in with an account to generate images." }), {
+        status: 403,
+        headers: { ...getCorsHeaders(req), "Content-Type": "application/json" },
+      });
+    }
 
     const user_id = userData.user.id;
     const { prompt } = await req.json();
@@ -81,7 +87,7 @@ serve(async (req) => {
       }
     }
 
-    console.log("Generating image with prompt:", prompt.slice(0, 100));
+    console.log("Generating image", { prompt_length: prompt.length });
 
     const response = await withModelRetry(() => fetch("https://openrouter.ai/api/v1/chat/completions", {
       method: "POST",
@@ -119,7 +125,7 @@ serve(async (req) => {
         );
       }
       const text = await response.text();
-      console.error("Image generation error:", status, text);
+      console.error("Image generation error:", status);
       return new Response(JSON.stringify({ error: "Image generation failed" }), {
         status: 500,
         headers: { ...getCorsHeaders(req), "Content-Type": "application/json" },

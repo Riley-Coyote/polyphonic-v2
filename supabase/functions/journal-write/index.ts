@@ -82,14 +82,20 @@ serve(async (req) => {
       );
 
       const token = authHeader.replace('Bearer ', '');
-      const { data: claimsData, error: authError } = await supabaseAuth.auth.getClaims(token);
-      if (authError || !claimsData?.claims) {
+      const { data: userData, error: authError } = await supabaseAuth.auth.getUser(token);
+      if (authError || !userData?.user) {
         return new Response(JSON.stringify({ error: 'Unauthorized' }), {
           status: 401,
           headers: { ...getCorsHeaders(req), "Content-Type": "application/json" },
         });
       }
-      user_id = claimsData.claims.sub as string;
+      if (userData.user.is_anonymous) {
+        return new Response(JSON.stringify({ error: 'Sign in with an account to write companion journals.' }), {
+          status: 403,
+          headers: { ...getCorsHeaders(req), "Content-Type": "application/json" },
+        });
+      }
+      user_id = userData.user.id;
     }
 
     const supabaseUrl = Deno.env.get("SUPABASE_URL")!;

@@ -183,7 +183,7 @@ Deno.serve(async (req) => {
         .eq("id", triggerMessageId)
         .maybeSingle();
       if (error) throw error;
-      if (!data) throw new ValidationError("Trigger message was not found.");
+      if (!data || data.state !== "visible") throw new ValidationError("Trigger message was not found.");
       if (
         !member.can_see_history_before_join
         && new Date(data.created_at).getTime() < new Date(member.joined_at).getTime()
