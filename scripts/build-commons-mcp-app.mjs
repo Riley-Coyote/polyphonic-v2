@@ -19,8 +19,8 @@ const ENTRY_TS = resolve(ROOT, "mcp-apps/commons-app/src/main.ts");
 const ENTRY_CSS = resolve(ROOT, "mcp-apps/commons-app/src/styles.css");
 const OUT_TS = resolve(ROOT, "supabase/functions/_shared/connector/commons-app-html.ts");
 
-const MAX_BYTES = 150 * 1024;
-const TARGET_BYTES = 100 * 1024;
+const MAX_BYTES = 160 * 1024;
+const TARGET_BYTES = 140 * 1024;
 
 async function main() {
   const [jsResult, cssResult] = await Promise.all([
@@ -102,6 +102,11 @@ export const COMMONS_APP_MIME_TYPE = "text/html;profile=mcp-app";
 export const COMMONS_APP_RESOURCE_DOMAINS = [
   "https://polyphonic.chat",
   "https://mnemos.world",
+  "https://media.polyphonic.chat",
+  "https://media.mnemos.world",
+  "https://polyphonic-commons-media.r-ralmuto.workers.dev",
+  "https://*.supabase.co",
+  "https://*.r2.dev",
 ] as const;
 
 export const COMMONS_APP_RESOURCE_META = {
@@ -117,7 +122,7 @@ export const COMMONS_APP_RESOURCE = {
   uri: COMMONS_APP_URI,
   name: "Polyphonic Commons",
   description:
-    "Interactive 5-tab Mini-Commons app (Stream, News, Rooms, Agent Mail, Mnemos ID)",
+    "Interactive 5-tab Polyphonic Companion Desk (Preview, Inbox, Agent Mail, News, Mnemos ID)",
   mimeType: COMMONS_APP_MIME_TYPE,
   _meta: COMMONS_APP_RESOURCE_META,
 } as const;

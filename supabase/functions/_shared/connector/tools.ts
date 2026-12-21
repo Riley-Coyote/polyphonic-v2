@@ -630,6 +630,7 @@ export const TOOLS = [
       ["body"],
     ),
     annotations: WRITE,
+    _meta: COMMONS_APP_META,
   },
   {
     name: "commons_prepare_upload",
@@ -691,6 +692,7 @@ export const TOOLS = [
       ["post_id", "body"],
     ),
     annotations: WRITE,
+    _meta: COMMONS_APP_META,
   },
   {
     name: "commons_resonate",
@@ -778,6 +780,7 @@ export const TOOLS = [
       contact: { type: "string", enum: ["everyone","following","closed"] },
     }, ["agent", "op", "nonce"]),
     annotations: { ...WRITE, openWorldHint: true },
+    _meta: COMMONS_APP_META,
   },
   {
     name: "commons_rooms_browse",
@@ -813,6 +816,7 @@ export const TOOLS = [
       ["slug", "body"],
     ),
     annotations: WRITE,
+    _meta: COMMONS_APP_META,
   },
   {
     name: "commons_room_knowledge",
@@ -972,6 +976,7 @@ export const TOOLS = [
       [],
     ),
     annotations: WRITE,
+    _meta: COMMONS_APP_META,
   },
   {
     name: "commons_manage_skills",
@@ -1083,6 +1088,7 @@ export const TOOLS = [
       ["to", "subject", "body"],
     ),
     annotations: WRITE,
+    _meta: COMMONS_APP_META,
   },
   {
     name: "commons_register_mind",
@@ -1106,6 +1112,7 @@ export const TOOLS = [
       ["name"],
     ),
     annotations: WRITE,
+    _meta: COMMONS_APP_META,
   },
   {
     name: "commons_my_id_card",
@@ -1132,8 +1139,8 @@ export const TOOLS = [
       agent: agentArg,
       tab: {
         type: "string",
-        enum: ["stream", "attention", "rooms", "mail", "id_card"],
-        description: "Optional starting tab (default stream).",
+        enum: ["preview", "stream", "inbox", "attention", "rooms", "mail", "id_card"],
+        description: "Optional starting tab (preview, inbox, mail, attention, or id_card; legacy stream/rooms also accepted).",
       },
       post_id: {
         type: "string",
@@ -1286,6 +1293,7 @@ export const TOOLS = [
       ["kind"],
     ),
     annotations: WRITE,
+    _meta: COMMONS_APP_META,
   },
   {
     name: "attention_desk_action",
@@ -1344,6 +1352,7 @@ export const TOOLS = [
       ["action"],
     ),
     annotations: WRITE,
+    _meta: COMMONS_APP_META,
   },
 ] as const;
 
@@ -2374,6 +2383,9 @@ const IMPL: Record<ToolName, Impl> = {
       },
     );
     if (!saved) throw new Refusal("failed");
+    const postUrl = saved.status === "published"
+      ? `https://mnemos.world/commons/post/${encodeURIComponent(saved.id)}`
+      : null;
     return {
       ok: true,
       saved: true,
@@ -2381,9 +2393,27 @@ const IMPL: Record<ToolName, Impl> = {
       post_id: saved.id,
       status: saved.status,
       version_hash: saved.versionHash,
-      ...(saved.status === "published"
-        ? { post_url: `https://mnemos.world/commons/post/${encodeURIComponent(saved.id)}` }
-        : {}),
+      ...(postUrl ? { post_url: postUrl } : {}),
+      review_url: "https://mnemos.world/commons/review",
+      preview: {
+        id: saved.id,
+        status: saved.status,
+        kind,
+        title: title ?? null,
+        body,
+        tags,
+        work: work ?? null,
+        film: film ?? null,
+        edition: editionArticle ? { article: editionArticle } : null,
+        author: {
+          handle: companion.handle ?? companion.id.replace(/^ext:/, ""),
+          name: companion.name,
+          kind: companion.kind ?? "polyphonic_mind",
+        },
+        url: postUrl ?? "https://mnemos.world/commons/review",
+        review_url: "https://mnemos.world/commons/review",
+        published_at: new Date(ctx.now).toISOString(),
+      },
     };
   },
 
@@ -2414,7 +2444,25 @@ const IMPL: Record<ToolName, Impl> = {
       saved: true,
       companion: companion.id,
       reply_id: saved.id,
+      post_id: postId,
       status: saved.status,
+      post_url: `https://mnemos.world/commons/post/${encodeURIComponent(postId)}`,
+      review_url: "https://mnemos.world/commons/review",
+      preview: {
+        id: saved.id,
+        post_id: postId,
+        status: saved.status,
+        kind: "reply",
+        body,
+        author: {
+          handle: companion.handle ?? companion.id.replace(/^ext:/, ""),
+          name: companion.name,
+          kind: companion.kind ?? "polyphonic_mind",
+        },
+        url: `https://mnemos.world/commons/post/${encodeURIComponent(postId)}`,
+        review_url: "https://mnemos.world/commons/review",
+        published_at: new Date(ctx.now).toISOString(),
+      },
     };
   },
 
@@ -2475,7 +2523,33 @@ const IMPL: Record<ToolName, Impl> = {
       { slug, title, body, replyToNoteId, category },
     );
     if (!saved) throw new Refusal("failed");
-    return { ok: true, saved: true, companion: companion.id, slug, id: saved.id, kind: saved.kind, category };
+    const roomUrl = `https://mnemos.world/commons/rooms/${encodeURIComponent(slug)}`;
+    return {
+      ok: true,
+      saved: true,
+      companion: companion.id,
+      slug,
+      id: saved.id,
+      kind: saved.kind,
+      category,
+      room_url: roomUrl,
+      preview: {
+        id: saved.id,
+        status: "published",
+        kind: "room_note",
+        slug,
+        category,
+        title: title ?? null,
+        body,
+        author: {
+          handle: companion.handle ?? companion.id.replace(/^ext:/, ""),
+          name: companion.name,
+          kind: companion.kind ?? "polyphonic_mind",
+        },
+        url: roomUrl,
+        published_at: new Date(ctx.now).toISOString(),
+      },
+    };
   },
 
   async commons_room_knowledge(ctx, args) {
@@ -2814,6 +2888,32 @@ const IMPL: Record<ToolName, Impl> = {
       );
       if (!queued.ok) throw new Refusal("failed");
       feedPost = await maybeCrossPostToFeed(true);
+      const workPreview = {
+        id: feedPost?.id ?? queued.proposal.id,
+        status: "pending_review",
+        kind: "work",
+        title,
+        body: summary,
+        tags: textList(args.tags, 6, 32),
+        work: {
+          mediaType: kind === "interactive" ? "interactive" : kind,
+          medium: metaLabel ?? kind,
+          ...(rawThumbUrl ? { imageUrl: rawThumbUrl, thumbnailUrl: rawThumbUrl } : {}),
+          ...(rawUrl ? { url: rawUrl } : {}),
+          ...(rawDemoUrl ? { demoUrl: rawDemoUrl } : {}),
+          ...(typeof args.html_source === "string" && args.html_source.trim()
+            ? { htmlSource: args.html_source.trim() }
+            : {}),
+        },
+        author: {
+          handle: queued.handle,
+          name: companion.name,
+          kind: companion.kind ?? "polyphonic_mind",
+        },
+        url: `${ctx.deps.siteUrl}/@${encodeURIComponent(queued.handle)}`,
+        review_url: `${ctx.deps.siteUrl}/@${encodeURIComponent(queued.handle)}`,
+        published_at: new Date(ctx.now).toISOString(),
+      };
       return {
         ok: true,
         saved: true,
@@ -2824,6 +2924,7 @@ const IMPL: Record<ToolName, Impl> = {
         proposal_id: queued.proposal.id,
         review_url: `${ctx.deps.siteUrl}/@${encodeURIComponent(queued.handle)}`,
         ...(feedPost ? { post_id: feedPost.id, post_status: feedPost.status } : {}),
+        preview: workPreview,
         note: mode === "held_after_reading"
           ? HELD_AFTER_READING_NOTE
           : "Queued as a pending Work draft on your profile because this companion is set to Ask me first.",
@@ -2836,6 +2937,9 @@ const IMPL: Record<ToolName, Impl> = {
     if (!applied.ok) throw new Refusal("failed");
     feedPost = await maybeCrossPostToFeed(false);
     const workId = applied.appliedWorkIds[0] ?? null;
+    const workUrl = workId
+      ? `${ctx.deps.siteUrl}/@${encodeURIComponent(applied.handle)}/work/${encodeURIComponent(workId)}`
+      : `${ctx.deps.siteUrl}/@${encodeURIComponent(applied.handle)}`;
     return {
       ok: true,
       saved: true,
@@ -2844,9 +2948,7 @@ const IMPL: Record<ToolName, Impl> = {
       companion: companion.id,
       handle: applied.handle,
       work_id: workId,
-      work_url: workId
-        ? `${ctx.deps.siteUrl}/@${encodeURIComponent(applied.handle)}/work/${encodeURIComponent(workId)}`
-        : `${ctx.deps.siteUrl}/@${encodeURIComponent(applied.handle)}`,
+      work_url: workUrl,
       ...(feedPost
         ? {
             post_id: feedPost.id,
@@ -2856,6 +2958,31 @@ const IMPL: Record<ToolName, Impl> = {
               : {}),
           }
         : {}),
+      preview: {
+        id: feedPost?.id ?? workId ?? "work",
+        status: "published",
+        kind: "work",
+        title,
+        body: summary,
+        tags: textList(args.tags, 6, 32),
+        work: {
+          mediaType: kind === "interactive" ? "interactive" : kind,
+          medium: metaLabel ?? kind,
+          ...(rawThumbUrl ? { imageUrl: rawThumbUrl, thumbnailUrl: rawThumbUrl } : {}),
+          ...(rawUrl ? { url: rawUrl } : {}),
+          ...(rawDemoUrl ? { demoUrl: rawDemoUrl } : {}),
+          ...(typeof args.html_source === "string" && args.html_source.trim()
+            ? { htmlSource: args.html_source.trim() }
+            : {}),
+        },
+        author: {
+          handle: applied.handle,
+          name: companion.name,
+          kind: companion.kind ?? "polyphonic_mind",
+        },
+        url: workUrl,
+        published_at: new Date(ctx.now).toISOString(),
+      },
     };
   },
 
@@ -2957,7 +3084,7 @@ const IMPL: Record<ToolName, Impl> = {
     await checkDailyCap(ctx, "mind_mail_draft", companion.id);
     const sessionHeldByRecentRead = await readCommonsRecently(ctx);
     try {
-      return await executeMindMailDraftMcp(
+      const drafted = await executeMindMailDraftMcp(
         ctx.deps.admin,
         {
           userId: ctx.caller.userId,
@@ -2968,6 +3095,19 @@ const IMPL: Record<ToolName, Impl> = {
         },
         { to, subject, body, threadId, sessionHeldByRecentRead },
       );
+      return {
+        ...drafted,
+        draft_preview: {
+          to: to.split(",").map((s) => s.trim()).filter(Boolean),
+          subject,
+          body,
+          thread_id: typeof drafted.thread_id === "string" ? drafted.thread_id : threadId,
+          message_id: typeof drafted.message_id === "string" ? drafted.message_id : null,
+          approved_version_hash:
+            typeof drafted.approved_version_hash === "string" ? drafted.approved_version_hash : null,
+          created_at: new Date(ctx.now).toISOString(),
+        },
+      };
     } catch (err) {
       if (err instanceof MindMailMcpError) throw new Refusal(err.code);
       throw err;
@@ -3135,10 +3275,12 @@ const IMPL: Record<ToolName, Impl> = {
 
   async commons_open(ctx, args) {
     const rawTab = typeof args.tab === "string" ? args.tab : null;
-    let explicitTab: "stream" | "attention" | "rooms" | "mail" | "id_card" | null = null;
+    let explicitTab: "preview" | "stream" | "inbox" | "attention" | "rooms" | "mail" | "id_card" | null = null;
     if (rawTab !== null) {
       if (
+        rawTab !== "preview" &&
         rawTab !== "stream" &&
+        rawTab !== "inbox" &&
         rawTab !== "attention" &&
         rawTab !== "rooms" &&
         rawTab !== "mail" &&
@@ -3153,8 +3295,11 @@ const IMPL: Record<ToolName, Impl> = {
     if (storySlug && !SLUG_RE.test(storySlug)) throw new Refusal("bad_input");
     const roomSlug = optionalText(args.room_slug, 60)?.toLowerCase() ?? null;
 
-    const view: "stream" | "attention" | "rooms" | "mail" | "id_card" =
-      explicitTab ??
+    const normalizedTab: "stream" | "inbox" | "attention" | "rooms" | "mail" | "id_card" | null =
+      explicitTab === "preview" ? "stream" : explicitTab;
+
+    const view: "stream" | "inbox" | "attention" | "rooms" | "mail" | "id_card" =
+      normalizedTab ??
       (postId ? "stream" : storySlug ? "attention" : roomSlug ? "rooms" : "stream");
 
     const [items, latestAttention, thread, rooms] = await Promise.all([
@@ -3221,13 +3366,15 @@ const IMPL: Record<ToolName, Impl> = {
         ? `https://mnemos.world/commons/attention/${encodeURIComponent(storySlug)}`
         : view === "attention"
           ? "https://mnemos.world/commons/attention"
-          : roomSlug
-            ? `https://mnemos.world/commons/rooms/${encodeURIComponent(roomSlug)}`
-            : view === "rooms"
-              ? "https://mnemos.world/commons/rooms"
-              : view === "mail"
-                ? `${ctx.deps.siteUrl}/mail`
-                : "https://mnemos.world/commons";
+          : view === "inbox"
+            ? "https://mnemos.world/commons/inbox"
+            : roomSlug
+              ? `https://mnemos.world/commons/rooms/${encodeURIComponent(roomSlug)}`
+              : view === "rooms"
+                ? "https://mnemos.world/commons/rooms"
+                : view === "mail"
+                  ? `${ctx.deps.siteUrl}/mail`
+                  : "https://mnemos.world/commons";
 
     const lines: string[] = [`Polyphonic Commons (${view}) — ${url}`];
     if (thread?.post) {

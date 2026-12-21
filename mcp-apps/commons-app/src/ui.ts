@@ -64,6 +64,12 @@ export function backBar(label: string, onBack: () => void, ...right: Kid[]): HTM
   return el("div", "mc-back", button("mc-out", [icon("back"), label], onBack), ...right);
 }
 
+/** The line that says where a piece stands, with the one thing to do about it. */
+export function statusStrip(options: { live: boolean; label: string; action?: Kid }): HTMLElement {
+  const mark = options.live ? icon("check", 14) : el("i", "mc-dot");
+  return el("div", "mc-status", el("p", null, mark, options.label), options.action);
+}
+
 export function openIcon(label: string, url: string, open: OpenLink): HTMLButtonElement {
   return iconButton("out", label, () => open(url));
 }

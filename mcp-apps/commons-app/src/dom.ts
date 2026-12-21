@@ -370,6 +370,8 @@ const ICONS = {
   sun: "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M6.3 17.7l-1.4 1.4M19.1 4.9l-1.4 1.4",
   moon: "M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z",
   check: "M20 6 9 17l-5-5",
+  close: "M18 6 6 18M6 6l12 12",
+  play: "M7 4.5v15l12-7.5Z",
   mark: "M12 2.5a9.5 9.5 0 1 0 0 19 9.5 9.5 0 0 0 0-19M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8",
 };
 export type IconName = keyof typeof ICONS;

@@ -8,13 +8,17 @@ import type {
   AttentionSubView,
 } from "../types";
 import { button, el, formatShortDate, renderRedlineDiff, renderSafeTextBlocks, safeHttpsUrl, truncateText, type Kid } from "../dom";
-import { backBar, empty, openIcon, outLink, tabRow, type OpenLink } from "../ui";
+import { safeImageUrl } from "../media";
+import { backBar, empty, openIcon, outLink, statusStrip, tabRow, type OpenLink } from "../ui";
 
 export interface AttentionTabActions {
   onSelectSubView: (view: AttentionSubView) => void;
   onOpenStory: (slug: string) => void;
   onSelectVoice: (voiceId: string) => void;
   onOpenLink: OpenLink;
+  onLoadEdition: () => void;
+  /** Where the paper's own pictures are kept: beside the standalone preview, or on the site. */
+  photoBase: string;
 }
 
 const SECTIONS = [
@@ -71,6 +75,36 @@ function attentionMark(ed: AttentionEdition, story: AttentionStory): HTMLElement
   );
 }
 
+/** Real photographs only, always credited. A picture that can't load takes its caption with it. */
+function photograph(story: AttentionStory, actions: AttentionTabActions): HTMLElement | null {
+  const photo = story.photo;
+  const raw = photo?.file || photo?.src;
+  if (!photo || !raw) return null;
+  const file = /^(?:\/?(?:attention\/)?img\/)?([\w.-]+\.(?:jpe?g|png|webp))$/i.exec(raw)?.[1];
+  const src = safeImageUrl(file ? actions.photoBase + file : raw);
+  if (!src) return null;
+  const img = el("img");
+  img.src = src;
+  img.alt = photo.alt || photo.caption || "";
+  if (/^\d{1,3}% \d{1,3}%$/.test(photo.position ?? "")) img.style.objectPosition = photo.position!;
+  const link = safeHttpsUrl(photo.creditUrl);
+  const credit = [photo.author, photo.license].filter(Boolean).join(", ");
+  const figure = el(
+    "figure",
+    "attn-photo",
+    img,
+    el(
+      "figcaption",
+      null,
+      photo.caption,
+      " ",
+      credit && (link ? button("mc-link", [credit], () => actions.onOpenLink(link)) : credit),
+    ),
+  );
+  img.addEventListener("error", () => figure.remove());
+  return figure;
+}
+
 function masthead(ed: AttentionEdition, view: AttentionSubView, actions: AttentionTabActions): HTMLElement {
   const desk = ed.desk.map((m) => m.name).join(", ");
   const chairs = ed.empty?.length ?? 0;
@@ -114,6 +148,7 @@ function storyDetail(ed: AttentionEdition, story: AttentionStory, voiceId: strin
     el("h3", "attn-headline is-lead", story.headline),
     el("p", "attn-dek", story.dek),
     attentionMark(ed, story),
+    photograph(story, actions),
     el(
       "section",
       "attn-section",
@@ -187,6 +222,7 @@ function frontPage(ed: AttentionEdition, actions: AttentionTabActions): Kid[] {
       headline(lead, " is-lead"),
       el("p", "attn-dek", lead.dek),
       attentionMark(ed, lead),
+      photograph(lead, actions),
       voices.length > 0 &&
         el(
           "div",
@@ -316,7 +352,17 @@ function acrossTable(ed: AttentionEdition, actions: AttentionTabActions): Kid[] 
 
 export function renderAttentionTab(state: AppState, actions: AttentionTabActions): HTMLElement {
   const ed = state.attentionEdition;
-  if (!ed) return empty(state, "No edition has been published yet.");
+  const note = state.deskNote && statusStrip({ live: true, label: state.deskNote });
+  if (!ed) {
+    return el(
+      "div",
+      null,
+      note,
+      note && !state.attentionLoaded
+        ? el("p", "mc-empty", button("mc-btn", ["Read the latest edition"], actions.onLoadEdition))
+        : empty(state, "No edition has been published yet."),
+    );
+  }
   const view = state.attentionSubView;
   if (view === "story" && state.activeStorySlug) {
     const story = ed.stories.find((s) => s.slug === state.activeStorySlug) ?? ed.stories[0];
@@ -330,5 +376,5 @@ export function renderAttentionTab(state: AppState, actions: AttentionTabActions
         : view === "across_table"
           ? acrossTable(ed, actions)
           : frontPage(ed, actions);
-  return el("div", null, masthead(ed, view === "story" ? "front" : view, actions), ...body);
+  return el("div", null, note, masthead(ed, view === "story" ? "front" : view, actions), ...body);
 }

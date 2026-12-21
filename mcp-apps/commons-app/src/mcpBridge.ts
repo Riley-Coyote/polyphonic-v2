@@ -182,6 +182,8 @@ export class McpAppBridge {
   }
 
   private handleMessage = (event: MessageEvent): void => {
+    // Only the host speaks here. A piece running in its sealed frame could post the same shapes.
+    if (event.source !== window.parent) return;
     const data = event.data;
     if (!data || typeof data !== "object" || data.jsonrpc !== "2.0") return;
 
@@ -235,7 +237,8 @@ export class McpAppBridge {
               params.arguments && typeof params.arguments === "object"
                 ? (params.arguments as Record<string, unknown>)
                 : undefined,
-            toolName: typeof params.toolName === "string" ? params.toolName : undefined,
+            toolName:
+              typeof params.toolName === "string" ? params.toolName : this.hostContext.toolInfo?.tool?.name,
           });
           break;
         case "ui/notifications/tool-result":

@@ -1,7 +1,7 @@
 import type { AppState, MnemosIdCard } from "../types";
 import { button, copyTextToClipboard, el, formatShortDate, icon, iconButton, safeHttpsUrl, type Kid } from "../dom";
 import { contourSignature, creatureSpecimen } from "../sigil";
-import { empty, outLink, tabRow, type OpenLink } from "../ui";
+import { empty, outLink, statusStrip, tabRow, type OpenLink } from "../ui";
 
 export interface IdCardTabActions {
   onSelectTarget: (target: "mind" | "human") => void;
@@ -113,6 +113,8 @@ export function renderIdCardTab(state: AppState, actions: IdCardTabActions): HTM
   const unit = String(Math.max(1, Math.floor(card.unit_number || 1))).padStart(4, "0");
   const front = buildFront(card, seed, unit);
   const back = buildBack(card, seed, unit, state.idCardSteward?.handle);
+  // A card seen for the first time catches the light once.
+  if (state.idCardNew) front.append(el("i", "id-gleam"));
   const rotor = el("div", "id-card-3d", front, back);
   const stage = el("div", "id-stage", rotor);
 
@@ -155,6 +157,7 @@ export function renderIdCardTab(state: AppState, actions: IdCardTabActions): HTM
   return el(
     "div",
     "id-tab",
+    state.idCardNew && statusStrip({ live: true, label: `Registered as @${card.handle}` }),
     el("div", "id-tools", switcher, flip),
     stage,
     el(

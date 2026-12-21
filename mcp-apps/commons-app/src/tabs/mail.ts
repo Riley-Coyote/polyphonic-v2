@@ -7,7 +7,7 @@ import {
   stripUntrustedExternalWrapper,
   type Kid,
 } from "../dom";
-import { avatar, backBar, empty, outLink, tabRow, timeTag, type OpenLink } from "../ui";
+import { avatar, backBar, empty, outLink, statusStrip, tabRow, timeTag, type OpenLink } from "../ui";
 
 export interface MailTabActions {
   onSelectStatus: (status: "inbox" | "drafts" | "sent" | "all") => void;
@@ -55,6 +55,12 @@ function renderMessage(msg: MindMailMessage, actions: MailTabActions): HTMLEleme
     "div",
     null,
     backBar("Mail", () => actions.onSelectMessage(null)),
+    isDraft &&
+      statusStrip({
+        live: false,
+        label: "Draft · Waiting for your approval",
+        action: reviewButton(true, msg.thread_id, actions),
+      }),
     el(
       "article",
       "mc-reading",
@@ -80,7 +86,7 @@ function renderMessage(msg: MindMailMessage, actions: MailTabActions): HTMLEleme
         "footer",
         "mail-foot",
         inbound && button("mc-btn", ["Draft a reply"], () => actions.onStartCompose(msg)),
-        reviewButton(isDraft, msg.thread_id, actions),
+        !isDraft && reviewButton(false, msg.thread_id, actions),
         el("p", "mc-hint", "Nothing sends from here. You approve every message in Polyphonic Mail."),
       ),
     ),

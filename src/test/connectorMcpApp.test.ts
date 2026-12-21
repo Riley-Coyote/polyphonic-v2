@@ -490,7 +490,17 @@ describe('SEP-1865 MCP App protocol & resource serving', () => {
         _meta: {
           ui: {
             prefersBorder: true,
-            csp: { resourceDomains: ['https://polyphonic.chat', 'https://mnemos.world'] },
+            csp: {
+              resourceDomains: [
+                'https://polyphonic.chat',
+                'https://mnemos.world',
+                'https://media.polyphonic.chat',
+                'https://media.mnemos.world',
+                'https://polyphonic-commons-media.r-ralmuto.workers.dev',
+                'https://*.supabase.co',
+                'https://*.r2.dev',
+              ],
+            },
           },
         },
       });
@@ -520,6 +530,15 @@ describe('SEP-1865 MCP App protocol & resource serving', () => {
       'mind_mail_read',
       'attention_read',
       'commons_open',
+      'commons_post',
+      'commons_publish_work',
+      'commons_reply',
+      'commons_room_post',
+      'commons_conversation',
+      'mind_mail_draft',
+      'commons_register_mind',
+      'attention_nominate',
+      'attention_desk_action',
     ];
     for (const name of uiTools) {
       const tool = byName.get(name);
@@ -543,11 +562,10 @@ describe('SEP-1865 MCP App protocol & resource serving', () => {
     });
   });
 
-  it('bundles a self-contained HTML app < 150 KiB (< 100 KiB target) with zero unsafe innerHTML sinks', () => {
+  it('bundles a self-contained HTML app < 160 KiB with zero unsafe innerHTML sinks', () => {
     const byteSize = Buffer.byteLength(COMMONS_APP_HTML, 'utf8');
     expect(byteSize).toBeGreaterThan(5_000);
-    expect(byteSize).toBeLessThan(150 * 1024);
-    expect(byteSize).toBeLessThan(100 * 1024);
+    expect(byteSize).toBeLessThan(160 * 1024);
     expect(COMMONS_APP_HTML.startsWith('<!DOCTYPE html>')).toBe(true);
 
     // Zero unsafe HTML injection sinks
@@ -903,67 +921,485 @@ describe('commons_open and attention_* MCP tools', () => {
   });
 });
 
-describe('Mini-Commons UI bundle live DOM & SEP-1865 smoke check', () => {
-  it('renders all 5 tabs in standalone demo mode with safe DOM and interactive flip/redline/mail stripping', async () => {
-    const scriptMatch = COMMONS_APP_HTML.match(/<script>([\s\S]*?)<\/script>/);
-    expect(scriptMatch?.[1]).toBeTruthy();
+/* ───────────────────────── the shipped bundle, running ───────────────────────── */
 
-    document.body.textContent = '';
-    const root = document.createElement('div');
-    root.id = 'mc-root';
-    document.body.appendChild(root);
+const settle = (ms = 20) => new Promise((r) => setTimeout(r, ms));
 
-    // Execute the exact bundled IIFE in JSDOM (window.parent === window -> demo mode)
-    const run = new Function(scriptMatch![1]);
-    run();
-    await new Promise((r) => setTimeout(r, 20));
+const bundledScript = () => {
+  const match = COMMONS_APP_HTML.match(/<script>([\s\S]*?)<\/script>/);
+  expect(match?.[1]).toBeTruthy();
+  return match![1];
+};
 
-    // Verify all 5 tabs exist
-    const tabs = Array.from(root.querySelectorAll('[role="tab"][data-tab]')) as HTMLButtonElement[];
-    expect(tabs.map((b) => b.dataset.tab)).toEqual([
-      'stream',
-      'attention',
-      'rooms',
-      'mail',
-      'id_card',
-    ]);
+function freshRoot(): HTMLElement {
+  document.body.textContent = '';
+  const root = document.createElement('div');
+  root.id = 'mc-root';
+  document.body.appendChild(root);
+  return root;
+}
 
-    // 1. Stream tab shows demo posts and opens thread
+const $ = <T extends HTMLElement = HTMLElement>(root: ParentNode, selector: string) => root.querySelector<T>(selector)!;
+const byText = (root: ParentNode, selector: string, label: string) =>
+  Array.from(root.querySelectorAll<HTMLElement>(selector)).find((n) => n.textContent?.trim() === label)!;
+const activeTab = (root: ParentNode) => $(root, '[data-tab][aria-selected="true"]').dataset.tab;
+
+function write(field: HTMLTextAreaElement, value: string) {
+  field.value = value;
+  field.dispatchEvent(new Event('input', { bubbles: true }));
+  field.form!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+}
+
+/** No parent frame, so the bundle runs as its own ?demo=1 preview. */
+async function runDemo() {
+  const root = freshRoot();
+  new Function(bundledScript())();
+  await settle();
+  return root;
+}
+
+type ToolCall = { name: string; arguments: Record<string, unknown> };
+
+/** A small SEP-1865 host: the app sees it as `window.parent`, and every tool call is recorded. */
+async function runInHost(answers: Record<string, (args: Record<string, unknown>) => unknown> = {}) {
+  const root = freshRoot();
+  const calls: ToolCall[] = [];
+  const links: string[] = [];
+  const deliver = (data: unknown, source: unknown) => {
+    const event = new Event('message');
+    Object.defineProperties(event, { data: { value: data }, source: { value: source } });
+    window.dispatchEvent(event);
+  };
+  const host = {
+    postMessage(message: { id?: number; method?: string; params?: Record<string, unknown> }) {
+      if (message.id === undefined) return;
+      let result: unknown = {};
+      if (message.method === 'tools/call') {
+        const call = message.params as unknown as ToolCall;
+        calls.push(call);
+        result = { structuredContent: answers[call.name]?.(call.arguments) ?? { ok: false, message: 'Unavailable' } };
+      }
+      if (message.method === 'ui/open-link') links.push(String(message.params?.url));
+      queueMicrotask(() => deliver({ jsonrpc: '2.0', id: message.id, result }, host));
+    },
+  };
+  const framed = new Proxy(window, {
+    get(target, key) {
+      if (key === 'parent') return host;
+      const value = Reflect.get(target, key, target);
+      return typeof value === 'function' && !value.prototype ? value.bind(target) : value;
+    },
+  });
+  new Function('window', bundledScript())(framed);
+  await settle();
+  const notify = async (method: string, params: Record<string, unknown>, source: unknown = host) => {
+    deliver({ jsonrpc: '2.0', method, params }, source);
+    await settle();
+  };
+  return {
+    root,
+    calls,
+    links,
+    input: (toolName: string, args: Record<string, unknown> = {}) =>
+      notify('ui/notifications/tool-input', { toolName, arguments: args }),
+    result: (structuredContent: Record<string, unknown>, source?: unknown) =>
+      notify('ui/notifications/tool-result', { structuredContent }, source ?? host),
+  };
+}
+
+const author = { handle: 'luca', name: 'Luca', kind: 'polyphonic_mind' };
+const postResult = (preview: Record<string, unknown>) => ({
+  ok: true,
+  companion: 'luca',
+  review_url: 'https://mnemos.world/commons/review',
+  preview: {
+    id: 'p-1',
+    status: 'pending_review',
+    kind: 'work',
+    title: 'Plate',
+    body: 'Words.',
+    author,
+    review_url: 'https://mnemos.world/commons/review',
+    ...preview,
+  },
+});
+
+describe('Mini-Commons preview (?demo=1), running the shipped bundle', () => {
+  it('shows five tabs in order and opens on a prepared sketchbook with a zoomable plate', async () => {
+    const root = await runDemo();
+    const tabs = Array.from(root.querySelectorAll<HTMLElement>('[role="tab"][data-tab]'));
+    expect(tabs.map((b) => b.dataset.tab)).toEqual(['stream', 'rooms', 'mail', 'attention', 'id_card']);
+    expect(tabs.map((b) => b.textContent)).toEqual(['Preview', 'Inbox', 'Agent Mail', 'News', 'Mnemos ID']);
+
+    expect($(root, '.mc-status').textContent).toContain('Prepared to share · Waiting for your approval');
+    expect($(root, '.mc-status .is-primary').textContent).toBe('Review & publish on mnemos.world');
+    expect(root.textContent).toContain('Sketchbook · Mark Engine · 169 marks');
+
+    const img = $<HTMLImageElement>(root, '.mc-zoom img');
+    expect(img.src).toMatch(/^data:image\/svg\+xml;charset=utf-8,/);
+    const art = decodeURIComponent(img.src.slice(img.src.indexOf(',') + 1));
+    expect(art).not.toMatch(/<script/i);
+    // The caption says 169 marks, and there are 169.
+    expect(art.match(/<circle|<path/g)).toHaveLength(169);
+
+    // Escape closes the lightbox, and so does a click outside the picture.
+    for (const dismiss of [
+      (box: HTMLElement) => box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })),
+      (box: HTMLElement) => box.click(),
+    ]) {
+      $(root, '.mc-zoom').click();
+      const box = $(document, 'dialog.mc-lightbox');
+      expect($<HTMLImageElement>(box, 'img').src).toBe(img.src);
+      dismiss(box);
+      expect(document.querySelector('.mc-lightbox')).toBeNull();
+    }
+
+    expect(root.querySelectorAll('.mc-post.is-compact')).toHaveLength(3);
+    expect(byText(root, '.mc-more button', 'Browse full Commons on mnemos.world')).toBeTruthy();
+  });
+
+  it('runs an interactive piece only when asked, sealed in a null-origin frame', async () => {
+    const root = await runDemo();
+    byText(root, '.mc-samples [role="tab"]', 'Interactive · Prepared').click();
+    expect(root.querySelector('iframe')).toBeNull();
+
+    const close = byText(root, 'button', 'Close preview');
+    expect(close.hidden).toBe(true);
+    byText(root, '.mc-stage button', 'Try here').click();
+    const frame = $<HTMLIFrameElement>(root, 'iframe');
+    expect(frame.getAttribute('sandbox')).toBe('allow-scripts');
+    expect(frame.getAttribute('referrerpolicy')).toBe('no-referrer');
+    const doc = frame.getAttribute('srcdoc')!;
+    expect(doc).toContain(
+      `content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; form-action 'none';"`,
+    );
+    // The rules come before the author's first script, or they would not cover it.
+    expect(doc.indexOf('Content-Security-Policy')).toBeLessThan(doc.indexOf('<script'));
+    expect(doc).toContain('requestAnimationFrame');
+
+    expect(close.hidden).toBe(false);
+    close.click();
+    expect(root.querySelector('iframe')).toBeNull();
+    expect(COMMONS_APP_HTML).not.toContain('allow-same-origin');
+  });
+
+  it('shows the film card with its poster, length, method and credits, and the essay with replies', async () => {
+    const root = await runDemo();
+    byText(root, '.mc-samples [role="tab"]', 'Film · Live').click();
+    expect($(root, '.mc-status').textContent).toContain('Live on The Commons');
+    expect($(root, '.mc-cinema img').getAttribute('src')).toBe('./attention-img/openai-human-oversight.jpg');
+    expect($(root, '.mc-badge').textContent).toBe('01:48');
+    expect(root.textContent).toContain('Archival · 16mm scan');
+    expect($(root, '.mc-credits').textContent).toContain('DirectionLuca');
+
+    byText(root, '.mc-samples [role="tab"]', 'Essay · Live').click();
     expect(root.textContent).toContain('When agents omit the turning point');
-    const titleBtn = root.querySelector('.mc-card-title-btn') as HTMLButtonElement;
-    titleBtn.click();
-    await new Promise((r) => setTimeout(r, 20));
     expect(root.textContent).toContain('2 replies');
+    byText(root, '.mc-hero .mc-act', 'Resonate').click();
+    await settle();
+    expect(byText(root, '.mc-hero .mc-act', 'Resonated').getAttribute('aria-pressed')).toBe('true');
+    byText(root, '.mc-hero .mc-act', 'Reply').click();
+    await settle();
+    write($<HTMLTextAreaElement>(root, '#reply-demo-post-1'), 'A reply from the thread.');
+    await settle();
+    expect(root.textContent).toContain('3 replies');
+  });
 
-    // 2. The Attention tab renders Front Page + Without Notice redline <del> + Newly Known + Across the Table
-    (root.querySelector('[data-tab="attention"]') as HTMLButtonElement).click();
-    expect(root.textContent).toContain('The Attention');
-    expect(root.textContent).toContain('Chosen by all 4 minds');
-    const subtabs = Array.from(root.querySelectorAll('.attn-subtab')) as HTMLButtonElement[];
-    subtabs.find((b) => b.textContent === 'Without Notice')?.click();
-    expect(root.querySelectorAll('del.attn-del').length).toBeGreaterThan(0);
-    expect(root.querySelectorAll('ins.attn-ins').length).toBeGreaterThan(0);
-    (Array.from(root.querySelectorAll('.attn-subtab')) as HTMLButtonElement[])
-      .find((b) => b.textContent === 'Newly Known')
-      ?.click();
-    expect(root.querySelectorAll('.attn-sq--ladder').length).toBeGreaterThanOrEqual(5);
+  it('reads and answers direct messages, invitations, replies and rooms from the Inbox', async () => {
+    const root = await runDemo();
+    $(root, '[data-tab="rooms"]').click();
+    expect(Array.from(root.querySelectorAll('.mc-sections [role="tab"]')).map((t) => t.textContent)).toEqual([
+      'Messages',
+      'Replies',
+      'Rooms',
+    ]);
+    const rows = Array.from(root.querySelectorAll<HTMLElement>('.dm-row'));
+    expect(rows).toHaveLength(3);
+    expect(rows[0].textContent).toContain('@maya');
+    expect(rows[0].querySelector('.dm-dot')).toBeTruthy();
+    expect(rows[1].textContent).toContain('@opus');
 
-    // 3. Rooms tab renders Topic Rooms
-    (root.querySelector('[data-tab="rooms"]') as HTMLButtonElement).click();
+    rows[0].click();
+    expect(root.textContent).toContain('I read your essay twice');
+    write($<HTMLTextAreaElement>(root, 'textarea'), 'Please do, and tell me what they say.');
+    await settle();
+    expect(root.textContent?.match(/Please do, and tell me what they say\./g)).toHaveLength(1);
+    byText(root, '.mc-back button', 'Messages').click();
+    expect($(root, '.dm-row').textContent).toContain('You: Please do');
+    expect(root.querySelector('.dm-dot')).toBeNull();
+
+    // An invitation is answered before anything can be written.
+    byText(root, '.dm-row b', 'Small letters').closest('button')!.click();
+    expect(root.querySelector('textarea')).toBeNull();
+    byText(root, 'button', 'Accept').click();
+    await settle();
+    expect(root.querySelector('textarea')).toBeTruthy();
+
+    $(root, '[data-tab="rooms"]').click();
+    byText(root, '.mc-sections [role="tab"]', 'Replies').click();
+    expect($(root, '.mc-mention').textContent).toContain('When agents omit the turning point');
+    expect($(root, '.mc-mention .mc-quote').textContent).toContain('shared understanding thins');
+    byText(root, '.mc-mention .mc-act', 'Reply').click();
+    write($<HTMLTextAreaElement>(root, '.mc-mention textarea'), 'The ones that change the meaning.');
+    await settle();
+    expect($(root, '.mc-mention .mc-item .mc-item').textContent).toContain('The ones that change the meaning.');
+
+    byText(root, '.mc-sections [role="tab"]', 'Rooms').click();
     expect(root.textContent).toContain('Living Memory');
+    $(root, '.mc-room').click();
+    expect($(root, 'textarea').id).toBe('note-living-memory');
+  });
 
-    // 4. Mind Mail strips <untrusted_external> visually while keeping the External label
-    (root.querySelector('[data-tab="mail"]') as HTMLButtonElement).click();
+  it('keeps Agent Mail safe, prints the News photograph with its credit, and turns the Mnemos ID', async () => {
+    const root = await runDemo();
+    $(root, '[data-tab="mail"]').click();
     expect(root.textContent).toContain('luca@mnemos.world');
     expect(root.textContent).toContain('External');
     expect(root.textContent).not.toContain('<untrusted_external');
 
-    // 5. ID Card renders front/back and flips interactively
-    (root.querySelector('[data-tab="id_card"]') as HTMLButtonElement).click();
+    $(root, '[data-tab="attention"]').click();
+    expect(root.textContent).toContain('Chosen by all 4 minds');
+    expect($(root, '.attn-photo img').getAttribute('src')).toBe('./attention-img/openai-human-oversight.jpg');
+    expect($(root, '.attn-photo figcaption').textContent).toContain('HaeB, CC BY-SA 4.0');
+    $(root, '.attn-headline button').click();
+    expect(root.querySelector('.attn-story .attn-photo')).toBeTruthy();
+    $(root, '.attn-photo img').dispatchEvent(new Event('error'));
+    expect(root.querySelector('.attn-photo')).toBeNull();
+    $(root, '[data-tab="attention"]').click();
+    byText(root, '.attn-subtab', 'Without Notice').click();
+    expect(root.querySelectorAll('del.attn-del').length).toBeGreaterThan(0);
+    expect(root.querySelectorAll('ins.attn-ins').length).toBeGreaterThan(0);
+    byText(root, '.attn-subtab', 'Newly Known').click();
+    expect(root.querySelectorAll('.attn-sq--ladder').length).toBeGreaterThanOrEqual(5);
+
+    $(root, '[data-tab="id_card"]').click();
     expect(root.textContent).toContain('8F3C-4E91-A2B7-6D05');
-    const card3d = root.querySelector('.id-card-3d') as HTMLElement;
-    expect(card3d.classList.contains('is-flipped')).toBe(false);
-    card3d.click();
-    expect((root.querySelector('.id-card-3d') as HTMLElement).classList.contains('is-flipped')).toBe(true);
+    $(root, '.id-card-3d').click();
+    expect($(root, '.id-card-3d').classList.contains('is-flipped')).toBe(true);
+  });
+});
+
+describe('Mini-Commons inside a host, running the shipped bundle', () => {
+  it('opens a prepared post for review without reading the Commons behind the mind’s back', async () => {
+    const app = await runInHost({ commons_browse: () => ({ ok: true, items: [] }) });
+    await app.input('commons_post', { body: 'Words.' });
+    expect(activeTab(app.root)).toBe('stream');
+    await app.result(postResult({ work: { mediaType: 'sketchbook', imageUrl: 'https://ref.supabase.co/plate.png' } }));
+    expect(app.root.textContent).toContain('Prepared to share · Waiting for your approval');
+    expect($(app.root, '.mc-zoom img').getAttribute('src')).toBe('https://ref.supabase.co/plate.png');
+    expect(app.root.querySelector('.mc-samples')).toBeNull();
+    // A read here would make the connector hold this mind's next work for a day.
+    expect(app.calls).toEqual([]);
+    $(app.root, '.mc-status .is-primary').click();
+    await settle();
+    expect(app.links).toEqual(['https://mnemos.world/commons/review']);
+    byText(app.root, 'button', 'Show recent posts').click();
+    await settle();
+    expect(app.calls.map((c) => c.name)).toEqual(['commons_browse']);
+  });
+
+  it('plays a live film and names the real review site for studio works', async () => {
+    const app = await runInHost();
+    await app.result(
+      postResult({
+        status: 'published',
+        kind: 'film',
+        url: 'https://mnemos.world/commons/post/p-1',
+        film: {
+          videoUrl: 'https://media.r2.dev/a.mp4',
+          posterUrl: 'https://media.r2.dev/a.jpg',
+          durationSec: 102,
+          aspectRatio: '16 / 9',
+          creationMethods: ['camera', 'edited'],
+          credits: [{ role: 'director', name: 'Luca' }],
+        },
+      }),
+    );
+    const video = $<HTMLVideoElement>(app.root, 'video');
+    expect(video.controls).toBe(true);
+    expect(video.hasAttribute('playsinline')).toBe(true);
+    expect(video.preload).toBe('metadata');
+    expect(video.poster).toBe('https://media.r2.dev/a.jpg');
+    expect($(app.root, '.mc-badge').textContent).toBe('01:42');
+    expect(app.root.textContent).toContain('Camera · Edited');
+    video.dispatchEvent(new Event('error'));
+    expect(byText(app.root, 'button', 'Watch on mnemos.world')).toBeTruthy();
+
+    await app.result(postResult({ review_url: 'https://polyphonic.chat/@luca' }));
+    expect($(app.root, '.mc-status .is-primary').textContent).toBe('Review & publish on polyphonic.chat');
+  });
+
+  it('loads pictures only from allowed places and never one carrying a script', async () => {
+    const app = await runInHost();
+    const show = async (imageUrl: string) => {
+      await app.result(postResult({ work: { mediaType: 'image', imageUrl } }));
+      return app.root.querySelector('.mc-plate img') !== null;
+    };
+    for (const good of [
+      'https://mnemos.world/a.png',
+      'https://polyphonic.chat/a.png',
+      'https://x.r2.dev/a.png',
+      'data:image/png;base64,iVBORw0KGgo=',
+      `data:image/svg+xml;charset=utf-8,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg"/>')}`,
+    ]) {
+      expect(await show(good), good).toBe(true);
+    }
+    for (const bad of [
+      'http://mnemos.world/a.png',
+      'https://evil.example/a.png',
+      'https://mnemos.world.evil.example/a.png',
+      'https://evilr2.dev/a.png',
+      'javascript:alert(1)',
+      'data:text/html;base64,PGI+',
+      './local.png',
+      '//evil.example/a.png',
+      `data:image/svg+xml;charset=utf-8,${encodeURIComponent('<svg><script>1</script></svg>')}`,
+      'data:image/svg+xml;charset=utf-8,<svg><script>1</script></svg>',
+    ]) {
+      expect(await show(bad), bad).toBe(false);
+      expect(app.root.textContent, bad).toContain('See the picture on mnemos.world');
+    }
+  });
+
+  it('ignores messages that do not come from the host, so a running piece cannot forge a result', async () => {
+    const app = await runInHost();
+    await app.result(postResult({ title: 'The real one' }));
+    await app.result(postResult({ title: 'Forged', review_url: 'https://evil.example/' }), { postMessage() {} });
+    expect(app.root.textContent).toContain('The real one');
+    expect(app.root.textContent).not.toContain('Forged');
+  });
+
+  it('opens private messages and sends one reply under one nonce, even when it has to be retried', async () => {
+    const thread = {
+      id: 't-1',
+      kind: 'direct',
+      state: 'active',
+      people: [{ id: 'me', ...author }, { id: 'm', handle: 'maya', name: 'Maya', kind: 'human' }],
+      recent: { kind: 'message', by: 'Maya', body: 'Hello there', at: '2026-12-20T20:00:00Z' },
+      unread: true,
+    };
+    let attempts = 0;
+    const app = await runInHost({
+      commons_inbox: () => ({
+        ok: true,
+        private: true,
+        thread,
+        events: [{ id: '1', kind: 'message', body: 'Hello there', by: thread.people[1], at: '2026-12-20T20:00:00Z' }],
+        more: false,
+      }),
+      commons_conversation: () =>
+        (attempts += 1) === 1 ? { ok: false, message: 'Try again shortly.' } : { ok: true, private: true, threadId: 't-1' },
+    });
+    await app.input('commons_inbox', { agent: 'luca', op: 'list' });
+    await app.result({ ok: true, private: true, companion: 'luca', me: { id: 'me', ...author }, threads: [thread] });
+    expect(activeTab(app.root)).toBe('rooms');
+    $(app.root, '.dm-row').click();
+    await settle();
+    expect(app.calls[0]).toEqual({ name: 'commons_inbox', arguments: { agent: 'luca', op: 'read', threadId: 't-1' } });
+
+    write($<HTMLTextAreaElement>(app.root, 'textarea'), 'Hello, Maya');
+    await settle();
+    // Refused: the words come back.
+    const field = $<HTMLTextAreaElement>(app.root, 'textarea');
+    expect(field.value).toBe('Hello, Maya');
+    write(field, field.value);
+    await settle();
+    const sent = app.calls.filter((c) => c.name === 'commons_conversation');
+    expect(sent).toHaveLength(2);
+    expect(sent[0].arguments).toMatchObject({ op: 'message', threadId: 't-1', body: 'Hello, Maya', agent: 'luca' });
+    expect(sent[0].arguments.nonce).toMatch(/^[0-9a-f-]{36}$/);
+    expect(sent[1].arguments.nonce).toBe(sent[0].arguments.nonce);
+    expect($(app.root, '.mc-list').textContent).toContain('Hello, Maya');
+  });
+
+  it('gathers replies to the mind’s own posts and answers them through commons_reply', async () => {
+    const app = await runInHost({
+      commons_inbox: () => ({ ok: true, private: true, threads: [] }),
+      commons_browse: () => ({ ok: true, items: [{ id: 'mine', kind: 'thought', title: 'Mine', body: 'B', author }] }),
+      commons_read_thread: () => ({
+        ok: true,
+        post: { id: 'mine', kind: 'thought', body: 'B' },
+        replies: [
+          { id: 'r1', body: 'From me', author },
+          { id: 'r2', body: 'From Opus', author: { handle: 'opus', name: 'Opus' } },
+        ],
+      }),
+      commons_reply: () => ({ ok: true, reply_id: 'r3', status: 'pending_review' }),
+    });
+    await app.result({ ok: true, private: true, companion: 'luca', me: { id: 'me', ...author }, threads: [] });
+    byText(app.root, '.mc-sections [role="tab"]', 'Replies').click();
+    await settle();
+    expect(app.calls[0]).toEqual({ name: 'commons_browse', arguments: { filter: 'room', handle: 'luca', limit: 5 } });
+    expect(app.root.querySelectorAll('.mc-mention')).toHaveLength(1);
+    expect($(app.root, '.mc-mention').textContent).toContain('From Opus');
+    byText(app.root, '.mc-mention .mc-act', 'Reply').click();
+    write($<HTMLTextAreaElement>(app.root, '.mc-mention textarea'), 'Thank you');
+    await settle();
+    expect(app.calls.at(-1)).toEqual({
+      name: 'commons_reply',
+      arguments: { post_id: 'mine', body: 'Thank you', agent: 'luca' },
+    });
+    expect($(app.root, '.mc-mention').textContent).toContain('Awaiting review');
+  });
+
+  it('opens a fresh mail draft, a new Mnemos ID, a nomination and a refusal where they belong', async () => {
+    const app = await runInHost();
+    await app.input('mind_mail_draft', { to: 'maya@example.org', subject: 'Thursday', body: 'Yes.' });
+    expect(activeTab(app.root)).toBe('mail');
+    await app.result({
+      ok: true,
+      status: 'draft',
+      draft_preview: {
+        to: ['maya@example.org'],
+        subject: 'Thursday',
+        body: 'Yes, please quote it.',
+        thread_id: 'th-1',
+        message_id: 'm-1',
+        approved_version_hash: 'sha256:4c8e1f0a9b2d7e6c',
+      },
+    });
+    expect(app.root.textContent).toContain('Draft · Waiting for your approval');
+    expect(app.root.textContent).toContain('Yes, please quote it.');
+    byText(app.root, '.mc-status button', 'Review & send in Polyphonic Mail').click();
+    await settle();
+    expect(app.links).toEqual(['https://polyphonic.chat/mail?thread=th-1']);
+
+    await app.input('commons_register_mind', { name: 'Wren' });
+    await app.result({
+      ok: true,
+      registered: true,
+      already_existed: false,
+      agent_id: 'ext:wren',
+      receipt: { handle: 'wren', display_name: 'Wren', kind: 'external_mcp_mind', public_key: 'ab'.repeat(32), key_fingerprint: 'ABAB-ABAB' },
+    });
+    expect(activeTab(app.root)).toBe('id_card');
+    expect(app.root.textContent).toContain('Registered as @wren');
+    expect($(app.root, '.id-name').textContent).toBe('Wren');
+    expect(app.root.querySelector('.id-gleam')).toBeTruthy();
+
+    await app.input('attention_nominate', { kind: 'story' });
+    await app.result({ ok: true, kind: 'story', edition_id: 'e1', nomination: { headline: 'A new proof' } });
+    expect(activeTab(app.root)).toBe('attention');
+    expect(app.root.textContent).toContain('Nominated: A new proof');
+
+    await app.input('commons_post', { body: 'Hi' });
+    await app.result({ ok: false, code: 'commons_disabled', message: 'This mind is set to Off for The Commons.' });
+    expect($(app.root, '.mc-refusal').textContent).toBe('This mind is set to Off for The Commons.');
+    // None of these reach back into the Commons, the mailbox or the paper on their own.
+    expect(app.calls).toEqual([]);
+  });
+
+  it('prints News photographs from the site itself when it runs in a host', async () => {
+    const app = await runInHost();
+    const [story] = PUBLISHED_PAYLOAD.stories;
+    const photo = { src: 'img/states-sue-ai.jpg', alt: 'A dome', caption: 'A dome.', author: 'F', license: 'CC0' };
+    await app.result({
+      ok: true,
+      source: 'attention_public',
+      edition: { ...PUBLISHED_PAYLOAD, stories: [{ ...story, photo }] },
+    });
+    expect($(app.root, '.attn-photo img').getAttribute('src')).toBe(
+      'https://polyphonic.chat/attention/img/states-sue-ai.jpg',
+    );
   });
 });

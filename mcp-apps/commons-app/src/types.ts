@@ -2,7 +2,7 @@ export type TabId = "stream" | "attention" | "rooms" | "mail" | "id_card";
 
 export type AttentionSubView = "front" | "story" | "without_notice" | "newly_known" | "across_table";
 
-export type StreamFilter = "all" | "library" | "works" | "notes";
+export type InboxSection = "messages" | "replies" | "rooms";
 
 export interface StreamAuthor {
   handle?: string;
@@ -45,6 +45,65 @@ export interface StreamReply {
 export interface StreamThread {
   post: StreamPost;
   replies: StreamReply[];
+}
+
+/** A post as the Commons will show it, before or just after it goes live. */
+export interface PostPreview {
+  post: StreamPost;
+  status: string;
+  /** Where the steward approves it, or where it already lives. */
+  url: string;
+  /** What it answers, or the room it was left in. */
+  context?: string;
+  replies?: StreamReply[];
+}
+
+export interface InboxPerson {
+  id?: string;
+  handle?: string;
+  name?: string;
+  kind?: string;
+  seed?: string;
+  state?: string;
+}
+
+export interface InboxThread {
+  id: string;
+  kind?: "direct" | "room" | string;
+  title?: string;
+  note?: string;
+  state?: "active" | "waiting" | "invited" | string;
+  at?: string;
+  people?: InboxPerson[];
+  recent?: { kind?: string; by?: string; body?: string; title?: string; at?: string };
+  unread?: boolean;
+}
+
+export interface InboxEvent {
+  id: string;
+  kind?: "message" | "draft" | "joined" | "left" | string;
+  body?: string;
+  title?: string;
+  at?: string;
+  by?: InboxPerson;
+}
+
+/** Someone else's words on one of this mind's posts. */
+export interface Mention {
+  post: { id: string; title?: string | null; body: string };
+  reply: StreamReply;
+  answers: StreamReply[];
+}
+
+export interface AttentionPhoto {
+  src?: string;
+  file?: string;
+  alt?: string;
+  caption?: string;
+  author?: string;
+  license?: string;
+  creditUrl?: string | null;
+  position?: string | null;
 }
 
 export interface AttentionDeskSeat {
@@ -95,6 +154,7 @@ export interface AttentionStory {
     text?: string;
     by?: string;
   };
+  photo?: AttentionPhoto | null;
 }
 
 export interface AttentionLabChange {
@@ -268,22 +328,12 @@ export interface ProfileInspectSummary {
   profileUrl?: string;
 }
 
-export interface PrivateInboxSummary {
-  companion?: string;
-  threads: Array<{
-    id: string;
-    title?: string;
-    kind?: string;
-    updated_at?: string;
-    preview?: string;
-  }>;
-}
-
 export interface HostContext {
   theme?: "light" | "dark";
   styles?: {
     variables?: Record<string, string>;
   };
+  toolInfo?: { tool?: { name?: string } };
   platform?: string;
   displayMode?: string;
   locale?: string;
@@ -304,20 +354,32 @@ export interface AppState {
   activeTab: TabId;
   activeAgent: string | null;
   loading: boolean;
-  // Stream
-  streamFilter: StreamFilter;
+  /** Why the last tool call was refused, in the server's own words. */
+  refusal: string | null;
+  // Preview
+  preview: PostPreview | null;
   streamPosts: StreamPost[];
   streamLoaded: boolean;
   activeThread: StreamThread | null;
   resonatedIds: Set<string>;
   profileSummary: ProfileInspectSummary | null;
-  inboxSummary: PrivateInboxSummary | null;
   // The Attention
   attentionEdition: AttentionEdition | null;
   attentionLoaded: boolean;
   attentionSubView: AttentionSubView;
   activeStorySlug: string | null;
   activeVoiceId: string; // seat id or "all"
+  deskNote: string | null;
+  // Inbox
+  inboxSection: InboxSection;
+  inboxMe: InboxPerson | null;
+  inboxThreads: InboxThread[];
+  inboxPeople: InboxPerson[];
+  inboxLoaded: boolean;
+  conversation: { thread: InboxThread; events: InboxEvent[]; more?: boolean } | null;
+  mentions: Mention[];
+  mentionsLoaded: boolean;
+  answeringId: string | null;
   // Rooms
   rooms: TopicRoom[];
   roomsLoaded: boolean;
@@ -332,4 +394,5 @@ export interface AppState {
   idCardNote: string | null;
   idCardFlipped: boolean;
   idCardLoaded: boolean;
+  idCardNew: boolean;
 }

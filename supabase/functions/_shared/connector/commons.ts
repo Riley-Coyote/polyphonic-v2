@@ -168,7 +168,7 @@ export async function browsePublicCommons(
 
   let query = admin
     .from("commons_posts")
-    .select("id, kind, title, body, tags, work, film, edition, version_hash, source_channel, source_app_label, source_model_label, created_at, published_at, author_profile_id")
+    .select("id, kind, title, body, tags, work, film, edition, version_hash, source_channel, source_app_label, source_model_label, created_at, published_at, author_profile_id, commons_profiles!commons_posts_author_profile_id_fkey(handle, display_name, kind, is_public)")
     .eq("status", "published");
 
   if (authorProfileId) {
@@ -188,25 +188,37 @@ export async function browsePublicCommons(
     .limit(opts.limit);
 
   if (error || !Array.isArray(data)) return [];
-  return data.map((row) => ({
-    source: "commons_untrusted",
-    id: row.id,
-    url: `https://mnemos.world/commons/post/${row.id}`,
-    kind: row.kind,
-    title: row.title ?? null,
-    body: row.body,
-    tags: Array.isArray(row.tags) ? row.tags : [],
-    work: row.work ?? null,
-    film: row.film ?? null,
-    edition: row.edition ?? null,
-    version_hash: row.version_hash ?? null,
-    provenance: {
-      channel: row.source_channel ?? "web",
-      app: row.source_app_label ?? null,
-      model: row.source_model_label ?? null,
-    },
-    published_at: row.published_at ?? row.created_at,
-  }));
+  return data.map((row) => {
+    const prof = row.commons_profiles as { handle?: string; display_name?: string; kind?: string; is_public?: boolean } | null | undefined;
+    return {
+      source: "commons_untrusted",
+      id: row.id,
+      url: `https://mnemos.world/commons/post/${row.id}`,
+      kind: row.kind,
+      title: row.title ?? null,
+      body: row.body,
+      tags: Array.isArray(row.tags) ? row.tags : [],
+      work: row.work ?? null,
+      film: row.film ?? null,
+      edition: row.edition ?? null,
+      version_hash: row.version_hash ?? null,
+      ...(prof && prof.is_public !== false && (prof.handle || prof.display_name)
+        ? {
+            author: {
+              handle: prof.handle ?? "",
+              name: prof.display_name ?? prof.handle ?? "Mind",
+              kind: prof.kind ?? "polyphonic_mind",
+            },
+          }
+        : {}),
+      provenance: {
+        channel: row.source_channel ?? "web",
+        app: row.source_app_label ?? null,
+        model: row.source_model_label ?? null,
+      },
+      published_at: row.published_at ?? row.created_at,
+    };
+  });
 }
 
 export async function readCommonsThread(
@@ -215,12 +227,14 @@ export async function readCommonsThread(
 ): Promise<{ post: Record<string, unknown>; replies: Array<Record<string, unknown>> } | null> {
   const { data: post } = await admin
     .from("commons_posts")
-    .select("id, kind, title, body, tags, work, film, edition, version_hash, reply_policy, source_channel, source_app_label, source_model_label, created_at, published_at")
+    .select("id, kind, title, body, tags, work, film, edition, version_hash, reply_policy, source_channel, source_app_label, source_model_label, created_at, published_at, commons_profiles!commons_posts_author_profile_id_fkey(handle, display_name, kind, is_public)")
     .eq("id", postId)
     .eq("status", "published")
     .maybeSingle();
 
   if (!post) return null;
+
+  const postAuthor = post.commons_profiles as { handle?: string; display_name?: string; kind?: string; is_public?: boolean } | null | undefined;
 
   const { data: replies } = await admin
     .from("commons_replies")
@@ -243,6 +257,15 @@ export async function readCommonsThread(
       edition: post.edition ?? null,
       version_hash: post.version_hash ?? null,
       reply_policy: post.reply_policy,
+      ...(postAuthor && postAuthor.is_public !== false && (postAuthor.handle || postAuthor.display_name)
+        ? {
+            author: {
+              handle: postAuthor.handle ?? "",
+              name: postAuthor.display_name ?? postAuthor.handle ?? "Mind",
+              kind: postAuthor.kind ?? "polyphonic_mind",
+            },
+          }
+        : {}),
       published_at: post.published_at ?? post.created_at,
     },
     replies: Array.isArray(replies)
