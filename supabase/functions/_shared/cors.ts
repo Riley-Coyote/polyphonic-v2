@@ -9,6 +9,9 @@
 const ALLOWED_ORIGINS = [
   "https://polyphonic.chat",
   "https://www.polyphonic.chat",
+  "https://mnemos.world",
+  "https://www.mnemos.world",
+  "https://mnemos.chat",
   "https://polyphonic-v2.lovable.app",
   "https://483efe7e-e882-4d1d-8f74-8b9b0098170f.lovableproject.com",
 ];
@@ -28,11 +31,51 @@ const LOVABLE_PREVIEW_ORIGIN = /^https:\/\/[a-z0-9-]+(?:--[a-z0-9-]+)?\.lovable(
 const IS_PROD = (Deno.env.get("DENO_ENV") ?? Deno.env.get("ENVIRONMENT") ?? "")
   .toLowerCase() === "production";
 
-function isAllowedOrigin(origin: string): boolean {
+export function isAllowedOrigin(origin: string): boolean {
   if (ALLOWED_ORIGINS.includes(origin)) return true;
   if (LOVABLE_PREVIEW_ORIGIN.test(origin)) return true;
   if (!IS_PROD && LOCAL_DEV_ORIGIN.test(origin)) return true;
   return false;
+}
+
+export function resolveSafeAppOrigin(req?: Request, explicitCandidate?: string | null): string {
+  const candidates = [
+    explicitCandidate?.trim() || "",
+    req?.headers.get("Origin")?.trim() || "",
+    Deno.env.get("PUBLIC_APP_URL")?.trim() || "",
+    Deno.env.get("SITE_URL")?.trim() || "",
+  ];
+  for (const raw of candidates) {
+    if (!raw) continue;
+    try {
+      const normalized = new URL(raw).origin;
+      if (isAllowedOrigin(normalized)) return normalized;
+    } catch {
+      // ignore malformed candidate
+    }
+  }
+  return ALLOWED_ORIGINS[0];
+}
+
+export function resolveSafeRedirectPath(rawPath: unknown, fallback = "/settings/agents"): string {
+  if (typeof rawPath !== "string") return fallback;
+  const trimmed = rawPath.trim().slice(0, 256);
+  if (
+    !trimmed.startsWith("/") ||
+    trimmed.startsWith("//") ||
+    trimmed.startsWith("/\\") ||
+    trimmed.includes("\\") ||
+    /[\u0000-\u001f\u007f]/.test(trimmed)
+  ) {
+    return fallback;
+  }
+  try {
+    const parsed = new URL(trimmed, ALLOWED_ORIGINS[0]);
+    if (parsed.origin !== ALLOWED_ORIGINS[0]) return fallback;
+    return `${parsed.pathname}${parsed.search}${parsed.hash}`;
+  } catch {
+    return fallback;
+  }
 }
 
 const ALLOWED_HEADERS =

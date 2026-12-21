@@ -548,6 +548,38 @@ async function computeSha256Hex(bytes: Uint8Array): Promise<string> {
   return bytesToHex(new Uint8Array(digest));
 }
 
+export function sniffStrictMediaMime(bytes: Uint8Array, name: string): string | null {
+  const starts = (...values: number[]) =>
+    bytes.length >= values.length && values.every((v, i) => bytes[i] === v);
+  if (starts(0x4d, 0x5a) || starts(0x7f, 0x45, 0x4c, 0x46) || starts(0xca, 0xfe, 0xba, 0xbe)) {
+    return null;
+  }
+  if (starts(0x89, 0x50, 0x4e, 0x47)) return "image/png";
+  if (starts(0xff, 0xd8, 0xff)) return "image/jpeg";
+  if (starts(0x47, 0x49, 0x46, 0x38)) return "image/gif";
+  if (starts(0x52, 0x49, 0x46, 0x46) && bytes.length >= 12) {
+    const riffKind = String.fromCharCode(...bytes.slice(8, 12));
+    if (riffKind === "WEBP") return "image/webp";
+    if (riffKind === "WAVE") return "audio/wav";
+  }
+  if (starts(0x4f, 0x67, 0x67, 0x53)) return "audio/ogg";
+  if (starts(0x66, 0x4c, 0x61, 0x43)) return "audio/flac";
+  if (starts(0x49, 0x44, 0x33) || (bytes.length >= 2 && bytes[0] === 0xff && (bytes[1] & 0xe0) === 0xe0)) {
+    return "audio/mpeg";
+  }
+  if (starts(0x1a, 0x45, 0xdf, 0xa3)) return "audio/webm";
+  if (bytes.length >= 12 && String.fromCharCode(...bytes.slice(4, 8)) === "ftyp") {
+    const brand = String.fromCharCode(...bytes.slice(8, 12));
+    if (/^(heic|heix|mif1|msf1|hevc)$/i.test(brand)) return "image/heic";
+    return "audio/mp4";
+  }
+  if (name.toLowerCase().endsWith(".svg")) {
+    const sample = new TextDecoder("utf-8", { fatal: false }).decode(bytes.slice(0, 4096)).trimStart();
+    if (/^<svg[\s>]/i.test(sample.replace(/^<\?xml[^>]*>\s*/i, ""))) return "image/svg+xml";
+  }
+  return null;
+}
+
 async function persistAndIngestInboundAttachments(opts: {
   db: MessagingBridgeDbClient;
   link: MessagingChannelLinkRow;
@@ -577,7 +609,11 @@ async function persistAndIngestInboundAttachments(opts: {
     let verifiedMime: string;
     let attachmentKind: "image" | "audio";
     try {
-      verifiedMime = sniffMime(rawBytes, att.mimeType, att.filename);
+      const strictMime = sniffStrictMediaMime(rawBytes, att.filename);
+      if (!strictMime) {
+        continue;
+      }
+      verifiedMime = strictMime;
       const classified = classifyAttachment(att.filename, verifiedMime);
       if (classified !== "image" && classified !== "audio") {
         continue;

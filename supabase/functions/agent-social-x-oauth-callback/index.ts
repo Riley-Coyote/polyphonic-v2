@@ -6,14 +6,25 @@ import {
   X_TOKEN_URL,
   X_SCOPES,
 } from "../_shared/social-x.ts";
-import { getCorsHeaders, handleCorsPreflightIfNeeded } from "../_shared/cors.ts";
+import {
+  getCorsHeaders,
+  handleCorsPreflightIfNeeded,
+  resolveSafeAppOrigin,
+  resolveSafeRedirectPath,
+} from "../_shared/cors.ts";
 
 function redirectTo(req: Request, origin: string | null, path: string | null, params: Record<string, string>): Response {
-  const safeOrigin = origin && /^https?:\/\//i.test(origin)
-    ? origin
-    : Deno.env.get("PUBLIC_APP_URL") || "https://polyphonic.chat";
-  const safePath = path?.startsWith("/") ? path : "/settings/agents";
+  const safeOrigin = resolveSafeAppOrigin(undefined, origin);
+  const safePath = resolveSafeRedirectPath(path, "/settings/agents");
   const url = new URL(safePath, safeOrigin);
+  if (url.origin !== safeOrigin) {
+    const fallbackUrl = new URL("/settings/agents", safeOrigin);
+    for (const [key, value] of Object.entries(params)) fallbackUrl.searchParams.set(key, value);
+    return new Response(null, {
+      status: 302,
+      headers: { ...getCorsHeaders(req), Location: fallbackUrl.toString() },
+    });
+  }
   for (const [key, value] of Object.entries(params)) url.searchParams.set(key, value);
   return new Response(null, {
     status: 302,

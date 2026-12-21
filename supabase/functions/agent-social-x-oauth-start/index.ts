@@ -9,7 +9,11 @@ import {
   X_AUTH_URL,
   X_SCOPES,
 } from "../_shared/social-x.ts";
-import { handleCorsPreflightIfNeeded } from "../_shared/cors.ts";
+import {
+  handleCorsPreflightIfNeeded,
+  resolveSafeAppOrigin,
+  resolveSafeRedirectPath,
+} from "../_shared/cors.ts";
 
 Deno.serve(async (req) => {
   const preflight = handleCorsPreflightIfNeeded(req);
@@ -33,10 +37,11 @@ Deno.serve(async (req) => {
     const agent = await assertEditableAgent(ctx.admin, ctx.userId, agentId);
     if (!agent.ok) return jsonResponse(req, { error: agent.error }, agent.status);
 
-    const origin = req.headers.get("Origin") || Deno.env.get("PUBLIC_APP_URL") || "https://polyphonic.chat";
-    const redirectPath = typeof body.redirect_path === "string" && body.redirect_path.startsWith("/")
-      ? body.redirect_path.slice(0, 256)
-      : `/settings/agents/${encodeURIComponent(agentId)}`;
+    const origin = resolveSafeAppOrigin(req);
+    const redirectPath = resolveSafeRedirectPath(
+      body.redirect_path,
+      `/settings/agents/${encodeURIComponent(agentId)}`,
+    );
     const redirectUri = Deno.env.get("X_REDIRECT_URI")
       || `${Deno.env.get("SUPABASE_URL")}/functions/v1/agent-social-x-oauth-callback`;
 

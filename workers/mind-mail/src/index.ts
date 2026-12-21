@@ -678,7 +678,8 @@ async function handleSendRequest(request: Request, env: Env): Promise<Response> 
     const message = err instanceof Error ? err.message : "Email send failed";
     const isSuppressed =
       errorCode === "E_RECIPIENT_SUPPRESSED" || /E_RECIPIENT_SUPPRESSED/i.test(message);
-    console.error(JSON.stringify({ event: "mind_mail_send_error", code: errorCode, error: message, from: fromEmail }));
+    const fromDomain = fromEmail.includes("@") ? fromEmail.split("@").pop() : "unknown";
+    console.error(JSON.stringify({ event: "mind_mail_send_error", code: errorCode, error: message, from_domain: fromDomain }));
     return jsonResponse(
       {
         ok: false,
@@ -736,7 +737,10 @@ async function handlePrivateAttachmentFetch(
 export default {
   async email(message: ForwardableEmailMessage, env: Env, ctx: ExecutionContext): Promise<void> {
     if (!env.MIND_MAIL_WEBHOOK_SECRET || !env.SUPABASE_URL) {
-      console.error(JSON.stringify({ event: "mind_mail_inbound_unconfigured", to: message.to }));
+      const toDomain = typeof message.to === "string" && message.to.includes("@")
+        ? message.to.split("@").pop()
+        : "unknown";
+      console.error(JSON.stringify({ event: "mind_mail_inbound_unconfigured", to_domain: toDomain }));
       message.setReject("Mailbox service is temporarily unavailable");
       return;
     }

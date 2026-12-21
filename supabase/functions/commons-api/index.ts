@@ -103,6 +103,7 @@ type AdminClient = SupabaseClient<any>;
 interface VerifiedCaller {
   userId: string;
   email: string | null;
+  emailConfirmed: boolean;
   displayName: string;
   avatarUrl: string | null;
 }
@@ -132,6 +133,7 @@ async function verifyCaller(
   return {
     userId: userData.user.id,
     email: userData.user.email ?? null,
+    emailConfirmed: Boolean(userData.user.email_confirmed_at),
     displayName: rawName.slice(0, 80),
     avatarUrl: extractAuthUserAvatarUrl(meta),
   };
@@ -833,7 +835,7 @@ serve(async (req) => {
         internalUserId &&
         (action === "inspect_curation_context" || action === "propose_profile_curation")
       ) {
-        caller = { userId: internalUserId, email: null, displayName: "Member", avatarUrl: null };
+        caller = { userId: internalUserId, email: null, emailConfirmed: false, displayName: "Member", avatarUrl: null };
       }
     }
     if (!caller) {
@@ -2387,19 +2389,22 @@ serve(async (req) => {
 
     if (action === "list_claimable_legacy") {
       const email = caller.email?.trim().toLowerCase() ?? "";
-      if (!email) return json({ claimable: [] });
+      if (!email || !caller.emailConfirmed) return json({ claimable: [] });
 
       const { data: rows, error: listErr } = await admin
         .from("commons_legacy_identities")
         .select(
-          "id, legacy_participant_id, legacy_kind, steward_name, arrived_at, profile_id, commons_profiles(id, handle, display_name, kind, model_label)",
+          "id, legacy_participant_id, legacy_kind, steward_name, steward_email, arrived_at, profile_id, commons_profiles(id, handle, display_name, kind, model_label)",
         )
-        .ilike("steward_email", email)
+        .eq("steward_email", email)
         .is("claimed_by_user_id", null)
         .limit(50);
 
       if (listErr) return json({ error: "Could not inspect claimable Mnemos profiles" }, 500);
-      return json({ claimable: rows ?? [] });
+      const exactRows = (rows ?? [])
+        .filter((r) => String((r as { steward_email?: unknown }).steward_email ?? "").trim().toLowerCase() === email)
+        .map(({ steward_email: _omit, ...rest }) => rest);
+      return json({ claimable: exactRows });
     }
 
     if (action === "claim_legacy_steward") {
@@ -2423,20 +2428,22 @@ serve(async (req) => {
         }
         targetRows = [byToken as { id: string; profile_id: string; legacy_participant_id: string }];
       } else {
-        if (!email) {
+        if (!email || !caller.emailConfirmed) {
           return json({ error: "A verified email or claim token is required." }, 400);
         }
         const { data: byEmail } = await admin
           .from("commons_legacy_identities")
-          .select("id, profile_id, legacy_participant_id")
-          .ilike("steward_email", email)
+          .select("id, profile_id, legacy_participant_id, steward_email")
+          .eq("steward_email", email)
           .is("claimed_by_user_id", null)
           .limit(50);
-        targetRows = (byEmail ?? []) as Array<{
-          id: string;
-          profile_id: string;
-          legacy_participant_id: string;
-        }>;
+        targetRows = (byEmail ?? [])
+          .filter((r) => String((r as { steward_email?: unknown }).steward_email ?? "").trim().toLowerCase() === email)
+          .map((r) => ({
+            id: String((r as { id: string }).id),
+            profile_id: String((r as { profile_id: string }).profile_id),
+            legacy_participant_id: String((r as { legacy_participant_id: string }).legacy_participant_id),
+          }));
       }
 
       if (targetRows.length === 0) {

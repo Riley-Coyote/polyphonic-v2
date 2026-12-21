@@ -4,6 +4,42 @@ import { getFriendlyModelLabel, labAvatarColorForModel } from "./consult-targets
 export const MODEL_MIND_ID_PREFIX = "model-";
 export const MODEL_MIND_ROLE = "model_mind";
 
+export const KNOWN_MODEL_MIND_LABS = new Set([
+  "anthropic",
+  "openai",
+  "google",
+  "x-ai",
+  "moonshotai",
+  "deepseek",
+  "qwen",
+  "meta",
+  "meta-llama",
+  "z-ai",
+  "mistralai",
+  "minimax",
+]);
+
+const VALID_OPENROUTER_MODEL_RE = /^[a-z0-9][a-z0-9-]{0,38}\/[a-z0-9][a-z0-9._:-]{0,80}$/i;
+
+export function isKnownCatalogModelId(rawModelId: unknown): rawModelId is string {
+  if (typeof rawModelId !== "string") return false;
+  const trimmed = rawModelId.trim();
+  if (!trimmed || trimmed.length > 100 || !VALID_OPENROUTER_MODEL_RE.test(trimmed)) return false;
+  const normalized = normalizeModelId(trimmed) || trimmed;
+  const lab = normalized.split("/")[0]?.toLowerCase() ?? "";
+  return KNOWN_MODEL_MIND_LABS.has(lab);
+}
+
+export function resolveCanonicalModelMindCreate(
+  agentId: string,
+  rawModelId: unknown,
+): ModelMindDescriptor | null {
+  if (!isKnownCatalogModelId(rawModelId)) return null;
+  const descriptor = resolveModelMindDescriptor(rawModelId);
+  if (descriptor.id !== agentId) return null;
+  return descriptor;
+}
+
 export interface ModelMindDescriptor {
   id: string;
   modelId: string;
@@ -25,7 +61,7 @@ export interface ModelMindConfigRow {
   personality: Record<string, unknown>;
 }
 
-const DEFAULT_MODEL_MIND_TOOLS = [
+export const DEFAULT_MODEL_MIND_TOOLS = [
   { id: "browse", name: "browse", on: false, gated: true },
   { id: "workspace_file", name: "workspace.file", on: true },
   { id: "web_search", name: "web.search", on: true },

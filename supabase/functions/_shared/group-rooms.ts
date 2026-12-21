@@ -1,4 +1,5 @@
 import { createClient, type SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
+import { resolveSafeAppOrigin } from "./cors.ts";
 import { AuthError, ForbiddenError, ValidationError } from "./errors.ts";
 
 export const GROUP_ATTACHMENTS_BUCKET = "group-attachments";
@@ -213,9 +214,7 @@ export async function sha256(value: string): Promise<string> {
 }
 
 export function appOrigin(req: Request): string {
-  const origin = req.headers.get("Origin");
-  if (origin && /^https?:\/\//.test(origin)) return origin;
-  return Deno.env.get("SITE_URL") || "https://polyphonic.chat";
+  return resolveSafeAppOrigin(req);
 }
 
 export async function insertSystemMessage(

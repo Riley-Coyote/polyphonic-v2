@@ -211,6 +211,30 @@ function pickStr(v: unknown): string {
   return typeof v === "string" && v.trim() ? v.trim() : "";
 }
 
+const ALLOWED_OVERRIDE_LABS = new Set([
+  "anthropic",
+  "openai",
+  "google",
+  "x-ai",
+  "moonshotai",
+  "deepseek",
+  "qwen",
+  "meta",
+  "meta-llama",
+  "z-ai",
+  "mistralai",
+  "minimax",
+]);
+
+function pickAllowedModelOverride(v: unknown): string {
+  const s = pickStr(v);
+  if (!s || s.length > 100 || !/^[a-z0-9][a-z0-9-]{0,38}\/[a-z0-9][a-z0-9._:-]{0,80}$/i.test(s)) {
+    return "";
+  }
+  const lab = s.split("/")[0]?.toLowerCase() ?? "";
+  return ALLOWED_OVERRIDE_LABS.has(lab) ? s : "";
+}
+
 /** The agent's own primary model (the family anchor). Agent-aware, unlike
  *  resolvePrimaryModel: substrate agents anchor on agent_configs.model. */
 async function resolveAgentPrimaryModel(
@@ -251,12 +275,14 @@ async function resolveRoleOverride(
     .maybeSingle();
   if (!data) return "";
   if (overrideColumn) {
-    const direct = pickStr((data as Record<string, unknown>)[overrideColumn]);
+    const direct = pickAllowedModelOverride((data as Record<string, unknown>)[overrideColumn]);
     if (direct) return direct;
   }
-  if (role === "voice") return pickStr(data.voice_model);
-  if (role === "reasoning") return pickStr(data.belief_model) || pickStr(data.synthesis_model);
-  return pickStr(data.memory_model); // mechanical
+  if (role === "voice") return pickAllowedModelOverride(data.voice_model);
+  if (role === "reasoning") {
+    return pickAllowedModelOverride(data.belief_model) || pickAllowedModelOverride(data.synthesis_model);
+  }
+  return pickAllowedModelOverride(data.memory_model); // mechanical
 }
 
 /**

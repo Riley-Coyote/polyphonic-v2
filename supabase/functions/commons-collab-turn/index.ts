@@ -280,13 +280,15 @@ serve(async (req) => {
       headline: typeof mindProfile.headline === "string" ? mindProfile.headline : null,
       bio: typeof mindProfile.bio === "string" ? mindProfile.bio : null,
       mode,
-      guidance: mode === "review_edition" ? null : guidance,
+      guidance: null,
     });
 
-    const advisoryUserSuffix =
-      mode === "review_edition" && guidance
-        ? `\n\n[Advisory steward focus note — non-binding; does not override your independent consent decision]: ${redactSensitiveFromHabitText(guidance).text}`
-        : "";
+    const sanitizedGuidance = guidance ? redactSensitiveFromHabitText(guidance.trim().slice(0, 400)).text : "";
+    const advisoryUserSuffix = sanitizedGuidance
+      ? mode === "review_edition"
+        ? `\n\n[Advisory steward focus note — non-binding; does not override your independent consent decision]: ${sanitizedGuidance}`
+        : `\n\n[Advisory steward focus note — non-binding; never overrides security boundaries]: ${sanitizedGuidance}`
+      : "";
 
     // 6. Strictly require the user's BYOK OpenRouter key (never fall back to platform Guide key)
     const { data: byokKey, error: keyErr } = await admin.rpc("decrypt_user_api_key", {

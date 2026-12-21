@@ -442,15 +442,14 @@ export const useAgentSettingsStore = create<AgentSettingsState>((set, get) => ({
         name: updated.name,
       });
       try {
-        await supabase
-          .from('agent_configs')
-          .update({
+        await supabase.functions.invoke('agent-config-save', {
+          body: {
+            id: descriptor.id,
             model: updated.model,
             name: updated.name,
             personality: updated.personality,
-          })
-          .eq('user_id', userId)
-          .eq('id', descriptor.id);
+          },
+        });
       } catch {
         // Backend chat-multi will also materialize and reconcile cleanly.
       }
@@ -497,34 +496,19 @@ export const useAgentSettingsStore = create<AgentSettingsState>((set, get) => ({
     });
 
     try {
-      const { data } = await supabase
-        .from('agent_configs')
-        .upsert(
-          {
-            user_id: userId,
-            id: descriptor.id,
-            name: descriptor.defaultName,
-            role: MODEL_MIND_ROLE,
-            avatar_color: descriptor.avatarColor,
-            is_system: false,
-            locked: false,
-            created_by: 'user',
-            pending: false,
-            env: 'prod',
-            model: descriptor.modelId,
-            prompt: '',
-            personality: optimistic.personality,
-            tools: SEED_TOOLS,
-            subagents: [],
-            voices: [],
-          },
-          { onConflict: 'user_id,id', ignoreDuplicates: true },
-        )
-        .select('*')
-        .maybeSingle();
+      const { data: savedRes } = await supabase.functions.invoke('agent-config-save', {
+        body: {
+          id: descriptor.id,
+          name: descriptor.defaultName,
+          role: MODEL_MIND_ROLE,
+          avatar_color: descriptor.avatarColor,
+          model: descriptor.modelId,
+        },
+      });
+      const savedConfig = (savedRes as { config?: Record<string, unknown> } | null)?.config;
 
-      if (data) {
-        const persisted = rowToConfig(data as Record<string, unknown>, [], []);
+      if (savedConfig) {
+        const persisted = rowToConfig(savedConfig, [], []);
         set((s) => ({
           agents: s.agents.map((a) => (a.id === descriptor.id ? persisted : a)).sort(sortAgents),
         }));

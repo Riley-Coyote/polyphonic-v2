@@ -3,6 +3,11 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import { getCorsHeaders } from "../_shared/cors.ts";
 import { ensureCanCreateCustomAgent } from "../_shared/custom-agent-entitlements.ts";
+import {
+  DEFAULT_MODEL_MIND_TOOLS,
+  MODEL_MIND_ROLE,
+  resolveCanonicalModelMindCreate,
+} from "../_shared/model-minds.ts";
 
 const MAX_MODEL_MINDS_PER_USER = 60;
 
@@ -72,7 +77,7 @@ Deno.serve(async (req) => {
       global: { headers: { Authorization: authHeader } },
     });
     const { data: userData, error: userErr } = await userClient.auth.getUser();
-    if (userErr || !userData?.user) {
+    if (userErr || !userData?.user || userData.user.is_anonymous) {
       return jsonResponse({ error: "Unauthorized" }, 401);
     }
     const userId = userData.user.id;
@@ -160,7 +165,43 @@ Deno.serve(async (req) => {
         403,
       );
     }
-    const isModelMindCreate = !existing && body.role === "model_mind" && agentId.startsWith("model-");
+    const existingIsModelMind = existing?.role === MODEL_MIND_ROLE;
+    if (existing && !existingIsModelMind && body.role?.trim() === MODEL_MIND_ROLE) {
+      return jsonResponse(
+        { error: "Custom agents cannot be converted into model minds." },
+        403,
+      );
+    }
+
+    const canonicalModelMind =
+      !existing && body.role === MODEL_MIND_ROLE
+        ? resolveCanonicalModelMindCreate(agentId, body.model)
+        : null;
+    const hasCustomPrompt = typeof body.prompt === "string" && body.prompt.trim().length > 0;
+    const hasCustomSubagents = Array.isArray(body.subagents) && body.subagents.length > 0;
+    const hasCustomVoices = Array.isArray(body.voices) && body.voices.length > 0;
+    const hasCustomName =
+      canonicalModelMind !== null &&
+      typeof body.name === "string" &&
+      body.name.trim().length > 0 &&
+      body.name.trim() !== canonicalModelMind.defaultName;
+
+    const isModelMindCreate = Boolean(
+      canonicalModelMind &&
+        !hasCustomPrompt &&
+        !hasCustomSubagents &&
+        !hasCustomVoices &&
+        !hasCustomName,
+    );
+    if (!existing && body.role === MODEL_MIND_ROLE && !isModelMindCreate) {
+      return jsonResponse(
+        {
+          error:
+            "Model mind identities can only be initialized for canonical catalog models with default settings. Create a custom agent instead.",
+        },
+        403,
+      );
+    }
     if (isModelMindCreate) {
       // Model minds skip the custom-agent allowance, so bound how many one account can hold.
       const { count: modelMindCount } = await admin
@@ -170,6 +211,17 @@ Deno.serve(async (req) => {
         .eq("role", "model_mind");
       if ((modelMindCount ?? 0) >= MAX_MODEL_MINDS_PER_USER) {
         return jsonResponse({ error: "Model mind limit reached for this account." }, 403);
+      }
+    }
+    if (existingIsModelMind) {
+      const addingCustomPrompt = typeof body.prompt === "string" && body.prompt.trim().length > 0 && body.prompt.trim() !== String(existing?.prompt ?? "").trim();
+      const addingCustomSubagents = Array.isArray(body.subagents) && body.subagents.length > 0;
+      const addingCustomVoices = Array.isArray(body.voices) && body.voices.length > 0;
+      if (addingCustomPrompt || addingCustomSubagents || addingCustomVoices) {
+        const entitlement = await ensureCanCreateCustomAgent(admin, userId, userEmail);
+        if (!entitlement.ok) {
+          return jsonResponse(entitlement.body, entitlement.status);
+        }
       }
     }
     if (!existing && !isModelMindCreate) {
@@ -233,27 +285,55 @@ Deno.serve(async (req) => {
         }
       : basePersonality;
 
-    const merged = {
-      user_id: userId,
-      id: agentId,
-      name: resolvedName,
-      role: resolvedRole,
-      avatar_color:
-        body.avatar_color !== undefined ? body.avatar_color : existing?.avatar_color ?? "cream",
-      is_system: false,
-      locked: false,
-      created_by: "user",
-      pending: false,
-      env: body.env ?? existing?.env ?? "prod",
-      prompt: body.prompt !== undefined ? body.prompt : existing?.prompt ?? null,
-      model: body.model !== undefined ? body.model : existing?.model ?? null,
-      personality: resolvedPersonality,
-      tools: body.tools !== undefined ? body.tools : existing?.tools ?? [],
-      subagents:
-        body.subagents !== undefined ? body.subagents : existing?.subagents ?? [],
-      voices: body.voices !== undefined ? body.voices : existing?.voices ?? [],
-      updated_at: new Date().toISOString(),
-    };
+    const merged = isModelMindCreate && canonicalModelMind
+      ? {
+          user_id: userId,
+          id: canonicalModelMind.id,
+          name: canonicalModelMind.defaultName,
+          role: MODEL_MIND_ROLE,
+          avatar_color: canonicalModelMind.avatarColor,
+          is_system: false,
+          locked: false,
+          created_by: "user",
+          pending: false,
+          env: "prod",
+          prompt: "",
+          model: canonicalModelMind.modelId,
+          personality: {
+            inner_life: false,
+            thought_verbosity: 1,
+            voice_description: "",
+            proactive_autonomy: false,
+            model_mind: true,
+            model_line: canonicalModelMind.modelLine,
+            name_customized: false,
+          },
+          tools: DEFAULT_MODEL_MIND_TOOLS,
+          subagents: [],
+          voices: [],
+          updated_at: new Date().toISOString(),
+        }
+      : {
+          user_id: userId,
+          id: agentId,
+          name: resolvedName,
+          role: existingIsModelMind ? MODEL_MIND_ROLE : resolvedRole,
+          avatar_color:
+            body.avatar_color !== undefined ? body.avatar_color : existing?.avatar_color ?? "cream",
+          is_system: false,
+          locked: false,
+          created_by: "user",
+          pending: false,
+          env: body.env ?? existing?.env ?? "prod",
+          prompt: body.prompt !== undefined ? body.prompt : existing?.prompt ?? null,
+          model: body.model !== undefined ? body.model : existing?.model ?? null,
+          personality: resolvedPersonality,
+          tools: body.tools !== undefined ? body.tools : existing?.tools ?? [],
+          subagents:
+            body.subagents !== undefined ? body.subagents : existing?.subagents ?? [],
+          voices: body.voices !== undefined ? body.voices : existing?.voices ?? [],
+          updated_at: new Date().toISOString(),
+        };
 
     const { data: saved, error: upsertErr } = await admin
       .from("agent_configs")

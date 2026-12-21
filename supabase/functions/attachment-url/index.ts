@@ -16,6 +16,16 @@ Deno.serve(async (req) => {
     const { data: row, error } = await ctx.userClient.from("chat_attachments").select("*").eq("id", id).maybeSingle();
     if (error) throw error;
     if (!row) throw new ForbiddenError("Attachment not found");
+    if (row.room_id) {
+      const { data: member } = await ctx.admin
+        .from("group_room_members")
+        .select("id")
+        .eq("room_id", row.room_id)
+        .eq("user_id", ctx.userId)
+        .eq("state", "active")
+        .maybeSingle();
+      if (!member) throw new ForbiddenError("You are not an active member of this room");
+    }
     return jsonResponse({ attachment: await signedDescriptor(ctx.admin, row) }, corsHeaders);
   })(req);
 });
