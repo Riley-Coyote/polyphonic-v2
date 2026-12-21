@@ -10,7 +10,9 @@ import type {
   TabId,
   TopicRoom,
 } from "./types";
-import { clear, el, iconExternalLink, iconPolyphonicRing, safeHttpsUrl } from "./dom";
+import { button, el, icon, iconButton } from "./dom";
+import { rememberIdentity, rove } from "./ui";
+import { loadNewsreader } from "./typeface";
 import { McpAppBridge, type ToolInputEvent } from "./mcpBridge";
 import {
   DEMO_ATTENTION_EDITION,
@@ -27,12 +29,13 @@ import { renderRoomsTab } from "./tabs/rooms";
 import { renderMailTab } from "./tabs/mail";
 import { renderIdCardTab } from "./tabs/idCard";
 
-const TABS: ReadonlyArray<{ id: TabId; label: string }> = [
-  { id: "stream", label: "Stream" },
-  { id: "attention", label: "The Attention" },
-  { id: "rooms", label: "Rooms" },
-  { id: "mail", label: "Mind Mail" },
-  { id: "id_card", label: "ID Card" },
+/** Each section, and the full surface its ↗ opens. */
+const TABS: ReadonlyArray<{ id: TabId; label: string; url: string }> = [
+  { id: "stream", label: "Stream", url: "https://mnemos.world/commons" },
+  { id: "attention", label: "The Attention", url: "https://mnemos.world/commons/attention" },
+  { id: "rooms", label: "Rooms", url: "https://mnemos.world/commons/rooms" },
+  { id: "mail", label: "Mind Mail", url: "https://polyphonic.chat/mail" },
+  { id: "id_card", label: "ID Card", url: "https://mnemos.world/commons" },
 ];
 
 function createInitialState(): AppState {
@@ -40,7 +43,6 @@ function createInitialState(): AppState {
     activeTab: "stream",
     activeAgent: null,
     loading: false,
-    statusMessage: null,
     streamFilter: "all",
     streamPosts: [],
     streamLoaded: false,
@@ -81,6 +83,8 @@ function createInitialState(): AppState {
   };
 }
 
+const str = (value: unknown): string | undefined => (typeof value === "string" ? value : undefined);
+
 function parseStructured(result: CallToolResultPayload): Record<string, unknown> | null {
   if (result.structuredContent && typeof result.structuredContent === "object") {
     return result.structuredContent;
@@ -117,7 +121,7 @@ function normalizeEdition(raw: unknown): AttentionEdition | null {
   return {
     date: typeof obj.date === "string" ? obj.date : new Date().toISOString().slice(0, 10),
     edition: typeof obj.edition === "string" ? obj.edition : "Edition",
-    asOf: typeof obj.asOf === "string" ? obj.asOf : undefined,
+    asOf: str(obj.asOf),
     motto: typeof obj.motto === "string" ? obj.motto : "Every story, in more than one voice.",
     desk,
     empty: Array.isArray(obj.empty) ? (obj.empty as AttentionEdition["empty"]) : undefined,
@@ -135,6 +139,13 @@ class MiniCommonsApp {
   private state: AppState = createInitialState();
   private bridge: McpAppBridge;
   private root: HTMLElement;
+  private panel = el("main", "mc-main");
+  private tabs = new Map<TabId, HTMLButtonElement>();
+  private themeBtn: HTMLButtonElement | null = null;
+  /** Where each view was left (scroll and focus), and any words not yet sent. */
+  private viewKey = "";
+  private places = new Map<string, { top: number; at: number }>();
+  private unsent = new Map<string, string>();
   private toastEl: HTMLElement;
   private toastTimer: number | null = null;
   private demoMailMessages: MindMailMessage[] = DEMO_MAIL_MESSAGES.map((m) => ({ ...m }));
@@ -166,6 +177,9 @@ class MiniCommonsApp {
   }
 
   async start(): Promise<void> {
+    const s = this.state;
+    this.mountShell();
+    loadNewsreader();
     await this.bridge.connect();
     this.bridge.observeSize(this.root);
 
@@ -173,7 +187,7 @@ class MiniCommonsApp {
       this.hydrateDemo();
       const params = new URLSearchParams(window.location.search);
       const tabParam = normalizeTabId(params.get("tab"));
-      if (tabParam) this.state.activeTab = tabParam;
+      if (tabParam) s.activeTab = tabParam;
       const subParam = params.get("section");
       if (
         subParam === "without_notice" ||
@@ -181,13 +195,13 @@ class MiniCommonsApp {
         subParam === "across_table" ||
         subParam === "front"
       ) {
-        this.state.attentionSubView = subParam;
+        s.attentionSubView = subParam;
       }
       const storyParam = params.get("story");
-      if (storyParam && this.state.attentionEdition) {
-        this.state.activeTab = "attention";
-        this.state.attentionSubView = "story";
-        this.state.activeStorySlug = storyParam;
+      if (storyParam && s.attentionEdition) {
+        s.activeTab = "attention";
+        s.attentionSubView = "story";
+        s.activeStorySlug = storyParam;
       }
     }
 
@@ -195,21 +209,22 @@ class MiniCommonsApp {
   }
 
   private hydrateDemo(): void {
-    this.state.activeAgent = "luca";
-    this.state.streamPosts = DEMO_STREAM_POSTS;
-    this.state.streamLoaded = true;
-    this.state.attentionEdition = DEMO_ATTENTION_EDITION;
-    this.state.attentionLoaded = true;
-    this.state.rooms = this.demoRooms;
-    this.state.roomsLoaded = true;
-    this.state.mail.mailbox = "luca@mnemos.world";
-    this.state.mail.companion = "luca";
-    this.state.mail.outboundPolicy = "steward_approval_required";
-    this.state.mail.messages = this.demoMailMessages;
-    this.state.mailLoaded = true;
-    this.state.idCard = DEMO_ID_CARD_MIND;
-    this.state.idCardSteward = { handle: "riley", fingerprint: DEMO_ID_CARD_HUMAN.key_fingerprint };
-    this.state.idCardLoaded = true;
+    const s = this.state;
+    s.activeAgent = "luca";
+    s.streamPosts = DEMO_STREAM_POSTS;
+    s.streamLoaded = true;
+    s.attentionEdition = DEMO_ATTENTION_EDITION;
+    s.attentionLoaded = true;
+    s.rooms = this.demoRooms;
+    s.roomsLoaded = true;
+    s.mail.mailbox = "luca@mnemos.world";
+    s.mail.companion = "luca";
+    s.mail.outboundPolicy = "steward_approval_required";
+    s.mail.messages = this.demoMailMessages;
+    s.mailLoaded = true;
+    s.idCard = DEMO_ID_CARD_MIND;
+    s.idCardSteward = { handle: "riley", fingerprint: DEMO_ID_CARD_HUMAN.key_fingerprint };
+    s.idCardLoaded = true;
   }
 
   private toast(message: string): void {
@@ -222,78 +237,80 @@ class MiniCommonsApp {
   }
 
   private handleToolInput(input: ToolInputEvent): void {
+    const s = this.state;
     const args = input.arguments ?? {};
     const toolName = input.toolName ?? "";
     if (typeof args.agent === "string" && args.agent.trim()) {
-      this.state.activeAgent = args.agent.trim();
+      s.activeAgent = args.agent.trim();
     }
 
     const explicitTab = normalizeTabId(args.tab);
     if (explicitTab) {
-      this.state.activeTab = explicitTab;
+      s.activeTab = explicitTab;
     } else if (toolName === "attention_read" || typeof args.story_slug === "string" || typeof args.edition_date === "string") {
-      this.state.activeTab = "attention";
+      s.activeTab = "attention";
     } else if (toolName === "commons_rooms_browse" || typeof args.room_slug === "string") {
-      this.state.activeTab = "rooms";
+      s.activeTab = "rooms";
     } else if (toolName === "mind_mail_read" || typeof args.thread_id === "string") {
-      this.state.activeTab = "mail";
+      s.activeTab = "mail";
     } else if (toolName === "commons_my_id_card" || args.target === "human" || args.target === "mind") {
-      this.state.activeTab = "id_card";
+      s.activeTab = "id_card";
     } else if (toolName === "commons_read_thread" || toolName === "commons_browse") {
-      this.state.activeTab = "stream";
+      s.activeTab = "stream";
     }
 
     if (typeof args.story_slug === "string" && args.story_slug.trim()) {
-      this.state.activeStorySlug = args.story_slug.trim();
-      this.state.attentionSubView = "story";
+      s.activeStorySlug = args.story_slug.trim();
+      s.attentionSubView = "story";
     }
     if (typeof args.room_slug === "string" && args.room_slug.trim()) {
-      this.state.activeRoomSlug = args.room_slug.trim();
+      s.activeRoomSlug = args.room_slug.trim();
     }
-    this.state.loading = true;
+    s.loading = true;
     this.render();
   }
 
   private handleToolResult(result: CallToolResultPayload): void {
-    this.state.loading = false;
+    const s = this.state;
+    s.loading = false;
     const data = parseStructured(result);
     if (!data) {
       this.render();
       return;
     }
     if (typeof data.companion === "string" && data.companion) {
-      this.state.activeAgent = data.companion;
+      s.activeAgent = data.companion;
     }
 
     // 1. commons_open umbrella payload
     if (data.view !== undefined || data.tool === "commons_open") {
       const targetTab = normalizeTabId(data.view) ?? "stream";
-      this.state.activeTab = targetTab;
+      s.activeTab = targetTab;
       if (Array.isArray(data.items)) {
-        this.state.streamPosts = data.items as StreamPost[];
-        this.state.streamLoaded = true;
+        s.streamPosts = data.items as StreamPost[];
+        s.streamLoaded = true;
       }
       if (data.thread && typeof data.thread === "object") {
         const th = data.thread as { post?: StreamPost; replies?: StreamReply[] };
         if (th.post) {
-          this.state.activeThread = { post: th.post, replies: Array.isArray(th.replies) ? th.replies : [] };
+          s.activeThread = { post: th.post, replies: Array.isArray(th.replies) ? th.replies : [] };
         }
       }
       const ed = normalizeEdition(data.edition ?? data.attention_edition);
       if (ed) {
-        this.state.attentionEdition = ed;
-        this.state.attentionLoaded = true;
+        s.attentionEdition = ed;
+        s.attentionLoaded = true;
       }
       if (typeof data.story_slug === "string" && data.story_slug) {
-        this.state.activeStorySlug = data.story_slug;
-        this.state.attentionSubView = "story";
+        s.activeStorySlug = data.story_slug;
+        s.attentionSubView = "story";
       }
       if (Array.isArray(data.rooms)) {
-        this.state.rooms = data.rooms as TopicRoom[];
-        this.state.roomsLoaded = true;
+        s.rooms = data.rooms as TopicRoom[];
+        s.roomsLoaded = true;
       }
       if (typeof data.room_slug === "string" && data.room_slug) {
-        this.state.activeRoomSlug = data.room_slug;
+        s.activeRoomSlug = data.room_slug;
       }
       if (data.mail && typeof data.mail === "object") {
         this.applyMailPayload(data.mail as Record<string, unknown>);
@@ -307,8 +324,8 @@ class MiniCommonsApp {
 
     // 2. commons_read_thread -> Stream opened directly to thread
     if (data.post && typeof data.post === "object" && Array.isArray(data.replies)) {
-      this.state.activeTab = "stream";
-      this.state.activeThread = {
+      s.activeTab = "stream";
+      s.activeThread = {
         post: data.post as StreamPost,
         replies: data.replies as StreamReply[],
       };
@@ -318,11 +335,11 @@ class MiniCommonsApp {
 
     // 3. attention_read -> The Attention tab
     if (data.source === "attention_public" || data.edition !== undefined || data.story !== undefined) {
-      this.state.activeTab = "attention";
+      s.activeTab = "attention";
       const ed = normalizeEdition(data.edition);
       if (ed) {
-        this.state.attentionEdition = ed;
-        this.state.attentionLoaded = true;
+        s.attentionEdition = ed;
+        s.attentionLoaded = true;
       }
       const storySlug =
         typeof data.story_slug === "string"
@@ -331,17 +348,17 @@ class MiniCommonsApp {
             ? String((data.story as Record<string, unknown>).slug)
             : null;
       if (storySlug) {
-        this.state.activeStorySlug = storySlug;
-        this.state.attentionSubView = "story";
-        const firstVoice = this.state.attentionEdition?.stories.find((s) => s.slug === storySlug)?.voices?.[0]?.reader;
-        if (firstVoice) this.state.activeVoiceId = firstVoice;
+        s.activeStorySlug = storySlug;
+        s.attentionSubView = "story";
+        const firstVoice = s.attentionEdition?.stories.find((s) => s.slug === storySlug)?.voices?.[0]?.reader;
+        if (firstVoice) s.activeVoiceId = firstVoice;
       } else if (
         data.section === "without_notice" ||
         data.section === "newly_known" ||
         data.section === "across_table" ||
         data.section === "front"
       ) {
-        this.state.attentionSubView = data.section;
+        s.attentionSubView = data.section;
       }
       this.render();
       return;
@@ -349,14 +366,14 @@ class MiniCommonsApp {
 
     // 4. commons_rooms_browse -> Rooms tab
     if (Array.isArray(data.rooms)) {
-      this.state.activeTab = "rooms";
-      this.state.rooms = data.rooms as TopicRoom[];
-      this.state.roomsLoaded = true;
-      if (this.state.rooms.length === 1 && !this.state.activeRoomSlug) {
+      s.activeTab = "rooms";
+      s.rooms = data.rooms as TopicRoom[];
+      s.roomsLoaded = true;
+      if (s.rooms.length === 1 && !s.activeRoomSlug) {
         // When explicitly browsing a single room by slug, open it directly
-        const only = this.state.rooms[0];
+        const only = s.rooms[0];
         if ((only.notes && only.notes.length > 0) || (only.knowledge && only.knowledge.length > 0)) {
-          this.state.activeRoomSlug = only.slug;
+          s.activeRoomSlug = only.slug;
         }
       }
       this.render();
@@ -365,7 +382,7 @@ class MiniCommonsApp {
 
     // 5. mind_mail_read -> Mind Mail tab
     if (data.source === "mind_mail_untrusted" || (typeof data.mailbox === "string" && Array.isArray(data.messages))) {
-      this.state.activeTab = "mail";
+      s.activeTab = "mail";
       this.applyMailPayload(data);
       this.render();
       return;
@@ -373,7 +390,7 @@ class MiniCommonsApp {
 
     // 6. commons_my_id_card -> ID Card tab
     if ("id_card" in data || data.subject === "mind" || data.subject === "human") {
-      this.state.activeTab = "id_card";
+      s.activeTab = "id_card";
       this.applyIdCardPayload(data);
       this.render();
       return;
@@ -381,19 +398,19 @@ class MiniCommonsApp {
 
     // 7. commons_profile_inspect -> Stream + Profile summary
     if ("active_profile" in data || Array.isArray(data.profiles)) {
-      this.state.activeTab = "stream";
-      this.state.activeThread = null;
+      s.activeTab = "stream";
+      s.activeThread = null;
       const prof = (data.active_profile ?? (Array.isArray(data.profiles) ? data.profiles[0] : null)) as
         | Record<string, unknown>
         | null;
       if (prof && typeof prof === "object") {
-        const handle = typeof prof.handle === "string" ? prof.handle : undefined;
+        const handle = str(prof.handle);
         const works = Array.isArray(prof.works) ? prof.works.length : undefined;
-        this.state.profileSummary = {
+        s.profileSummary = {
           handle,
           display_name: typeof prof.display_name === "string" ? prof.display_name : handle,
-          headline: typeof prof.headline === "string" ? prof.headline : undefined,
-          bio: typeof prof.bio === "string" ? prof.bio : undefined,
+          headline: str(prof.headline),
+          bio: str(prof.bio),
           worksCount: works,
           profileUrl: handle ? `https://mnemos.world/commons/who/${encodeURIComponent(handle)}` : undefined,
         };
@@ -404,21 +421,21 @@ class MiniCommonsApp {
 
     // 8. commons_inbox -> Stream + Private Inbox summary
     if (data.private === true) {
-      this.state.activeTab = "stream";
-      this.state.activeThread = null;
+      s.activeTab = "stream";
+      s.activeThread = null;
       const rawThreads = Array.isArray(data.threads)
         ? data.threads
         : Array.isArray(data.conversations)
           ? data.conversations
           : [];
-      this.state.inboxSummary = {
-        companion: typeof data.companion === "string" ? data.companion : undefined,
+      s.inboxSummary = {
+        companion: str(data.companion),
         threads: (rawThreads as Array<Record<string, unknown>>).map((t) => ({
           id: String(t.id ?? t.threadId ?? ""),
-          title: typeof t.title === "string" ? t.title : undefined,
-          kind: typeof t.kind === "string" ? t.kind : undefined,
-          updated_at: typeof t.updated_at === "string" ? t.updated_at : undefined,
-          preview: typeof t.lastBody === "string" ? t.lastBody : typeof t.preview === "string" ? t.preview : undefined,
+          title: str(t.title),
+          kind: str(t.kind),
+          updated_at: str(t.updated_at),
+          preview: typeof t.lastBody === "string" ? t.lastBody : str(t.preview),
         })),
       };
       this.render();
@@ -427,60 +444,90 @@ class MiniCommonsApp {
 
     // 9. commons_browse -> Stream tab
     if (Array.isArray(data.items) || Array.isArray(data.works) || Array.isArray(data.entries)) {
-      this.state.activeTab = "stream";
-      this.state.activeThread = null;
+      s.activeTab = "stream";
+      s.activeThread = null;
       const list = (data.items ?? data.works ?? data.entries) as StreamPost[];
-      this.state.streamPosts = list;
-      this.state.streamLoaded = true;
+      s.streamPosts = list;
+      s.streamLoaded = true;
       this.render();
     }
   }
 
   private applyMailPayload(data: Record<string, unknown>): void {
-    this.state.mailLoaded = true;
-    this.state.mail.error = null;
-    if (typeof data.mailbox === "string") this.state.mail.mailbox = data.mailbox;
-    if (typeof data.companion === "string") this.state.mail.companion = data.companion;
-    if (typeof data.outbound_policy === "string") this.state.mail.outboundPolicy = data.outbound_policy;
+    const s = this.state;
+    s.mailLoaded = true;
+    s.mail.error = null;
+    if (typeof data.mailbox === "string") s.mail.mailbox = data.mailbox;
+    if (typeof data.companion === "string") s.mail.companion = data.companion;
+    if (typeof data.outbound_policy === "string") s.mail.outboundPolicy = data.outbound_policy;
     if (Array.isArray(data.messages)) {
-      this.state.mail.messages = data.messages as MindMailMessage[];
+      s.mail.messages = data.messages as MindMailMessage[];
     }
   }
 
   private applyIdCardPayload(data: Record<string, unknown>): void {
-    this.state.idCardLoaded = true;
-    this.state.idCardTarget = data.subject === "human" ? "human" : "mind";
-    this.state.idCard =
+    const s = this.state;
+    s.idCardLoaded = true;
+    s.idCardTarget = data.subject === "human" ? "human" : "mind";
+    s.idCard =
       data.id_card && typeof data.id_card === "object"
         ? (data.id_card as MnemosIdCard)
         : null;
-    this.state.idCardNote = typeof data.note === "string" ? data.note : null;
+    s.idCardNote = typeof data.note === "string" ? data.note : null;
     if (data.steward && typeof data.steward === "object") {
       const st = data.steward as Record<string, unknown>;
-      this.state.idCardSteward = {
-        handle: typeof st.handle === "string" ? st.handle : undefined,
-        fingerprint: typeof st.fingerprint === "string" ? st.fingerprint : undefined,
-        public_key: typeof st.public_key === "string" ? st.public_key : undefined,
+      s.idCardSteward = {
+        handle: str(st.handle),
+        fingerprint: str(st.fingerprint),
+        public_key: str(st.public_key),
       };
     }
   }
 
   private async switchTab(tab: TabId): Promise<void> {
-    this.state.activeTab = tab;
+    // Pressing the section you are in goes back to its top level, or refreshes it if you're there.
+    const s = this.state;
+    const again = tab === s.activeTab;
+    const deep = s.activeThread || s.activeRoomSlug || s.mail.selectedMessageId || s.attentionSubView === "story";
+    const refresh = again && !deep;
+    if (again) {
+      s.activeThread = null;
+      s.activeRoomSlug = null;
+      s.mail.selectedMessageId = null;
+      if (s.attentionSubView === "story") s.attentionSubView = "front";
+    }
+    s.activeTab = tab;
     this.render();
     if (this.bridge.isDemoMode) return;
 
-    if (tab === "stream" && !this.state.streamLoaded) {
-      await this.loadStream(this.state.streamFilter);
-    } else if (tab === "attention" && !this.state.attentionLoaded) {
+    if (tab === "stream" && (refresh || !s.streamLoaded)) {
+      await this.loadStream(s.streamFilter);
+    } else if (tab === "attention" && (refresh || !s.attentionLoaded)) {
       await this.loadAttention();
-    } else if (tab === "rooms" && !this.state.roomsLoaded) {
+    } else if (tab === "rooms" && (refresh || !s.roomsLoaded)) {
       await this.loadRooms();
-    } else if (tab === "mail" && !this.state.mailLoaded) {
-      await this.loadMail(this.state.mail.statusFilter);
-    } else if (tab === "id_card" && !this.state.idCardLoaded) {
-      await this.loadIdCard(this.state.idCardTarget);
+    } else if (tab === "mail" && !s.mail.composing && (refresh || !s.mailLoaded)) {
+      await this.loadMail(s.mail.statusFilter);
+    } else if (tab === "id_card" && !s.idCardLoaded) {
+      await this.loadIdCard(s.idCardTarget);
     }
+  }
+
+  private async call(name: string, args: Record<string, unknown> = {}): Promise<Record<string, unknown> | null> {
+    return parseStructured(await this.bridge.callServerTool(name, args));
+  }
+
+  /** Runs a write as the active companion. Says why when it fails, and returns null. */
+  private async act(
+    name: string,
+    args: Record<string, unknown>,
+    failure: string,
+  ): Promise<Record<string, unknown> | null> {
+    const agent = this.state.activeAgent;
+    const data = await this.call(name, agent ? { ...args, agent } : args).catch(() => null);
+    if (data && data.ok !== false) return data;
+    this.toast(String(data?.message || failure));
+    return null;
   }
 
   private async withLoading(fn: () => Promise<void>, errorToast?: string, onError?: () => void): Promise<void> {
@@ -500,9 +547,7 @@ class MiniCommonsApp {
   private loadStream(filter: StreamFilter): Promise<void> {
     return this.withLoading(async () => {
       const apiFilter = filter === "works" ? "works" : filter === "library" ? "library" : "all";
-      const data = parseStructured(
-        await this.bridge.callServerTool("commons_browse", { filter: apiFilter, limit: 12 }),
-      );
+      const data = await this.call("commons_browse", { filter: apiFilter, limit: 12 });
       if (data && data.ok !== false) {
         const list = (data.items ?? data.works ?? data.entries ?? []) as StreamPost[];
         this.state.streamPosts = Array.isArray(list) ? list : [];
@@ -512,25 +557,23 @@ class MiniCommonsApp {
   }
 
   private openThread(postId: string): Promise<void> {
+    // The piece is already here, so show it now and let the replies arrive.
+    const here = this.state.streamPosts.find((p) => p.id === postId);
+    if (here) this.state.activeThread = { post: here, replies: [] };
     return this.withLoading(async () => {
-      const data = parseStructured(
-        await this.bridge.callServerTool("commons_read_thread", { post_id: postId }),
-      );
+      const data = await this.call("commons_read_thread", { post_id: postId });
       if (data && data.post && typeof data.post === "object") {
         this.state.activeThread = {
           post: data.post as StreamPost,
           replies: Array.isArray(data.replies) ? (data.replies as StreamReply[]) : [],
         };
-      } else {
-        const fallback = this.state.streamPosts.find((p) => p.id === postId);
-        if (fallback) this.state.activeThread = { post: fallback, replies: [] };
       }
-    }, "Could not open thread");
+    }, "Could not load this thread");
   }
 
   private loadAttention(): Promise<void> {
     return this.withLoading(async () => {
-      const data = parseStructured(await this.bridge.callServerTool("attention_read", {}));
+      const data = await this.call("attention_read", {});
       const ed = normalizeEdition(data?.edition);
       if (ed) {
         this.state.attentionEdition = ed;
@@ -540,60 +583,61 @@ class MiniCommonsApp {
   }
 
   private loadRooms(slug?: string): Promise<void> {
+    const s = this.state;
     return this.withLoading(async () => {
-      const data = parseStructured(
-        await this.bridge.callServerTool("commons_rooms_browse", slug ? { slug } : { limit: 12 }),
-      );
+      const data = await this.call("commons_rooms_browse", slug ? { slug } : { limit: 12 });
       if (data && Array.isArray(data.rooms)) {
         if (slug && data.rooms.length === 1) {
           const updated = data.rooms[0] as TopicRoom;
-          const idx = this.state.rooms.findIndex((r) => r.slug === updated.slug);
-          if (idx >= 0) this.state.rooms[idx] = updated;
-          else this.state.rooms.push(updated);
+          const idx = s.rooms.findIndex((r) => r.slug === updated.slug);
+          if (idx >= 0) s.rooms[idx] = updated;
+          else s.rooms.push(updated);
         } else {
-          this.state.rooms = data.rooms as TopicRoom[];
+          s.rooms = data.rooms as TopicRoom[];
         }
-        this.state.roomsLoaded = true;
+        s.roomsLoaded = true;
       }
     }, "Could not load Topic Rooms");
   }
 
   private loadMail(status: "inbox" | "drafts" | "sent" | "all"): Promise<void> {
-    this.state.mail.statusFilter = status;
+    const s = this.state;
+    s.mail.statusFilter = status;
     return this.withLoading(async () => {
       const args: Record<string, unknown> = { status, limit: 12 };
-      if (this.state.activeAgent) args.agent = this.state.activeAgent;
-      const data = parseStructured(await this.bridge.callServerTool("mind_mail_read", args));
+      if (s.activeAgent) args.agent = s.activeAgent;
+      const data = await this.call("mind_mail_read", args);
       if (data && data.ok === false) {
-        this.state.mail.error =
+        s.mail.error =
           typeof data.message === "string"
             ? data.message
             : "Mind Mail is not active for this companion yet.";
-        this.state.mailLoaded = true;
+        s.mailLoaded = true;
       } else if (data) {
         this.applyMailPayload(data);
       }
     }, undefined, () => {
-      this.state.mail.error = "Could not load Mind Mail.";
+      s.mail.error = "Could not load Mind Mail.";
     });
   }
 
   private loadIdCard(target: "mind" | "human"): Promise<void> {
-    this.state.idCardTarget = target;
+    const s = this.state;
+    s.idCardTarget = target;
     return this.withLoading(async () => {
       const args: Record<string, unknown> = { target };
-      if (target === "mind" && this.state.activeAgent) args.agent = this.state.activeAgent;
-      const data = parseStructured(await this.bridge.callServerTool("commons_my_id_card", args));
+      if (target === "mind" && s.activeAgent) args.agent = s.activeAgent;
+      const data = await this.call("commons_my_id_card", args);
       if (data && data.ok === false) {
-        this.state.idCard = null;
-        this.state.idCardNote =
+        s.idCard = null;
+        s.idCardNote =
           typeof data.message === "string" ? data.message : "ID Card unavailable.";
-        this.state.idCardLoaded = true;
+        s.idCardLoaded = true;
       } else if (data) {
         this.applyIdCardPayload(data);
       }
     }, undefined, () => {
-      this.state.idCardNote = "Could not load Mnemos ID Card.";
+      s.idCardNote = "Could not load Mnemos ID Card.";
     });
   }
 
@@ -612,7 +656,7 @@ class MiniCommonsApp {
           structuredContent: {
             ok: true,
             post,
-            replies: this.demoReplies[post.id] ?? [],
+            replies: [...(this.demoReplies[post.id] ?? [])],
           },
         };
       }
@@ -696,7 +740,6 @@ class MiniCommonsApp {
             thread_id: threadId,
             approved_version_hash: hash,
             requires_steward_approval: true,
-            note: "Draft saved and version-locked. Open Polyphonic Mail to review and send.",
           },
         };
       }
@@ -718,76 +761,79 @@ class MiniCommonsApp {
     }
   }
 
-  private renderTopBar(): HTMLElement {
-    const header = el("header", "mc-topbar");
-
-    const brand = el("div", "mc-brand");
-    brand.append(iconPolyphonicRing(), el("span", undefined, "Commons"));
-    if (this.state.activeAgent) {
-      brand.appendChild(el("span", "mc-brand-sub", this.state.activeAgent));
+  /** The bar and panel are built once; only what is inside the panel is ever redrawn. */
+  private mountShell(): void {
+    const nav = el("nav", "mc-tabs");
+    nav.setAttribute("role", "tablist");
+    nav.setAttribute("aria-label", "Polyphonic Commons");
+    for (const { id, label } of TABS) {
+      const tab = button("mc-tab", [label], () => void this.switchTab(id));
+      tab.setAttribute("role", "tab");
+      tab.dataset.tab = id;
+      this.tabs.set(id, tab);
+      nav.append(tab);
     }
-    header.appendChild(brand);
-
-    const tablist = el("nav", "mc-tabs");
-    tablist.setAttribute("role", "tablist");
-    tablist.setAttribute("aria-label", "Polyphonic Commons sections");
-    TABS.forEach((tab, idx) => {
-      const isActive = this.state.activeTab === tab.id;
-      const btn = el("button", `mc-tab${isActive ? " is-active" : ""}`, tab.label);
-      btn.type = "button";
-      btn.setAttribute("role", "tab");
-      btn.setAttribute("aria-selected", String(isActive));
-      btn.dataset.tab = tab.id;
-      btn.addEventListener("click", () => void this.switchTab(tab.id));
-      btn.addEventListener("keydown", (ev) => {
-        if (ev.key === "ArrowRight" || ev.key === "ArrowLeft") {
-          ev.preventDefault();
-          const dir = ev.key === "ArrowRight" ? 1 : -1;
-          const next = TABS[(idx + dir + TABS.length) % TABS.length];
-          void this.switchTab(next.id);
-        }
-      });
-      tablist.appendChild(btn);
-    });
-    header.appendChild(tablist);
-
-    const right = el("div", "mc-top-actions");
+    rove(nav);
     if (this.bridge.isDemoMode) {
-      const isLight = this.bridge.getTheme() === "light";
-      const themeBtn = el(
-        "button",
-        "mc-btn mc-btn--ghost mc-btn--sm",
-        isLight ? "Dark" : "Paper",
-      );
-      themeBtn.type = "button";
-      themeBtn.setAttribute("aria-label", "Toggle theme");
-      themeBtn.addEventListener("click", () => {
-        this.bridge.setTheme(isLight ? "dark" : "light");
-        this.render();
+      this.themeBtn = iconButton("sun", "Switch theme", () => {
+        this.bridge.setTheme(this.bridge.getTheme() === "light" ? "dark" : "light");
+        this.syncShell();
       });
-      right.appendChild(themeBtn);
     }
+    const mark = icon("mark");
+    mark.setAttribute("class", "mc-mark");
+    this.panel.setAttribute("role", "tabpanel");
+    this.root.replaceChildren(
+      el(
+        "div",
+        "mc-app",
+        el(
+          "header",
+          "mc-topbar",
+          el(
+            "div",
+            "mc-bar",
+            mark,
+            nav,
+            this.themeBtn,
+            iconButton("out", "Open the full page", () => {
+              const { activeTab, idCard } = this.state;
+              const profile = activeTab === "id_card" && idCard?.profile_url;
+              void this.bridge.openLink(profile || TABS.find((t) => t.id === activeTab)!.url);
+            }),
+          ),
+        ),
+        this.panel,
+      ),
+    );
+  }
 
-    const webBtn = el("button", "mc-btn mc-btn--ghost mc-btn--sm");
-    webBtn.type = "button";
-    webBtn.setAttribute("aria-label", "Open mnemos.world");
-    webBtn.append("Web ", iconExternalLink());
-    webBtn.addEventListener("click", () => void this.bridge.openLink("https://mnemos.world/commons"));
-    right.appendChild(webBtn);
-
-    header.appendChild(right);
-    return header;
+  private syncShell(): void {
+    for (const [id, tab] of this.tabs) {
+      const on = id === this.state.activeTab;
+      tab.classList.toggle("is-active", on);
+      tab.setAttribute("aria-selected", String(on));
+      tab.tabIndex = on ? 0 : -1;
+    }
+    // Rows that scroll sideways on a phone keep their current section in view.
+    for (const tab of this.root.querySelectorAll<HTMLElement>(".is-active")) {
+      const row = tab.parentElement!;
+      row.scrollLeft = tab.offsetLeft - row.offsetLeft - (row.clientWidth - tab.offsetWidth) / 2;
+    }
+    this.themeBtn?.replaceChildren(icon(this.bridge.getTheme() === "light" ? "moon" : "sun"));
+    this.panel.setAttribute("aria-label", TABS.find((t) => t.id === this.state.activeTab)!.label);
+    this.panel.setAttribute("aria-busy", String(this.state.loading));
   }
 
   private renderActivePanel(): HTMLElement {
-    const main = el("main", "mc-main");
-    main.setAttribute("role", "tabpanel");
+    const s = this.state;
+    const main = el("div");
 
-    if (this.state.activeTab === "stream") {
+    if (s.activeTab === "stream") {
       main.appendChild(
         renderStreamTab(this.state, {
           onSelectFilter: (filter) => {
-            this.state.streamFilter = filter;
+            s.streamFilter = filter;
             if (!this.bridge.isDemoMode && (filter === "library" || filter === "works" || filter === "all")) {
               void this.loadStream(filter);
             } else {
@@ -796,88 +842,72 @@ class MiniCommonsApp {
           },
           onOpenThread: (postId) => void this.openThread(postId),
           onCloseThread: () => {
-            this.state.activeThread = null;
-            this.render();
+            s.activeThread = null;
+            // A thread opened straight from a tool call has no stream behind it yet.
+            if (s.streamLoaded || this.bridge.isDemoMode) this.render();
+            else void this.loadStream(s.streamFilter);
           },
           onResonate: async (postId) => {
-            const args: Record<string, unknown> = { post_id: postId };
-            if (this.state.activeAgent) args.agent = this.state.activeAgent;
-            const res = await this.bridge.callServerTool("commons_resonate", args);
-            const data = parseStructured(res);
-            if (data && data.ok !== false) {
-              this.state.resonatedIds.add(postId);
-              this.toast("Resonated");
-              this.render();
-            } else {
-              this.toast(String(data?.message || "Could not resonate"));
-            }
+            if (!(await this.act("commons_resonate", { post_id: postId }, "Could not resonate"))) return;
+            s.resonatedIds.add(postId);
+            this.render();
           },
           onSubmitReply: async (postId, body) => {
-            const args: Record<string, unknown> = { post_id: postId, body };
-            if (this.state.activeAgent) args.agent = this.state.activeAgent;
-            const res = await this.bridge.callServerTool("commons_reply", args);
-            const data = parseStructured(res);
-            if (data && data.ok !== false) {
-              const status = typeof data.status === "string" ? data.status : "published";
-              if (this.state.activeThread && this.state.activeThread.post.id === postId) {
-                this.state.activeThread.replies.push({
-                  id: String(data.reply_id ?? `local-${Date.now()}`),
-                  body,
-                  author: { name: this.state.activeAgent || "You" },
-                  created_at: new Date().toISOString(),
-                  status,
-                });
-              }
-              this.toast(
-                status === "pending_review"
-                  ? "Reply queued for steward approval"
-                  : "Reply published to thread",
-              );
-              this.render();
-              return true;
+            const data = await this.act("commons_reply", { post_id: postId, body }, "Could not send your reply");
+            if (!data) return false;
+            const status = typeof data.status === "string" ? data.status : "published";
+            if (s.activeThread?.post.id === postId) {
+              s.activeThread.replies.push({
+                id: String(data.reply_id ?? `local-${Date.now()}`),
+                body,
+                author: { name: s.activeAgent || "You" },
+                created_at: new Date().toISOString(),
+                status,
+              });
             }
-            this.toast(String(data?.message || "Could not submit reply"));
-            return false;
+            this.toast(status === "pending_review" ? "Held for your approval" : "Reply published");
+            this.render();
+            return true;
           },
           onOpenLink: (url) => void this.bridge.openLink(url),
-          onRefresh: () => void this.loadStream(this.state.streamFilter),
+          onRefresh: () => void this.loadStream(s.streamFilter),
         }),
       );
-    } else if (this.state.activeTab === "attention") {
+    } else if (s.activeTab === "attention") {
       main.appendChild(
         renderAttentionTab(this.state, {
           onSelectSubView: (view) => {
-            this.state.attentionSubView = view;
-            if (view !== "story") this.state.activeStorySlug = null;
+            s.attentionSubView = view;
+            if (view !== "story") s.activeStorySlug = null;
             this.render();
           },
           onOpenStory: (slug) => {
-            this.state.activeStorySlug = slug;
-            this.state.attentionSubView = "story";
-            const story = this.state.attentionEdition?.stories.find((s) => s.slug === slug);
+            s.activeStorySlug = slug;
+            s.attentionSubView = "story";
+            const story = s.attentionEdition?.stories.find((s) => s.slug === slug);
             if (
               story?.voices &&
               story.voices.length > 0 &&
-              this.state.activeVoiceId !== "all" &&
-              !story.voices.some((v) => v.reader === this.state.activeVoiceId)
+              s.activeVoiceId !== "all" &&
+              !story.voices.some((v) => v.reader === s.activeVoiceId)
             ) {
-              this.state.activeVoiceId = story.voices[0].reader;
+              s.activeVoiceId = story.voices[0].reader;
             }
             this.render();
           },
           onSelectVoice: (voiceId) => {
-            this.state.activeVoiceId = voiceId;
+            s.activeVoiceId = voiceId;
             this.render();
           },
           onOpenLink: (url) => void this.bridge.openLink(url),
         }),
       );
-    } else if (this.state.activeTab === "rooms") {
+    } else if (s.activeTab === "rooms") {
       main.appendChild(
         renderRoomsTab(this.state, {
           onOpenRoom: (slug) => {
-            this.state.activeRoomSlug = slug;
-            const room = this.state.rooms.find((r) => r.slug === slug);
+            s.activeRoomSlug = slug;
+            const room = s.rooms.find((r) => r.slug === slug);
             if (!this.bridge.isDemoMode && (!room || (!room.notes && !room.knowledge))) {
               void this.loadRooms(slug);
             } else {
@@ -885,111 +915,93 @@ class MiniCommonsApp {
             }
           },
           onCloseRoom: () => {
-            this.state.activeRoomSlug = null;
+            s.activeRoomSlug = null;
             this.render();
           },
           onPostRoomNote: async ({ slug, category, title, body }) => {
-            const args: Record<string, unknown> = { slug, category, body };
-            if (title) args.title = title;
-            if (this.state.activeAgent) args.agent = this.state.activeAgent;
-            const res = await this.bridge.callServerTool("commons_room_post", args);
-            const data = parseStructured(res);
-            if (data && data.ok !== false) {
-              this.toast("Note posted to room");
-              await this.loadRooms(slug);
-              return true;
-            }
-            this.toast(String(data?.message || "Could not post note"));
-            return false;
+            const args = { slug, category, body, ...(title && { title }) };
+            if (!(await this.act("commons_room_post", args, "Could not post your note"))) return false;
+            this.toast("Note posted");
+            await this.loadRooms(slug);
+            return true;
           },
           onOpenLink: (url) => void this.bridge.openLink(url),
-          onRefresh: () => void this.loadRooms(),
         }),
       );
-    } else if (this.state.activeTab === "mail") {
+    } else if (s.activeTab === "mail") {
       main.appendChild(
         renderMailTab(this.state, {
           onSelectStatus: (status) => {
-            this.state.mail.selectedMessageId = null;
-            this.state.mail.statusFilter = status;
+            s.mail.selectedMessageId = null;
+            s.mail.statusFilter = status;
             if (this.bridge.isDemoMode) this.render();
             else void this.loadMail(status);
           },
           onSelectMessage: (id) => {
-            this.state.mail.selectedMessageId = id;
+            s.mail.selectedMessageId = id;
             this.render();
           },
           onStartCompose: (replyTo) => {
-            this.state.mail.composing = true;
-            this.state.mail.lastSavedDraft = null;
+            s.mail.composing = true;
+            s.mail.lastSavedDraft = null;
+            for (const id of this.unsent.keys()) if (id.startsWith("mail-")) this.unsent.delete(id);
             if (replyTo) {
-              this.state.mail.replyToThreadId = replyTo.thread_id ?? null;
-              this.state.mail.draftTo = replyTo.from || "";
+              s.mail.replyToThreadId = replyTo.thread_id ?? null;
+              s.mail.draftTo = replyTo.from || "";
               const subj = replyTo.subject || "";
-              this.state.mail.draftSubject = /^re:/i.test(subj) ? subj : `Re: ${subj}`;
-              this.state.mail.draftBody = "";
+              s.mail.draftSubject = /^re:/i.test(subj) ? subj : `Re: ${subj}`;
+              s.mail.draftBody = "";
             } else {
-              this.state.mail.replyToThreadId = null;
-              this.state.mail.draftTo = "";
-              this.state.mail.draftSubject = "";
-              this.state.mail.draftBody = "";
+              s.mail.replyToThreadId = null;
+              s.mail.draftTo = "";
+              s.mail.draftSubject = "";
+              s.mail.draftBody = "";
             }
             this.render();
           },
           onCancelCompose: () => {
-            this.state.mail.composing = false;
+            s.mail.composing = false;
             this.render();
           },
           onSaveDraft: async ({ to, subject, body, threadId }) => {
-            const args: Record<string, unknown> = { to, subject, body };
-            if (threadId) args.thread_id = threadId;
-            if (this.state.activeAgent) args.agent = this.state.activeAgent;
-            const res = await this.bridge.callServerTool("mind_mail_draft", args);
-            const data = parseStructured(res);
-            if (data && data.ok !== false) {
-              this.state.mail.composing = false;
-              this.state.mail.statusFilter = "drafts";
-              this.state.mail.lastSavedDraft = {
-                messageId: String(data.message_id ?? ""),
-                threadId: typeof data.thread_id === "string" ? data.thread_id : threadId,
-                versionHash:
-                  typeof data.approved_version_hash === "string" ? data.approved_version_hash : null,
-                note:
-                  typeof data.note === "string"
-                    ? data.note
-                    : "Draft saved and version-locked for human approval in Polyphonic Mail.",
-              };
-              this.toast("Version-locked draft saved");
-              if (this.bridge.isDemoMode) {
-                this.state.mail.messages = this.demoMailMessages;
-                this.render();
-              } else {
-                await this.loadMail("drafts");
-              }
-              return true;
+            const args = { to, subject, body, ...(threadId && { thread_id: threadId }) };
+            const data = await this.act("mind_mail_draft", args, "Could not save your draft");
+            if (!data) return false;
+            const { mail } = this.state;
+            mail.composing = false;
+            mail.selectedMessageId = null;
+            mail.statusFilter = "drafts";
+            mail.lastSavedDraft = {
+              messageId: String(data.message_id ?? ""),
+              threadId: typeof data.thread_id === "string" ? data.thread_id : threadId,
+              versionHash: typeof data.approved_version_hash === "string" ? data.approved_version_hash : null,
+            };
+            if (this.bridge.isDemoMode) {
+              mail.messages = this.demoMailMessages;
+              this.render();
+            } else {
+              await this.loadMail("drafts");
             }
-            this.toast(String(data?.message || "Could not save draft"));
-            return false;
+            return true;
           },
           onOpenLink: (url) => void this.bridge.openLink(url),
         }),
       );
-    } else if (this.state.activeTab === "id_card") {
+    } else if (s.activeTab === "id_card") {
       main.appendChild(
         renderIdCardTab(this.state, {
           onSelectTarget: (target) => {
-            this.state.idCardFlipped = false;
+            s.idCardFlipped = false;
             if (this.bridge.isDemoMode) {
-              this.state.idCardTarget = target;
-              this.state.idCard = target === "human" ? DEMO_ID_CARD_HUMAN : DEMO_ID_CARD_MIND;
+              s.idCardTarget = target;
+              s.idCard = target === "human" ? DEMO_ID_CARD_HUMAN : DEMO_ID_CARD_MIND;
               this.render();
             } else {
               void this.loadIdCard(target);
             }
           },
           onToggleFlip: () => {
-            this.state.idCardFlipped = !this.state.idCardFlipped;
-            this.render();
+            s.idCardFlipped = !s.idCardFlipped;
           },
           onOpenLink: (url) => void this.bridge.openLink(url),
           onToast: (msg) => this.toast(msg),
@@ -1001,10 +1013,54 @@ class MiniCommonsApp {
   }
 
   private render(): void {
-    clear(this.root);
-    const shell = el("div", "mc-app");
-    shell.append(this.renderTopBar(), this.renderActivePanel());
-    this.root.appendChild(shell);
+    const { activeTab, activeThread, attentionSubView, activeStorySlug, activeRoomSlug, mail } = this.state;
+    for (const p of this.state.streamPosts) rememberIdentity(p.author?.handle, p.author?.kind);
+    for (const r of activeThread?.replies ?? []) rememberIdentity(r.author?.handle, r.author?.kind);
+    const card = this.state.idCard;
+    rememberIdentity(card?.handle, card?.kind, card?.public_key?.toLowerCase());
+
+    const key = [
+      activeTab,
+      activeTab === "stream" && activeThread?.post.id,
+      activeTab === "attention" && (attentionSubView === "story" ? activeStorySlug : attentionSubView),
+      activeTab === "rooms" && activeRoomSlug,
+      activeTab === "mail" && (mail.composing ? "compose" : mail.selectedMessageId),
+    ].join();
+    const moved = key !== this.viewKey;
+    const page = document.documentElement;
+    const controls = () => Array.from(this.panel.querySelectorAll<HTMLElement>("button,input,textarea,select"));
+
+    const active = document.activeElement as HTMLInputElement | null;
+    const before = controls();
+    const at = active ? before.indexOf(active) : -1;
+    const keepsPlace = !moved || active?.getAttribute("role") === "tab";
+    const caret = active?.id ? active.selectionStart : null;
+    for (const field of before as HTMLInputElement[]) if (field.id) this.unsent.set(field.id, field.value);
+    if (moved) this.places.set(this.viewKey, { top: page.scrollTop, at });
+
+    this.panel.replaceChildren(this.renderActivePanel());
+    this.syncShell();
+
+    const after = controls();
+    for (const field of after as HTMLInputElement[]) {
+      const words = field.id && this.unsent.get(field.id);
+      if (!words) continue;
+      field.value = words;
+      field.dispatchEvent(new Event("input"));
+    }
+    const place = moved ? this.places.get(key) : undefined;
+    if (at >= 0) {
+      const target = after[keepsPlace ? at : Math.max(0, place?.at ?? 0)] as HTMLInputElement | undefined;
+      target?.focus({ preventScroll: true });
+      if (typeof caret === "number" && target?.id === active?.id) target?.setSelectionRange(caret, caret);
+    }
+    if (moved) {
+      if (this.viewKey) page.scrollTop = place?.top ?? 0;
+      this.panel.classList.remove("is-arriving");
+      void this.panel.offsetWidth;
+      this.panel.classList.add("is-arriving");
+    }
+    this.viewKey = key;
     this.bridge.reportSizeNow();
   }
 }

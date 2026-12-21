@@ -33,6 +33,7 @@ async function main() {
       platform: "browser",
       write: false,
       legalComments: "none",
+      charset: "utf8",
     }),
     build({
       entryPoints: [ENTRY_CSS],
@@ -40,6 +41,7 @@ async function main() {
       minify: true,
       write: false,
       legalComments: "none",
+      charset: "utf8",
     }),
   ]);
 

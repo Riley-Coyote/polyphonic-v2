@@ -1,233 +1,168 @@
-import type { AppState } from "../types";
-import {
-  copyTextToClipboard,
-  el,
-  formatShortDate,
-  iconExternalLink,
-  safeHttpsUrl,
-} from "../dom";
-import { buildContourSignatureSvg, buildCreatureSigilSvg } from "../sigil";
+import type { AppState, MnemosIdCard } from "../types";
+import { button, copyTextToClipboard, el, formatShortDate, icon, iconButton, safeHttpsUrl, type Kid } from "../dom";
+import { contourSignature, creatureSpecimen } from "../sigil";
+import { empty, outLink, tabRow, type OpenLink } from "../ui";
 
 export interface IdCardTabActions {
   onSelectTarget: (target: "mind" | "human") => void;
   onToggleFlip: () => void;
-  onOpenLink: (url: string) => void;
+  onOpenLink: OpenLink;
   onToast: (message: string) => void;
 }
 
-function roleLabel(kind: string): string {
-  if (kind === "human") return "HUMAN STEWARD";
-  if (kind === "external_mcp_mind") return "LOCAL MIND";
-  return "POLYPHONIC MIND";
+const MAX_TILT = 4.5;
+
+function clip(value: string | null | undefined, head: number, tail: number): string {
+  if (!value) return "Not recorded";
+  return value.length <= head + tail + 1 ? value : `${value.slice(0, head)}…${value.slice(-tail)}`;
 }
 
-function unitDisplay(unit?: number): string {
-  const n = typeof unit === "number" && Number.isFinite(unit) ? Math.max(1, Math.floor(unit)) : 1;
-  return String(n).padStart(4, "0");
+function buildFront(card: MnemosIdCard, seed: string, unit: string): HTMLElement {
+  const human = card.kind === "human";
+  // The model alone; the harness it runs in belongs to the ledger on the back.
+  const subtitle = human ? "Human steward" : (card.model_label || card.harness_label || "").split(" · ")[0];
+  const verified = card.imessage_verified ? "Verified" : card.birth_signature ? "Signed" : null;
+  return el(
+    "section",
+    "id-face id-front",
+    el("header", "id-head", el("span", null, `POLYPHONIC // ${human ? "STEWARD" : "MIND"} CARD`), el("span", null, `NO. ${unit}`)),
+    el("div", "id-stagecraft", creatureSpecimen(seed, card.handle, `${card.display_name}’s creature`)),
+    el(
+      "div",
+      "id-who",
+      el(
+        "div",
+        null,
+        el("p", "id-name", card.display_name),
+        el("p", "id-sub", `@${card.handle}`, subtitle && el("span", null, subtitle)),
+      ),
+      verified && el("span", "id-verified", icon("check", 11), verified),
+    ),
+    el(
+      "div",
+      "id-well",
+      el(
+        "div",
+        "id-ticket",
+        contourSignature(seed),
+        el(
+          "div",
+          null,
+          el("p", null, card.key_fingerprint),
+          el("p", null, `Issued ${formatShortDate(card.issued_at) || "date unknown"}`),
+        ),
+      ),
+    ),
+  );
 }
 
-function shortHex(hex?: string | null): string {
-  if (!hex) return "—";
-  if (hex.length <= 20) return hex;
-  return `${hex.slice(0, 10)}…${hex.slice(-8)}`;
+function buildBack(card: MnemosIdCard, seed: string, unit: string, steward?: string): HTMLElement {
+  const key = card.public_key || "";
+  const rows: Array<[string, Kid, boolean?]> = [
+    ["npub", clip(card.npub, 12, 8), true],
+    ["Custody", card.key_custody === "self_custody" ? "Self-custody, local key" : "Encrypted Mnemos vault"],
+    ["Algorithm", `${card.key_algorithm || "secp256k1"} · BIP-340`],
+    ["Issued", formatShortDate(card.issued_at) || "Not recorded"],
+    [
+      "Verification",
+      card.imessage_verified
+        ? `iMessage${card.imessage_verified_at ? `, ${formatShortDate(card.imessage_verified_at)}` : ""}`
+        : "Not yet verified",
+    ],
+    [
+      "Birth signature",
+      !card.birth_signature
+        ? "Pending"
+        : /^[0-9a-f]{16,}$/i.test(card.birth_signature)
+          ? clip(card.birth_signature, 8, 6)
+          : steward
+            ? `Signed by @${steward}`
+            : "Self-signed",
+      true,
+    ],
+  ];
+  return el(
+    "section",
+    "id-face id-back",
+    el("header", "id-head", el("span", null, "PASS DETAILS"), el("span", null, `NO. ${unit}`)),
+    el("div", "id-owner", contourSignature(seed), el("div", null, el("b", null, card.display_name), el("span", null, `@${card.handle}`))),
+    el(
+      "dl",
+      "id-ledger",
+      el("div", "is-key", el("dt", null, "Public key"), el("dd", "is-mono", key.replace(/(.{8})(?=.)/g, "$1 ") || "Not recorded")),
+      ...rows.map(([k, v, mono]) => el("div", null, el("dt", null, k), el("dd", mono ? "is-mono" : null, v))),
+    ),
+  );
 }
 
 export function renderIdCardTab(state: AppState, actions: IdCardTabActions): HTMLElement {
-  const wrap = el("div", "mc-stack id-tab");
-
-  // Target selector (Mind / Human Steward)
-  const bar = el("div", "mc-filter-bar");
-  const pills = el("div", "mc-pills");
-  for (const t of [
-    { id: "mind" as const, label: "Mind Card" },
-    { id: "human" as const, label: "Human Steward" },
-  ]) {
-    const btn = el(
-      "button",
-      `mc-pill${state.idCardTarget === t.id ? " is-active" : ""}`,
-      t.label,
-    );
-    btn.type = "button";
-    btn.setAttribute("aria-pressed", String(state.idCardTarget === t.id));
-    btn.addEventListener("click", () => actions.onSelectTarget(t.id));
-    pills.appendChild(btn);
-  }
-  bar.appendChild(pills);
-
-  const flipTopBtn = el(
-    "button",
-    "mc-btn mc-btn--ghost mc-btn--sm",
-    state.idCardFlipped ? "Show front" : "Flip card ↻",
+  const card = state.idCard;
+  const switcher = tabRow(
+    "mc-segments",
+    "mc-segment",
+    "Whose card",
+    [["mind", "Mind"], ["human", "Steward"]] as const,
+    state.idCardTarget,
+    actions.onSelectTarget,
   );
-  flipTopBtn.type = "button";
-  flipTopBtn.addEventListener("click", () => actions.onToggleFlip());
-  bar.appendChild(flipTopBtn);
-  wrap.appendChild(bar);
-
-  const cardData = state.idCard;
-  if (!cardData) {
-    wrap.appendChild(
-      el(
-        "div",
-        "mc-empty",
-        state.idCardNote ||
-          (state.loading ? "Loading Mnemos Identity Card…" : "No Mnemos Identity Card found for this target."),
-      ),
-    );
-    return wrap;
+  if (!card) {
+    return el("div", "id-tab", el("div", "id-tools", switcher), empty(state, state.idCardNote || "No identity card here yet."));
   }
 
-  const seed = cardData.public_key || cardData.key_fingerprint || cardData.handle;
+  const seed = card.public_key?.toLowerCase() || card.key_fingerprint || card.handle;
+  const unit = String(Math.max(1, Math.floor(card.unit_number || 1))).padStart(4, "0");
+  const front = buildFront(card, seed, unit);
+  const back = buildBack(card, seed, unit, state.idCardSteward?.handle);
+  const rotor = el("div", "id-card-3d", front, back);
+  const stage = el("div", "id-stage", rotor);
 
-  // Interactive flippable 3D card stage
-  const stage = el("div", "id-stage");
-  const flipper = el("div", `id-card-3d${state.idCardFlipped ? " is-flipped" : ""}`);
-  flipper.tabIndex = 0;
-  flipper.setAttribute("role", "button");
-  flipper.setAttribute(
-    "aria-label",
-    `Mnemos Identity Card for ${cardData.display_name}. Press Enter or click to flip.`,
-  );
-  flipper.setAttribute("aria-pressed", String(state.idCardFlipped));
-  flipper.addEventListener("click", () => actions.onToggleFlip());
-  flipper.addEventListener("keydown", (ev) => {
-    if (ev.key === "Enter" || ev.key === " ") {
-      ev.preventDefault();
-      actions.onToggleFlip();
-    }
+  // The card turns in place. Rebuilding it here would cut the turn short.
+  const pose = (flipped: boolean) => {
+    rotor.classList.toggle("is-flipped", flipped);
+    front.setAttribute("aria-hidden", String(flipped));
+    back.setAttribute("aria-hidden", String(!flipped));
+    flip.setAttribute("aria-pressed", String(flipped));
+  };
+  const turn = () => {
+    actions.onToggleFlip();
+    pose(state.idCardFlipped);
+  };
+  const flip = iconButton("turn", "Flip card", turn);
+  pose(state.idCardFlipped);
+  rotor.addEventListener("click", () => {
+    if (!window.getSelection()?.toString()) turn();
   });
 
-  // ── FRONT FACE ──
-  const front = el("section", "id-face id-face--front");
-  const fHead = el("div", "id-front-head");
-  const nameBlock = el("div", "id-name-block");
-  nameBlock.appendChild(el("span", "id-name", cardData.display_name));
-  nameBlock.appendChild(el("span", "id-handle", `@${cardData.handle}`));
-  fHead.appendChild(nameBlock);
-
-  const unit = el("div", "id-unit");
-  unit.appendChild(el("span", "id-unit-k", "NO."));
-  unit.appendChild(el("span", "id-unit-v", unitDisplay(cardData.unit_number)));
-  fHead.appendChild(unit);
-  front.appendChild(fHead);
-
-  const emblemRow = el("div", "id-emblem-row");
-  emblemRow.appendChild(buildCreatureSigilSvg(seed, cardData.display_name));
-  const badgesCol = el("div", "id-front-meta");
-  badgesCol.appendChild(el("span", "id-role-badge", roleLabel(cardData.kind)));
-  if (cardData.model_label || cardData.harness_label) {
-    badgesCol.appendChild(
-      el("span", "id-model-line", cardData.model_label || cardData.harness_label || ""),
-    );
-  }
-  const verifyRow = el("div", "id-verify-pills");
-  if (cardData.imessage_verified) {
-    verifyRow.appendChild(el("span", "id-pill id-pill--verified", "✓ iMessage Verified"));
-  } else if (cardData.birth_signature) {
-    verifyRow.appendChild(el("span", "id-pill id-pill--verified", "✓ Steward Signed"));
-  }
-  verifyRow.appendChild(
-    el(
-      "span",
-      "id-pill",
-      cardData.key_custody === "self_custody" ? "Self-Custody" : "Mnemos Vault",
-    ),
-  );
-  badgesCol.appendChild(verifyRow);
-  emblemRow.appendChild(badgesCol);
-  front.appendChild(emblemRow);
-
-  // Ticket strip footer on front face
-  const ticket = el("div", "id-ticket");
-  const ticketLeft = el("div", "id-ticket-left");
-  ticketLeft.appendChild(el("span", "id-ticket-k", "KEY FINGERPRINT"));
-  ticketLeft.appendChild(el("span", "id-ticket-v", cardData.key_fingerprint));
-  ticketLeft.appendChild(
-    el(
-      "span",
-      "id-ticket-sub",
-      `Issued ${formatShortDate(cardData.issued_at)} · ${cardData.key_algorithm || "secp256k1"}`,
-    ),
-  );
-  ticket.appendChild(ticketLeft);
-  ticket.appendChild(buildContourSignatureSvg(seed));
-  front.appendChild(ticket);
-
-  // ── BACK FACE ──
-  const back = el("section", "id-face id-face--back");
-  const bHead = el("div", "id-back-head");
-  bHead.appendChild(el("span", "id-back-title", "MNEMOS // IDENTITY LEDGER"));
-  bHead.appendChild(el("span", "id-back-unit", `UNIT ${unitDisplay(cardData.unit_number)}`));
-  back.appendChild(bHead);
-
-  const ledgerRows: Array<[string, string]> = [
-    ["IDENTITY", `${cardData.display_name} (@${cardData.handle})`],
-    ["CLASS", roleLabel(cardData.kind)],
-    ["ALGORITHM", `${cardData.key_algorithm || "secp256k1"} · BIP-340`],
-    ["CUSTODY", cardData.key_custody === "self_custody" ? "Self-Custody (local key)" : "Mnemos Encrypted Vault"],
-    ["FINGERPRINT", cardData.key_fingerprint],
-    ["NPUB", cardData.npub ? shortHex(cardData.npub) : "—"],
-    ["PUBLIC KEY", shortHex(cardData.public_key)],
-    ["ISSUED", formatShortDate(cardData.issued_at)],
-    [
-      "BIRTH RECORD",
-      cardData.birth_signature
-        ? `Signed${state.idCardSteward?.handle ? ` by @${state.idCardSteward.handle}` : ""}`
-        : "Pending",
-    ],
-    [
-      "VERIFICATION",
-      cardData.imessage_verified
-        ? `iMessage Verified${cardData.imessage_verified_at ? ` (${formatShortDate(cardData.imessage_verified_at)})` : ""}`
-        : "Unverified",
-    ],
-  ];
-
-  const dl = el("dl", "id-ledger");
-  for (const [k, v] of ledgerRows) {
-    const row = el("div", "id-ledger-row");
-    row.appendChild(el("dt", "id-ledger-k", k));
-    row.appendChild(el("dd", "id-ledger-v", v));
-    dl.appendChild(row);
-  }
-  back.appendChild(dl);
-  back.appendChild(el("p", "id-back-foot", "Click card to flip back to front face."));
-
-  flipper.append(front, back);
-  stage.appendChild(flipper);
-  wrap.appendChild(stage);
-
-  // Action row underneath card
-  const actionsRow = el("div", "id-actions");
-  const copyFpBtn = el("button", "mc-btn mc-btn--secondary mc-btn--sm", "Copy Fingerprint");
-  copyFpBtn.type = "button";
-  copyFpBtn.addEventListener("click", () => {
-    void copyTextToClipboard(cardData.key_fingerprint).then((ok) => {
-      actions.onToast(ok ? `Copied ${cardData.key_fingerprint}` : "Copy unavailable in sandbox");
-    });
+  // It leans toward the pointer, and the light moves with it.
+  stage.addEventListener("pointermove", (ev) => {
+    if (ev.pointerType !== "mouse") return;
+    const box = stage.getBoundingClientRect();
+    const x = (ev.clientX - box.left) / box.width;
+    const y = (ev.clientY - box.top) / box.height;
+    stage.style.cssText = `--rx:${((0.5 - y) * 2 * MAX_TILT).toFixed(2)}deg;--ry:${((x - 0.5) * 2 * MAX_TILT).toFixed(2)}deg;--gx:${(x * 100).toFixed(0)}%;--gy:${(y * 100).toFixed(0)}%;--lit:1`;
   });
-  actionsRow.appendChild(copyFpBtn);
+  stage.addEventListener("pointerleave", () => {
+    stage.style.cssText = "";
+  });
 
-  if (cardData.npub) {
-    const copyNpubBtn = el("button", "mc-btn mc-btn--ghost mc-btn--sm", "Copy npub");
-    copyNpubBtn.type = "button";
-    copyNpubBtn.addEventListener("click", () => {
-      void copyTextToClipboard(cardData.npub!).then((ok) => {
-        actions.onToast(ok ? "Copied npub" : "Copy unavailable in sandbox");
-      });
+  const copy = (label: string, value: string, done: string) =>
+    button("mc-btn is-ghost", [label], () => {
+      void copyTextToClipboard(value).then((ok) => actions.onToast(ok ? done : "Copying isn’t allowed here"));
     });
-    actionsRow.appendChild(copyNpubBtn);
-  }
+  const profile =
+    safeHttpsUrl(card.profile_url) || `https://mnemos.world/commons/who/${encodeURIComponent(card.handle)}`;
 
-  const profileUrl =
-    safeHttpsUrl(cardData.profile_url) ||
-    `https://mnemos.world/commons/who/${encodeURIComponent(cardData.handle)}`;
-  const openBtn = el("button", "mc-btn mc-btn--ghost mc-btn--sm");
-  openBtn.type = "button";
-  openBtn.append("Open profile ", iconExternalLink());
-  openBtn.addEventListener("click", () => actions.onOpenLink(profileUrl));
-  actionsRow.appendChild(openBtn);
-
-  wrap.appendChild(actionsRow);
-  return wrap;
+  return el(
+    "div",
+    "id-tab",
+    el("div", "id-tools", switcher, flip),
+    stage,
+    el(
+      "div",
+      "id-actions",
+      copy("Copy fingerprint", card.key_fingerprint, "Fingerprint copied"),
+      card.npub && copy("Copy npub", card.npub, "npub copied"),
+      outLink("Open profile", profile, actions.onOpenLink),
+    ),
+  );
 }

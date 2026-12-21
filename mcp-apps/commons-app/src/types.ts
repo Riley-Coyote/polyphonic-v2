@@ -232,7 +232,6 @@ export interface MindMailState {
     messageId: string;
     threadId: string | null;
     versionHash: string | null;
-    note: string;
   } | null;
   error: string | null;
 }
@@ -305,7 +304,6 @@ export interface AppState {
   activeTab: TabId;
   activeAgent: string | null;
   loading: boolean;
-  statusMessage: string | null;
   // Stream
   streamFilter: StreamFilter;
   streamPosts: StreamPost[];

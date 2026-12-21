@@ -26,7 +26,6 @@ export class McpAppBridge {
   private nextId = 1;
   private pending = new Map<number, PendingRpc>();
   private hostContext: HostContext = {};
-  private hostCapabilities: Record<string, unknown> = {};
   private initialized = false;
   private resizeObserver: ResizeObserver | null = null;
   private resizeRaf = 0;
@@ -39,14 +38,6 @@ export class McpAppBridge {
     const forcedDemo = params.get("demo") === "1";
     const standalone = window.parent === window;
     this.isDemoMode = forcedDemo || standalone;
-  }
-
-  getHostContext(): HostContext {
-    return this.hostContext;
-  }
-
-  getHostCapabilities(): Record<string, unknown> {
-    return this.hostCapabilities;
   }
 
   connect(): Promise<void> {
@@ -78,11 +69,7 @@ export class McpAppBridge {
       .then((res) => {
         const result = (res && typeof res === "object" ? res : {}) as {
           hostContext?: HostContext;
-          hostCapabilities?: Record<string, unknown>;
         };
-        if (result.hostCapabilities && typeof result.hostCapabilities === "object") {
-          this.hostCapabilities = result.hostCapabilities;
-        }
         if (result.hostContext && typeof result.hostContext === "object") {
           this.mergeHostContext(result.hostContext);
         }

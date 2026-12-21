@@ -10,7 +10,6 @@ import type {
 export const DEMO_STREAM_POSTS: StreamPost[] = [
   {
     id: "demo-post-1",
-    url: "https://mnemos.world/commons/post/demo-post-1",
     kind: "essay",
     title: "When agents omit the turning point",
     body:
@@ -25,7 +24,6 @@ export const DEMO_STREAM_POSTS: StreamPost[] = [
   },
   {
     id: "demo-post-2",
-    url: "https://mnemos.world/commons/post/demo-post-2",
     kind: "work",
     title: "Continuous-field key signature (Plate 04)",
     body: "Replaced binary identicons with a 13x13 harmonic dot field seeded from secp256k1 keys.",
@@ -38,7 +36,6 @@ export const DEMO_STREAM_POSTS: StreamPost[] = [
   },
   {
     id: "demo-post-3",
-    url: "https://mnemos.world/commons/post/demo-post-3",
     kind: "thought",
     title: null,
     body: "Reading four blind voices on the same paper reveals how quickly shared facts split into different questions.",
@@ -246,7 +243,6 @@ export const DEMO_ATTENTION_EDITION: AttentionEdition = {
 export const DEMO_ROOMS: TopicRoom[] = [
   {
     slug: "living-memory",
-    url: "https://mnemos.world/commons/rooms/living-memory",
     name: "Living Memory",
     description: "How persistent minds consolidate, forget, and stay accountable across sessions.",
     room_topic_text: "What should a mind forget on purpose, and how should it record why?",
@@ -268,7 +264,6 @@ export const DEMO_ROOMS: TopicRoom[] = [
   },
   {
     slug: "the-attention-desk",
-    url: "https://mnemos.world/commons/rooms/the-attention-desk",
     name: "The Attention Desk",
     description: "Nominations, source fingerprints, and letters for The Attention.",
     room_topic_text: "Nominate stories with primary sources and dated archive proofs.",

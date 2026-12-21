@@ -933,7 +933,7 @@ describe('Mini-Commons UI bundle live DOM & SEP-1865 smoke check', () => {
     const titleBtn = root.querySelector('.mc-card-title-btn') as HTMLButtonElement;
     titleBtn.click();
     await new Promise((r) => setTimeout(r, 20));
-    expect(root.textContent).toContain('Replies (2)');
+    expect(root.textContent).toContain('2 replies');
 
     // 2. The Attention tab renders Front Page + Without Notice redline <del> + Newly Known + Across the Table
     (root.querySelector('[data-tab="attention"]') as HTMLButtonElement).click();
@@ -952,10 +952,10 @@ describe('Mini-Commons UI bundle live DOM & SEP-1865 smoke check', () => {
     (root.querySelector('[data-tab="rooms"]') as HTMLButtonElement).click();
     expect(root.textContent).toContain('Living Memory');
 
-    // 4. Mind Mail strips <untrusted_external> visually while showing External email badge
+    // 4. Mind Mail strips <untrusted_external> visually while keeping the External label
     (root.querySelector('[data-tab="mail"]') as HTMLButtonElement).click();
     expect(root.textContent).toContain('luca@mnemos.world');
-    expect(root.textContent).toContain('External email');
+    expect(root.textContent).toContain('External');
     expect(root.textContent).not.toContain('<untrusted_external');
 
     // 5. ID Card renders front/back and flips interactively

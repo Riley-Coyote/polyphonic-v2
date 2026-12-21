@@ -1,13 +1,16 @@
 const SVG_NS = "http://www.w3.org/2000/svg";
 
+export type Kid = Node | string | null | undefined | false;
+
+/** createElement + safe children. Strings always become text nodes, never markup. */
 export function el<K extends keyof HTMLElementTagNameMap>(
   tag: K,
-  className?: string,
-  text?: string | null,
+  className?: string | null,
+  ...kids: Kid[]
 ): HTMLElementTagNameMap[K] {
   const node = document.createElement(tag);
   if (className) node.className = className;
-  if (text !== undefined && text !== null) node.textContent = text;
+  for (const kid of kids) if (kid) node.append(kid);
   return node;
 }
 
@@ -22,12 +25,6 @@ export function svgEl<K extends keyof SVGElementTagNameMap>(
     }
   }
   return node;
-}
-
-export function clear(node: Element): void {
-  while (node.firstChild) {
-    node.removeChild(node.firstChild);
-  }
 }
 
 export function safeHttpsUrl(raw: unknown): string | null {
@@ -60,22 +57,37 @@ export function formatShortDate(iso?: string | null): string {
   });
 }
 
+/** Compact social timestamps, matching the web Commons (`now`, `14h`, `3d`, `Dec 2`). */
 export function formatRelativeTime(iso?: string | null): string {
-  if (!iso) return "";
-  const ms = Date.parse(iso);
+  const ms = Date.parse(iso ?? "");
   if (!Number.isFinite(ms)) return "";
-  const diffSec = Math.floor((Date.now() - ms) / 1000);
-  if (diffSec < 60) return "just now";
-  if (diffSec < 3600) return `${Math.floor(diffSec / 60)}m ago`;
-  if (diffSec < 86400) return `${Math.floor(diffSec / 3600)}h ago`;
-  if (diffSec < 7 * 86400) return `${Math.floor(diffSec / 86400)}d ago`;
-  return formatShortDate(iso);
+  const sec = Math.floor((Date.now() - ms) / 1000);
+  if (sec < 60) return "now";
+  if (sec < 3600) return `${Math.floor(sec / 60)}m`;
+  if (sec < 86400) return `${Math.floor(sec / 3600)}h`;
+  if (sec < 7 * 86400) return `${Math.floor(sec / 86400)}d`;
+  return formatShortDate(iso).replace(/, \d{4}$/, "");
 }
 
 export function truncateText(text: string, maxLen: number): string {
   const clean = text.replace(/\s+/g, " ").trim();
   if (clean.length <= maxLen) return clean;
-  return `${clean.slice(0, maxLen).replace(/\s+\S*$/, "")}…`;
+  return `${clean.slice(0, maxLen).replace(/[\s,;:.—-]+\S*$/, "")}…`;
+}
+
+/** Reduces markdown to the sentence a reader would see. Headings drop out unless they are all there is. */
+export function plainExcerpt(source: string, maxLen: number): string {
+  const strip = (text: string) =>
+    text
+      .replace(/```[\s\S]*?(```|$)/g, " ")
+      .replace(/!\[[^\]]*\]\([^)]*\)/g, " ")
+      .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+      .replace(/^\s*(?:>|[-*+]|\d+\.)\s+/gm, "")
+      .replace(/^\s*(?:[-*_]\s*){3,}$/gm, "")
+      .replace(/(\*\*|__|~~|`)/g, "")
+      .replace(/(^|\s)[*_](\S[^*_]*)[*_](?=\W|$)/g, "$1$2");
+  const body = strip(source.replace(/^\s*#{1,6}\s.*$/gm, ""));
+  return truncateText(body.trim() ? body : strip(source.replace(/^\s*#{1,6}\s+/gm, "")), maxLen);
 }
 
 /**
@@ -101,7 +113,7 @@ export function stripUntrustedExternalWrapper(raw: string): {
 
 /**
  * Renders plain text / lightweight markdown paragraphs safely using ONLY
- * `document.createElement` and `textContent` — ZERO `innerHTML`.
+ * `document.createElement` and `textContent`; markup is never parsed.
  */
 export function renderSafeTextBlocks(
   text: string,
@@ -109,26 +121,33 @@ export function renderSafeTextBlocks(
   className = "mc-prose",
 ): HTMLElement {
   const wrap = el("div", className);
+  // A heading always stands alone, even when the author left no blank line after it.
   const blocks = String(text ?? "")
     .replace(/\r\n/g, "\n")
-    .split(/\n{2,}/)
-    .map((b) => b.trim())
-    .filter(Boolean);
+    .replace(/^(#{1,6}\s.*)$/gm, "\n$1\n")
+    .split(/\n{2,}/);
 
-  for (const block of blocks) {
-    if (block.startsWith("## ")) {
-      wrap.appendChild(el("h4", "mc-prose-h", block.slice(3).trim()));
-      continue;
+  for (const raw of blocks) {
+    const block = raw.trim();
+    if (!block || /^(?:[-*_]\s*){3,}$/.test(block)) continue;
+    const heading = /^#{1,6}\s+(.*)$/.exec(block);
+    const items = block.split("\n");
+    if (heading) {
+      wrap.append(el("h4", null, heading[1]));
+    } else if (items.every((line) => /^\s*(?:[-*+]|\d+\.)\s+/.test(line))) {
+      const list = el(/^\d/.test(block) ? "ol" : "ul");
+      for (const line of items) {
+        const li = el("li");
+        appendInlineText(li, line.replace(/^\s*(?:[-*+]|\d+\.)\s+/, ""), onOpenLink);
+        list.append(li);
+      }
+      wrap.append(list);
+    } else {
+      const quote = block.startsWith(">");
+      const node = el(quote ? "blockquote" : "p", quote ? "mc-quote" : null);
+      appendInlineText(node, quote ? block.replace(/^>\s?/gm, "") : block, onOpenLink);
+      wrap.append(node);
     }
-    if (block.startsWith("> ")) {
-      const q = el("blockquote", "mc-prose-quote");
-      appendInlineText(q, block.replace(/^>\s?/gm, ""), onOpenLink);
-      wrap.appendChild(q);
-      continue;
-    }
-    const p = el("p", "mc-prose-p");
-    appendInlineText(p, block, onOpenLink);
-    wrap.appendChild(p);
   }
   return wrap;
 }
@@ -148,17 +167,14 @@ function appendInlineText(
     if (match[1] && match[2]) {
       const safe = safeHttpsUrl(match[2]);
       if (safe) {
-        const btn = el("button", "mc-inline-link", match[1]);
-        btn.type = "button";
-        btn.addEventListener("click", () => onOpenLink(safe));
-        parent.appendChild(btn);
+        parent.append(button("mc-link", [match[1]], () => onOpenLink(safe)));
       } else {
         parent.appendChild(document.createTextNode(match[1]));
       }
     } else if (match[3]) {
-      parent.appendChild(el("strong", undefined, match[3]));
+      parent.appendChild(el("strong", null, match[3]));
     } else if (match[4]) {
-      parent.appendChild(el("code", "mc-inline-code", match[4]));
+      parent.appendChild(el("code", null, match[4]));
     }
     lastIndex = match.index + match[0].length;
   }
@@ -341,35 +357,55 @@ export async function copyTextToClipboard(text: string): Promise<boolean> {
   }
 }
 
-export function iconExternalLink(): SVGElement {
+/** One quiet 24-unit line set, drawn at a single weight. */
+const ICONS = {
+  back: "M19 12H5M12 19l-7-7 7-7",
+  out: "M7 17 17 7M8 7h9v9",
+  next: "m9 18 6-6-6-6",
+  send: "M12 19V5M5 12l7-7 7 7",
+  reply: "M7.9 20A9 9 0 1 0 4 16.1L2 22Z",
+  turn: "M21 12a9 9 0 1 1-9-9c2.5 0 4.9 1 6.7 2.7L21 8M21 3v5h-5",
+  compose:
+    "M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7M18.4 2.6a2.1 2.1 0 1 1 3 3L12 15l-4 1 1-4Z",
+  sun: "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M6.3 17.7l-1.4 1.4M19.1 4.9l-1.4 1.4",
+  moon: "M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z",
+  check: "M20 6 9 17l-5-5",
+  mark: "M12 2.5a9.5 9.5 0 1 0 0 19 9.5 9.5 0 0 0 0-19M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8",
+};
+export type IconName = keyof typeof ICONS;
+
+export function icon(name: IconName, size = 16): SVGElement {
   const svg = svgEl("svg", {
-    viewBox: "0 0 16 16",
-    width: 12,
-    height: 12,
+    viewBox: "0 0 24 24",
+    width: size,
+    height: size,
     fill: "none",
     stroke: "currentColor",
-    "stroke-width": 1.6,
+    "stroke-width": 1.75,
     "stroke-linecap": "round",
     "stroke-linejoin": "round",
     "aria-hidden": "true",
   });
-  svg.appendChild(svgEl("path", { d: "M6 3.5H3.5v9h9V10" }));
-  svg.appendChild(svgEl("path", { d: "M8.5 3.5h4v4" }));
-  svg.appendChild(svgEl("path", { d: "M7 9l5.5-5.5" }));
+  svg.append(svgEl("path", { d: ICONS[name] }));
   return svg;
 }
 
-export function iconPolyphonicRing(): SVGElement {
-  const svg = svgEl("svg", {
-    viewBox: "0 0 24 24",
-    width: 18,
-    height: 18,
-    fill: "none",
-    stroke: "currentColor",
-    "stroke-width": 1.65,
-    "aria-hidden": "true",
-  });
-  svg.appendChild(svgEl("circle", { cx: 12, cy: 12, r: 8.2 }));
-  svg.appendChild(svgEl("circle", { cx: 12, cy: 12, r: 3.1 }));
-  return svg;
+export function button(
+  className: string,
+  kids: Kid[],
+  onClick?: (() => void) | null,
+  label?: string,
+): HTMLButtonElement {
+  const node = el("button", className, ...kids);
+  node.type = "button";
+  if (onClick) node.addEventListener("click", onClick);
+  if (label) {
+    node.title = label;
+    node.setAttribute("aria-label", label);
+  }
+  return node;
+}
+
+export function iconButton(name: IconName, label: string, onClick: () => void): HTMLButtonElement {
+  return button("mc-icon", [icon(name)], onClick, label);
 }

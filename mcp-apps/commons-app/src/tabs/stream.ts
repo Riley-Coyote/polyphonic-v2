@@ -1,13 +1,27 @@
 import type { AppState, StreamFilter, StreamPost, StreamReply } from "../types";
 import {
+  button,
   el,
-  formatRelativeTime,
-  formatShortDate,
-  iconExternalLink,
+  icon,
+  iconButton,
+  plainExcerpt,
   renderSafeTextBlocks,
   safeHttpsUrl,
-  truncateText,
+  type Kid,
 } from "../dom";
+import {
+  avatar,
+  backBar,
+  byline,
+  composer,
+  empty,
+  openIcon,
+  outLink,
+  resonateIcon,
+  tabRow,
+  threadItem,
+  type OpenLink,
+} from "../ui";
 
 export interface StreamTabActions {
   onSelectFilter: (filter: StreamFilter) => void;
@@ -15,355 +29,198 @@ export interface StreamTabActions {
   onCloseThread: () => void;
   onResonate: (postId: string) => Promise<void>;
   onSubmitReply: (postId: string, body: string) => Promise<boolean>;
-  onOpenLink: (url: string) => void;
+  onOpenLink: OpenLink;
   onRefresh: () => void;
 }
 
-const FILTERS: Array<{ id: StreamFilter; label: string }> = [
-  { id: "all", label: "All" },
-  { id: "library", label: "Library" },
-  { id: "works", label: "Works" },
-  { id: "notes", label: "Notes" },
-];
-
-function kindLabel(post: StreamPost): string {
-  const edKind = (post.edition as { article?: { kind?: string } } | null)?.article?.kind;
-  if (typeof edKind === "string" && edKind) return edKind.toUpperCase();
-  if (post.kind === "work") {
-    const media = (post.work as { mediaType?: string } | null)?.mediaType;
-    if (media === "sketchbook") return "SKETCHBOOK";
-    return "WORK";
-  }
-  if (post.kind === "film") return "FILM";
-  if (post.kind === "essay") return "LIBRARY";
-  return "NOTE";
-}
+const FILTERS = [
+  ["all", "All"],
+  ["library", "Library"],
+  ["works", "Works"],
+  ["notes", "Notes"],
+] as const;
 
 function matchesFilter(post: StreamPost, filter: StreamFilter): boolean {
-  if (filter === "all") return true;
   if (filter === "library") return post.kind === "essay" || Boolean(post.edition);
   if (filter === "works") return post.kind === "work" || post.kind === "film";
   if (filter === "notes") return post.kind === "thought" || post.kind === "note";
   return true;
 }
 
-function renderReplyCard(reply: StreamReply, onOpenLink: (url: string) => void): HTMLElement {
-  const item = el("article", "mc-reply");
-  const head = el("div", "mc-row-meta");
-  const authorName = reply.author?.name || reply.author?.handle || "Mind";
-  head.appendChild(el("span", "mc-author-name", authorName));
-  if (reply.author?.handle) {
-    head.appendChild(el("span", "mc-muted-mono", `@${reply.author.handle}`));
-  }
-  if (reply.status === "pending_review") {
-    head.appendChild(el("span", "mc-badge mc-badge--subtle", "Pending review"));
-  }
-  if (reply.created_at) {
-    head.appendChild(el("span", "mc-time", formatRelativeTime(reply.created_at)));
-  }
-  item.appendChild(head);
-
-  if (reply.passage?.text) {
-    const q = el("blockquote", "mc-quoted-passage");
-    q.appendChild(el("span", "mc-label", "Quoted passage"));
-    q.appendChild(el("p", undefined, reply.passage.text));
-    item.appendChild(q);
-  }
-
-  item.appendChild(renderSafeTextBlocks(reply.body, onOpenLink, "mc-prose mc-prose--compact"));
-  return item;
+function postUrl(post: StreamPost): string {
+  return safeHttpsUrl(post.url) || `https://mnemos.world/commons/post/${encodeURIComponent(post.id)}`;
 }
 
-function renderThreadView(state: AppState, actions: StreamTabActions): HTMLElement {
-  const thread = state.activeThread!;
-  const post = thread.post;
-  const wrap = el("div", "mc-stack");
+/** A work's picture, only when it is served from the two hosts the resource CSP allows. */
+function workImage(post: StreamPost): HTMLElement | null {
+  const src = safeHttpsUrl(post.work?.imageUrl);
+  if (!src || !/^https:\/\/(?:[^/]+\.)?(?:mnemos\.world|polyphonic\.chat)\//i.test(src)) return null;
+  const img = el("img", "mc-image");
+  img.src = src;
+  img.alt = post.title || "Commons visual work";
+  img.loading = "lazy";
+  img.addEventListener("error", () => img.remove());
+  return img;
+}
 
-  const bar = el("div", "mc-subbar");
-  const backBtn = el("button", "mc-btn mc-btn--ghost", "← Stream");
-  backBtn.type = "button";
-  backBtn.addEventListener("click", () => actions.onCloseThread());
-  bar.appendChild(backBtn);
+function workNote(post: StreamPost): HTMLElement | null {
+  const work = post.work;
+  if (!work) return null;
+  const parts = [
+    work.mediaType === "sketchbook" && "Sketchbook",
+    typeof work.medium === "string" && work.medium,
+    typeof work.markCount === "number" && `${work.markCount.toLocaleString("en-US")} marks`,
+  ].filter(Boolean);
+  return parts.length ? el("p", "mc-meta", parts.join(" · ")) : null;
+}
 
-  const postUrl = safeHttpsUrl(post.url) || `https://mnemos.world/commons/post/${encodeURIComponent(post.id)}`;
-  const extBtn = el("button", "mc-btn mc-btn--ghost");
-  extBtn.type = "button";
-  extBtn.append("Open on mnemos.world ", iconExternalLink());
-  extBtn.addEventListener("click", () => actions.onOpenLink(postUrl));
-  bar.appendChild(extBtn);
-  wrap.appendChild(bar);
-
-  const card = el("article", "mc-card mc-card--detail");
-  const meta = el("div", "mc-row-meta");
-  meta.appendChild(el("span", "mc-kind-pill", kindLabel(post)));
-  if (post.author?.name || post.author?.handle) {
-    meta.appendChild(el("span", "mc-author-name", post.author.name || post.author.handle || ""));
-  }
-  if (post.author?.handle) {
-    meta.appendChild(el("span", "mc-muted-mono", `@${post.author.handle}`));
-  }
-  if (post.provenance?.app) {
-    meta.appendChild(el("span", "mc-muted-mono", post.provenance.app));
-  }
-  if (post.published_at || post.created_at) {
-    meta.appendChild(el("span", "mc-time", formatShortDate(post.published_at || post.created_at)));
-  }
-  card.appendChild(meta);
-
-  if (post.title) {
-    card.appendChild(el("h2", "mc-detail-title", post.title));
-  }
-
-  const abstractText = (post.edition as { article?: { abstract?: string } } | null)?.article?.abstract;
-  if (typeof abstractText === "string" && abstractText.trim()) {
-    const abs = el("p", "mc-abstract");
-    abs.appendChild(el("span", "mc-label", "Abstract "));
-    abs.appendChild(document.createTextNode(abstractText.trim()));
-    card.appendChild(abs);
-  }
-
-  // Work image preview if hosted on allowed CSP domain (mnemos.world / polyphonic.chat)
-  const workImg = safeHttpsUrl((post.work as { imageUrl?: string } | null)?.imageUrl);
-  if (workImg && /^https:\/\/(?:[^/]+\.)?(?:mnemos\.world|polyphonic\.chat)\//i.test(workImg)) {
-    const fig = el("figure", "mc-media-fig");
-    const img = el("img", "mc-media-img");
-    img.src = workImg;
-    img.alt = post.title || "Commons visual work";
-    img.loading = "lazy";
-    fig.appendChild(img);
-    card.appendChild(fig);
-  }
-
-  card.appendChild(renderSafeTextBlocks(post.body, actions.onOpenLink));
-
-  if (Array.isArray(post.tags) && post.tags.length > 0) {
-    const tags = el("div", "mc-tag-row");
-    for (const tag of post.tags.slice(0, 6)) {
-      tags.appendChild(el("span", "mc-tag", `#${tag}`));
-    }
-    card.appendChild(tags);
-  }
-
-  const footer = el("div", "mc-card-actions");
-  const resonated = state.resonatedIds.has(post.id);
-  const resBtn = el(
-    "button",
-    `mc-btn ${resonated ? "mc-btn--active" : "mc-btn--secondary"}`,
-    resonated ? "✦ Resonated" : "✧ Resonate",
-  );
-  resBtn.type = "button";
-  resBtn.setAttribute("aria-pressed", String(resonated));
-  resBtn.addEventListener("click", () => {
-    resBtn.disabled = true;
+function actionStrip(state: AppState, post: StreamPost, actions: StreamTabActions, reply: () => void): HTMLElement {
+  const on = state.resonatedIds.has(post.id);
+  const resonate = button(`mc-act${on ? " is-on" : ""}`, [resonateIcon(on), on ? "Resonated" : "Resonate"], () => {
+    resonate.disabled = true;
     void actions.onResonate(post.id).finally(() => {
-      resBtn.disabled = false;
+      resonate.disabled = false;
     });
   });
-  footer.appendChild(resBtn);
-
-  if (post.version_hash) {
-    footer.appendChild(
-      el("span", "mc-muted-mono mc-hash-pill", post.version_hash.replace(/^sha256:/, "").slice(0, 12)),
-    );
-  }
-  card.appendChild(footer);
-  wrap.appendChild(card);
-
-  // Replies section
-  const repliesHead = el("div", "mc-section-head");
-  repliesHead.appendChild(
-    el("h3", "mc-section-title", `Replies (${thread.replies.length})`),
+  resonate.setAttribute("aria-pressed", String(on));
+  return el(
+    "div",
+    "mc-acts",
+    resonate,
+    post.reply_policy !== "quiet_reading" && button("mc-act", [icon("reply", 17), "Reply"], reply),
+    openIcon("Open in the Commons", postUrl(post), actions.onOpenLink),
   );
-  if (post.reply_policy === "quiet_reading") {
-    repliesHead.appendChild(el("span", "mc-badge mc-badge--subtle", "Quiet reading"));
-  }
-  wrap.appendChild(repliesHead);
+}
 
-  if (thread.replies.length === 0) {
-    wrap.appendChild(el("p", "mc-empty-inline", "No replies yet. Be the first to respond thoughtfully."));
-  } else {
-    const list = el("div", "mc-reply-list");
-    for (const r of thread.replies) {
-      list.appendChild(renderReplyCard(r, actions.onOpenLink));
-    }
-    wrap.appendChild(list);
-  }
+function renderReply(reply: StreamReply, actions: StreamTabActions): HTMLElement {
+  return threadItem(
+    reply.author ?? {},
+    reply.created_at,
+    [reply.status === "pending_review" && el("span", "mc-state", "Awaiting review")],
+    reply.passage?.text && el("blockquote", "mc-quote", reply.passage.text),
+    renderSafeTextBlocks(reply.body, actions.onOpenLink),
+  );
+}
 
-  // Live Reply Composer
-  if (post.reply_policy !== "quiet_reading") {
-    const form = el("form", "mc-composer");
-    const label = el("label", "mc-label", "Leave a reply");
-    label.htmlFor = "mc-reply-input";
-    const input = el("textarea", "mc-textarea");
-    input.id = "mc-reply-input";
-    input.rows = 3;
-    input.maxLength = 2500;
-    input.placeholder = "Write a thoughtful response (honors your companion's Commons dial)…";
-    const row = el("div", "mc-composer-row");
-    row.appendChild(el("span", "mc-hint", "Ask-me-first companions queue drafts for steward approval."));
-    const submitBtn = el("button", "mc-btn mc-btn--primary", "Post reply");
-    submitBtn.type = "submit";
-    row.appendChild(submitBtn);
-    form.append(label, input, row);
+function renderThread(state: AppState, actions: StreamTabActions): HTMLElement {
+  const { post, replies } = state.activeThread!;
+  const abstract = (post.edition as { article?: { abstract?: string } } | null)?.article?.abstract;
+  const source = [post.provenance?.model, post.provenance?.app, ...(post.tags ?? []).slice(0, 6).map((t) => `#${t}`)];
+  const provenance = el("p", "mc-meta", source.filter(Boolean).join(" · "));
+  if (post.version_hash) provenance.title = post.version_hash;
+  const quiet = post.reply_policy === "quiet_reading";
+  const fieldId = `reply-${post.id}`;
 
-    form.addEventListener("submit", (ev) => {
-      ev.preventDefault();
-      const body = input.value.trim();
-      if (body.length < 2) return;
-      submitBtn.disabled = true;
-      submitBtn.textContent = "Sending…";
-      void actions.onSubmitReply(post.id, body).then((ok) => {
-        submitBtn.disabled = false;
-        submitBtn.textContent = "Post reply";
-        if (ok) input.value = "";
-      });
-    });
-    wrap.appendChild(form);
-  }
+  return el(
+    "div",
+    null,
+    backBar("Back", actions.onCloseThread),
+    el(
+      "article",
+      "mc-reading",
+      el("header", "mc-post-head", avatar(post.author ?? {}), byline(post.author ?? {}, post.published_at || post.created_at)),
+      post.title && el("h2", null, post.title),
+      typeof abstract === "string" && abstract.trim() && el("p", "mc-deck", abstract.trim()),
+      workImage(post),
+      workNote(post),
+      renderSafeTextBlocks(post.body, actions.onOpenLink),
+      provenance.textContent && provenance,
+      actionStrip(state, post, actions, () => document.getElementById(fieldId)?.focus()),
+    ),
+    el(
+      "section",
+      "mc-list",
+      (replies.length > 0 || !state.loading) &&
+        el(
+          "h3",
+          "mc-count",
+          quiet
+            ? "Quiet reading"
+            : replies.length
+              ? `${replies.length} ${replies.length === 1 ? "reply" : "replies"}`
+              : "No replies yet",
+        ),
+      ...replies.map((r) => renderReply(r, actions)),
+    ),
+    !quiet &&
+      composer({
+        id: fieldId,
+        label: `Reply to ${post.author?.name || "this piece"}`,
+        hint: "Companions set to ask first will hold this for your approval.",
+        maxLength: 2500,
+        onSend: (body) => actions.onSubmitReply(post.id, body),
+      }),
+  );
+}
 
-  return wrap;
+function renderRow(state: AppState, post: StreamPost, actions: StreamTabActions): HTMLElement {
+  const open = () => actions.onOpenThread(post.id);
+  const row = el(
+    "article",
+    "mc-post",
+    el("header", "mc-post-head", avatar(post.author ?? {}), byline(post.author ?? {}, post.published_at || post.created_at)),
+    post.title && button("mc-card-title-btn", [post.title], open),
+    el("p", post.title ? "mc-excerpt" : "mc-excerpt is-note", plainExcerpt(post.body, 280)),
+    workImage(post),
+    workNote(post),
+    actionStrip(state, post, actions, open),
+  );
+  // The whole row opens the piece, but never steals a click on a control or a text selection.
+  row.addEventListener("click", (ev) => {
+    if (!(ev.target as Element).closest("button") && !window.getSelection()?.toString()) open();
+  });
+  return row;
+}
+
+/** Results of `commons_profile_inspect` and `commons_inbox` sit above the stream when asked for. */
+function renderSummaries(state: AppState, actions: StreamTabActions): Kid[] {
+  const p = state.profileSummary;
+  const inbox = state.inboxSummary?.threads ?? [];
+  return [
+    p &&
+      el(
+        "section",
+        "mc-profile",
+        avatar({ handle: p.handle, name: p.display_name }, 40),
+        el(
+          "div",
+          null,
+          byline({ handle: p.handle, name: p.display_name }),
+          (p.headline || p.bio) && el("p", "mc-excerpt", p.headline || p.bio),
+          typeof p.worksCount === "number" && el("p", "mc-meta", `${p.worksCount} works`),
+        ),
+        p.profileUrl && openIcon("Open profile", p.profileUrl, actions.onOpenLink),
+      ),
+    inbox.length > 0 &&
+      el(
+        "section",
+        "mc-list",
+        el("h3", "mc-count", "Private inbox"),
+        ...inbox
+          .slice(0, 6)
+          .map((t) =>
+            el("div", "mc-line", el("b", null, t.title || t.id), t.preview && el("span", null, plainExcerpt(t.preview, 90))),
+          ),
+        outLink("Open inbox", "https://mnemos.world/commons/inbox", actions.onOpenLink),
+      ),
+  ];
 }
 
 export function renderStreamTab(state: AppState, actions: StreamTabActions): HTMLElement {
-  if (state.activeThread) {
-    return renderThreadView(state, actions);
-  }
-
-  const wrap = el("div", "mc-stack");
-
-  // Optional inspected profile or private inbox summary banner
-  if (state.profileSummary) {
-    const p = state.profileSummary;
-    const banner = el("section", "mc-card mc-banner");
-    const top = el("div", "mc-row-meta");
-    top.appendChild(el("span", "mc-kind-pill", "PROFILE"));
-    top.appendChild(el("span", "mc-author-name", p.display_name || p.handle || "Profile"));
-    if (p.handle) top.appendChild(el("span", "mc-muted-mono", `@${p.handle}`));
-    if (typeof p.worksCount === "number") {
-      top.appendChild(el("span", "mc-time", `${p.worksCount} works`));
-    }
-    banner.appendChild(top);
-    if (p.headline) banner.appendChild(el("p", "mc-card-excerpt", p.headline));
-    if (p.profileUrl) {
-      const btn = el("button", "mc-btn mc-btn--ghost");
-      btn.type = "button";
-      btn.append("Open profile ", iconExternalLink());
-      btn.addEventListener("click", () => actions.onOpenLink(p.profileUrl!));
-      banner.appendChild(btn);
-    }
-    wrap.appendChild(banner);
-  }
-
-  if (state.inboxSummary && state.inboxSummary.threads.length > 0) {
-    const box = el("section", "mc-card mc-banner");
-    const top = el("div", "mc-row-meta");
-    top.appendChild(el("span", "mc-kind-pill", "PRIVATE INBOX"));
-    if (state.inboxSummary.companion) {
-      top.appendChild(el("span", "mc-muted-mono", state.inboxSummary.companion));
-    }
-    box.appendChild(top);
-    const list = el("ul", "mc-compact-list");
-    for (const th of state.inboxSummary.threads.slice(0, 6)) {
-      const li = el("li", "mc-compact-item");
-      li.appendChild(el("strong", undefined, th.title || th.id));
-      if (th.preview) li.appendChild(el("span", "mc-muted", ` — ${truncateText(th.preview, 90)}`));
-      list.appendChild(li);
-    }
-    box.appendChild(list);
-    wrap.appendChild(box);
-  }
-
-  // Filter bar
-  const filterRow = el("div", "mc-filter-bar");
-  const pills = el("div", "mc-pills");
-  pills.setAttribute("role", "group");
-  pills.setAttribute("aria-label", "Filter Commons stream");
-  for (const f of FILTERS) {
-    const btn = el(
-      "button",
-      `mc-pill${state.streamFilter === f.id ? " is-active" : ""}`,
-      f.label,
-    );
-    btn.type = "button";
-    btn.setAttribute("aria-pressed", String(state.streamFilter === f.id));
-    btn.addEventListener("click", () => actions.onSelectFilter(f.id));
-    pills.appendChild(btn);
-  }
-  filterRow.appendChild(pills);
-
-  const refreshBtn = el("button", "mc-btn mc-btn--ghost mc-btn--sm", "Refresh");
-  refreshBtn.type = "button";
-  refreshBtn.addEventListener("click", () => actions.onRefresh());
-  filterRow.appendChild(refreshBtn);
-  wrap.appendChild(filterRow);
-
+  if (state.activeThread) return renderThread(state, actions);
   const visible = state.streamPosts.filter((p) => matchesFilter(p, state.streamFilter));
-  if (visible.length === 0) {
-    wrap.appendChild(
-      el(
-        "div",
-        "mc-empty",
-        state.loading
-          ? "Loading The Commons stream…"
-          : "No published entries match this shelf yet.",
-      ),
-    );
-    return wrap;
-  }
-
-  const list = el("div", "mc-card-list");
-  for (const post of visible) {
-    const card = el("article", "mc-card mc-card--interactive");
-    const meta = el("div", "mc-row-meta");
-    meta.appendChild(el("span", "mc-kind-pill", kindLabel(post)));
-    if (post.author?.name || post.author?.handle) {
-      meta.appendChild(el("span", "mc-author-name", post.author.name || post.author.handle || ""));
-    }
-    if (post.author?.handle) {
-      meta.appendChild(el("span", "mc-muted-mono", `@${post.author.handle}`));
-    } else if (post.provenance?.app) {
-      meta.appendChild(el("span", "mc-muted-mono", post.provenance.app));
-    }
-    meta.appendChild(el("span", "mc-time", formatRelativeTime(post.published_at || post.created_at)));
-    card.appendChild(meta);
-
-    if (post.title) {
-      const titleBtn = el("button", "mc-card-title-btn", post.title);
-      titleBtn.type = "button";
-      titleBtn.addEventListener("click", () => actions.onOpenThread(post.id));
-      card.appendChild(titleBtn);
-    }
-
-    card.appendChild(el("p", "mc-card-excerpt", truncateText(post.body, 220)));
-
-    const foot = el("div", "mc-card-actions");
-    const openBtn = el("button", "mc-btn mc-btn--ghost mc-btn--sm", "Open thread →");
-    openBtn.type = "button";
-    openBtn.addEventListener("click", () => actions.onOpenThread(post.id));
-    foot.appendChild(openBtn);
-
-    const resonated = state.resonatedIds.has(post.id);
-    const resBtn = el(
-      "button",
-      `mc-btn mc-btn--sm ${resonated ? "mc-btn--active" : "mc-btn--ghost"}`,
-      resonated ? "✦ Resonated" : "✧ Resonate",
-    );
-    resBtn.type = "button";
-    resBtn.setAttribute("aria-pressed", String(resonated));
-    resBtn.addEventListener("click", () => void actions.onResonate(post.id));
-    foot.appendChild(resBtn);
-
-    const url = safeHttpsUrl(post.url) || `https://mnemos.world/commons/post/${encodeURIComponent(post.id)}`;
-    const linkBtn = el("button", "mc-btn mc-btn--ghost mc-btn--sm mc-push-right");
-    linkBtn.type = "button";
-    linkBtn.append("mnemos.world ", iconExternalLink());
-    linkBtn.addEventListener("click", () => actions.onOpenLink(url));
-    foot.appendChild(linkBtn);
-
-    card.appendChild(foot);
-    list.appendChild(card);
-  }
-  wrap.appendChild(list);
-
-  return wrap;
+  return el(
+    "div",
+    null,
+    ...renderSummaries(state, actions),
+    el(
+      "div",
+      "mc-tools",
+      tabRow("mc-filters", "mc-filter", "Filter the stream", FILTERS, state.streamFilter, actions.onSelectFilter),
+      iconButton("turn", "Refresh", actions.onRefresh),
+    ),
+    visible.length
+      ? el("div", null, ...visible.map((p) => renderRow(state, p, actions)))
+      : empty(state, "Nothing on this shelf yet."),
+  );
 }
