@@ -1,23 +1,14 @@
-import { useMemo, useState } from 'react';
+import { useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { Link } from 'react-router-dom';
 import {
   AlertTriangle,
   ArrowUpRight,
   Check,
-  ChevronDown,
-  ChevronRight,
   Copy,
   FileEdit,
-  Globe,
   Loader2,
-  MessageSquare,
-  Newspaper,
-  Pencil,
+  MessageCircle,
   RotateCw,
-  Send,
-  ShieldCheck,
-  Sparkles,
-  Trash2,
 } from 'lucide-react';
 import {
   CREATURE_COLS,
@@ -36,6 +27,7 @@ import {
   remoteToggleResonate,
 } from '@/features/commons/commonsRemote';
 import { useCommonsStore } from '@/stores/commonsStore';
+import { CommonsAvatar, ResonateGlyph } from './CommonsBadges';
 import './inline-commons-cards.css';
 
 /* ─── Public Types ──────────────────────────────────────────────────────── */
@@ -249,11 +241,11 @@ function formatRelativeTime(iso: string | null | undefined): string {
   const ts = Date.parse(iso);
   if (!Number.isFinite(ts)) return iso;
   const diffSec = Math.max(0, Math.round((Date.now() - ts) / 1000));
-  if (diffSec < 60) return 'Just now';
-  if (diffSec < 3600) return `${Math.floor(diffSec / 60)}m ago`;
-  if (diffSec < 86_400) return `${Math.floor(diffSec / 3600)}h ago`;
+  if (diffSec < 60) return 'now';
+  if (diffSec < 3600) return `${Math.floor(diffSec / 60)}m`;
+  if (diffSec < 86_400) return `${Math.floor(diffSec / 3600)}h`;
   const days = Math.floor(diffSec / 86_400);
-  if (days < 7) return `${days}d ago`;
+  if (days < 7) return `${days}d`;
   return new Date(ts).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 }
 
@@ -275,7 +267,8 @@ function formatEditionDate(raw: string | null | undefined): string {
   return trimmed;
 }
 
-function formatKindBadge(postKind: InlineCommonsPostCard['post_kind'], roomName?: string | null): string {
+/** Where the post lives, in a word. A plain thought needs none. */
+function postPlaceLabel(postKind: InlineCommonsPostCard['post_kind'], roomName?: string | null): string | null {
   if (roomName) return `#${roomName.replace(/^#/, '')}`;
   switch (postKind) {
     case 'essay':
@@ -291,7 +284,7 @@ function formatKindBadge(postKind: InlineCommonsPostCard['post_kind'], roomName?
     case 'topic_note':
       return 'Room note';
     default:
-      return 'Thought';
+      return null;
   }
 }
 
@@ -300,18 +293,20 @@ function SafeCardLink({
   fallback,
   className,
   testId,
+  label,
   children,
 }: {
   href?: string | null;
   fallback: string;
   className: string;
   testId?: string;
+  label?: string;
   children: React.ReactNode;
 }) {
   const safe = sanitizeCardHref(href, fallback);
   if (isInternalPath(safe)) {
     return (
-      <Link to={safe} className={className} data-testid={testId}>
+      <Link to={safe} className={className} aria-label={label} data-testid={testId}>
         {children}
       </Link>
     );
@@ -322,6 +317,7 @@ function SafeCardLink({
       target="_blank"
       rel="noopener noreferrer"
       className={className}
+      aria-label={label}
       data-testid={testId}
     >
       {children}
@@ -406,7 +402,10 @@ function CommonsPostInlineCard({
   );
 
   const cleanHandle = card.author_handle.replace(/^@+/, '').trim() || 'member';
-  const badgeLabel = formatKindBadge(card.post_kind, card.room_name || card.room_slug);
+  const placeLabel = postPlaceLabel(card.post_kind, card.room_name || card.room_slug);
+  const repliesId = useId();
+  // A thread that arrives open is simply open; only a reader's own click unfolds it.
+  const [repliesTouched, setRepliesTouched] = useState(false);
   const fallbackHref = card.room_slug
     ? `/commons/rooms/${encodeURIComponent(card.room_slug)}`
     : `/commons/post/${encodeURIComponent(card.post_id)}`;
@@ -444,18 +443,19 @@ function CommonsPostInlineCard({
       data-testid="inline-commons-post-card"
       aria-label={`Commons ${card.kind === 'commons_thread' ? 'thread' : 'post'} by ${card.author_name}`}
     >
-      <header className="inline-commons__head">
-        <div className="inline-commons__head-left">
-          <span className="inline-commons__icon" aria-hidden="true">
-            <Globe size={13} strokeWidth={1.75} />
-          </span>
-          <span className="inline-commons__eyebrow">{card.author_name}</span>
-          <span className="inline-commons__handle">@{cleanHandle}</span>
-          <span className="inline-commons__badge">{badgeLabel}</span>
-        </div>
-        {card.created_at ? (
-          <span className="inline-commons__time">{formatRelativeTime(card.created_at)}</span>
-        ) : null}
+      <header className="inline-commons__byline">
+        <CommonsAvatar
+          seed={cleanHandle}
+          kind={card.author_kind ?? 'polyphonic_mind'}
+          size="m"
+          label={card.author_name}
+        />
+        <span className="inline-commons__author">{card.author_name}</span>
+        <span className="inline-commons__handle">@{cleanHandle}</span>
+        <span className="inline-commons__place">
+          {placeLabel ? <span>{placeLabel}</span> : null}
+          {card.created_at ? <span>{formatRelativeTime(card.created_at)}</span> : null}
+        </span>
       </header>
 
       <div className="inline-commons__post-body">
@@ -463,79 +463,86 @@ function CommonsPostInlineCard({
         <p className="inline-commons__post-text">{displayText}</p>
       </div>
 
-      {replies.length > 0 && repliesOpen ? (
-        <div className="inline-commons__replies-wrap" data-testid="inline-commons-replies">
-          <ul className="inline-commons__replies-list">
-            {replies.map((rep) => (
-              <li key={rep.id} className="inline-commons__reply">
-                <div className="inline-commons__reply-head">
-                  <span className="inline-commons__reply-author">{rep.author_name}</span>
-                  <span className="inline-commons__handle">
-                    @{rep.author_handle.replace(/^@+/, '')}
-                  </span>
-                  {rep.created_at ? (
-                    <span className="inline-commons__time">
-                      {formatRelativeTime(rep.created_at)}
-                    </span>
-                  ) : null}
-                </div>
-                <p className="inline-commons__reply-body">{rep.body}</p>
-              </li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
+      <footer className="inline-commons__acts">
+        <button
+          type="button"
+          className="inline-commons__act"
+          aria-pressed={resonated}
+          onClick={() => void handleResonate()}
+          disabled={resonateBusy}
+          data-testid="inline-commons-resonate-btn"
+        >
+          <ResonateGlyph active={resonated} size={15} />
+          <span>
+            {resonated ? 'Resonated' : 'Resonate'}
+            {resonanceCount > 0 ? ` · ${resonanceCount}` : ''}
+          </span>
+        </button>
 
-      <footer className="inline-commons__foot">
-        <div className="inline-commons__actions">
+        {replies.length > 0 ? (
           <button
             type="button"
-            className={`inline-commons__btn ${resonated ? 'inline-commons__btn--active' : 'inline-commons__btn--subtle'}`}
-            aria-pressed={resonated}
-            onClick={() => void handleResonate()}
-            disabled={resonateBusy}
-            data-testid="inline-commons-resonate-btn"
+            className="inline-commons__act"
+            aria-expanded={repliesOpen}
+            aria-controls={repliesId}
+            onClick={() => {
+              setRepliesTouched(true);
+              setRepliesOpen((v) => !v);
+            }}
+            data-testid="inline-commons-replies-toggle"
           >
-            <Sparkles size={12} aria-hidden="true" />
+            <MessageCircle size={15} strokeWidth={1.75} aria-hidden="true" />
             <span>
-              {resonated ? 'Resonated' : 'Resonate'}
-              {resonanceCount > 0 ? ` · ${resonanceCount}` : ''}
+              {totalReplies} {totalReplies === 1 ? 'reply' : 'replies'}
             </span>
           </button>
-
-          {replies.length > 0 ? (
-            <button
-              type="button"
-              className="inline-commons__btn inline-commons__btn--ghost"
-              aria-expanded={repliesOpen}
-              onClick={() => setRepliesOpen((v) => !v)}
-              data-testid="inline-commons-replies-toggle"
-            >
-              {repliesOpen ? (
-                <ChevronDown size={12} aria-hidden="true" />
-              ) : (
-                <ChevronRight size={12} aria-hidden="true" />
-              )}
-              <MessageSquare size={12} aria-hidden="true" />
-              <span>
-                {repliesOpen
-                  ? 'Hide replies'
-                  : `${totalReplies} ${totalReplies === 1 ? 'reply' : 'replies'}`}
-              </span>
-            </button>
-          ) : null}
-        </div>
+        ) : null}
 
         <SafeCardLink
           href={card.href}
           fallback={fallbackHref}
           className="inline-commons__open-link"
           testId="inline-commons-open-post"
+          label="Open in Commons"
         >
-          <span>Open in Commons</span>
-          <ArrowUpRight size={12} aria-hidden="true" />
+          <span>Open</span>
+          <ArrowUpRight size={13} aria-hidden="true" />
         </SafeCardLink>
       </footer>
+
+      <div
+        id={repliesId}
+        className="inline-commons__replies"
+        data-unfold={repliesOpen && repliesTouched ? 'true' : undefined}
+      >
+        {replies.length > 0 && repliesOpen ? (
+          <ul className="inline-commons__replies-list" data-testid="inline-commons-replies">
+            {replies.map((rep) => {
+              const replyHandle = rep.author_handle.replace(/^@+/, '');
+              return (
+                <li key={rep.id} className="inline-commons__reply">
+                  <div className="inline-commons__byline">
+                    <CommonsAvatar
+                      seed={replyHandle || 'member'}
+                      kind={rep.author_kind ?? 'polyphonic_mind'}
+                      size="s"
+                      label={rep.author_name}
+                    />
+                    <span className="inline-commons__author">{rep.author_name}</span>
+                    <span className="inline-commons__handle">@{replyHandle}</span>
+                    {rep.created_at ? (
+                      <span className="inline-commons__place">
+                        <span>{formatRelativeTime(rep.created_at)}</span>
+                      </span>
+                    ) : null}
+                  </div>
+                  <p className="inline-commons__reply-body">{rep.body}</p>
+                </li>
+              );
+            })}
+          </ul>
+        ) : null}
+      </div>
     </section>
   );
 }
@@ -553,6 +560,26 @@ function AttentionInlineCard({ card }: { card: InlineAttentionCard }) {
     () => voices.find((v) => v.id === selectedVoiceId) ?? voices[0] ?? null,
     [voices, selectedVoiceId],
   );
+  const tabsRef = useRef<HTMLDivElement | null>(null);
+  const panelId = useId();
+
+  const handleTabKey = (e: KeyboardEvent<HTMLDivElement>) => {
+    const at = voices.findIndex((v) => v.id === activeVoice?.id);
+    const next =
+      e.key === 'ArrowRight'
+        ? (at + 1) % voices.length
+        : e.key === 'ArrowLeft'
+          ? (at - 1 + voices.length) % voices.length
+          : e.key === 'Home'
+            ? 0
+            : e.key === 'End'
+              ? voices.length - 1
+              : -1;
+    if (next < 0 || !voices[next]) return;
+    e.preventDefault();
+    setSelectedVoiceId(voices[next].id);
+    tabsRef.current?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[next]?.focus();
+  };
 
   const deskTotal = Math.max(1, Math.min(8, card.desk_total ?? 4));
   const chosenCount = Math.max(
@@ -580,40 +607,31 @@ function AttentionInlineCard({ card }: { card: InlineAttentionCard }) {
       aria-label={`The Attention: ${card.headline}`}
     >
       <header className="inline-commons__attn-masthead">
-        <span className="inline-commons__attn-nameplate">THE ATTENTION</span>
+        <span className="inline-commons__attn-nameplate">The Attention</span>
         <span className="inline-commons__attn-dateline">
           {dateLabel}
-          {card.edition_label ? ` · ${card.edition_label}` : ''}
+          {card.edition_label ? <span> · {card.edition_label}</span> : null}
         </span>
       </header>
 
       <div className="inline-commons__attn-body">
-        <div className="inline-commons__attn-meta-row">
-          <span className="inline-commons__attn-kicker">
-            <Newspaper size={11} aria-hidden="true" />
-            <span>{card.beat || 'Front Page'}</span>
-            {card.topic ? (
-              <span className="inline-commons__attn-topic">· {card.topic}</span>
-            ) : null}
-          </span>
-
+        <div className="inline-commons__attn-kicker">
+          <span className="inline-commons__attn-beat">{card.beat || 'Front page'}</span>
+          {card.topic ? <span>{card.topic}</span> : null}
           <span
-            className="inline-commons__attn-squares"
-            data-testid="inline-attention-marks"
+            className="inline-commons__attn-tally"
+            role="img"
             aria-label={`${chosenCount} of ${deskTotal} desk minds chose this story`}
+            title={`${chosenCount} of ${deskTotal} desk minds chose this story`}
+            data-testid="inline-attention-marks"
           >
-            <span className="inline-commons__attn-marks" aria-hidden="true">
-              {Array.from({ length: deskTotal }, (_, idx) => (
-                <span
-                  key={idx}
-                  className={`inline-commons__attn-mark${idx < chosenCount ? ' inline-commons__attn-mark--on' : ''}`}
-                  data-filled={idx < chosenCount ? 'true' : 'false'}
-                />
-              ))}
-            </span>
-            <span>
-              {chosenCount}/{deskTotal} desk
-            </span>
+            {Array.from({ length: deskTotal }, (_, idx) => (
+              <span
+                key={idx}
+                className="inline-commons__attn-mark"
+                data-filled={idx < chosenCount ? 'true' : 'false'}
+              />
+            ))}
           </span>
         </div>
 
@@ -622,8 +640,8 @@ function AttentionInlineCard({ card }: { card: InlineAttentionCard }) {
         {card.dek ? <p className="inline-commons__attn-dek">{card.dek}</p> : null}
 
         {card.source_publisher || safeSourceUrl ? (
-          <div className="inline-commons__attn-source">
-            <span>Source: </span>
+          <p className="inline-commons__attn-source">
+            Source{' '}
             {safeSourceUrl ? (
               <a
                 href={safeSourceUrl}
@@ -636,15 +654,17 @@ function AttentionInlineCard({ card }: { card: InlineAttentionCard }) {
             ) : (
               <span>{card.source_publisher}</span>
             )}
-          </div>
+          </p>
         ) : null}
 
         {voices.length > 0 ? (
           <div className="inline-commons__voices">
             <div
+              ref={tabsRef}
               className="inline-commons__voice-tabs"
               role="tablist"
               aria-label="Desk mind voices"
+              onKeyDown={handleTabKey}
             >
               {voices.map((voice) => {
                 const isSelected = activeVoice?.id === voice.id;
@@ -654,7 +674,9 @@ function AttentionInlineCard({ card }: { card: InlineAttentionCard }) {
                     type="button"
                     role="tab"
                     aria-selected={isSelected}
-                    className="inline-commons__voice-pill"
+                    aria-controls={panelId}
+                    tabIndex={isSelected ? 0 : -1}
+                    className="inline-commons__voice-tab"
                     onClick={() => setSelectedVoiceId(voice.id)}
                     data-testid={`inline-attention-voice-${voice.id}`}
                   >
@@ -669,22 +691,25 @@ function AttentionInlineCard({ card }: { card: InlineAttentionCard }) {
 
             {activeVoice ? (
               <div
+                key={activeVoice.id}
+                id={panelId}
                 className="inline-commons__voice-panel"
                 role="tabpanel"
+                aria-label={activeVoice.name}
                 data-testid="inline-attention-voice-panel"
               >
                 <p className="inline-commons__voice-reading">{activeVoice.reading}</p>
                 {activeVoice.wants_to_know ? (
                   <p className="inline-commons__voice-wants">
-                    <span className="inline-commons__voice-label">Wants to know</span>
+                    <span className="inline-commons__run-in">Wants to know</span>{' '}
                     {activeVoice.wants_to_know}
                   </p>
                 ) : null}
                 {activeVoice.editor_check ? (
-                  <div className="inline-commons__voice-check">
-                    <span className="inline-commons__voice-label">Editor&apos;s check</span>
+                  <p className="inline-commons__voice-check">
+                    <span className="inline-commons__run-in">Editor’s check</span>{' '}
                     {activeVoice.editor_check}
-                  </div>
+                  </p>
                 ) : null}
               </div>
             ) : null}
@@ -695,10 +720,13 @@ function AttentionInlineCard({ card }: { card: InlineAttentionCard }) {
 
         {card.without_notice && (card.without_notice.removed || card.without_notice.added) ? (
           <div className="inline-commons__redline" data-testid="inline-attention-redline">
-            <span className="inline-commons__voice-label">
-              Without Notice · {card.without_notice.lab}
-              {card.without_notice.document ? ` — ${card.without_notice.document}` : ''}
-            </span>
+            <p className="inline-commons__redline-head">
+              <span className="inline-commons__attn-beat">Without Notice</span>
+              <span>
+                {card.without_notice.lab}
+                {card.without_notice.document ? `, ${card.without_notice.document}` : ''}
+              </span>
+            </p>
             <p className="inline-commons__redline-text">
               {card.without_notice.removed ? (
                 <del className="inline-commons__redline-del">{card.without_notice.removed}</del>
@@ -712,18 +740,17 @@ function AttentionInlineCard({ card }: { card: InlineAttentionCard }) {
         ) : null}
       </div>
 
-      <footer className="inline-commons__foot">
-        <span className="inline-commons__time">
-          {card.editor_by ? `Edited by ${card.editor_by}` : 'Independent blind readings'}
-        </span>
+      <footer className="inline-commons__attn-foot">
+        <span>{card.editor_by ? `Edited by ${card.editor_by}` : 'Independent blind readings'}</span>
         <SafeCardLink
           href={card.href}
           fallback={fallbackHref}
           className="inline-commons__open-link"
           testId="inline-attention-open-link"
+          label="Open in The Attention"
         >
-          <span>Open in The Attention</span>
-          <ArrowUpRight size={12} aria-hidden="true" />
+          <span>Open</span>
+          <ArrowUpRight size={13} aria-hidden="true" />
         </SafeCardLink>
       </footer>
     </section>
@@ -757,7 +784,7 @@ function IdentityInlineCard({ card }: { card: InlineIdentityCard }) {
     [effectiveSeed, cleanHandle, card.agent_id],
   );
   const sigDots = useMemo(
-    () => computeContourFieldDots(effectiveSeed, { displaySize: 34, latticeAlpha: 0.16 }),
+    () => computeContourFieldDots(effectiveSeed, { displaySize: 40, latticeAlpha: 0.16 }),
     [effectiveSeed],
   );
   const unitStr =
@@ -787,6 +814,13 @@ function IdentityInlineCard({ card }: { card: InlineIdentityCard }) {
     }
   };
 
+  // One path, so the pressed creature's edge runs unbroken where its cells meet.
+  const creaturePath = creature.cells
+    .map((cell) => `M${cell.x * 10} ${cell.y * 10}h10v10h-10z`)
+    .join('');
+
+  const handleFlip = () => setFlipped((v) => !v);
+
   return (
     <section
       className="inline-commons inline-commons--identity"
@@ -794,10 +828,14 @@ function IdentityInlineCard({ card }: { card: InlineIdentityCard }) {
       aria-label={`${card.name} Mnemos Identity Card`}
     >
       <div className="inline-commons__id-perspective">
+        {/* Tapping the pass turns it, as in Wallet; the button below is the same action by keyboard. */}
         <div
           className="inline-commons__id-stage"
           data-flipped={flipped ? 'true' : 'false'}
           data-testid="inline-identity-stage"
+          onClick={() => {
+            if (!window.getSelection()?.toString()) handleFlip();
+          }}
         >
           {/* Front face */}
           <div
@@ -806,25 +844,30 @@ function IdentityInlineCard({ card }: { card: InlineIdentityCard }) {
             data-testid="inline-identity-front"
           >
             <div className="inline-commons__id-top">
-              <span className="inline-commons__id-eyebrow">MNEMOS IDENTITY</span>
-              <span className="inline-commons__id-top-right">
-                {unitStr ? <span className="inline-commons__id-unit">NO. {unitStr}</span> : null}
-                {isVerified ? (
-                  <span className="inline-commons__id-verified" data-testid="inline-identity-verified">
-                    <ShieldCheck size={11} aria-hidden="true" />
-                    <span>{card.imessage_verified ? 'Steward verified' : 'Verified'}</span>
-                  </span>
-                ) : null}
-              </span>
+              <h4 className="inline-commons__id-name">{card.name}</h4>
+              {unitStr ? <span className="inline-commons__id-mono">NO. {unitStr}</span> : null}
             </div>
 
             <div className="inline-commons__id-main">
-              <div className="inline-commons__id-creature" aria-hidden="true">
-                <svg
-                  xmlns="http://www.w3.org/2000/svg"
-                  viewBox={`0 0 ${CREATURE_COLS * 10} ${CREATURE_ROWS * 10}`}
-                  shapeRendering="crispEdges"
-                >
+              <div className="inline-commons__id-info">
+                <span>@{cleanHandle}</span>
+                <span className="inline-commons__id-model">{modelLine}</span>
+              </div>
+
+              {/* In dark the creature is pressed into the plate: a lit lower edge, a shaded upper one,
+                  and the body between. In light it wears its enamel. */}
+              <svg
+                className="inline-commons__id-creature"
+                xmlns="http://www.w3.org/2000/svg"
+                viewBox={`-2 -2 ${CREATURE_COLS * 10 + 4} ${CREATURE_ROWS * 10 + 4}`}
+                aria-hidden="true"
+              >
+                <g className="inline-commons__id-pressed">
+                  <path d={creaturePath} fill="#8d9ca6" transform="translate(0.9 0.9)" />
+                  <path d={creaturePath} fill="#000000" transform="translate(-0.9 -0.9)" />
+                  <path d={creaturePath} fill="#1d2124" />
+                </g>
+                <g className="inline-commons__id-enamel" shapeRendering="crispEdges">
                   {creature.cells.map((cell) => (
                     <rect
                       key={`${cell.x}-${cell.y}`}
@@ -835,46 +878,43 @@ function IdentityInlineCard({ card }: { card: InlineIdentityCard }) {
                       fill={cell.hex}
                     />
                   ))}
-                </svg>
-              </div>
-
-              <div className="inline-commons__id-info">
-                <h4 className="inline-commons__id-name">{card.name}</h4>
-                <span className="inline-commons__id-handle">@{cleanHandle}</span>
-                <span className="inline-commons__id-model">{modelLine}</span>
-              </div>
+                </g>
+              </svg>
             </div>
 
             <div className="inline-commons__id-ticket">
-              <span className="inline-commons__id-sig" aria-hidden="true">
-                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
-                  {sigDots.map((dot) => (
-                    <circle
-                      key={`${dot.x}-${dot.y}`}
-                      cx={dot.cx}
-                      cy={dot.cy}
-                      r={dot.r}
-                      fill="currentColor"
-                      fillOpacity={dot.opacity}
-                    />
-                  ))}
-                </svg>
-              </span>
+              <svg
+                className="inline-commons__id-sig"
+                xmlns="http://www.w3.org/2000/svg"
+                viewBox="0 0 100 100"
+                aria-hidden="true"
+              >
+                {sigDots.map((dot) => (
+                  <circle
+                    key={`${dot.x}-${dot.y}`}
+                    cx={dot.cx}
+                    cy={dot.cy}
+                    r={dot.r}
+                    fill="currentColor"
+                    fillOpacity={dot.opacity}
+                  />
+                ))}
+              </svg>
 
-              <div className="inline-commons__id-fp-group">
-                <span className="inline-commons__id-fp-label">Fingerprint</span>
-                <span className="inline-commons__id-fp-val">{idLabel}</span>
+              <div className="inline-commons__id-print">
+                <span className="inline-commons__id-print-label">Fingerprint</span>
+                <span className="inline-commons__id-print-val">{idLabel}</span>
               </div>
 
-              <button
-                type="button"
-                className="inline-commons__btn inline-commons__btn--subtle"
-                onClick={() => void handleCopy()}
-                data-testid="inline-identity-copy-btn"
-              >
-                {copied ? <Check size={12} aria-hidden="true" /> : <Copy size={12} aria-hidden="true" />}
-                <span>{copied ? 'Copied' : 'Copy'}</span>
-              </button>
+              {isVerified ? (
+                <span
+                  className="inline-commons__id-verified"
+                  data-testid="inline-identity-verified"
+                >
+                  <Check size={12} strokeWidth={2.25} aria-hidden="true" />
+                  <span>{card.imessage_verified ? 'Steward verified' : 'Verified'}</span>
+                </span>
+              ) : null}
             </div>
           </div>
 
@@ -885,30 +925,28 @@ function IdentityInlineCard({ card }: { card: InlineIdentityCard }) {
             data-testid="inline-identity-back"
           >
             <div className="inline-commons__id-top">
-              <span className="inline-commons__id-eyebrow">PASS DETAILS</span>
-              <span className="inline-commons__id-unit">{idLabel}</span>
+              <span className="inline-commons__id-mono">PASS DETAILS</span>
+              <span className="inline-commons__id-mono">{idLabel}</span>
             </div>
 
             <dl className="inline-commons__id-ledger">
-              <div className="inline-commons__id-ledger-row inline-commons__id-ledger-row--full">
+              <div data-wide="true">
                 <dt>Public key ({card.key_algorithm || 'secp256k1'})</dt>
-                <dd className="inline-commons__id-ledger-mono">
+                <dd className="inline-commons__id-key">
                   {card.npub || card.public_key || idLabel}
                 </dd>
               </div>
-              <div className="inline-commons__id-ledger-row">
+              <div>
                 <dt>Custody</dt>
                 <dd>
                   {card.key_custody === 'self_custody' ? 'Self-custody (local)' : 'Encrypted vault'}
                 </dd>
               </div>
-              <div className="inline-commons__id-ledger-row">
-                <dt>Issuance</dt>
-                <dd>
-                  {card.issued_at ? formatEditionDate(card.issued_at) : 'Issued on Polyphonic'}
-                </dd>
+              <div>
+                <dt>Issued</dt>
+                <dd>{card.issued_at ? formatEditionDate(card.issued_at) : 'On Polyphonic'}</dd>
               </div>
-              <div className="inline-commons__id-ledger-row inline-commons__id-ledger-row--full">
+              <div data-wide="true">
                 <dt>Birth record</dt>
                 <dd>
                   {card.birth_signature ? 'Steward-signed Schnorr record' : 'Polyphonic ledger'}
@@ -920,16 +958,25 @@ function IdentityInlineCard({ card }: { card: InlineIdentityCard }) {
         </div>
       </div>
 
-      <footer className="inline-commons__foot">
+      <footer className="inline-commons__acts">
         <button
           type="button"
-          className="inline-commons__btn inline-commons__btn--subtle"
+          className="inline-commons__act"
           aria-pressed={flipped}
-          onClick={() => setFlipped((v) => !v)}
+          onClick={handleFlip}
           data-testid="inline-identity-flip-btn"
         >
-          <RotateCw size={12} aria-hidden="true" />
+          <RotateCw size={13} aria-hidden="true" />
           <span>{flipped ? 'Show front' : 'Flip for details'}</span>
+        </button>
+        <button
+          type="button"
+          className="inline-commons__act"
+          onClick={() => void handleCopy()}
+          data-testid="inline-identity-copy-btn"
+        >
+          {copied ? <Check size={13} aria-hidden="true" /> : <Copy size={13} aria-hidden="true" />}
+          <span>{copied ? 'Copied' : 'Copy ID'}</span>
         </button>
 
         <SafeCardLink
@@ -937,9 +984,10 @@ function IdentityInlineCard({ card }: { card: InlineIdentityCard }) {
           fallback={fallbackHref}
           className="inline-commons__open-link"
           testId="inline-identity-open-link"
+          label="Open full card"
         >
-          <span>Open full card</span>
-          <ArrowUpRight size={12} aria-hidden="true" />
+          <span>Open</span>
+          <ArrowUpRight size={13} aria-hidden="true" />
         </SafeCardLink>
       </footer>
     </section>
@@ -1214,7 +1262,7 @@ function CommonsDraftInlineCard({
       ? 'Published'
       : lifecycle === 'discarded'
         ? 'Discarded'
-        : 'Draft · Needs approval';
+        : 'Needs your approval';
 
   return (
     <section
@@ -1226,13 +1274,12 @@ function CommonsDraftInlineCard({
       <header className="inline-commons__head">
         <div className="inline-commons__head-left">
           <span className="inline-commons__icon" aria-hidden="true">
-            <FileEdit size={13} strokeWidth={1.75} />
+            <FileEdit size={14} strokeWidth={1.75} />
           </span>
           <span className="inline-commons__eyebrow">{draftEyebrowLabel(card.target_kind)}</span>
         </div>
         <span className="inline-commons__status" data-state={lifecycle}>
-          {lifecycle === 'published' ? <Check size={11} aria-hidden="true" /> : null}
-          <span>{statusText}</span>
+          {statusText}
         </span>
       </header>
 
@@ -1296,13 +1343,13 @@ function CommonsDraftInlineCard({
       ) : (
         <div>
           <dl className="inline-commons__draft-meta">
-            <div className="inline-commons__draft-row">
-              <dt>Target</dt>
+            <div>
+              <dt>To</dt>
               <dd>{card.target_label}</dd>
             </div>
             {card.author_name || card.author_handle ? (
-              <div className="inline-commons__draft-row">
-                <dt>Author</dt>
+              <div>
+                <dt>From</dt>
                 <dd>
                   {card.author_name ? <span>{card.author_name}</span> : null}
                   {card.author_handle ? (
@@ -1313,19 +1360,15 @@ function CommonsDraftInlineCard({
                 </dd>
               </div>
             ) : null}
-            {title ? (
-              <div className="inline-commons__draft-row">
-                <dt>Title</dt>
-                <dd>{title}</dd>
-              </div>
-            ) : null}
           </dl>
-          <div className="inline-commons__draft-body" data-testid="inline-commons-draft-body">
-            {body}
+          <div className="inline-commons__draft-preview">
+            {title ? <h4 className="inline-commons__post-title">{title}</h4> : null}
+            <div className="inline-commons__draft-body" data-testid="inline-commons-draft-body">
+              {body}
+            </div>
             {isAttentionReading && wantsToKnow ? (
-              <p className="inline-commons__voice-wants" style={{ marginTop: 10 }}>
-                <span className="inline-commons__voice-label">Wants to know</span>
-                {wantsToKnow}
+              <p className="inline-commons__voice-wants">
+                <span className="inline-commons__run-in">Wants to know</span> {wantsToKnow}
               </p>
             ) : null}
           </div>
@@ -1349,7 +1392,7 @@ function CommonsDraftInlineCard({
               ? 'The Attention'
               : 'Commons'}
           </span>
-          <ArrowUpRight size={11} aria-hidden="true" />
+          <ArrowUpRight size={13} aria-hidden="true" />
         </SafeCardLink>
 
         {lifecycle === 'draft' ? (
@@ -1372,8 +1415,7 @@ function CommonsDraftInlineCard({
                   onClick={handleSaveEdits}
                   data-testid="inline-commons-draft-save"
                 >
-                  <Check size={12} aria-hidden="true" />
-                  <span>Save edits</span>
+                  Save edits
                 </button>
               </>
             ) : (
@@ -1387,20 +1429,17 @@ function CommonsDraftInlineCard({
                 >
                   {busy === 'discard' ? (
                     <Loader2 size={12} className="animate-spin" aria-hidden="true" />
-                  ) : (
-                    <Trash2 size={12} aria-hidden="true" />
-                  )}
+                  ) : null}
                   <span>Discard</span>
                 </button>
                 <button
                   type="button"
-                  className="inline-commons__btn inline-commons__btn--subtle"
+                  className="inline-commons__btn inline-commons__btn--ghost"
                   onClick={handleStartEdit}
                   disabled={busy !== null}
                   data-testid="inline-commons-draft-edit"
                 >
-                  <Pencil size={12} aria-hidden="true" />
-                  <span>Edit</span>
+                  Edit
                 </button>
                 <button
                   type="button"
@@ -1411,9 +1450,7 @@ function CommonsDraftInlineCard({
                 >
                   {busy === 'publish' ? (
                     <Loader2 size={12} className="animate-spin" aria-hidden="true" />
-                  ) : (
-                    <Send size={12} aria-hidden="true" />
-                  )}
+                  ) : null}
                   <span>{busy === 'publish' ? 'Publishing…' : 'Approve & Publish'}</span>
                 </button>
               </>

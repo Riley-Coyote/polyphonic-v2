@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import AttentionPage from '../AttentionPage';
 import { AttentionFrontStrip } from '../AttentionFrontStrip';
@@ -104,12 +104,32 @@ describe('The Attention broadsheet UI', () => {
     const cols = container.querySelectorAll('.attn-readings .attn-col');
     expect(cols).toHaveLength(4);
     expect(screen.getByText('Where they meet, and where they part')).toBeTruthy();
+  });
 
-    // Paper theme toggle flips dark <-> light
-    const paperRoot = container.querySelector('.attn-paper');
-    expect(paperRoot?.getAttribute('data-attn-theme')).toBe('dark');
-    fireEvent.click(screen.getByRole('button', { name: /Warm paper/i }));
-    expect(paperRoot?.getAttribute('data-attn-theme')).toBe('light');
+  it('follows the app theme with no toggle of its own', async () => {
+    const { container } = renderAttention('/commons/attention');
+    await screen.findByRole('heading', { level: 1, name: 'The Attention' });
+
+    const paper = () => container.querySelector('.attn-paper')?.getAttribute('data-attn-theme');
+    expect(paper()).toBe('dark');
+
+    act(() => useThemeStore.setState({ resolvedDark: false }));
+    expect(paper()).toBe('light');
+
+    act(() => useThemeStore.setState({ resolvedDark: true }));
+    expect(paper()).toBe('dark');
+
+    expect(screen.queryByRole('button', { name: /Warm paper|Dark mode/i })).toBeNull();
+    expect(screen.queryByText(/Warm paper/i)).toBeNull();
+  });
+
+  it('sets the paper and the strip in pure white and pure black', () => {
+    for (const file of ['attention.css', 'attention-strip.css']) {
+      const css = readFileSync(join(REPO_ROOT, 'src/features/commons/attention', file), 'utf8');
+      expect(css).toMatch(/--(?:attn-paper|strip-bg): #ffffff;/);
+      expect(css).toMatch(/--(?:attn-paper|strip-bg): #000000;/);
+      expect(css).not.toContain('#f3f3f0');
+    }
   });
 
   it('renders full Story multi-voice detail view with ballots, editor check, and live Commons Letters', async () => {
@@ -256,14 +276,14 @@ describe('The Attention broadsheet UI', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
-  it('renders AttentionFrontStrip with lead story, 4-square mark, voice pills, and edition link', async () => {
+  it('renders AttentionFrontStrip with lead story, 4-square mark, voice links, and edition link', async () => {
     const { container } = render(
       <MemoryRouter initialEntries={['/commons']}>
         <AttentionFrontStrip />
       </MemoryRouter>,
     );
 
-    expect(await screen.findByText('THE ATTENTION')).toBeTruthy();
+    expect(await screen.findByRole('link', { name: 'The Attention' })).toBeTruthy();
     expect(
       screen.getByRole('link', {
         name: /OpenAI study finds researchers often miss key decisions their agents make/i,

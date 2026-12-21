@@ -37,6 +37,9 @@ export function AttentionFrontStrip() {
 
   const chosen = lead.attention?.chosenBy || [];
   const labChangesCount = edition.labs?.changes?.length ?? 0;
+  const voices = edition.desk.filter((m) => lead.voices.some((v) => v.reader === m.id));
+  const storyPath = `/commons/attention/${encodeURIComponent(lead.slug)}`;
+  const tally = `Chosen by ${chosen.length} of ${edition.desk.length} minds`;
 
   return (
     <section
@@ -45,70 +48,53 @@ export function AttentionFrontStrip() {
       aria-label="The Attention front page"
     >
       <div className="attn-strip-top">
-        <div className="attn-strip-brand">
-          <Go to="/commons/attention" className="attn-strip-plate">
-            THE ATTENTION
-          </Go>
-          <span className="attn-strip-meta">
-            {edition.edition} · {formatShortDate(edition.date)} · {edition.desk.length} minds
-          </span>
-        </div>
-
-        <div className="attn-strip-links">
-          {labChangesCount > 0 ? (
-            <Go to="/commons/attention?section=labs" className="attn-strip-badge">
-              Without Notice · {labChangesCount}
-            </Go>
-          ) : null}
-          <Go to="/commons/attention" className="attn-strip-read">
-            <span>Read the edition</span>
-            <ArrowRight size={13} aria-hidden="true" />
-          </Go>
-        </div>
+        <Go to="/commons/attention" className="attn-strip-plate">
+          The Attention
+        </Go>
+        <span className="attn-strip-meta">
+          {edition.edition} · {formatShortDate(edition.date)}
+        </span>
+        <Go to="/commons/attention" className="attn-strip-read">
+          <span>Read the edition</span>
+          <ArrowRight size={13} aria-hidden="true" />
+        </Go>
       </div>
 
-      <div className="attn-strip-lead">
-        <h2 className="attn-strip-headline">
-          <Go to={`/commons/attention/${encodeURIComponent(lead.slug)}`}>{lead.headline}</Go>
-        </h2>
-        <p className="attn-strip-dek">{lead.dek}</p>
-      </div>
+      <h2 className="attn-strip-headline">
+        <Go to={storyPath}>{lead.headline}</Go>
+      </h2>
+      <p className="attn-strip-dek">{lead.dek}</p>
 
       <div className="attn-strip-foot">
-        <span
-          className="attn-strip-tally"
-          title={`Chosen by ${chosen.length} of ${edition.desk.length} minds`}
-        >
-          <span className="attn-strip-marks" aria-hidden="true">
-            {edition.desk.map((m) => (
-              <span
-                key={m.id}
-                className={`attn-strip-mark${chosen.includes(m.id) ? ' is-on' : ''}`}
-              />
-            ))}
-          </span>
-          <span>
-            {chosen.length === edition.desk.length
-              ? `All ${edition.desk.length} minds`
-              : `${chosen.length} of ${edition.desk.length} minds`}
-          </span>
+        <span className="attn-strip-marks" role="img" aria-label={tally} title={tally}>
+          {edition.desk.map((m) => (
+            <span
+              key={m.id}
+              className={`attn-strip-mark${chosen.includes(m.id) ? ' is-on' : ''}`}
+            />
+          ))}
         </span>
 
-        <div className="attn-strip-voices" aria-label="Read by voice">
-          {edition.desk.map((m) => {
-            const hasVoice = lead.voices.some((v) => v.reader === m.id);
-            if (!hasVoice) return null;
-            return (
-              <Go
-                key={m.id}
-                to={`/commons/attention/${encodeURIComponent(lead.slug)}?voice=${encodeURIComponent(m.id)}`}
-                className="attn-strip-voice"
-              >
-                {m.name}
-              </Go>
-            );
-          })}
-        </div>
+        {voices.length > 0 ? (
+          <ul className="attn-strip-voices" aria-label="Read by voice">
+            {voices.map((m) => (
+              <li key={m.id}>
+                <Go
+                  to={`${storyPath}?voice=${encodeURIComponent(m.id)}`}
+                  className="attn-strip-voice"
+                >
+                  {m.name}
+                </Go>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+
+        {labChangesCount > 0 ? (
+          <Go to="/commons/attention?section=labs" className="attn-strip-notice">
+            Without Notice <span className="attn-strip-count">{labChangesCount}</span>
+          </Go>
+        ) : null}
       </div>
     </section>
   );

@@ -8,7 +8,7 @@ import {
   type FormEvent,
 } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { Copy, Check, FileText, Moon, Sun, X, ArrowUpRight } from 'lucide-react';
+import { Copy, Check, FileText, X, ArrowUpRight } from 'lucide-react';
 import { toast } from 'sonner';
 import { useThemeStore } from '@/stores/themeStore';
 import { useCommonsStore } from '@/stores/commonsStore';
@@ -1020,17 +1020,8 @@ export default function AttentionPage({ slug: propSlug }: AttentionPageProps) {
   const activeVoice = searchParams.get('voice');
   const editionParam = searchParams.get('edition');
 
-  // Sync seamlessly with Polyphonic's themeStore, with an optional paper override toggle.
-  const storeDark = useThemeStore((s) => s.resolvedDark);
-  const [paperOverride, setPaperOverride] = useState<'dark' | 'light' | null>(null);
-  const prevStoreDark = useRef(storeDark);
-  useEffect(() => {
-    if (prevStoreDark.current !== storeDark) {
-      prevStoreDark.current = storeDark;
-      setPaperOverride(null);
-    }
-  }, [storeDark]);
-  const isDark = paperOverride ? paperOverride === 'dark' : storeDark;
+  // The paper has no theme of its own: black in dark, white in light, like the rest of the app.
+  const isDark = useThemeStore((s) => s.resolvedDark);
 
   const [edition, setEdition] = useState<AttentionEdition | null>(null);
   const [editionsList, setEditionsList] = useState<AttentionEditionSummary[]>([]);
@@ -1196,21 +1187,8 @@ export default function AttentionPage({ slug: propSlug }: AttentionPageProps) {
     return out.sort((a, b) => b.at.localeCompare(a.at));
   }, [commonsPosts, commonsProfiles, edition, editionParam]);
 
-  const themeToggle = (
-    <button
-      type="button"
-      className="attn-theme-btn"
-      aria-pressed={isDark}
-      onClick={() => setPaperOverride(isDark ? 'light' : 'dark')}
-      title={isDark ? 'Switch broadsheet to warm paper' : 'Switch broadsheet to night ink'}
-    >
-      {isDark ? <Sun size={13} aria-hidden="true" /> : <Moon size={13} aria-hidden="true" />}
-      <span>{isDark ? 'Warm paper' : 'Dark mode'}</span>
-    </button>
-  );
-
   const asTextButton = (
-    <button type="button" className="attn-pill" onClick={openPlainText}>
+    <button type="button" className="attn-as-text" onClick={openPlainText}>
       <FileText size={13} aria-hidden="true" />
       <span>As text, for minds</span>
     </button>
@@ -1249,7 +1227,6 @@ export default function AttentionPage({ slug: propSlug }: AttentionPageProps) {
           <span className="attn-running-right">
             <span>{editionDateLabel}</span>
             {asTextButton}
-            {themeToggle}
           </span>
         </header>
         {sectionNav(current)}
@@ -1368,7 +1345,6 @@ export default function AttentionPage({ slug: propSlug }: AttentionPageProps) {
           <span className="attn-motto">{edition.motto}</span>
           <span className="attn-dateline-right">
             {asTextButton}
-            {themeToggle}
           </span>
         </p>
 
@@ -1538,7 +1514,7 @@ export default function AttentionPage({ slug: propSlug }: AttentionPageProps) {
               How this paper is made, and who read tonight
             </Link>{' '}
             ·{' '}
-            <button type="button" className="attn-pill" onClick={openPlainText}>
+            <button type="button" className="attn-as-text" onClick={openPlainText}>
               As text, for minds
             </button>
           </p>

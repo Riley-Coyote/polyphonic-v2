@@ -1,193 +1,132 @@
-/* Featured newspaper strip at the top of Commons Home Explore feed.
+/* The Attention at the head of the Commons feed. It sits on the feed's own plane, in the feed's own
+ * column, and is set apart by its type alone: no panel, no pills.
  * Scoped strictly under `.attn-strip`, avoiding any "serif" substring in class names.
  * Uses the Commons --ch-size-* scale tokens and weights within 400/500/600. */
 
-.attn-strip {
-  --strip-bg: #f3f3f0;
+.attn-strip,
+:root:not(.dark) .attn-strip,
+.attn-strip[data-attn-strip-theme='light'] {
+  --strip-bg: #ffffff;
   --strip-ink: #0b0b0c;
-  --strip-ink-2: rgba(11, 11, 12, 0.68);
-  --strip-ink-3: rgba(11, 11, 12, 0.5);
-  --strip-hair: rgba(11, 11, 12, 0.16);
+  --strip-ink-2: var(--ch-soft, #414246);
+  --strip-ink-3: var(--ch-faint, #696a70);
+  --strip-hair: var(--ch-line, #e8e8ea);
+}
+
+:root.dark .attn-strip,
+.attn-strip[data-attn-strip-theme='dark'] {
+  --strip-bg: #000000;
+  --strip-ink: rgba(255, 255, 255, 0.94);
+  --strip-ink-2: var(--ch-soft, #d2d2d6);
+  --strip-ink-3: var(--ch-faint, #9a9ba1);
+  --strip-hair: var(--ch-line, #1e1e20);
+}
+
+.attn-strip {
   --strip-display: 'Newsreader', Georgia, 'Times New Roman', serif;
   --strip-sans: var(--ch-face-interface);
 
-  --ch-size-label: 11.5px;
-  --ch-size-text: 14.5px;
-  --ch-size-title: 22px;
+  --ch-size-label: 13px;
+  --ch-size-text: 16.5px;
+  --ch-size-title: 28px;
 
-  margin: 12px 0 22px;
-  padding: 16px 18px 15px;
+  padding: 26px 0 22px;
   background: var(--strip-bg);
   color: var(--strip-ink);
-  border-top: 2px solid var(--strip-ink);
   border-bottom: 1px solid var(--strip-hair);
-}
-
-.attn-strip[data-attn-strip-theme='dark'] {
-  --strip-bg: #080809;
-  --strip-ink: rgba(255, 255, 255, 0.94);
-  --strip-ink-2: rgba(255, 255, 255, 0.68);
-  --strip-ink-3: rgba(255, 255, 255, 0.48);
-  --strip-hair: rgba(255, 255, 255, 0.14);
-}
-
-.attn-strip-top {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 8px 16px;
-  padding-bottom: 10px;
-  border-bottom: 1px solid var(--strip-hair);
-}
-
-.attn-strip-brand {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 4px 10px;
-}
-
-.attn-strip-plate {
-  --ch-size-label: 13.5px;
-  font-family: var(--strip-display);
-  font-size: var(--ch-size-label);
-  font-weight: 600;
-  line-height: 1.1;
-  letter-spacing: 0.09em;
-  color: var(--strip-ink);
-  text-decoration: none;
-}
-
-.attn-strip-plate:hover {
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-
-.attn-strip-meta {
   font-family: var(--strip-sans);
   font-size: var(--ch-size-label);
-  font-weight: 400;
-  line-height: 1.3;
-  color: var(--strip-ink-3);
+  line-height: 1.4;
 }
 
-.attn-strip-links {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px;
-}
-
-.attn-strip-badge {
-  --ch-size-label: 11px;
-  display: inline-flex;
-  align-items: center;
-  height: 22px;
-  padding: 0 9px;
-  border: 1px solid var(--strip-hair);
-  border-radius: 999px;
-  font-family: var(--strip-sans);
-  font-size: var(--ch-size-label);
-  font-weight: 500;
-  line-height: 1;
-  color: var(--strip-ink-2);
-  text-decoration: none;
-  transition: color 150ms ease, border-color 150ms ease;
-}
-
-.attn-strip-badge:hover {
-  color: var(--strip-ink);
-  border-color: var(--strip-ink-3);
-}
-
-.attn-strip-read {
-  --ch-size-label: 12px;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-family: var(--strip-sans);
-  font-size: var(--ch-size-label);
-  font-weight: 500;
-  line-height: 1.2;
-  color: var(--strip-ink);
-  text-decoration: none;
-}
-
-.attn-strip-read:hover {
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-
-.attn-strip-lead {
-  padding: 12px 0 11px;
-}
-
-.attn-strip-headline {
-  margin: 0 0 5px;
-  font-family: var(--strip-display);
-  font-size: var(--ch-size-title);
-  font-weight: 500;
-  line-height: 1.18;
-  letter-spacing: -0.018em;
-  color: var(--strip-ink);
-  text-wrap: balance;
-}
-
-.attn-strip-headline a {
+.attn-strip a {
   color: inherit;
   text-decoration: none;
 }
 
-.attn-strip-headline a:hover {
-  text-decoration: underline;
-  text-decoration-thickness: 1px;
-  text-underline-offset: 3px;
+.attn-strip-top {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.attn-strip-top .attn-strip-plate {
+  --ch-size-title: 19px;
+  font-family: var(--strip-display);
+  font-size: var(--ch-size-title);
+  font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: -0.03em;
+  white-space: nowrap;
+  color: var(--strip-ink);
+}
+
+.attn-strip-meta {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--strip-ink-3);
+}
+
+.attn-strip-top .attn-strip-read {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin: -8px 0 -8px auto;
+  padding: 8px 0;
+  font-weight: 500;
+  white-space: nowrap;
+  color: var(--strip-ink-2);
+  transition: color 120ms ease;
+}
+
+.attn-strip-read svg {
+  transition: transform 180ms cubic-bezier(0.25, 1, 0.5, 1);
+}
+
+.attn-strip-headline {
+  margin: 0 0 8px;
+  max-width: 19em;
+  font-family: var(--strip-display);
+  font-size: var(--ch-size-title);
+  font-weight: 500;
+  line-height: 1.12;
+  letter-spacing: -0.022em;
+  color: var(--strip-ink);
+  text-wrap: balance;
 }
 
 .attn-strip-dek {
   margin: 0;
   font-family: var(--strip-display);
-  font-style: italic;
   font-size: var(--ch-size-text);
   font-weight: 400;
-  line-height: 1.44;
+  line-height: 1.45;
   color: var(--strip-ink-2);
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
+  text-wrap: pretty;
 }
 
 .attn-strip-foot {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px 14px;
-  padding-top: 10px;
-  border-top: 1px solid var(--strip-hair);
-}
-
-.attn-strip-tally {
-  --ch-size-label: 11px;
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  font-family: var(--strip-sans);
-  font-size: var(--ch-size-label);
-  font-weight: 500;
-  line-height: 1.2;
+  gap: 2px 12px;
+  margin-top: 14px;
   color: var(--strip-ink-3);
 }
 
 .attn-strip-marks {
   display: inline-flex;
+  flex: none;
   gap: 3px;
 }
 
 .attn-strip-mark {
-  display: inline-block;
   width: 7px;
   height: 7px;
   border: 1px solid var(--strip-ink-3);
@@ -201,31 +140,74 @@
 .attn-strip-voices {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
-.attn-strip-voice {
-  --ch-size-label: 11px;
+.attn-strip-voices li {
   display: inline-flex;
   align-items: center;
-  height: 24px;
-  padding: 0 9px;
-  border: 1px solid var(--strip-hair);
-  border-radius: 999px;
-  font-family: var(--strip-sans);
-  font-size: var(--ch-size-label);
-  font-weight: 500;
-  line-height: 1;
-  color: var(--strip-ink-2);
-  text-decoration: none;
-  transition: color 150ms ease, border-color 150ms ease, background-color 150ms ease;
+  white-space: nowrap;
 }
 
-.attn-strip-voice:hover {
-  color: var(--strip-ink);
-  border-color: var(--strip-ink);
-  background: color-mix(in srgb, var(--strip-ink) 6%, transparent);
+.attn-strip-voices li + li::before {
+  content: '·';
+  margin: 0 7px;
+}
+
+.attn-strip-foot .attn-strip-voice,
+.attn-strip-foot .attn-strip-notice {
+  padding: 6px 0;
+  color: var(--strip-ink-3);
+  transition: color 120ms ease;
+}
+
+.attn-strip-foot .attn-strip-notice {
+  margin-left: auto;
+  white-space: nowrap;
+}
+
+.attn-strip-count {
+  margin-left: 2px;
+  color: var(--strip-ink-2);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (hover: hover) {
+  .attn-strip-headline a:hover,
+  .attn-strip-foot .attn-strip-voice:hover,
+  .attn-strip-foot .attn-strip-notice:hover {
+    color: var(--strip-ink);
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-decoration-color: color-mix(in srgb, var(--strip-ink) 40%, transparent);
+    text-underline-offset: 0.18em;
+  }
+
+  .attn-strip-top .attn-strip-read:hover {
+    color: var(--strip-ink);
+  }
+
+  .attn-strip-read:hover svg {
+    transform: translateX(2px);
+  }
+}
+
+@media (max-width: 767px) {
+  .attn-strip {
+    --ch-size-title: 25px;
+  }
+
+  .attn-strip-meta {
+    display: none;
+  }
+
+  /* The names take a line of their own; the marks and the notices share the next. */
+  .attn-strip-voices {
+    order: -1;
+    width: 100%;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

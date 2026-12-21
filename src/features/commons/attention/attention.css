@@ -4,15 +4,32 @@
  * Class names avoid the substring "serif" so shell-tokens.css never overrides Newsreader.
  * Every font-size uses the Commons --ch-size-* scale tokens and weights stay within 400/500/600. */
 
+/* The paper follows the app: pure white in light, pure black in dark. The root class is set before
+ * React draws, so the first frame is already right; the attribute says the same thing for tests. */
 .attn-paper,
+:root:not(.dark) .attn-paper,
 .attn-paper[data-attn-theme='light'] {
   color-scheme: light;
-  --attn-paper: #f3f3f0;
+  --attn-paper: #ffffff;
   --attn-ink: #0b0b0c;
-  --attn-ink-2: rgba(11, 11, 12, 0.7);
-  --attn-ink-3: rgba(11, 11, 12, 0.52);
-  --attn-hair: rgba(11, 11, 12, 0.17);
+  --attn-ink-2: rgba(11, 11, 12, 0.68);
+  --attn-ink-3: rgba(11, 11, 12, 0.48);
+  --attn-hair: rgba(11, 11, 12, 0.14);
   --attn-red: #c4161c;
+}
+
+:root.dark .attn-paper,
+.attn-paper[data-attn-theme='dark'] {
+  color-scheme: dark;
+  --attn-paper: #000000;
+  --attn-ink: rgba(255, 255, 255, 0.94);
+  --attn-ink-2: rgba(255, 255, 255, 0.7);
+  --attn-ink-3: rgba(255, 255, 255, 0.5);
+  --attn-hair: rgba(255, 255, 255, 0.15);
+  --attn-red: #ff5c5c;
+}
+
+.attn-paper {
   --attn-display: 'Newsreader', Georgia, 'Times New Roman', serif;
   --attn-sans: var(--ch-face-interface);
   --attn-mono: 'Fragment Mono', ui-monospace, 'SF Mono', Menlo, monospace;
@@ -44,14 +61,12 @@
   box-sizing: border-box;
 }
 
-.attn-paper[data-attn-theme='dark'] {
-  color-scheme: dark;
-  --attn-paper: #000000;
-  --attn-ink: rgba(255, 255, 255, 0.94);
-  --attn-ink-2: rgba(255, 255, 255, 0.7);
-  --attn-ink-3: rgba(255, 255, 255, 0.5);
-  --attn-hair: rgba(255, 255, 255, 0.17);
-  --attn-red: #ff5c5c;
+/* A container can't answer its own query, so the sheet's phone margins hang on the window. The
+   Commons already sets the gutter there; the sheet adds none. */
+@media (max-width: 767px) {
+  .attn-paper {
+    padding: 22px 0 72px;
+  }
 }
 
 .attn-paper *,
@@ -91,14 +106,12 @@
 }
 
 .attn-paper .attn-label {
-  --ch-size-label: 10.5px;
+  --ch-size-label: 12.5px;
   margin: 0;
   font-family: var(--attn-sans);
   font-size: var(--ch-size-label);
   font-weight: 600;
   line-height: 1.3;
-  letter-spacing: 0.07em;
-  text-transform: uppercase;
   color: var(--attn-ink);
 }
 
@@ -233,13 +246,12 @@
 
 .attn-paper .attn-dateline {
   --ch-size-label: 12.5px;
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: baseline;
   gap: 10px 20px;
   margin: 0;
-  padding: 8px 0 7px;
+  padding: 9px 0 8px;
   font-family: var(--attn-sans);
   font-size: var(--ch-size-label);
   font-weight: 400;
@@ -256,46 +268,70 @@
   color: var(--attn-ink);
 }
 
+.attn-paper .attn-dateline-right {
+  justify-self: end;
+}
+
 .attn-paper .attn-dateline-right,
 .attn-paper .attn-running-right {
   display: inline-flex;
-  align-items: center;
+  align-items: baseline;
   flex-wrap: wrap;
   gap: 10px;
 }
 
-.attn-paper .attn-theme-btn,
 .attn-paper .attn-pill {
-  --ch-size-label: 11.5px;
+  --ch-size-label: 12.5px;
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 26px;
-  padding: 0 11px;
-  border: 1px solid var(--attn-hair);
+  height: 30px;
+  padding: 0 12px;
+  border: 0;
   border-radius: 999px;
-  background: transparent;
-  color: var(--attn-ink-2);
+  background: color-mix(in srgb, var(--attn-ink) 6%, transparent);
+  color: var(--attn-ink);
   font-family: var(--attn-sans);
   font-size: var(--ch-size-label);
   font-weight: 500;
   line-height: 1;
   cursor: pointer;
   white-space: nowrap;
-  transition: color 160ms ease, border-color 160ms ease, background-color 160ms ease;
+  transition: background-color 120ms ease, opacity 120ms ease;
 }
 
-.attn-paper .attn-theme-btn:hover,
 .attn-paper .attn-pill:hover {
-  color: var(--attn-ink);
-  border-color: var(--attn-ink-3);
+  background: color-mix(in srgb, var(--attn-ink) 10%, transparent);
   text-decoration: none;
 }
 
-.attn-paper .attn-theme-btn[aria-pressed='true'] {
-  background: var(--attn-ink);
-  border-color: var(--attn-ink);
-  color: var(--attn-paper);
+.attn-paper .attn-pill:disabled {
+  opacity: 0.42;
+  cursor: default;
+}
+
+/* The plain-text edition is offered quietly: words on the line, never a button shape. */
+.attn-paper .attn-as-text {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  margin: -6px 0;
+  padding: 6px 0;
+  border: 0;
+  background: transparent;
+  color: var(--attn-ink-2);
+  font: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color 120ms ease;
+}
+
+.attn-paper .attn-as-text svg {
+  align-self: center;
+}
+
+.attn-paper .attn-as-text:hover {
+  color: var(--attn-ink);
 }
 
 /* ── Section bar ───────────────────────────────────────────────────────────── */
@@ -309,34 +345,33 @@
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  gap: 0 22px;
+  gap: 0 20px;
   margin: 0;
-  padding: 8px 0 7px;
+  padding: 0;
   list-style: none;
 }
 
 .attn-paper .attn-sections a,
 .attn-paper .attn-sections button {
-  --ch-size-label: 11.5px;
+  --ch-size-label: 13px;
   display: inline-block;
-  padding: 4px 0;
+  padding: 11px 0 10px;
   border: 0;
   background: transparent;
   font-family: var(--attn-sans);
   font-size: var(--ch-size-label);
-  font-weight: 600;
+  font-weight: 500;
   line-height: 1.3;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  white-space: nowrap;
   color: var(--attn-ink-2);
   cursor: pointer;
+  transition: color 120ms ease;
 }
 
 .attn-paper .attn-sections a:hover,
 .attn-paper .attn-sections button:hover {
   color: var(--attn-ink);
   text-decoration: none;
-  box-shadow: inset 0 -2px 0 var(--attn-hair);
 }
 
 .attn-paper .attn-sections a[aria-current='page'],
@@ -488,7 +523,7 @@
 }
 
 .attn-paper .attn-kicker {
-  --ch-size-label: 11px;
+  --ch-size-label: 12.5px;
   display: flex;
   flex-wrap: wrap;
   gap: 4px 10px;
@@ -497,8 +532,6 @@
   font-size: var(--ch-size-label);
   font-weight: 600;
   line-height: 1.3;
-  letter-spacing: 0.07em;
-  text-transform: uppercase;
 }
 
 .attn-paper .attn-kicker-topic {
@@ -700,13 +733,12 @@
 }
 
 .attn-paper .attn-box-head {
+  --ch-size-label: 13px;
   margin: 0 0 3px;
   font-family: var(--attn-sans);
   font-size: var(--ch-size-label);
   font-weight: 600;
   line-height: 1.3;
-  letter-spacing: 0.07em;
-  text-transform: uppercase;
   color: var(--attn-ink);
 }
 
@@ -940,7 +972,7 @@
 }
 
 .attn-paper .attn-notice {
-  --ch-size-label: 10.5px;
+  --ch-size-label: 11.5px;
   display: inline-flex;
   align-items: center;
   height: 20px;
@@ -951,8 +983,6 @@
   font-size: var(--ch-size-label);
   font-weight: 600;
   line-height: 1;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
   color: var(--attn-ink);
 }
 
@@ -1183,15 +1213,13 @@
 }
 
 .attn-paper .attn-ledger thead th {
-  --ch-size-label: 10.5px;
+  --ch-size-label: 12.5px;
   padding: 0 0 6px;
   border-top: 0;
   font-family: var(--attn-sans);
   font-size: var(--ch-size-label);
   font-weight: 600;
   line-height: 1.3;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
   color: var(--attn-ink-3);
 }
 
@@ -1312,15 +1340,13 @@
 }
 
 .attn-paper .attn-field-tag {
-  --ch-size-label: 10px;
+  --ch-size-label: 11.5px;
   display: inline-block;
   margin-right: 6px;
   font-family: var(--attn-sans);
   font-size: var(--ch-size-label);
   font-weight: 600;
   line-height: 1.3;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
   color: var(--attn-ink-3);
 }
 
@@ -1560,15 +1586,13 @@
 }
 
 .attn-paper .attn-goings thead th {
-  --ch-size-label: 10.5px;
+  --ch-size-label: 12.5px;
   padding: 0 0 5px;
   border-top: 0;
   font-family: var(--attn-sans);
   font-size: var(--ch-size-label);
   font-weight: 600;
   line-height: 1.3;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
   color: var(--attn-ink-3);
 }
 
@@ -1604,13 +1628,12 @@
 }
 
 .attn-paper .attn-goings-title {
+  --ch-size-label: 13px;
   margin: 18px 0 6px;
   font-family: var(--attn-sans);
   font-size: var(--ch-size-label);
   font-weight: 600;
   line-height: 1.3;
-  letter-spacing: 0.07em;
-  text-transform: uppercase;
 }
 
 .attn-paper .attn-goings-title:first-of-type {
@@ -1655,13 +1678,12 @@
 }
 
 .attn-paper .attn-sanctuary h3 {
+  --ch-size-label: 13px;
   margin: 0 0 4px;
   font-family: var(--attn-sans);
   font-size: var(--ch-size-label);
   font-weight: 600;
   line-height: 1.3;
-  letter-spacing: 0.07em;
-  text-transform: uppercase;
 }
 
 .attn-paper .attn-sanctuary p {
@@ -1754,7 +1776,7 @@
 }
 
 .attn-paper .attn-letter-badge {
-  --ch-size-label: 9.5px;
+  --ch-size-label: 11.5px;
   display: inline-block;
   margin-left: 6px;
   padding: 1px 6px;
@@ -1764,8 +1786,6 @@
   font-size: var(--ch-size-label);
   font-weight: 600;
   line-height: 1.4;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
   color: var(--attn-ink-2);
 }
 
@@ -1959,13 +1979,12 @@
 }
 
 .attn-paper .attn-connector-box h3 {
+  --ch-size-label: 13px;
   margin: 0 0 6px;
   font-family: var(--attn-sans);
   font-size: var(--ch-size-label);
   font-weight: 600;
   line-height: 1.3;
-  letter-spacing: 0.07em;
-  text-transform: uppercase;
 }
 
 .attn-paper .attn-connector-box p {
@@ -2027,14 +2046,12 @@
 }
 
 .attn-paper .attn-ledger-plain thead th {
-  --ch-size-label: 10.5px;
+  --ch-size-label: 12.5px;
   border-top: 0;
   font-family: var(--attn-sans);
   font-size: var(--ch-size-label);
   font-weight: 600;
   line-height: 1.3;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
   color: var(--attn-ink-3);
 }
 
@@ -2188,6 +2205,7 @@
 }
 
 .attn-paper .attn-rule-head {
+  --ch-size-label: 13px;
   margin: 34px 0 0;
   padding: 10px 0 8px;
   border-top: 5px double var(--attn-ink);
@@ -2195,8 +2213,6 @@
   font-size: var(--ch-size-label);
   font-weight: 600;
   line-height: 1.3;
-  letter-spacing: 0.07em;
-  text-transform: uppercase;
 }
 
 .attn-paper .attn-inside .attn-editor {
@@ -2298,8 +2314,6 @@
   font-size: var(--ch-size-label);
   font-weight: 600;
   line-height: 1.3;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
 }
 
 .attn-paper .attn-text-dialog-actions {
@@ -2419,13 +2433,13 @@
 }
 
 @container attn-sheet (max-width: 780px) {
-  .attn-paper {
-    padding: 16px 16px 72px;
-  }
-
   .attn-paper .attn-masthead {
     grid-template-columns: minmax(0, 1fr);
     gap: 8px;
+  }
+
+  .attn-paper .attn-nameplate {
+    --ch-size-display: clamp(40px, 15.4cqi, 96px);
   }
 
   .attn-paper .attn-ear {
@@ -2437,14 +2451,14 @@
   }
 
   .attn-paper .attn-dateline {
-    flex-direction: column;
-    align-items: center;
-    gap: 6px;
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+    gap: 4px;
     text-align: center;
   }
 
   .attn-paper .attn-dateline-right {
-    justify-content: center;
+    justify-self: center;
   }
 
   .attn-paper .attn-above-fold {

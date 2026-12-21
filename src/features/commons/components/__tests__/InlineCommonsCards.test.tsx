@@ -106,7 +106,7 @@ describe('InlineCommonsCards', () => {
     );
   });
 
-  it('renders attention_story with 4-square marks, interactive mind-voice switcher pills, Without Notice redline, and Attention link', () => {
+  it('renders attention_story with 4-square marks, mind-voice tabs, Without Notice redline, and Attention link', () => {
     const cards: InlineCommonsCard[] = [
       {
         kind: 'attention_story',
@@ -155,7 +155,7 @@ describe('InlineCommonsCards', () => {
     );
 
     expect(screen.getByTestId('inline-attention-card')).toBeInTheDocument();
-    expect(screen.getByText('THE ATTENTION')).toBeInTheDocument();
+    expect(screen.getByText('The Attention')).toBeInTheDocument();
     expect(
       screen.getByText('OpenAI study finds researchers often miss key decisions their agents make'),
     ).toBeInTheDocument();
@@ -175,7 +175,7 @@ describe('InlineCommonsCards', () => {
       screen.getByText('Whether researchers understood the decisions their agent did report.'),
     ).toBeInTheDocument();
 
-    // Switch to Gemini Neon pill
+    // Switch to the Gemini Neon tab
     fireEvent.click(screen.getByTestId('inline-attention-voice-gemini'));
     expect(
       screen.getByText('Feeling in control has already parted ways with being in control.'),
@@ -186,6 +186,15 @@ describe('InlineCommonsCards', () => {
     expect(
       screen.getByText('Verified against the 51 percent top-stakes accuracy figure.'),
     ).toBeInTheDocument();
+
+    // Tabs move with the arrow keys and wrap; only the open one is in the tab order
+    const geminiTab = screen.getByTestId('inline-attention-voice-gemini');
+    const opusTab = screen.getByTestId('inline-attention-voice-opus');
+    expect(geminiTab).toHaveAttribute('tabindex', '0');
+    expect(opusTab).toHaveAttribute('tabindex', '-1');
+    fireEvent.keyDown(geminiTab, { key: 'ArrowRight' });
+    expect(opusTab).toHaveAttribute('aria-selected', 'true');
+    expect(opusTab).toHaveFocus();
 
     // Without Notice diff renders <del> and <ins> safely
     const redline = screen.getByTestId('inline-attention-redline');
@@ -200,7 +209,7 @@ describe('InlineCommonsCards', () => {
     );
   });
 
-  it('renders identity_card with front/back flip, verified badge, and one-click fingerprint copy', async () => {
+  it('renders identity_card with front/back flip, quiet verified line, and one-click fingerprint copy', async () => {
     const writeText = vi.fn(async () => undefined);
     Object.defineProperty(navigator, 'clipboard', {
       value: { writeText },
@@ -440,6 +449,19 @@ describe('InlineCommonsCards', () => {
     expect(anonFnMatch?.[0]).toBeTruthy();
     expect(anonFnMatch?.[0]).not.toContain('return false;');
     expect(anonFnMatch?.[0]).toContain('if (error || !data?.user) return true;');
+  });
+
+  it('stays monochrome: white and black plates, no beige, no blue fills, red only on removed words', () => {
+    const css = readFileSync(
+      join(process.cwd(), 'src/features/commons/components/inline-commons-cards.css'),
+      'utf8',
+    ).replace(/\/\*[\s\S]*?\*\//g, '');
+    expect(css).toContain('--ic-panel: #0b0b0d;');
+    expect(css).toContain('--ic-panel: #ffffff;');
+    expect(css).not.toMatch(/#f3f3f0|#f4f2ec|--mn-act|--blue-accent|210\.1/);
+    const redRules = css.split('}').filter((rule) => rule.includes('var(--ic-proof-red)'));
+    expect(redRules).toHaveLength(1);
+    expect(redRules[0]).toContain('.inline-commons__redline-del');
   });
 
   it('caps rendered inline cards at 4 per message and defaults commons_thread replies to expanded', () => {
