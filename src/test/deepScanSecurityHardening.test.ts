@@ -218,8 +218,13 @@ describe('Deep security scan hardening (3 criticals + high-value warnings)', () 
 
   it('Round 2 Criticals & SMS Abuse Guard: rejects anonymous guests in luca-app-guide/profile-chat and locks send_imessage_card to verified linked phones with rate limit', () => {
     const guideFn = readRepo('supabase/functions/luca-app-guide/index.ts');
-    expect(guideFn).toContain('if (user.is_anonymous)');
-    expect(guideFn).toContain('ForbiddenError(');
+    // The Guide is open to visitors, bounded by the guest allowance: past it
+    // (or when the allowance cannot be counted) a guest never reaches the shared key.
+    expect(guideFn).not.toContain('Sign in with an account to use Polyphonic Guide.');
+    expect(guideFn).toContain('if (isGuest && usage.current < 1) throw');
+    expect(guideFn).toContain('if (isGuest && err instanceof QuotaExceededError)');
+    expect(guideFn).toContain('sign_in_required: true');
+    expect(readRepo('supabase/functions/_shared/model-backend.ts')).toContain('quotaLimit: opts.billingTier === "guest" ? 20 : 50');
 
     const profileChatFn = readRepo('supabase/functions/profile-chat/index.ts');
     expect(profileChatFn).toContain('if (user.is_anonymous)');
