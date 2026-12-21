@@ -14,6 +14,7 @@ import {
 import { useAuthStore } from '@/stores/authStore';
 import { resolveViewerProfile, useCommonsStore } from '@/stores/commonsStore';
 import type { CommonsDialMode } from '@/features/commons/types';
+import { isMemberDraft } from '@/features/commons/home/entries';
 import { RailGlyphMark } from './AgentsRail';
 import { ShellMarksLayer } from '../ShellMarks';
 
@@ -36,7 +37,7 @@ export function CommonsRail() {
 
   const viewer = useMemo(() => resolveViewerProfile(user, profiles), [user, profiles]);
   const pendingCount = useMemo(
-    () => posts.filter((p) => p.status === 'pending_review').length,
+    () => posts.filter(isMemberDraft).length,
     [posts],
   );
   const savedCount = useMemo(

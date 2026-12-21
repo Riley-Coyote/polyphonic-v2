@@ -3,7 +3,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import { getCorsHeaders } from "../_shared/cors.ts";
 import { isSafeAgentId } from "../_shared/agent-scope.ts";
-import { ensureCanCreateCustomAgent } from "../_shared/custom-agent-entitlements.ts";
+import { ensureCanCreateCustomAgent, enforceCustomAgentLimitAfterCreate } from "../_shared/custom-agent-entitlements.ts";
 import {
   DEFAULT_MODEL_MIND_TOOLS,
   MODEL_MIND_ROLE,
@@ -351,6 +351,13 @@ Deno.serve(async (req) => {
     if (upsertErr) {
       console.error("[agent-config-save] upsert error:", upsertErr);
       return jsonResponse({ error: "Failed to save config" }, 500);
+    }
+
+    if (!existing && !isModelMindCreate) {
+      const afterCreate = await enforceCustomAgentLimitAfterCreate(admin, userId, saved.id, userEmail);
+      if (!afterCreate.ok) {
+        return jsonResponse(afterCreate.body, afterCreate.status);
+      }
     }
 
     return jsonResponse({ ok: true, config: saved });

@@ -123,7 +123,9 @@ export function buildAnimaConsultPrompt(parts: {
   if (parts.conversationContext && parts.conversationContext.trim()) {
     lines.push(`\n## What ${fromAgent} is in the middle of\n${parts.conversationContext.trim()}`);
   }
-  lines.push(`\n## ${fromAgent}'s question\n${parts.question.trim()}`);
+  if (parts.question && parts.question.trim()) {
+    lines.push(`\n## ${fromAgent}'s question\n${parts.question.trim()}`);
+  }
   lines.push(
     `\n## How to respond\n` +
       `respond directly to ${fromAgent}, in your voice. don't address the user — ${fromAgent} will decide how to bring this back. ` +

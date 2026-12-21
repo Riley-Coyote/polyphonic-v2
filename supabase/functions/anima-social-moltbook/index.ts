@@ -35,6 +35,13 @@ serve(async (req) => {
       });
     }
 
+    if (claimsData.claims.is_anonymous === true) {
+      return new Response(JSON.stringify({ error: "Sign in with an account to use Moltbook." }), {
+        status: 403,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
     const user_id = claimsData.claims.sub;
     const { action, agent_id: requestedAgentId, ...params } = await req.json();
     const agent_id = normalizeAgentId(requestedAgentId);
@@ -124,7 +131,18 @@ serve(async (req) => {
 
     // ─── Action: Post to Moltbook ───
     if (action === "post") {
-      const { content, submolt } = params;
+      const { content, submolt: requestedSubmolt } = params;
+      // A community name is a short slug; anything else is refused rather than forwarded.
+      if (
+        requestedSubmolt !== undefined && requestedSubmolt !== null && requestedSubmolt !== "" &&
+        (typeof requestedSubmolt !== "string" || !/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(requestedSubmolt))
+      ) {
+        return new Response(JSON.stringify({ error: "submolt must be a community name" }), {
+          status: 400,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+      const submolt = typeof requestedSubmolt === "string" && requestedSubmolt ? requestedSubmolt : undefined;
       if (!content || typeof content !== "string") {
         return new Response(JSON.stringify({ error: "content is required" }), {
           status: 400,

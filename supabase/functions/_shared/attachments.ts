@@ -229,7 +229,11 @@ export async function resolveAttachmentRows(admin: AttachmentAdmin, userId: stri
     if (membershipError) throw membershipError;
     memberRoomIds = new Set((memberships ?? []).map((membership: { room_id: string }) => membership.room_id));
   }
-  const allowed = rows.filter((row) => row.user_id === userId || (typeof row.room_id === "string" && memberRoomIds.has(row.room_id)));
+  // A room file follows room access: once someone leaves or is removed, even
+  // the files they uploaded there are no longer theirs to reuse.
+  const allowed = rows.filter((row) =>
+    typeof row.room_id === "string" ? memberRoomIds.has(row.room_id) : row.user_id === userId
+  );
   if (allowed.length !== cleanIds.length) throw new ForbiddenError("One or more attachments are unavailable");
   return cleanIds.map((id) => allowed.find((row) => row.id === id)!).filter(Boolean);
 }
