@@ -43,8 +43,8 @@
   --luca-frame-ink: hsl(var(--mn-ink));
   --luca-frame-muted: hsl(var(--mn-ink-muted));
   --luca-frame-faint: hsl(var(--mn-ink-faint));
-  --luca-frame-plate: hsl(var(--mn-ink) / 0.065);
-  --luca-pane-divider: hsl(var(--mn-ink) / 0.075);
+  --luca-frame-plate: hsl(var(--mn-ink) / 0.06);
+  --luca-pane-divider: color-mix(in srgb, hsl(var(--mn-ink)) 8%, hsl(var(--mn-surface)));
   --rail-thread: hsl(var(--mn-ink) / 0.1);
 }
 
@@ -52,8 +52,8 @@
   --luca-frame-ink: hsl(var(--mn-ink));
   --luca-frame-muted: hsl(var(--mn-ink-muted));
   --luca-frame-faint: hsl(var(--mn-ink-faint));
-  --luca-frame-plate: hsl(var(--mn-ink) / 0.06);
-  --luca-pane-divider: hsl(var(--mn-ink) / 0.07);
+  --luca-frame-plate: hsl(var(--mn-ink) / 0.07);
+  --luca-pane-divider: color-mix(in srgb, hsl(var(--mn-ink)) 8%, hsl(var(--mn-surface)));
   --rail-thread: hsl(var(--mn-ink) / 0.12);
 }
 
@@ -166,21 +166,9 @@
   top: 0;
   bottom: 0;
   left: var(--card-left, 264px);
-  right: var(--card-right, 0px);
-  background: hsl(var(--mn-surface));
+  right: var(--card-right, 6px);
   pointer-events: none;
   transition: left var(--luca-frame-slide);
-}
-
-:root[data-luca-shell] .luca-lip[data-rail-open="true"] .luca-lip-card::before {
-  content: "";
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: -1px;
-  width: 1px;
-  background: var(--luca-pane-divider);
-  pointer-events: none;
 }
 
 :root[data-luca-shell] .luca-lip-history {
@@ -332,14 +320,17 @@
   padding-bottom: var(--luca-frame-edge);
 }
 
-/* Daylight shared shadow layer disabled for seamless flush edge-to-edge layout */
-:root[data-luca-shell] .poly-shell-shadows,
-:root[data-luca-shell]:not(.dark) .poly-shell-shadows {
+/* Daylight shared shadow layer beneath all cards so cards never shade neighbors */
+:root[data-luca-shell] .poly-shell-shadows {
   display: none;
   position: fixed;
   inset: 0;
   pointer-events: none;
   z-index: 0;
+}
+
+:root[data-luca-shell]:not(.dark) .poly-shell-shadows {
+  display: block;
 }
 
 :root[data-luca-shell] .poly-shell-shadow-main {
@@ -354,25 +345,34 @@
     0 12px 32px -8px hsl(var(--mn-ink) / 0.14);
 }
 
-/* ── The Unified One-Card Surface (seamless pure canvas, zero outer box) ─ */
+/* ── The Unified One-Card Surface (shadow-only in dark) ──────────────── */
 :root[data-luca-shell] .poly-one-card {
   position: relative;
   display: flex;
   flex: 1 1 0%;
   min-width: 0;
   min-height: 0;
-  border-radius: 0;
+  border-radius: var(--r-card);
   overflow: hidden;
   background-color: hsl(var(--mn-surface));
-  background-image: none;
-  box-shadow: none;
+  background-image: var(--mn-card-finish, none);
+  background-attachment: fixed;
+  background-position: 0 0;
+  background-size: 256px 256px;
+  box-shadow:
+    0 1px 2px rgb(0 0 0 / 0.14),
+    0 8px 24px rgb(0 0 0 / 0.12);
   z-index: 1;
 }
 
+/* Shadow-only dark one-card: NO lit top hairline, NO inset border, NO ::after bar */
 :root[data-luca-shell].dark .poly-one-card {
-  box-shadow: none;
+  box-shadow:
+    0 1px 2px rgb(0 0 0 / 0.14),
+    0 8px 24px rgb(0 0 0 / 0.12);
 }
 
+/* Daylight: zero outlines, shadow carried by shared .poly-shell-shadows layer */
 :root[data-luca-shell]:not(.dark) .poly-one-card {
   box-shadow: none;
 }
@@ -517,12 +517,12 @@
 }
 
 :root[data-luca-shell] .luca-marks[data-mark-material="plate"] .luca-mark {
-  background: hsl(var(--mn-ink) / calc(0.08 + var(--wet, 0) * 0.025));
+  background: hsl(var(--mn-ink) / calc(0.045 + var(--wet, 0) * 0.025));
   box-shadow: none;
 }
 
 :root[data-luca-shell]:not(.dark) .luca-marks[data-mark-material="plate"] .luca-mark {
-  background: hsl(var(--mn-ink) / calc(0.06 + var(--wet, 0) * 0.02));
+  background: hsl(var(--mn-ink) / calc(0.07 + var(--wet, 0) * 0.025));
   box-shadow: none;
 }
 
@@ -601,32 +601,34 @@
   box-shadow: 14px 0 36px -10px hsl(var(--mn-ink) / 0.2);
 }
 
-/* Seamless sidebar rail tone: pure #000000 in Black, whisper #f9f9f9 in Paper,
- * separated from the main canvas by one crisp whisper hairline. */
+/* Desktop beta.14 WP-34 Rail Tone (desktop/src/app/shell/shell-rail.css:497-516):
+ * One quiet step toward the floor inside the one-card: by night black at 20%
+ * over the card (rgb 7 against the page's 9), by day Paper's recess at 15%.
+ * Cleared while peeking so the peeking rail paints as a single card of its own. */
 :root[data-luca-shell] .poly-rail-inner {
   position: relative;
   display: flex;
   flex-direction: column;
   width: var(--luca-frame-rail);
   height: 100%;
-  background: hsl(var(--mn-recess));
+  background: rgb(0 0 0 / 0.2);
 }
 
 :root[data-luca-shell]:not(.dark) .poly-rail-inner {
-  background: hsl(var(--mn-recess));
+  background: hsl(var(--mn-recess) / 0.15);
 }
 
 :root[data-luca-shell] .poly-rail-slot[data-peek="true"] .poly-rail-inner {
   background: transparent;
 }
 
-/* Crisp 1px whisper hairline separating the rail from main content */
+/* Crisp 0.5px inset hairline separating the rail from main content */
 :root[data-luca-shell] .poly-rail-inner::after {
   content: "";
   position: absolute;
   inset: 0;
   pointer-events: none;
-  box-shadow: inset -1px 0 0 var(--luca-pane-divider);
+  box-shadow: inset -0.5px 0 0 hsl(var(--mn-ink) / 0.08);
   z-index: 40;
 }
 
@@ -1475,7 +1477,7 @@
   background: var(--red-accent);
 }
 
-/* ── Main Stage Inside One-Card (seamless edge-to-edge) ────────────── */
+/* ── Main Stage Inside One-Card (0.5px inner corner clip) ────────────── */
 :root[data-luca-shell] .poly-stage {
   position: relative;
   display: flex;
@@ -1484,12 +1486,12 @@
   min-width: 0;
   min-height: 0;
   overflow: hidden;
-  background: hsl(var(--mn-surface));
-  clip-path: none;
+  background: transparent;
+  clip-path: inset(0.5px round 0 calc(var(--radius) - 0.5px) calc(var(--radius) - 0.5px) 0);
 }
 
 :root[data-luca-shell] .poly-shell[data-rail-open="false"] .poly-stage {
-  clip-path: none;
+  clip-path: inset(0.5px round calc(var(--radius) - 0.5px));
 }
 
 /* Detached right card (4px gap beside main one-card — flat shadow-only elevation) */

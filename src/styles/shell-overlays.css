@@ -370,16 +370,16 @@
   border-top-right-radius: var(--r-control);
 }
 
-/* CodeBlock plates (borderless-first matte cards matching OpenAI dark & light craft) */
+/* CodeBlock plates (chat prose, standalone ArtifactRenderer code tab & fullscreen) */
 :root[data-luca-shell] .code-block,
 :root[data-luca-shell] .rich-body .code-block,
 :root[data-luca-shell] .rich-body .code-with-header {
   margin: 16px 0;
-  border-radius: var(--r-card);
+  border-radius: var(--r-control);
   border: none !important;
   background: hsl(var(--mn-raised)) !important;
   background-image: none !important;
-  box-shadow: none !important;
+  box-shadow: var(--poly-ov-hairline) !important;
   overflow: hidden;
   position: relative;
   color: hsl(var(--mn-ink) / 0.92);
