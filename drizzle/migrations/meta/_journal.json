@@ -302,6 +302,34 @@
       "when": 1797809761799,
       "tag": "0042_commons_rls_server_only_writes",
       "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1797834943775,
+      "tag": "0043_mind_mail_client_fields",
+      "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1797834953434,
+      "tag": "0044_mnemos_identity_cards_and_local_minds",
+      "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "7",
+      "when": 1797834961263,
+      "tag": "0045_commons_upload_images",
+      "breakpoints": true
+    },
+    {
+      "idx": 46,
+      "version": "7",
+      "when": 1797834967861,
+      "tag": "0046_lock_imessage_verifications",
+      "breakpoints": true
     }
   ]
 }
