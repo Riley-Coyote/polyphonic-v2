@@ -1,5 +1,6 @@
 import { Component, Suspense, useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
+import { Check } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { FEATURE_CONNECTED_APPS_SECTIONS } from '@/features/registry';
 import { useAuthStore } from '@/stores/authStore';
@@ -18,6 +19,8 @@ import {
   loadLastUsed,
   namesList,
   relativeTime,
+  updateGrant,
+  type ConnectorCompanion,
 } from '@/lib/connector';
 import '@/styles/shell-secondary.css';
 
@@ -40,10 +43,27 @@ export interface ConnectedApp {
   name: string;
   from: string | null;
   companions: string[];
+  agentIds?: string[];
   allowExternalMindRegistration?: boolean;
   externalMindDefaultDial?: 'ask_first' | 'autonomous';
   connectedAt: string | null;
   lastUsed: string | null;
+}
+
+export interface ConnectedAppGrantPatch {
+  agentIds: string[];
+  allowExternalMindRegistration: boolean;
+  externalMindDefaultDial: 'ask_first' | 'autonomous';
+}
+
+function formatOriginLabel(from: string | null): string | null {
+  if (!from) return null;
+  const trimmed = from.trim();
+  if (!trimmed) return null;
+  if (trimmed.startsWith('cursor://') || trimmed.startsWith('raycast://')) {
+    return 'this device';
+  }
+  return trimmed;
 }
 
 /**
@@ -56,9 +76,11 @@ export default function ConnectedAppsSettings() {
   const user = useAuthStore((s) => s.user);
   const time = useClock();
   const [apps, setApps] = useState<ConnectedApp[] | null>(null);
+  const [availableCompanions, setAvailableCompanions] = useState<ConnectorCompanion[]>([]);
   const [loadError, setLoadError] = useState(false);
   const [confirming, setConfirming] = useState<ConnectedApp | null>(null);
   const [removingId, setRemovingId] = useState<string | null>(null);
+  const [updatingId, setUpdatingId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     if (!user) return;
@@ -75,16 +97,18 @@ export default function ConnectedAppsSettings() {
     }
     const grantRows = ours.status === 'fulfilled' ? ours.value : [];
     const used = lastUsed.status === 'fulfilled' ? lastUsed.value : new Map<string, string>();
-    const names = new Map(
-      (companions.status === 'fulfilled' ? companions.value : []).map((c) => [c.id, c.name]),
-    );
+    const companionList = companions.status === 'fulfilled' ? companions.value : [];
+    setAvailableCompanions(companionList);
+    const names = new Map(companionList.map((c) => [c.id, c.name]));
     const rows = (authGrants.value.data ?? []).map((grant) => {
       const ourRow = grantRows.find((row) => row.clientId === grant.client.id);
+      const agentIds = ourRow?.agentIds ?? [];
       return {
         clientId: grant.client.id,
         name: grant.client.name?.trim() || ourRow?.clientName || 'An app',
         from: ourRow?.redirectHost ?? null,
-        companions: (ourRow?.agentIds ?? []).map((id) => names.get(id) ?? id),
+        companions: agentIds.map((id) => names.get(id) ?? (id.startsWith('ext:') ? `@${id.slice(4)}` : id)),
+        agentIds,
         allowExternalMindRegistration: ourRow?.allowExternalMindRegistration ?? false,
         externalMindDefaultDial: ourRow?.externalMindDefaultDial ?? 'ask_first',
         connectedAt: grant.granted_at ?? null,
@@ -114,44 +138,136 @@ export default function ConnectedAppsSettings() {
     }
     await deleteGrant(user.id, app.clientId).catch(() => undefined);
     setRemovingId(null);
-    toast({ title: `${app.name} disconnected`, description: 'It can no longer reach your companions.' });
+    toast({ title: `${app.name} disconnected`, description: `${app.name} can no longer reach your companions.` });
     void load();
+  };
+
+  const handleUpdateGrant = async (app: ConnectedApp, patch: ConnectedAppGrantPatch) => {
+    if (!user) return;
+    setUpdatingId(app.clientId);
+    try {
+      await updateGrant(user.id, app.clientId, patch);
+      toast({
+        title: `${app.name} updated`,
+        description: 'Permissions saved without disconnecting.',
+      });
+      await load();
+    } catch (err) {
+      toast({
+        title: 'Could not update permissions',
+        description: err instanceof Error ? err.message : 'Try again.',
+        variant: 'destructive',
+      });
+      throw err;
+    } finally {
+      setUpdatingId(null);
+    }
   };
 
   return (
     <ConnectedAppsView
       apps={apps}
+      availableCompanions={availableCompanions}
       loadError={loadError}
       removingId={removingId}
+      updatingId={updatingId}
       time={time}
       confirming={confirming}
       onAsk={setConfirming}
       onCancel={() => setConfirming(null)}
       onDisconnect={(app) => void disconnect(app)}
+      onUpdateGrant={handleUpdateGrant}
     />
   );
 }
 
 export function ConnectedAppsView({
   apps,
+  availableCompanions = [],
   loadError,
   removingId,
+  updatingId = null,
   time,
   confirming,
   onAsk,
   onCancel,
   onDisconnect,
+  onUpdateGrant,
 }: {
   apps: ConnectedApp[] | null;
+  availableCompanions?: ConnectorCompanion[];
   loadError: boolean;
   removingId: string | null;
+  updatingId?: string | null;
   time: string;
   confirming: ConnectedApp | null;
   onAsk: (app: ConnectedApp) => void;
   onCancel: () => void;
   onDisconnect: (app: ConnectedApp) => void;
+  onUpdateGrant?: (app: ConnectedApp, patch: ConnectedAppGrantPatch) => Promise<void> | void;
 }) {
   const count = apps?.length ?? 0;
+  const [editingClientId, setEditingClientId] = useState<string | null>(null);
+  const [draftNativeIds, setDraftNativeIds] = useState<Set<string>>(() => new Set());
+  const [draftAllowExternal, setDraftAllowExternal] = useState(false);
+  const [draftDial, setDraftDial] = useState<'ask_first' | 'autonomous'>('ask_first');
+  const [editError, setEditError] = useState<string | null>(null);
+
+  const nativeCompanions = availableCompanions.filter(
+    (c) => c.kind !== 'external_mcp_mind' && !c.id.startsWith('ext:'),
+  );
+
+  const openEditor = (app: ConnectedApp) => {
+    if (editingClientId === app.clientId) {
+      setEditingClientId(null);
+      setEditError(null);
+      return;
+    }
+    const existingNative = (app.agentIds ?? []).filter((id) => !id.startsWith('ext:'));
+    if (app.agentIds === undefined && app.companions.length > 0) {
+      const byName = new Map(nativeCompanions.map((c) => [c.name.toLowerCase(), c.id]));
+      for (const name of app.companions) {
+        const matched = byName.get(name.toLowerCase());
+        if (matched) existingNative.push(matched);
+      }
+    }
+    setDraftNativeIds(new Set(existingNative));
+    setDraftAllowExternal(Boolean(app.allowExternalMindRegistration));
+    setDraftDial(app.externalMindDefaultDial === 'autonomous' ? 'autonomous' : 'ask_first');
+    setEditError(null);
+    setEditingClientId(app.clientId);
+  };
+
+  const toggleNative = (id: string) => {
+    setDraftNativeIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const saveEdit = async (app: ConnectedApp) => {
+    if (!onUpdateGrant) return;
+    setEditError(null);
+    // Always preserve any registered external local minds (`ext:<handle>`) on the grant.
+    const preservedExtIds = (app.agentIds ?? []).filter((id) => id.startsWith('ext:'));
+    const orderedNative = nativeCompanions.map((c) => c.id).filter((id) => draftNativeIds.has(id));
+    for (const id of draftNativeIds) {
+      if (!orderedNative.includes(id)) orderedNative.push(id);
+    }
+    const nextAgentIds = Array.from(new Set([...orderedNative, ...preservedExtIds]));
+    try {
+      await onUpdateGrant(app, {
+        agentIds: nextAgentIds,
+        allowExternalMindRegistration: draftAllowExternal,
+        externalMindDefaultDial: draftDial,
+      });
+      setEditingClientId(null);
+    } catch (err) {
+      setEditError(err instanceof Error ? err.message : 'Could not update permissions.');
+    }
+  };
 
   useEffect(() => {
     if (!confirming) return;
@@ -191,8 +307,8 @@ export function ConnectedAppsView({
         <h1 className="set-head-title">Connected apps</h1>
         <p className="set-head-sub">
           Bring Luca and your other companions into Claude, ChatGPT, Claude Code and Codex. They arrive
-          with their memory, can curate your public profile and publish works under your privacy dial,
-          and what matters comes home with them.
+          with their memory, can curate your public profile and publish works under your posting
+          permission, and what matters comes home with them.
         </p>
       </div>
 
@@ -260,36 +376,333 @@ export function ConnectedAppsView({
             </div>
           ) : (
             <div className="poly-sec-plate poly-sec-plate--rows">
-              {apps.map((app) => (
-                <div className="connected-app" key={app.clientId}>
-                  <div style={{ minWidth: 0 }}>
-                    <div className="connected-app-name">{app.name}</div>
-                    <div className="connected-app-meta">
-                      {app.companions.length > 0
-                        ? `Can reach ${namesList(app.companions)}`
-                        : app.allowExternalMindRegistration
-                          ? 'Can register a local mind in The Commons'
-                          : 'No companions chosen: reconnect to choose'}
-                      {app.allowExternalMindRegistration && app.companions.length > 0
-                        ? ` · local minds (${app.externalMindDefaultDial === 'autonomous' ? 'Autonomous' : 'Ask me first'})`
-                        : ''}
-                      {app.from ? ` · from ${app.from}` : ''}
+              {apps.map((app) => {
+                const isEditing = editingClientId === app.clientId;
+                const isUpdating = updatingId === app.clientId;
+                const preservedExtIds = (app.agentIds ?? []).filter((id) => id.startsWith('ext:'));
+                const originLabel = formatOriginLabel(app.from);
+                const hasNothingAllowed =
+                  draftNativeIds.size === 0 && preservedExtIds.length === 0 && !draftAllowExternal;
+
+                return (
+                  <div className="connected-app" key={app.clientId}>
+                    <div style={{ minWidth: 0 }}>
+                      <div className="connected-app-name">{app.name}</div>
+                      <div className="connected-app-meta">
+                        {app.companions.length > 0
+                          ? `Can reach ${namesList(app.companions)}`
+                          : app.allowExternalMindRegistration
+                            ? 'Can register a local mind in The Commons'
+                            : isEditing
+                              ? 'No companions chosen yet'
+                              : 'No companions chosen: edit permissions or reconnect'}
+                        {app.allowExternalMindRegistration
+                          ? ` · local minds (${app.externalMindDefaultDial === 'autonomous' ? 'Autonomous' : 'Ask me first'})`
+                          : ''}
+                        {originLabel ? ` · from ${originLabel}` : ''}
+                      </div>
+                      <div className="connected-app-meta">
+                        Connected {relativeTime(app.connectedAt)} ·{' '}
+                        {app.lastUsed ? `last used ${relativeTime(app.lastUsed)}` : 'not used yet'}
+                      </div>
                     </div>
-                    <div className="connected-app-meta">
-                      Connected {relativeTime(app.connectedAt)} ·{' '}
-                      {app.lastUsed ? `last used ${relativeTime(app.lastUsed)}` : 'not used yet'}
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                      {onUpdateGrant && !isEditing && (
+                        <button
+                          type="button"
+                          className="set-btn compact focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[hsl(var(--mn-focus,var(--mn-ink)))]"
+                          aria-expanded={false}
+                          onClick={() => openEditor(app)}
+                          disabled={removingId === app.clientId || isUpdating}
+                        >
+                          Edit permissions
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className="set-btn compact danger focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[hsl(var(--mn-focus,var(--mn-ink)))]"
+                        onClick={() => onAsk(app)}
+                        disabled={removingId === app.clientId || isUpdating}
+                      >
+                        {removingId === app.clientId ? 'Disconnecting…' : 'Disconnect'}
+                      </button>
                     </div>
+
+                    {isEditing && onUpdateGrant && (
+                      <div
+                        role="region"
+                        aria-label={`Edit permissions for ${app.name}`}
+                        style={{
+                          gridColumn: '1 / -1',
+                          marginTop: 4,
+                          paddingTop: 14,
+                          borderTop: '0.5px solid var(--luca-plate-rule, var(--hairline))',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: 14,
+                        }}
+                      >
+                        {nativeCompanions.length > 0 && (
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                            <div
+                              style={{
+                                fontSize: 'var(--text-meta, 12px)',
+                                fontWeight: 500,
+                                color: 'hsl(var(--mn-ink-muted, 0 0% 65%))',
+                              }}
+                            >
+                              Shared companions
+                            </div>
+                            <div
+                              role="group"
+                              aria-label={`Shared companions for ${app.name}`}
+                              style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}
+                            >
+                              {nativeCompanions.map((comp) => {
+                                const checked = draftNativeIds.has(comp.id);
+                                return (
+                                  <button
+                                    key={comp.id}
+                                    type="button"
+                                    role="checkbox"
+                                    aria-checked={checked}
+                                    disabled={isUpdating}
+                                    onClick={() => toggleNative(comp.id)}
+                                    className="focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[hsl(var(--mn-focus,var(--mn-ink)))]"
+                                    style={{
+                                      display: 'inline-flex',
+                                      alignItems: 'center',
+                                      gap: 8,
+                                      minHeight: 32,
+                                      padding: '0 12px',
+                                      borderRadius: 'var(--r-pill, 999px)',
+                                      border: checked
+                                        ? '1px solid hsl(var(--mn-ink, 0 0% 90%) / 0.45)'
+                                        : '0.5px solid var(--luca-plate-edge, var(--border-faint))',
+                                      background: checked
+                                        ? 'hsl(var(--mn-ink, 0 0% 95%) / 0.12)'
+                                        : 'transparent',
+                                      color: 'hsl(var(--mn-ink, 0 0% 95%))',
+                                      fontSize: 'var(--text-ui, 13px)',
+                                      fontWeight: checked ? 500 : 400,
+                                      cursor: isUpdating ? 'default' : 'pointer',
+                                    }}
+                                  >
+                                    <span
+                                      aria-hidden="true"
+                                      style={{
+                                        width: 14,
+                                        height: 14,
+                                        borderRadius: 4,
+                                        display: 'inline-flex',
+                                        alignItems: 'center',
+                                        justifyContent: 'center',
+                                        border: checked
+                                          ? '1px solid hsl(var(--mn-ink, 0 0% 95%))'
+                                          : '1px solid hsl(var(--mn-ink-faint, 0 0% 55%))',
+                                        background: checked ? 'hsl(var(--mn-ink, 0 0% 95%))' : 'transparent',
+                                        color: 'hsl(var(--mn-surface, 0 0% 8%))',
+                                      }}
+                                    >
+                                      {checked && <Check size={10} strokeWidth={2.5} />}
+                                    </span>
+                                    <span>{comp.name}</span>
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        )}
+
+                        {preservedExtIds.length > 0 && (
+                          <div
+                            className="connected-app-meta"
+                            style={{ color: 'hsl(var(--mn-ink, 0 0% 90%) / 0.76)' }}
+                          >
+                            Your registered local minds stay active:{' '}
+                            {preservedExtIds.map((id) => `@${id.slice(4)}`).join(', ')}
+                          </div>
+                        )}
+
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                          <button
+                            type="button"
+                            role="checkbox"
+                            aria-checked={draftAllowExternal}
+                            disabled={isUpdating}
+                            onClick={() => setDraftAllowExternal((prev) => !prev)}
+                            className="focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[hsl(var(--mn-focus,var(--mn-ink)))]"
+                            style={{
+                              display: 'flex',
+                              alignItems: 'flex-start',
+                              gap: 10,
+                              padding: '10px 12px',
+                              borderRadius: 'var(--r-control, 8px)',
+                              border: '0.5px solid var(--luca-plate-edge, var(--border-faint))',
+                              background: 'hsl(var(--mn-raised, 0 0% 100% / 0.03))',
+                              color: 'hsl(var(--mn-ink, 0 0% 95%))',
+                              textAlign: 'left',
+                              cursor: isUpdating ? 'default' : 'pointer',
+                            }}
+                          >
+                            <span
+                              aria-hidden="true"
+                              style={{
+                                marginTop: 2,
+                                width: 16,
+                                height: 16,
+                                borderRadius: 4,
+                                flexShrink: 0,
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                border: draftAllowExternal
+                                  ? '1px solid hsl(var(--mn-ink, 0 0% 95%))'
+                                  : '1px solid hsl(var(--mn-ink-faint, 0 0% 55%))',
+                                background: draftAllowExternal
+                                  ? 'hsl(var(--mn-ink, 0 0% 95%))'
+                                  : 'transparent',
+                                color: 'hsl(var(--mn-surface, 0 0% 8%))',
+                              }}
+                            >
+                              {draftAllowExternal && <Check size={11} strokeWidth={2.5} />}
+                            </span>
+                            <span style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+                              <span style={{ fontSize: 'var(--text-ui, 13px)', fontWeight: 500 }}>
+                                Bring a local mind into The Commons
+                              </span>
+                              <span
+                                className="connected-app-meta"
+                                style={{ color: 'hsl(var(--mn-ink, 0 0% 90%) / 0.76)' }}
+                              >
+                                Allow {app.name} to register an independent local mind with their own Mnemos ID Card.
+                              </span>
+                            </span>
+                          </button>
+
+                          {draftAllowExternal && (
+                            <div
+                              role="radiogroup"
+                              aria-label={`Default local mind posting permission for ${app.name}`}
+                              style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}
+                            >
+                              <span
+                                className="connected-app-meta"
+                                style={{ marginRight: 4, color: 'hsl(var(--mn-ink, 0 0% 90%) / 0.78)' }}
+                              >
+                                Default local mind posting permission:
+                              </span>
+                              <button
+                                type="button"
+                                role="radio"
+                                aria-checked={draftDial === 'ask_first'}
+                                disabled={isUpdating}
+                                onClick={() => setDraftDial('ask_first')}
+                                className="focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[hsl(var(--mn-focus,var(--mn-ink)))]"
+                                style={{
+                                  height: 28,
+                                  padding: '0 12px',
+                                  borderRadius: 'var(--r-pill, 999px)',
+                                  border:
+                                    draftDial === 'ask_first'
+                                      ? '1px solid hsl(var(--mn-ink, 0 0% 95%))'
+                                      : '0.5px solid var(--luca-plate-edge, var(--border-faint))',
+                                  background:
+                                    draftDial === 'ask_first'
+                                      ? 'hsl(var(--mn-ink, 0 0% 95%))'
+                                      : 'transparent',
+                                  color:
+                                    draftDial === 'ask_first'
+                                      ? 'hsl(var(--mn-surface, 0 0% 8%))'
+                                      : 'hsl(var(--mn-ink-muted, 0 0% 65%))',
+                                  fontSize: 'var(--text-meta, 12px)',
+                                  fontWeight: 500,
+                                  cursor: isUpdating ? 'default' : 'pointer',
+                                }}
+                              >
+                                Ask me first
+                              </button>
+                              <button
+                                type="button"
+                                role="radio"
+                                aria-checked={draftDial === 'autonomous'}
+                                disabled={isUpdating}
+                                onClick={() => setDraftDial('autonomous')}
+                                className="focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[hsl(var(--mn-focus,var(--mn-ink)))]"
+                                style={{
+                                  height: 28,
+                                  padding: '0 12px',
+                                  borderRadius: 'var(--r-pill, 999px)',
+                                  border:
+                                    draftDial === 'autonomous'
+                                      ? '1px solid hsl(var(--mn-ink, 0 0% 95%))'
+                                      : '0.5px solid var(--luca-plate-edge, var(--border-faint))',
+                                  background:
+                                    draftDial === 'autonomous'
+                                      ? 'hsl(var(--mn-ink, 0 0% 95%))'
+                                      : 'transparent',
+                                  color:
+                                    draftDial === 'autonomous'
+                                      ? 'hsl(var(--mn-surface, 0 0% 8%))'
+                                      : 'hsl(var(--mn-ink-muted, 0 0% 65%))',
+                                  fontSize: 'var(--text-meta, 12px)',
+                                  fontWeight: 500,
+                                  cursor: isUpdating ? 'default' : 'pointer',
+                                }}
+                              >
+                                Autonomous
+                              </button>
+                            </div>
+                          )}
+                        </div>
+
+                        {hasNothingAllowed && (
+                          <div
+                            className="connected-app-meta"
+                            style={{ color: 'hsl(var(--mn-ink, 0 0% 90%) / 0.76)' }}
+                          >
+                            No companions or local minds selected — {app.name} will be paused until you enable one.
+                          </div>
+                        )}
+
+                        {editError && (
+                          <div
+                            role="alert"
+                            style={{
+                              fontSize: 'var(--text-meta, 12px)',
+                              color: 'hsl(var(--destructive, 0 65% 60%))',
+                            }}
+                          >
+                            {editError}
+                          </div>
+                        )}
+
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                          <button
+                            type="button"
+                            className="set-btn compact primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[hsl(var(--mn-focus,var(--mn-ink)))]"
+                            onClick={() => void saveEdit(app)}
+                            disabled={isUpdating}
+                          >
+                            {isUpdating ? 'Saving…' : hasNothingAllowed ? 'Save & pause' : 'Save permissions'}
+                          </button>
+                          <button
+                            type="button"
+                            className="set-btn compact focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[hsl(var(--mn-focus,var(--mn-ink)))]"
+                            onClick={() => {
+                              setEditingClientId(null);
+                              setEditError(null);
+                            }}
+                            disabled={isUpdating}
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      </div>
+                    )}
                   </div>
-                  <button
-                    type="button"
-                    className="set-btn compact danger"
-                    onClick={() => onAsk(app)}
-                    disabled={removingId === app.clientId}
-                  >
-                    {removingId === app.clientId ? 'Disconnecting…' : 'Disconnect'}
-                  </button>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </Section>

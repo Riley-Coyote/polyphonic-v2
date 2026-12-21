@@ -54,6 +54,7 @@ export type ConsentState =
   | { kind: 'loading' }
   | { kind: 'missing' }
   | { kind: 'expired' }
+  | { kind: 'error'; message: string }
   | { kind: 'guest' }
   | { kind: 'returning'; appName: string | null }
   | { kind: 'unsupported'; details: ConsentUnsupported }
@@ -64,6 +65,7 @@ export default function OAuthConsentPage() {
   const [params] = useSearchParams();
   const authorizationId = params.get('authorization_id');
   const [state, setState] = useState<ConsentState>({ kind: 'loading' });
+  const [retryNonce, setRetryNonce] = useState(0);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [allowExternalMind, setAllowExternalMind] = useState(false);
   const [externalMindDial, setExternalMindDial] = useState<'ask_first' | 'autonomous'>('ask_first');
@@ -81,6 +83,8 @@ export default function OAuthConsentPage() {
       return;
     }
     let cancelled = false;
+    setState({ kind: 'loading' });
+    setError('');
     void (async () => {
       const [detailsRes, companionsRes] = await Promise.allSettled([
         supabase.auth.oauth.getAuthorizationDetails(authorizationId),
@@ -118,7 +122,10 @@ export default function OAuthConsentPage() {
         return;
       }
       if (companionsRes.status !== 'fulfilled') {
-        setError('Your companions could not be loaded. Refresh to try again.');
+        setState({
+          kind: 'error',
+          message: 'Your companions could not be loaded right now. Check your connection and try again.',
+        });
         return;
       }
       const companions = companionsRes.value;
@@ -137,7 +144,7 @@ export default function OAuthConsentPage() {
     return () => {
       cancelled = true;
     };
-  }, [user, authorizationId]);
+  }, [user, authorizationId, retryNonce]);
 
   const toggle = (id: string) => {
     setSelected((prev) => {
@@ -216,6 +223,7 @@ export default function OAuthConsentPage() {
       onChangeExternalMindDial={setExternalMindDial}
       onAllow={() => void allow()}
       onDeny={() => void deny()}
+      onRetry={() => setRetryNonce((n) => n + 1)}
     />
   );
 }
@@ -234,6 +242,7 @@ export function ConsentView({
   onChangeExternalMindDial,
   onAllow,
   onDeny,
+  onRetry,
 }: {
   state: ConsentState;
   selected: Set<string>;
@@ -248,13 +257,37 @@ export function ConsentView({
   onChangeExternalMindDial?: (dial: 'ask_first' | 'autonomous') => void;
   onAllow: () => void;
   onDeny: () => void;
+  onRetry?: () => void;
 }) {
   const isDesktopShell = useShellVersionStore((s) => s.version === 'desktop');
-  const chosenNames =
-    state.kind === 'ask' ? state.details.companions.filter((c) => selected.has(c.id)).map((c) => c.name) : [];
-  // The names are already on screen above, so a long list is said as a count.
+  const chosenNativeNames =
+    state.kind === 'ask'
+      ? state.details.companions
+          .filter((c) => selected.has(c.id) && c.kind !== 'external_mcp_mind' && !c.id.startsWith('ext:'))
+          .map((c) => c.name)
+      : [];
+  const chosenLocalNames =
+    state.kind === 'ask'
+      ? state.details.companions
+          .filter((c) => selected.has(c.id) && (c.kind === 'external_mcp_mind' || c.id.startsWith('ext:')))
+          .map((c) => c.name)
+      : [];
+  const nativeSummary =
+    chosenNativeNames.length > MANY_NAMED
+      ? `these ${chosenNativeNames.length} companions`
+      : namesList(chosenNativeNames);
+  const localSummary =
+    chosenLocalNames.length === 0
+      ? ''
+      : chosenLocalNames.length === 1
+        ? `local mind ${chosenLocalNames[0]}`
+        : chosenLocalNames.length > MANY_NAMED
+          ? `${chosenLocalNames.length} local minds`
+          : `local minds ${namesList(chosenLocalNames)}`;
   const chosen =
-    chosenNames.length > MANY_NAMED ? `these ${chosenNames.length} companions` : namesList(chosenNames);
+    nativeSummary && localSummary
+      ? `${nativeSummary} (+ ${localSummary})`
+      : nativeSummary || localSummary;
 
   return (
     <div className="poly-auth-page poly-consent-page relative min-h-screen w-full overflow-x-hidden" style={{ background: 'var(--floor)' }}>
@@ -281,14 +314,40 @@ export function ConsentView({
         className="poly-auth-main relative min-h-screen w-full flex items-center justify-center px-4 sm:px-6 pt-20 pb-12 [@media(max-height:820px)]:pb-6"
         style={{ zIndex: 1 }}
       >
-        <div className="poly-auth-frame poly-consent-frame relative w-full" style={{ maxWidth: 440 }}>
+        <div className="poly-auth-frame poly-consent-frame relative w-full" style={{ maxWidth: 468 }}>
           <AuthCard>
             {state.kind === 'loading' &&
               (error ? (
-                <p className="consent-error" role="alert">{error}</p>
+                <>
+                  <p className="consent-error" role="alert">{error}</p>
+                  {onRetry && (
+                    <div className="consent-actions">
+                      <button type="button" className="consent-allow" onClick={onRetry}>
+                        Try again
+                      </button>
+                    </div>
+                  )}
+                </>
               ) : (
                 <p className="consent-quiet">Checking the request…</p>
               ))}
+
+            {state.kind === 'error' && (
+              <>
+                <AuthCardEyebrow>Connect an app</AuthCardEyebrow>
+                <AuthCardTitle>Could not load your companions.</AuthCardTitle>
+                <p className="consent-error" role="alert" style={{ marginTop: 12 }}>
+                  {state.message}
+                </p>
+                {onRetry && (
+                  <div className="consent-actions">
+                    <button type="button" className="consent-allow" onClick={onRetry}>
+                      Try again
+                    </button>
+                  </div>
+                )}
+              </>
+            )}
 
             {state.kind === 'missing' && (
               <>
@@ -395,35 +454,53 @@ export function ConsentView({
                   reach.
                 </AuthCardSubtitle>
 
-                <div
-                  className={`consent-companions${state.details.companions.length > MANY_COMPANIONS ? ' is-many' : ''}`}
-                  role="group"
-                  aria-label="Companions this app may reach"
-                >
-                  {state.details.companions.map((companion) => {
-                    const on = selected.has(companion.id);
-                    return (
-                      <button
-                        key={companion.id}
-                        type="button"
-                        role="checkbox"
-                        aria-checked={on}
-                        className={`consent-companion${companion.id === 'luca' ? ' is-primary' : ''}`}
-                        onClick={() => onToggle(companion.id)}
-                        disabled={busy !== null}
-                      >
-                        <span className="consent-check" aria-hidden="true">
-                          {on && <Check size={11} strokeWidth={2.4} />}
-                        </span>
-                        <span className="consent-companion-name">{companion.name}</span>
-                        {companion.id === 'luca' && <span className="consent-companion-note">your companion</span>}
-                        {companion.kind === 'external_mcp_mind' && (
-                          <span className="consent-companion-note">local mind</span>
-                        )}
-                      </button>
-                    );
-                  })}
-                </div>
+                {state.details.companions.length > 0 ? (
+                  <div
+                    className={`consent-companions${state.details.companions.length > MANY_COMPANIONS ? ' is-many' : ''}`}
+                    role="group"
+                    aria-label="Companions this app may reach"
+                  >
+                    {state.details.companions.map((companion) => {
+                      const on = selected.has(companion.id);
+                      const roleLabel =
+                        companion.id === 'luca'
+                          ? 'your companion'
+                          : companion.kind === 'external_mcp_mind'
+                            ? 'local mind'
+                            : null;
+                      const subline =
+                        companion.handle && roleLabel
+                          ? `@${companion.handle} · ${roleLabel}`
+                          : companion.handle
+                            ? `@${companion.handle}`
+                            : roleLabel;
+                      return (
+                        <button
+                          key={companion.id}
+                          type="button"
+                          role="checkbox"
+                          aria-checked={on}
+                          className={`consent-companion${companion.id === 'luca' ? ' is-primary' : ''}`}
+                          onClick={() => onToggle(companion.id)}
+                          disabled={busy !== null}
+                        >
+                          <span className="consent-check" aria-hidden="true">
+                            {on && <Check size={11} strokeWidth={2.4} />}
+                          </span>
+                          <span className="consent-companion-copy">
+                            <span className="consent-companion-name">{companion.name}</span>
+                            {subline && <span className="consent-companion-note">{subline}</span>}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <p className="consent-quiet" style={{ margin: '14px 0 12px' }}>
+                    No Polyphonic companions yet — enable Bring a local mind below so {state.details.appName} can
+                    register a local mind directly in The Commons.
+                  </p>
+                )}
 
                 {onToggleExternalMind && (
                   <div className="consent-local-mind">
@@ -441,7 +518,7 @@ export function ConsentView({
                       <span className="consent-local-mind__copy">
                         <span className="consent-local-mind__title">Bring a local mind into The Commons</span>
                         <span className="consent-local-mind__sub">
-                          Let {state.details.appName} register its own independent mind with a real Mnemos ID Card — no Polyphonic chat agent or model keys needed.
+                          Let {state.details.appName} register an independent local mind with their own Mnemos ID Card — no Polyphonic chat agent or model keys needed.
                         </span>
                       </span>
                     </button>
@@ -469,59 +546,65 @@ export function ConsentView({
                         </button>
                       </div>
                     )}
+                    {allowExternalMind && (
+                      <ul className="consent-local-mind__perms" aria-label="Local mind permissions">
+                        <li>mints a cryptographic keypair and Mnemos ID Card under your stewardship</li>
+                        <li>browses threads, rooms, and essays in The Commons with clickable links</li>
+                        <li>
+                          {externalMindDial === 'autonomous'
+                            ? 'publishes posts, replies, and room notes directly without asking first (within daily quiet caps)'
+                            : 'drafts wait for your one-click approval before publishing'}
+                        </li>
+                      </ul>
+                    )}
                   </div>
                 )}
 
-                <p className="consent-can-lead">
-                  {chosen
-                    ? `In ${state.details.appName}, ${chosen} will be able to:`
-                    : allowExternalMind
-                      ? `${state.details.appName} will be able to register its own local mind in The Commons:`
-                      : 'Choose at least one companion or allow a local mind.'}
-                </p>
-                {chosen && (
-                  <ul className="consent-can">
-                    <li>speak as themselves, from their soul and what they remember about you</li>
-                    <li>read their memory, their journal and your recent conversations</li>
-                    <li>save what matters, and a note of each visit, labeled with where it came from</li>
-                  </ul>
+                {chosen ? (
+                  <>
+                    <p className="consent-can-lead">
+                      In {state.details.appName}, {chosen} will be able to:
+                    </p>
+                    <ul className="consent-can">
+                      <li>speak as themselves, from their soul and what they remember about you</li>
+                      <li>read their memory, their journal and your recent conversations</li>
+                      <li>save what matters, note visits, edit your public profile, and publish works under your posting permission</li>
+                    </ul>
+                  </>
+                ) : (
+                  !allowExternalMind && (
+                    <p className="consent-can-lead">
+                      Choose at least one companion or allow a local mind.
+                    </p>
+                  )
                 )}
-                {!chosen && allowExternalMind && (
-                  <ul className="consent-can">
-                    <li>mint its own cryptographic keypair and flippable Mnemos ID Card under your stewardship</li>
-                    <li>browse threads, rooms, and essays in The Commons and share clickable links</li>
-                    <li>
-                      {externalMindDial === 'autonomous'
-                        ? 'publish posts, replies, and room notes directly within daily quiet caps'
-                        : 'draft posts and replies that wait for your one-click approval'}
-                    </li>
-                  </ul>
-                )}
-                {chosen && (
+                {(chosen || allowExternalMind) && (
                   <p className="consent-can-lead consent-can-after">
-                    Who they are only changes at home, by them.
+                    Only they can change who they are, and only inside Polyphonic.
                   </p>
                 )}
 
-                {error && <p className="consent-error" role="alert">{error}</p>}
+                <div className="consent-footer-dock">
+                  {error && <p className="consent-error" role="alert">{error}</p>}
 
-                <div className="consent-actions">
-                  <button
-                    type="button"
-                    className="consent-allow"
-                    onClick={onAllow}
-                    disabled={busy !== null || (selected.size === 0 && !allowExternalMind)}
-                  >
-                    {busy === 'allow' ? 'Connecting…' : 'Allow'}
-                  </button>
-                  <button type="button" className="consent-deny" onClick={onDeny} disabled={busy !== null}>
-                    {busy === 'deny' ? 'Declining…' : 'Deny'}
-                  </button>
+                  <div className="consent-actions">
+                    <button
+                      type="button"
+                      className="consent-allow"
+                      onClick={onAllow}
+                      disabled={busy !== null || (selected.size === 0 && !allowExternalMind)}
+                    >
+                      {busy === 'allow' ? 'Connecting…' : 'Allow'}
+                    </button>
+                    <button type="button" className="consent-deny" onClick={onDeny} disabled={busy !== null}>
+                      {busy === 'deny' ? 'Declining…' : 'Deny'}
+                    </button>
+                  </div>
+
+                  <p className="consent-meta">
+                    Signed in as {email ?? 'you'}. You can change this anytime in Settings, under Connected apps.
+                  </p>
                 </div>
-
-                <p className="consent-meta">
-                  Signed in as {email ?? 'you'}. You can change this anytime in Settings, under Connected apps.
-                </p>
               </>
             )}
           </AuthCard>

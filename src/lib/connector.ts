@@ -128,6 +128,52 @@ export async function saveGrant(input: {
   if (error) throw new Error('Your choice could not be saved.');
 }
 
+/** Update shared companions or local-mind defaults on an existing grant without revoking OAuth. */
+export async function updateGrant(
+  userId: string,
+  clientId: string,
+  patch: {
+    agentIds?: string[];
+    allowExternalMindRegistration?: boolean;
+    externalMindDefaultDial?: 'ask_first' | 'autonomous';
+  },
+): Promise<ConnectorGrant> {
+  const payload: Record<string, unknown> = {};
+  if (patch.agentIds !== undefined) {
+    payload.agent_ids = Array.from(
+      new Set(patch.agentIds.map((id) => String(id).trim()).filter(Boolean)),
+    ).slice(0, 64);
+  }
+  if (patch.allowExternalMindRegistration !== undefined) {
+    payload.allow_external_mind_registration = Boolean(patch.allowExternalMindRegistration);
+  }
+  if (patch.externalMindDefaultDial !== undefined) {
+    payload.external_mind_default_dial =
+      patch.externalMindDefaultDial === 'autonomous' ? 'autonomous' : 'ask_first';
+  }
+  const { data, error } = await db
+    .from('connector_grants')
+    .update(payload)
+    .eq('user_id', userId)
+    .eq('client_id', clientId)
+    .select(
+      'client_id, client_name, redirect_host, agent_ids, allow_external_mind_registration, external_mind_default_dial, updated_at',
+    )
+    .single();
+  if (error || !data) throw new Error('Your changes could not be saved.');
+  const row = data as Record<string, unknown>;
+  return {
+    clientId: String(row.client_id),
+    clientName: String(row.client_name || ''),
+    redirectHost: typeof row.redirect_host === 'string' ? row.redirect_host : null,
+    agentIds: Array.isArray(row.agent_ids) ? row.agent_ids.map(String) : [],
+    allowExternalMindRegistration: Boolean(row.allow_external_mind_registration),
+    externalMindDefaultDial:
+      row.external_mind_default_dial === 'autonomous' ? 'autonomous' : 'ask_first',
+    updatedAt: typeof row.updated_at === 'string' ? row.updated_at : null,
+  };
+}
+
 export async function deleteGrant(userId: string, clientId: string): Promise<void> {
   const { error } = await db.from('connector_grants').delete().eq('user_id', userId).eq('client_id', clientId);
   if (error) throw new Error('The app could not be removed.');

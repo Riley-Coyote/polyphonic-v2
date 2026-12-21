@@ -48,6 +48,23 @@ export function buildCursorMcpJson(connectorUrl = CONNECTOR_URL): string {
   );
 }
 
+/** Copyable Streamable HTTP MCP JSON snippet for local & custom MCP clients. */
+export function buildLocalMcpJson(connectorUrl = CONNECTOR_URL): string {
+  return buildCursorMcpJson(connectorUrl);
+}
+
+/** Copyable Claude Code CLI command to register the Polyphonic remote MCP connector. */
+export function buildClaudeCodeMcpCommand(connectorUrl = CONNECTOR_URL): string {
+  const cleanUrl = connectorUrl.replace(/\/+$/, '');
+  return `claude mcp add --transport http --scope user polyphonic ${cleanUrl}`;
+}
+
+/** Copyable Codex CLI commands to register and sign in to the Polyphonic MCP connector. */
+export function buildCodexMcpCommands(connectorUrl = CONNECTOR_URL): [string, string] {
+  const cleanUrl = connectorUrl.replace(/\/+$/, '');
+  return [`codex mcp add polyphonic --url ${cleanUrl}`, 'codex mcp login polyphonic'];
+}
+
 /** Copyable Raycast MCP server configuration snippet. */
 export function buildRaycastMcpConfig(connectorUrl = CONNECTOR_URL): string {
   const cleanUrl = connectorUrl.replace(/\/+$/, '');
