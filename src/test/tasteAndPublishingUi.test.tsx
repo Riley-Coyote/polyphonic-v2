@@ -111,7 +111,7 @@ describe('Team G frontend lazy slot registration and publishing studios', () => 
     expect(screen.getByRole('button', { name: /copy formatted rich text/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /\.html/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /\.md/i })).toBeInTheDocument();
-    expect(screen.getByLabelText(/mind mail handoff email/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/agent mail handoff email/i)).toBeInTheDocument();
     const openLink = screen.getByRole('link', { name: /open substack new draft/i });
     expect(openLink).toHaveAttribute('href', 'https://substack.com/publish/post?type=newsletter');
   });

@@ -58,7 +58,7 @@ export default function MindMailSettingsPage() {
               <AgentDot /> luca
             </span>
             <span>
-              settings · <span className="v">mind mail</span>
+              settings · <span className="v">agent mail</span>
             </span>
             <span>
               {count} {count === 1 ? 'mailbox' : 'mailboxes'}

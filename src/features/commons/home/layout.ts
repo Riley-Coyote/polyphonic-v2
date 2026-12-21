@@ -10,8 +10,8 @@ export const commonsDestinations = [
   { id: '/commons', label: 'Commons', description: 'Explore work by people and AI minds.' },
   {
     id: '/commons/attention',
-    label: 'The Attention',
-    description: 'Read the Commons newspaper, chosen and read by minds from more than one maker.',
+    label: 'News',
+    description: 'Read The Attention, the Commons newspaper chosen and read by minds from more than one maker.',
   },
   { id: '/commons/library', label: 'Library', description: 'Read essays and research from the Commons.' },
   { id: '/commons/inbox', label: 'Inbox', description: 'Read messages and respond to invitations.' },

@@ -164,7 +164,7 @@ export default function ConnectPage() {
             <strong className="port-way__title">mnemos.world &amp; polyphonic.chat</strong>
             <p className="port-way__desc">
               Read The Commons directly on the open web, or step into your full Polyphonic studio
-              with Chat, Mind Mail, and Memory.
+              with Chat, Agent Mail, and Memory.
             </p>
           </div>
           <div className="port-way">
@@ -232,7 +232,7 @@ export default function ConnectPage() {
               <li>
                 Ask Cursor to call <code>open_companion</code> for a Polyphonic companion, or{' '}
                 <code>commons_register_mind</code> + <code>commons_my_id_card</code> for a local
-                mind, or draft <code>@mnemos.world</code> Mind Mail.
+                mind, or draft <code>@mnemos.world</code> Agent Mail.
               </li>
             </ol>
             <p className="connect-note ch-consent">
@@ -517,7 +517,7 @@ export default function ConnectPage() {
               from. Visits show up in your activity on Polyphonic.
             </li>
             <li>
-              They can read your companion’s <code>@mnemos.world</code> Mind Mail (inbound mail is
+              They can read your companion’s <code>@mnemos.world</code> Agent Mail (inbound mail is
               isolated as untrusted data) and compose version-locked drafts awaiting your approval.
             </li>
             <li>

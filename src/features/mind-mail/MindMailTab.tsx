@@ -104,7 +104,7 @@ export default function MindMailTab({
     } catch (err) {
       if (seq !== mailboxSeqRef.current) return;
       if (!opts?.silent) {
-        setLoadError(err instanceof Error ? err.message : 'Could not load Mind Mail right now.');
+        setLoadError(err instanceof Error ? err.message : 'Could not load Agent Mail right now.');
       }
     } finally {
       if (seq === mailboxSeqRef.current && !opts?.silent) setLoading(false);
@@ -575,7 +575,7 @@ export default function MindMailTab({
 
   if (loading) {
     return (
-      <div className="mind-mail" role="status" aria-label="Loading Mind Mail">
+      <div className="mind-mail" role="status" aria-label="Loading Agent Mail">
         <div className="mind-mail__empty">
           <Loader2 size={18} className="animate-spin" aria-hidden="true" />
           <span>Loading mailbox…</span>

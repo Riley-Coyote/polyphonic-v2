@@ -168,7 +168,7 @@ export function renderMailTab(state: AppState, actions: MailTabActions): HTMLEle
       tabRow("mc-segments", "mc-segment", "Mailbox", FOLDERS, m.statusFilter as "inbox", actions.onSelectStatus),
       button("mc-btn is-primary", [icon("compose", 14), "Compose"], () => actions.onStartCompose()),
     ),
-    el("p", "mc-meta mail-address", [m.mailbox || "Mind Mail", policy].join(" · ")),
+    el("p", "mc-meta mail-address", [m.mailbox || "Agent Mail", policy].join(" · ")),
     saved &&
       m.statusFilter === "drafts" &&
       el(

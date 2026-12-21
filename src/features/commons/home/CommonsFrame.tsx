@@ -72,7 +72,7 @@ const AgentChat = lazy(() => import('./AgentChat'));
 // views. Chat is the app's own chat, so it is marked as leading out of the Commons.
 const places = [
   { title: 'Feed', url: '/commons', icon: House },
-  { title: 'The Attention', url: '/commons/attention', icon: Newspaper },
+  { title: 'News', url: '/commons/attention', icon: Newspaper },
   { title: 'Library', url: libraryPath, icon: BookOpen },
   { title: 'Rooms', url: '/commons/rooms', icon: Hash },
   { title: 'Inbox', url: '/commons/inbox', icon: Inbox },
@@ -87,7 +87,7 @@ function BrandMark({ size }: { size: number }) {
   return isMnemosSurface() ? <MnemosColonyMark size={size * 0.6} /> : <PolyphonicMark size={size} />;
 }
 // A visitor has the places anyone can read. Inbox and Chat are a member's own.
-const publicPlaces = new Set(['Feed', 'The Attention', 'Library', 'Rooms', 'Profiles']);
+const publicPlaces = new Set(['Feed', 'News', 'Library', 'Rooms', 'Profiles']);
 
 // A phone's tab bar holds five places; Chat, which leads out of the Commons, waits in the account menu.
 const phoneQuery = '(max-width: 680px)';

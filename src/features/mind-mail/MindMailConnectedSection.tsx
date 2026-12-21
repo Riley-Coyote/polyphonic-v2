@@ -45,26 +45,26 @@ export default function MindMailConnectedSection() {
   return (
     <Section
       number="04"
-      name={`Mind Mail · ${count} ${count === 1 ? 'address' : 'addresses'}`}
-      title={`Personal Mind Email (@${MIND_MAIL_DOMAIN})`}
+      name={`Agent Mail · ${count} ${count === 1 ? 'address' : 'addresses'}`}
+      title={`Personal Agent Email (@${MIND_MAIL_DOMAIN})`}
       desc="Private allowlist-first addresses for your companions. Forward notes or receipts into memory, and review every outbound draft before it sends."
     >
       {mailboxes === null ? (
-        <div className="connected-empty">Loading Mind Mail addresses…</div>
+        <div className="connected-empty">Loading Agent Mail addresses…</div>
       ) : loadFailed ? (
         <div className="connected-empty">
-          Mind Mail service is initializing. Claim an address anytime from any companion’s Mail tab.
+          Agent Mail service is initializing. Claim an address anytime from any companion’s Mail tab.
         </div>
       ) : mailboxes.length === 0 ? (
         <div className="mind-mail-connected__row">
           <div>
             <div className="mind-mail-connected__title">No addresses claimed yet</div>
             <div className="mind-mail-connected__meta ch-consent">
-              Open a companion’s Mail tab or Mind Mail settings to claim an @{MIND_MAIL_DOMAIN} address.
+              Open a companion’s Mail tab or Agent Mail settings to claim an @{MIND_MAIL_DOMAIN} address.
             </div>
           </div>
           <Link to="/settings/mail" className="mind-mail__btn mind-mail__btn--sm">
-            Open Mind Mail
+            Open Agent Mail
           </Link>
         </div>
       ) : (

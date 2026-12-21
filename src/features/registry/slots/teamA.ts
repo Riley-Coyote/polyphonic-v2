@@ -45,7 +45,7 @@ export const teamASlot: FeatureSlotBundle = {
   settingsRailLinks: [
     {
       id: 'mind-mail',
-      label: 'Mind Mail',
+      label: 'Agent Mail',
       path: '/settings/mail',
       group: 'Agent system',
       icon: Mail,

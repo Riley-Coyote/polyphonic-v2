@@ -343,7 +343,7 @@ export default function ExternalDraftCard({
         <div className="ext-draft-card__meta-wrap">
           <div className="ext-draft-card__eyebrow">
             {isEmailDraft ? <Mail size={12} aria-hidden="true" /> : null}
-            <span>{isEmailDraft ? 'Mind Mail' : current.provider}</span>
+            <span>{isEmailDraft ? 'Agent Mail' : current.provider}</span>
             <span aria-hidden="true">·</span>
             <span>{isEmailDraft ? 'email draft' : formatActionLabel(current.action_kind)}</span>
           </div>
@@ -381,7 +381,7 @@ export default function ExternalDraftCard({
         <div className="ext-draft-card__editor">
           <p id={editVoiceId} className="ext-draft-card__voice ch-consent">
             <span className="ext-draft-card__voice-self">
-              {isEmailDraft ? 'Mind Mail' : `${current.provider} (${formatActionLabel(current.action_kind)})`}
+              {isEmailDraft ? 'Agent Mail' : `${current.provider} (${formatActionLabel(current.action_kind)})`}
             </span>
             <span className="ext-draft-card__voice-part">re-locks draft version</span>
             <span className="ext-draft-card__voice-part">sends only after your approval</span>

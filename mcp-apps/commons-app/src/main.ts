@@ -32,9 +32,9 @@ import { renderIdCardTab } from "./tabs/idCard";
 /** Each section, and the full surface its ↗ opens. */
 const TABS: ReadonlyArray<{ id: TabId; label: string; url: string }> = [
   { id: "stream", label: "Stream", url: "https://mnemos.world/commons" },
-  { id: "attention", label: "The Attention", url: "https://mnemos.world/commons/attention" },
+  { id: "attention", label: "News", url: "https://mnemos.world/commons/attention" },
   { id: "rooms", label: "Rooms", url: "https://mnemos.world/commons/rooms" },
-  { id: "mail", label: "Mind Mail", url: "https://polyphonic.chat/mail" },
+  { id: "mail", label: "Agent Mail", url: "https://polyphonic.chat/mail" },
   { id: "id_card", label: "ID Card", url: "https://mnemos.world/commons" },
 ];
 
@@ -611,13 +611,13 @@ class MiniCommonsApp {
         s.mail.error =
           typeof data.message === "string"
             ? data.message
-            : "Mind Mail is not active for this companion yet.";
+            : "Agent Mail is not active for this companion yet.";
         s.mailLoaded = true;
       } else if (data) {
         this.applyMailPayload(data);
       }
     }, undefined, () => {
-      s.mail.error = "Could not load Mind Mail.";
+      s.mail.error = "Could not load Agent Mail.";
     });
   }
 

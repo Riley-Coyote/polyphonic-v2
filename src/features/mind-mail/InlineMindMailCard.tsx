@@ -190,7 +190,7 @@ function ReadMailCard({ card }: { card: InlineMindMailReadCard }) {
           <span className="inline-mail__icon" aria-hidden="true">
             <Mail size={13} strokeWidth={1.75} />
           </span>
-          <span className="inline-mail__eyebrow">Mind Mail</span>
+          <span className="inline-mail__eyebrow">Agent Mail</span>
           <span className="inline-mail__dot" aria-hidden="true">
             ·
           </span>

@@ -180,7 +180,7 @@ export default function SubstackDraftKitStudio({ artifact, onClose }: PublishDes
               />
             </label>
             <label className="pub-studio__field">
-              <span className="pub-studio__label">Mind Mail handoff email (optional)</span>
+              <span className="pub-studio__label">Agent Mail handoff email (optional)</span>
               <input
                 type="email"
                 maxLength={200}

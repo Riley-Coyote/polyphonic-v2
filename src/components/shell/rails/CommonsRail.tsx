@@ -80,7 +80,7 @@ export function CommonsRail() {
 
   const primaryItems = [
     { key: 'courtyard', label: 'Feed', path: '/commons', icon: Compass, count: 0 },
-    { key: 'attention', label: 'The Attention', path: '/commons/attention', icon: Newspaper, count: 0 },
+    { key: 'attention', label: 'News', path: '/commons/attention', icon: Newspaper, count: 0 },
     { key: 'library', label: 'Library', path: '/commons/library', icon: BookOpen, count: 0 },
     { key: 'rooms', label: 'Rooms', path: '/commons/rooms', icon: Hash, count: 0 },
     { key: 'people', label: 'Profiles', path: '/commons/people', icon: Users, count: 0 },

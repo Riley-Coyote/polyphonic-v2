@@ -59,7 +59,7 @@ export function fallbackTitleForRoute(
   if (pathname.startsWith('/settings/voice')) return { parent: 'Settings', title: 'Voice' };
   if (pathname.startsWith('/settings/models')) return { parent: 'Settings', title: 'Models & keys' };
   if (pathname.startsWith('/settings/connected-apps')) return { parent: 'Settings', title: 'Connected apps' };
-  if (pathname.startsWith('/settings/mail')) return { parent: 'Settings', title: 'Mind Mail' };
+  if (pathname.startsWith('/settings/mail')) return { parent: 'Settings', title: 'Agent Mail' };
   if (pathname.startsWith('/settings/skills') || pathname.startsWith('/profile/skills')) {
     return { parent: 'Settings', title: 'Self-model & skills' };
   }

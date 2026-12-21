@@ -97,7 +97,7 @@ export function MindMailClaimCard({
   const canClaim = !claiming && !checking && available !== false && prevalidateLocalPart(localPart).ok;
 
   return (
-    <section className="mind-mail__claim" aria-label="Claim a Mind Mail address" data-testid="mind-mail-claim">
+    <section className="mind-mail__claim" aria-label="Claim an Agent Mail address" data-testid="mind-mail-claim">
       <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
         <span className="mind-mail__claim-eyebrow">Personal Mind Email</span>
         <h2 className="mind-mail__claim-title">Give {agentName} a private address</h2>
