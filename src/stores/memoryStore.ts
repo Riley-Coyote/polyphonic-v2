@@ -562,6 +562,10 @@ export const useMemoryStore = create<MemoryState>((set, get) => {
           beliefs: [],
           memories: [],
           loading: true,
+          // The cleared rows no longer belong to the previous mind, so a quick
+          // switch back must reload or restore it instead of trusting the cache.
+          loadedKey: null,
+          loadedAt: 0,
         });
       } else {
         set({ loading: true });
@@ -574,7 +578,12 @@ export const useMemoryStore = create<MemoryState>((set, get) => {
           fetchBeliefsRows(userId, agentId),
         ]);
 
-        if (latestLoadAllKey !== key) return;
+        if (latestLoadAllKey !== key) {
+          // Superseded: never commit, but do not leave the view loading when
+          // the newer request was served without a network read of its own.
+          if (!latestLoadAllKey || !inflightLoadAll.has(latestLoadAllKey)) set({ loading: false });
+          return;
+        }
 
         // Commit engrams & connections in a single atomic state update so The Mind
         // never mounts with loaded engrams and zero connections.

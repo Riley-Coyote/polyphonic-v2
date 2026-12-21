@@ -766,6 +766,19 @@ describe('mnemosAdapter & pure engines (Wave 3A)', () => {
       await lucaLoad;
       expect(useMemoryStore.getState().loadedKey).toBe('race-user:astra');
       expect(useMemoryStore.getState().engrams.map((e) => e.content)).toEqual(['astra memory']);
+
+      // Switching back to a loaded mind while another is still loading must
+      // bring its memories back and never leave the view loading forever.
+      useMemoryStore.setState({ loadedAt: Date.now() });
+      const lucaAgain = useMemoryStore.getState().loadAll('race-user', 'luca');
+      await useMemoryStore.getState().loadAll('race-user', 'astra');
+      expect(useMemoryStore.getState().engrams.map((e) => e.content)).toEqual(['astra memory']);
+      expect(useMemoryStore.getState().loading).toBe(false);
+      finish('luca');
+      await lucaAgain;
+      expect(useMemoryStore.getState().loadedKey).toBe('race-user:astra');
+      expect(useMemoryStore.getState().engrams.map((e) => e.content)).toEqual(['astra memory']);
+      expect(useMemoryStore.getState().loading).toBe(false);
     });
 
     it('rolls back an originating mind without inserting its memory into the active mind', async () => {

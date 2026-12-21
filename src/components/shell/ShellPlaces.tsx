@@ -28,6 +28,7 @@ import { useDrawerStore } from '@/stores/drawerStore';
 import { useNotificationStore, selectPendingInitiationsCount } from '@/stores/notificationStore';
 import { useMemoryCandidatesStore } from '@/stores/memoryCandidatesStore';
 import { useCommonsStore } from '@/stores/commonsStore';
+import { isMemberDraft } from '@/features/commons/home/entries';
 import { selectMailAttentionCount, useMailClientStore } from '@/stores/mailClientStore';
 import { useThemeStore } from '@/stores/themeStore';
 import { useInterfaceModeStore } from '@/stores/interfaceModeStore';
@@ -86,7 +87,7 @@ export function ShellPlaces({ navigation }: { navigation?: ShellNavigation }) {
   const pendingNotifications = useNotificationStore(selectPendingInitiationsCount);
   const candidateCount = useMemoryCandidatesStore((s) => s.items.length);
   const commonsPendingCount = useCommonsStore(
-    (s) => s.posts.filter((p) => p.status === 'pending_review').length,
+    (s) => s.posts.filter(isMemberDraft).length,
   );
   const mailAttentionCount = useMailClientStore(selectMailAttentionCount);
   const mailLoaded = useMailClientStore((s) => s.loaded);
