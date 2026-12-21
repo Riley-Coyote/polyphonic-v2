@@ -99,3 +99,42 @@ export async function ensureCanCreateCustomAgent(
     },
   };
 }
+
+/**
+ * Closes the gap between the limit check and the write: two creations sent at
+ * the same moment can both pass the check. Call this right after a new custom
+ * agent is written. If the account is now over the free limit without token
+ * access, the new agent is removed again and the limit response is returned.
+ * Failing closed means simultaneous creations can both be refused, never both kept.
+ */
+export async function enforceCustomAgentLimitAfterCreate(
+  admin: any,
+  userId: string,
+  agentId: string,
+  email?: string,
+): Promise<{ ok: true } | { ok: false; status: number; body: Record<string, unknown> }> {
+  const count = await countEditableCustomAgents(admin, userId);
+  if (count <= FREE_CUSTOM_AGENT_LIMIT) return { ok: true };
+  if (await hasTokenGateAccess(admin, userId, email)) return { ok: true };
+
+  const { error } = await admin
+    .from("agent_configs")
+    .delete()
+    .eq("user_id", userId)
+    .eq("id", agentId);
+  if (error) {
+    console.error("[custom-agent-entitlements] could not remove over-limit agent:", error);
+    throw new Error("custom_agent_limit_rollback_failed");
+  }
+  return {
+    ok: false,
+    status: 403,
+    body: {
+      error: CUSTOM_AGENT_LIMIT_MESSAGE,
+      code: "custom_agent_limit_requires_token",
+      requires_token_gate: true,
+      free_custom_agent_limit: FREE_CUSTOM_AGENT_LIMIT,
+      existing_custom_agents: count - 1,
+    },
+  };
+}

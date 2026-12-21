@@ -7,7 +7,7 @@
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import { getCorsHeaders } from "../_shared/cors.ts";
-import { ensureCanCreateCustomAgent } from "../_shared/custom-agent-entitlements.ts";
+import { ensureCanCreateCustomAgent, enforceCustomAgentLimitAfterCreate } from "../_shared/custom-agent-entitlements.ts";
 
 type ForgeAction = "propose_create" | "propose_update" | "commit" | "cancel";
 type ForgeCommitAction = "create" | "update";
@@ -566,6 +566,13 @@ Deno.serve(async (req): Promise<Response> => {
         .eq("id", agentId)
         .select()
         .single();
+
+    if (!configWrite.error && forgeAction === "create") {
+      const afterCreate = await enforceCustomAgentLimitAfterCreate(admin, userId, agentId, userEmail);
+      if (!afterCreate.ok) {
+        return fail(String(afterCreate.body.error || "Additional agents require $MNEMOS access"), afterCreate.status);
+      }
+    }
 
     if (configWrite.error) {
       console.error("[agent-forge] config write failed:", configWrite.error);

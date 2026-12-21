@@ -46,6 +46,8 @@ export function CommonsCustomPageFrame({
         e.data
         && e.data.__polyProfileHeight
         && e.data.frameId === frameId
+        // The frame is sandboxed without same-origin, so its origin is opaque.
+        && e.origin === 'null'
         && e.source === iframeRef.current?.contentWindow
         && typeof e.data.height === 'number'
         && Number.isFinite(e.data.height)
