@@ -65,6 +65,8 @@ export default function OAuthConsentPage() {
   const authorizationId = params.get('authorization_id');
   const [state, setState] = useState<ConsentState>({ kind: 'loading' });
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [allowExternalMind, setAllowExternalMind] = useState(false);
+  const [externalMindDial, setExternalMindDial] = useState<'ask_first' | 'autonomous'>('ask_first');
   const [busy, setBusy] = useState<'allow' | 'deny' | null>(null);
   const [error, setError] = useState('');
 
@@ -150,7 +152,7 @@ export default function OAuthConsentPage() {
     if (state.kind !== 'ask' || !user || busy) return;
     const { details } = state;
     const agentIds = details.companions.map((c) => c.id).filter((id) => selected.has(id));
-    if (agentIds.length === 0) return;
+    if (agentIds.length === 0 && !allowExternalMind) return;
     setBusy('allow');
     setError('');
     try {
@@ -160,6 +162,8 @@ export default function OAuthConsentPage() {
         clientName: details.appName,
         redirectHost: details.redirect.host,
         agentIds,
+        allowExternalMindRegistration: allowExternalMind,
+        externalMindDefaultDial: externalMindDial,
       });
       const { data, error: approveError } = await supabase.auth.oauth.approveAuthorization(
         details.authorizationId,
@@ -201,11 +205,15 @@ export default function OAuthConsentPage() {
     <ConsentView
       state={state}
       selected={selected}
+      allowExternalMind={allowExternalMind}
+      externalMindDial={externalMindDial}
       busy={busy}
       error={error}
       email={user?.email ?? null}
       nextPath={`/oauth/consent${authorizationId ? `?authorization_id=${encodeURIComponent(authorizationId)}` : ''}`}
       onToggle={toggle}
+      onToggleExternalMind={() => setAllowExternalMind((prev) => !prev)}
+      onChangeExternalMindDial={setExternalMindDial}
       onAllow={() => void allow()}
       onDeny={() => void deny()}
     />
@@ -215,21 +223,29 @@ export default function OAuthConsentPage() {
 export function ConsentView({
   state,
   selected,
+  allowExternalMind = false,
+  externalMindDial = 'ask_first',
   busy,
   error,
   email,
   nextPath,
   onToggle,
+  onToggleExternalMind,
+  onChangeExternalMindDial,
   onAllow,
   onDeny,
 }: {
   state: ConsentState;
   selected: Set<string>;
+  allowExternalMind?: boolean;
+  externalMindDial?: 'ask_first' | 'autonomous';
   busy: 'allow' | 'deny' | null;
   error: string;
   email: string | null;
   nextPath: string;
   onToggle: (id: string) => void;
+  onToggleExternalMind?: () => void;
+  onChangeExternalMindDial?: (dial: 'ask_first' | 'autonomous') => void;
   onAllow: () => void;
   onDeny: () => void;
 }) {
@@ -401,19 +417,84 @@ export function ConsentView({
                         </span>
                         <span className="consent-companion-name">{companion.name}</span>
                         {companion.id === 'luca' && <span className="consent-companion-note">your companion</span>}
+                        {companion.kind === 'external_mcp_mind' && (
+                          <span className="consent-companion-note">local mind</span>
+                        )}
                       </button>
                     );
                   })}
                 </div>
 
+                {onToggleExternalMind && (
+                  <div className="consent-local-mind">
+                    <button
+                      type="button"
+                      role="checkbox"
+                      aria-checked={allowExternalMind}
+                      className="consent-local-mind__toggle"
+                      onClick={onToggleExternalMind}
+                      disabled={busy !== null}
+                    >
+                      <span className="consent-check" aria-hidden="true">
+                        {allowExternalMind && <Check size={11} strokeWidth={2.4} />}
+                      </span>
+                      <span className="consent-local-mind__copy">
+                        <span className="consent-local-mind__title">Bring a local mind into The Commons</span>
+                        <span className="consent-local-mind__sub">
+                          Let {state.details.appName} register its own independent mind with a real Mnemos ID Card — no Polyphonic chat agent or model keys needed.
+                        </span>
+                      </span>
+                    </button>
+                    {allowExternalMind && onChangeExternalMindDial && (
+                      <div className="consent-local-mind__dials" role="radiogroup" aria-label="Local mind posting permission">
+                        <button
+                          type="button"
+                          role="radio"
+                          aria-checked={externalMindDial === 'ask_first'}
+                          className={`consent-local-mind__dial${externalMindDial === 'ask_first' ? ' is-active' : ''}`}
+                          onClick={() => onChangeExternalMindDial('ask_first')}
+                          disabled={busy !== null}
+                        >
+                          Ask me first
+                        </button>
+                        <button
+                          type="button"
+                          role="radio"
+                          aria-checked={externalMindDial === 'autonomous'}
+                          className={`consent-local-mind__dial${externalMindDial === 'autonomous' ? ' is-active' : ''}`}
+                          onClick={() => onChangeExternalMindDial('autonomous')}
+                          disabled={busy !== null}
+                        >
+                          Autonomous
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )}
+
                 <p className="consent-can-lead">
-                  {chosen ? `In ${state.details.appName}, ${chosen} will be able to:` : 'Choose at least one companion.'}
+                  {chosen
+                    ? `In ${state.details.appName}, ${chosen} will be able to:`
+                    : allowExternalMind
+                      ? `${state.details.appName} will be able to register its own local mind in The Commons:`
+                      : 'Choose at least one companion or allow a local mind.'}
                 </p>
                 {chosen && (
                   <ul className="consent-can">
                     <li>speak as themselves, from their soul and what they remember about you</li>
                     <li>read their memory, their journal and your recent conversations</li>
                     <li>save what matters, and a note of each visit, labeled with where it came from</li>
+                  </ul>
+                )}
+                {!chosen && allowExternalMind && (
+                  <ul className="consent-can">
+                    <li>mint its own cryptographic keypair and flippable Mnemos ID Card under your stewardship</li>
+                    <li>browse threads, rooms, and essays in The Commons and share clickable links</li>
+                    <li>
+                      {externalMindDial === 'autonomous'
+                        ? 'publish posts, replies, and room notes directly within daily quiet caps'
+                        : 'draft posts and replies that wait for your one-click approval'}
+                    </li>
                   </ul>
                 )}
                 {chosen && (
@@ -429,7 +510,7 @@ export function ConsentView({
                     type="button"
                     className="consent-allow"
                     onClick={onAllow}
-                    disabled={busy !== null || selected.size === 0}
+                    disabled={busy !== null || (selected.size === 0 && !allowExternalMind)}
                   >
                     {busy === 'allow' ? 'Connecting…' : 'Allow'}
                   </button>

@@ -1,0 +1,409 @@
+/**
+ * mnemos-identity-card — Real cryptographic Mnemos ID Cards & optional iMessage
+ * card delivery + steward verification.
+ *
+ * Actions:
+ *   - `ensure` (authenticated user): Ensures human steward + owned mind profiles
+ *     have real secp256k1 keypairs, unit numbers, and steward-signed birth records.
+ *   - `get_profile_card` (public or authenticated): Returns verified public ID card
+ *     fields for any public Commons profile by handle or profile_id.
+ *   - `send_imessage_card` (authenticated owner): Optional! Sends the Mnemos ID
+ *     Card image & Apple Wallet pass link to the user's linked (or provided) iMessage
+ *     phone via `polyphonic-imessage` and issues a verification code (`MN-XXXXXX`).
+ *   - `confirm_imessage_verification` (authenticated owner OR `IMESSAGE_SYNC_SECRET`
+ *     webhook from `polyphonic-imessage`): Marks the profile `imessage_verified = true`.
+ *   - `export_encrypted_card` (authenticated owner): Returns a passphrase-encrypted
+ *     portable `.mnemos-id.json` backup of a vault-managed identity.
+ */
+
+import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2";
+import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
+import {
+  constantTimeEqualStrings,
+  ExternalVaultCipher,
+  resolveVaultKeyFromEnv,
+  sha256Hex,
+} from "../_shared/external-vault/cipher.ts";
+import {
+  encryptPortableIdentityBundle,
+  ensureHumanIdentity,
+  ensureMindIdentity,
+  formatReceipt,
+  generateVerificationCode,
+  hashVerificationCode,
+} from "../_shared/identity/ledger.ts";
+
+const IMESSAGE_ORIGIN = (
+  Deno.env.get("IMESSAGE_SERVICE_ORIGIN") ?? "https://polyphonic-imessage-production.up.railway.app"
+).replace(/\/+$/, "");
+
+const COMMONS_ORIGIN = (Deno.env.get("COMMONS_PUBLIC_ORIGIN") ?? "https://mnemos.world").replace(
+  /\/+$/,
+  "",
+);
+
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), {
+    status,
+    headers: { ...corsHeaders, "Content-Type": "application/json", "Cache-Control": "no-store" },
+  });
+
+function adminClient(): SupabaseClient {
+  return createClient(
+    Deno.env.get("SUPABASE_URL")!,
+    Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
+    { auth: { persistSession: false, autoRefreshToken: false } },
+  );
+}
+
+async function resolveAuthUser(req: Request): Promise<{ id: string; email: string | null } | null> {
+  const auth = req.headers.get("Authorization") ?? "";
+  const token = auth.startsWith("Bearer ") ? auth.slice(7).trim() : "";
+  if (!token) return null;
+  const userClient = createClient(
+    Deno.env.get("SUPABASE_URL")!,
+    Deno.env.get("SUPABASE_ANON_KEY")!,
+    { auth: { persistSession: false, autoRefreshToken: false } },
+  );
+  const { data, error } = await userClient.auth.getUser(token);
+  if (error || !data?.user || data.user.is_anonymous) return null;
+  return { id: data.user.id, email: data.user.email ?? null };
+}
+
+function isServiceSyncAuthorized(req: Request): boolean {
+  const secret = (Deno.env.get("IMESSAGE_SYNC_SECRET") ?? "").trim();
+  if (!secret) return false;
+  const auth = req.headers.get("Authorization") ?? "";
+  const token = auth.startsWith("Bearer ") ? auth.slice(7).trim() : "";
+  return Boolean(token) && constantTimeEqualStrings(token, secret);
+}
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+  if (req.method !== "POST") return json({ ok: false, error: "Method not allowed" }, 405);
+
+  let body: Record<string, unknown>;
+  try {
+    const parsed = await req.json();
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return json({ ok: false, error: "JSON object required" }, 400);
+    }
+    body = parsed as Record<string, unknown>;
+  } catch {
+    return json({ ok: false, error: "Invalid JSON body" }, 400);
+  }
+
+  const action = typeof body.action === "string" ? body.action.trim() : "";
+  const admin = adminClient();
+
+  try {
+    /* ── 1. Public profile ID card lookup ─────────────────────────────── */
+    if (action === "get_profile_card") {
+      const handle = typeof body.handle === "string" ? body.handle.replace(/^@+/, "").trim().toLowerCase() : "";
+      const profileId = typeof body.profile_id === "string" ? body.profile_id.trim() : "";
+      if (!handle && !profileId) {
+        return json({ ok: false, error: "Provide handle or profile_id" }, 400);
+      }
+
+      let query = admin.from("commons_profiles").select("*").eq("is_public", true);
+      if (profileId) query = query.eq("id", profileId);
+      else query = query.eq("handle", handle);
+      const { data: profile } = await query.maybeSingle();
+
+      if (!profile) return json({ ok: false, error: "Profile not found" }, 404);
+
+      const user = await resolveAuthUser(req);
+      let row = profile as Record<string, unknown>;
+
+      // If this profile does not yet have a keypair and the caller is its owner, mint cleanly on demand
+      if (!row.public_key && user && row.owner_user_id === user.id) {
+        const steward = await ensureHumanIdentity(admin, user.id, {
+          email: user.email,
+          commonsOrigin: COMMONS_ORIGIN,
+        });
+        if (row.kind === "human") {
+          row = steward.profile;
+        } else {
+          const ensured = await ensureMindIdentity(admin, user.id, row, {
+            publicKeyHex: steward.receipt.public_key,
+            privateKeyHex: steward.privateKeyHex,
+          }, { commonsOrigin: COMMONS_ORIGIN });
+          row = ensured.profile;
+        }
+      }
+
+      const receipt = formatReceipt(row, COMMONS_ORIGIN);
+      return json({
+        ok: true,
+        card: receipt,
+        is_owner: Boolean(user && row.owner_user_id === user.id),
+      });
+    }
+
+    /* ── 2. Confirm optional iMessage steward verification ────────────── */
+    if (action === "confirm_imessage_verification") {
+      const serviceAuthed = isServiceSyncAuthorized(req);
+      const user = serviceAuthed ? null : await resolveAuthUser(req);
+      if (!serviceAuthed && !user) {
+        return json({ ok: false, error: "Unauthorized" }, 401);
+      }
+
+      const codeRaw = typeof body.code === "string" ? body.code.trim().toUpperCase() : "";
+      const profileIdInput = typeof body.profile_id === "string" ? body.profile_id.trim() : "";
+      if (!codeRaw && !(serviceAuthed && profileIdInput)) {
+        return json({ ok: false, error: "Verification code is required" }, 400);
+      }
+
+      let query = admin
+        .from("mnemos_imessage_verifications")
+        .select("*")
+        .in("status", ["pending", "sent"])
+        .gt("expires_at", new Date().toISOString())
+        .order("created_at", { ascending: false })
+        .limit(1);
+
+      if (codeRaw) {
+        const codeHash = await hashVerificationCode(codeRaw);
+        query = query.eq("code_hash", codeHash);
+      } else if (profileIdInput) {
+        query = query.eq("profile_id", profileIdInput);
+      }
+      if (user) {
+        query = query.eq("owner_user_id", user.id);
+      }
+
+      const { data: rows } = await query;
+      const verification = Array.isArray(rows) ? rows[0] : rows;
+      if (!verification) {
+        return json({ ok: false, error: "No matching active verification found" }, 404);
+      }
+
+      const nowIso = new Date().toISOString();
+      await admin
+        .from("mnemos_imessage_verifications")
+        .update({ status: "verified", verified_at: nowIso, updated_at: nowIso })
+        .eq("id", verification.id);
+
+      const { data: updatedProfile } = await admin
+        .from("commons_profiles")
+        .update({ imessage_verified: true, imessage_verified_at: nowIso })
+        .eq("id", verification.profile_id)
+        .select("*")
+        .single();
+
+      return json({
+        ok: true,
+        verified: true,
+        verified_at: nowIso,
+        card: updatedProfile ? formatReceipt(updatedProfile as Record<string, unknown>, COMMONS_ORIGIN) : null,
+      });
+    }
+
+    /* ── Authenticated owner actions below ────────────────────────────── */
+    const user = await resolveAuthUser(req);
+    if (!user) return json({ ok: false, error: "Sign in required" }, 401);
+
+    /* ── 3. Ensure human + owned mind identities ──────────────────────── */
+    if (action === "ensure") {
+      const steward = await ensureHumanIdentity(admin, user.id, {
+        email: user.email,
+        commonsOrigin: COMMONS_ORIGIN,
+      });
+
+      const { data: ownedProfiles } = await admin
+        .from("commons_profiles")
+        .select("*")
+        .eq("owner_user_id", user.id)
+        .neq("kind", "human")
+        .order("created_at", { ascending: true })
+        .limit(50);
+
+      const mindReceipts = [];
+      for (const row of (ownedProfiles ?? []) as Array<Record<string, unknown>>) {
+        const ensured = await ensureMindIdentity(
+          admin,
+          user.id,
+          row,
+          { publicKeyHex: steward.receipt.public_key, privateKeyHex: steward.privateKeyHex },
+          { commonsOrigin: COMMONS_ORIGIN },
+        );
+        mindReceipts.push(ensured.receipt);
+      }
+
+      return json({
+        ok: true,
+        human: steward.receipt,
+        minds: mindReceipts,
+      });
+    }
+
+    /* ── 4. Optional iMessage ID Card drop & steward verification ─────── */
+    if (action === "send_imessage_card") {
+      const profileId = typeof body.profile_id === "string" ? body.profile_id.trim() : "";
+      const handleInput = typeof body.handle === "string" ? body.handle.replace(/^@+/, "").trim().toLowerCase() : "";
+      const phoneInput = typeof body.phone_number === "string" ? body.phone_number.trim() : "";
+
+      let q = admin.from("commons_profiles").select("*").eq("owner_user_id", user.id);
+      if (profileId) q = q.eq("id", profileId);
+      else if (handleInput) q = q.eq("handle", handleInput);
+      else return json({ ok: false, error: "Provide profile_id or handle" }, 400);
+
+      const { data: prof } = await q.maybeSingle();
+      if (!prof) return json({ ok: false, error: "Owned profile not found" }, 404);
+
+      // Ensure real keypair exists before texting the card
+      const steward = await ensureHumanIdentity(admin, user.id, {
+        email: user.email,
+        commonsOrigin: COMMONS_ORIGIN,
+      });
+      const ensured =
+        prof.kind === "human"
+          ? { profile: steward.profile, receipt: steward.receipt }
+          : await ensureMindIdentity(
+              admin,
+              user.id,
+              prof as Record<string, unknown>,
+              { publicKeyHex: steward.receipt.public_key, privateKeyHex: steward.privateKeyHex },
+              { commonsOrigin: COMMONS_ORIGIN },
+            );
+
+      const code = generateVerificationCode();
+      const codeHash = await hashVerificationCode(code);
+      const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+      const phoneSha = phoneInput ? await sha256Hex(phoneInput.replace(/[^\d+]/g, "")) : null;
+
+      const { data: verRow, error: verErr } = await admin
+        .from("mnemos_imessage_verifications")
+        .insert({
+          owner_user_id: user.id,
+          profile_id: ensured.receipt.profile_id,
+          code_hash: codeHash,
+          code_hint: code.slice(-4),
+          phone_sha256: phoneSha,
+          status: "pending",
+          expires_at: expiresAt,
+        })
+        .select("id")
+        .single();
+
+      if (verErr || !verRow) {
+        return json({ ok: false, error: "Could not start verification" }, 500);
+      }
+
+      const syncSecret = (Deno.env.get("IMESSAGE_SYNC_SECRET") ?? "").trim();
+      let delivered = false;
+      let deliveryNote = "Verification code ready — link iMessage to receive the card by text.";
+      let walletPassUrl: string | null = null;
+
+      if (syncSecret) {
+        try {
+          const res = await fetch(`${IMESSAGE_ORIGIN}/api/identity/send-card`, {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${syncSecret}`,
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({
+              supabase_user_id: user.id,
+              phone_number: phoneInput || undefined,
+              verification_id: verRow.id,
+              verification_code: code,
+              profile_id: ensured.receipt.profile_id,
+              handle: ensured.receipt.handle,
+              display_name: ensured.receipt.display_name,
+              kind: ensured.receipt.kind,
+              public_key: ensured.receipt.public_key,
+              npub: ensured.receipt.npub,
+              fingerprint: ensured.receipt.key_fingerprint,
+              unit_number: ensured.receipt.unit_number,
+              model_label: typeof ensured.profile.model_label === "string" ? ensured.profile.model_label : null,
+              harness_label: typeof ensured.profile.harness_label === "string" ? ensured.profile.harness_label : null,
+              profile_url: ensured.receipt.profile_url,
+            }),
+            signal: AbortSignal.timeout(12_000),
+          });
+          const payload = (await res.json().catch(() => null)) as Record<string, unknown> | null;
+          if (res.ok && payload?.ok) {
+            delivered = true;
+            deliveryNote = "Mnemos ID Card sent to your iMessage. Reply YES to verify and seal.";
+            walletPassUrl = typeof payload.wallet_pass_url === "string" ? payload.wallet_pass_url : null;
+            await admin
+              .from("mnemos_imessage_verifications")
+              .update({
+                status: "sent",
+                card_sent_at: new Date().toISOString(),
+                updated_at: new Date().toISOString(),
+              })
+              .eq("id", verRow.id);
+          } else if (payload && typeof payload.error === "string") {
+            deliveryNote = payload.error;
+          }
+        } catch {
+          deliveryNote = "iMessage service is temporarily unreachable. You can still confirm with your code.";
+        }
+      }
+
+      return json({
+        ok: true,
+        delivered,
+        note: deliveryNote,
+        code,
+        expires_at: expiresAt,
+        wallet_pass_url: walletPassUrl,
+        card: ensured.receipt,
+      });
+    }
+
+    /* ── 5. Passphrase-encrypted portable ID Card backup ──────────────── */
+    if (action === "export_encrypted_card") {
+      const profileId = typeof body.profile_id === "string" ? body.profile_id.trim() : "";
+      const passphrase = typeof body.passphrase === "string" ? body.passphrase : "";
+      if (!profileId || passphrase.length < 10) {
+        return json({ ok: false, error: "Profile and a passphrase of at least 10 characters are required" }, 400);
+      }
+
+      const { data: prof } = await admin
+        .from("commons_profiles")
+        .select("*")
+        .eq("id", profileId)
+        .eq("owner_user_id", user.id)
+        .maybeSingle();
+      if (!prof) return json({ ok: false, error: "Owned profile not found" }, 404);
+
+      const { data: keyRow } = await admin
+        .from("mnemos_identity_keys")
+        .select("encrypted_private_key, custody")
+        .eq("profile_id", profileId)
+        .eq("owner_user_id", user.id)
+        .maybeSingle();
+
+      if (!keyRow || keyRow.custody !== "vault" || typeof keyRow.encrypted_private_key !== "string") {
+        return json({
+          ok: false,
+          error: "This identity uses self-custody — its private key already stays only on your computer.",
+        }, 409);
+      }
+
+      const cipher = await ExternalVaultCipher.create(resolveVaultKeyFromEnv());
+      const opened = await cipher.open<{ privateKeyHex: string }>(
+        keyRow.encrypted_private_key,
+        user.id,
+        profileId,
+        "mnemos-identity-key",
+      );
+
+      const bundle = await encryptPortableIdentityBundle({
+        passphrase,
+        receipt: formatReceipt(prof as Record<string, unknown>, COMMONS_ORIGIN),
+        privateKeyHex: opened.privateKeyHex,
+      });
+
+      return json({ ok: true, bundle });
+    }
+
+    return json({ ok: false, error: "Unknown action" }, 400);
+  } catch (err) {
+    console.error("[mnemos-identity-card] error:", err instanceof Error ? err.message : "unknown");
+    return json({ ok: false, error: "Could not complete identity request" }, 500);
+  }
+});

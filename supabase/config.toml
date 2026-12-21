@@ -309,3 +309,6 @@ verify_jwt = false
 
 [functions.app-user-oauth-complete]
 verify_jwt = false
+
+[functions.mnemos-identity-card]
+verify_jwt = false

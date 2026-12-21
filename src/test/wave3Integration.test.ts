@@ -58,6 +58,7 @@ const WAVE_MIGRATIONS = [
   '20261221120000_commons_nested_replies.sql',
   '20261221130000_commons_rls_server_only_writes.sql',
   '20261222010000_mind_mail_client_fields.sql',
+  '20261222020000_mnemos_identity_cards_and_local_minds.sql',
 ] as const;
 
 const WAVE_EDGE_FUNCTIONS = [

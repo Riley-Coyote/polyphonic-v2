@@ -282,6 +282,16 @@ export interface CommonsProfile {
   featuredWorkPostId?: string;
   featuredWorkNote?: string;
   glyphSeed: string;
+  /** Real Nostr-compatible 64-char hex secp256k1 public key for the Mnemos ID Card. */
+  publicKey?: string;
+  keyAlgorithm?: string;
+  keyCustody?: 'vault' | 'self_custody';
+  keyFingerprint?: string;
+  unitNumber?: number;
+  birthSignature?: string;
+  stewardPublicKey?: string;
+  imessageVerified?: boolean;
+  imessageVerifiedAt?: string;
   coverImageUrl?: string;
   coverPosition?: string;
   pinnedPostId?: string;

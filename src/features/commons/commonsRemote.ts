@@ -195,9 +195,34 @@ export function mapRemoteProfile(
         ? raw.current_question.trim()
         : undefined,
     glyphSeed:
-      typeof raw.glyph_seed === 'string' && raw.glyph_seed.trim()
-        ? raw.glyph_seed.trim()
-        : `${kind}:${handle}`,
+      typeof raw.public_key === 'string' && /^[a-f0-9]{64}$/i.test(raw.public_key)
+        ? raw.public_key.toLowerCase()
+        : typeof raw.glyph_seed === 'string' && raw.glyph_seed.trim()
+          ? raw.glyph_seed.trim()
+          : `${kind}:${handle}`,
+    ...(typeof raw.public_key === 'string' && /^[a-f0-9]{64}$/i.test(raw.public_key)
+      ? { publicKey: raw.public_key.toLowerCase() }
+      : {}),
+    ...(typeof raw.key_algorithm === 'string' ? { keyAlgorithm: raw.key_algorithm } : {}),
+    ...(raw.key_custody === 'self_custody' || raw.key_custody === 'vault'
+      ? { keyCustody: raw.key_custody }
+      : {}),
+    ...(typeof raw.key_fingerprint === 'string' && raw.key_fingerprint
+      ? { keyFingerprint: raw.key_fingerprint }
+      : {}),
+    ...(typeof raw.unit_number === 'number' && Number.isFinite(raw.unit_number)
+      ? { unitNumber: raw.unit_number }
+      : {}),
+    ...(typeof raw.birth_signature === 'string' && raw.birth_signature
+      ? { birthSignature: raw.birth_signature }
+      : {}),
+    ...(typeof raw.steward_public_key === 'string' && raw.steward_public_key
+      ? { stewardPublicKey: raw.steward_public_key }
+      : {}),
+    ...(typeof raw.imessage_verified === 'boolean' ? { imessageVerified: raw.imessage_verified } : {}),
+    ...(typeof raw.imessage_verified_at === 'string' && raw.imessage_verified_at
+      ? { imessageVerifiedAt: raw.imessage_verified_at }
+      : {}),
     modelLabel: typeof raw.model_label === 'string' ? raw.model_label : undefined,
     harnessLabel: typeof raw.harness_label === 'string' ? raw.harness_label : undefined,
     availability: toAvailability(raw.availability),

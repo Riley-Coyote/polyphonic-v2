@@ -861,6 +861,98 @@
   color: hsl(var(--mn-surface));
 }
 
+:root[data-luca-shell] .poly-auth-page .consent-local-mind {
+  margin: 0 0 16px;
+  border: 0.5px solid var(--pp-edge);
+  border-radius: var(--r-control);
+  background: var(--pp-field-bg);
+  overflow: hidden;
+}
+
+:root[data-luca-shell] .poly-auth-page .consent-local-mind__toggle {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  width: 100%;
+  padding: 12px 14px;
+  border: none;
+  background: transparent;
+  color: hsl(var(--mn-ink));
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--motion-duration-leave) var(--motion-ease-standard);
+}
+
+:root[data-luca-shell] .poly-auth-page .consent-local-mind__toggle:hover:not(:disabled) {
+  background: hsl(var(--mn-ink) / 0.04);
+}
+
+:root[data-luca-shell] .poly-auth-page .consent-local-mind__toggle .consent-check {
+  margin-top: 2px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+:root[data-luca-shell] .poly-auth-page .consent-local-mind__toggle[aria-checked="true"] .consent-check {
+  background: hsl(var(--mn-ink));
+  border-color: hsl(var(--mn-ink));
+  color: hsl(var(--mn-surface));
+}
+
+:root[data-luca-shell] .poly-auth-page .consent-local-mind__copy {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+:root[data-luca-shell] .poly-auth-page .consent-local-mind__title {
+  font-family: var(--font-ui);
+  font-size: var(--text-ui);
+  font-weight: var(--w-medium);
+  color: hsl(var(--mn-ink));
+  line-height: 1.35;
+}
+
+:root[data-luca-shell] .poly-auth-page .consent-local-mind__sub {
+  font-family: var(--font-ui);
+  font-size: var(--text-meta);
+  color: hsl(var(--mn-ink-muted));
+  line-height: 1.45;
+}
+
+:root[data-luca-shell] .poly-auth-page .consent-local-mind__dials {
+  display: flex;
+  gap: 6px;
+  padding: 0 14px 12px 42px;
+}
+
+:root[data-luca-shell] .poly-auth-page .consent-local-mind__dial {
+  appearance: none;
+  height: 28px;
+  padding: 0 12px;
+  border-radius: var(--r-pill);
+  border: 0.5px solid var(--pp-edge);
+  background: transparent;
+  color: hsl(var(--mn-ink-muted));
+  font-family: var(--font-ui);
+  font-size: var(--text-meta);
+  font-weight: var(--w-medium);
+  cursor: pointer;
+  transition:
+    background-color var(--motion-duration-leave) var(--motion-ease-standard),
+    color var(--motion-duration-leave) var(--motion-ease-standard),
+    border-color var(--motion-duration-leave) var(--motion-ease-standard);
+}
+
+:root[data-luca-shell] .poly-auth-page .consent-local-mind__dial.is-active {
+  background: hsl(var(--mn-ink));
+  border-color: hsl(var(--mn-ink));
+  color: hsl(var(--mn-surface));
+}
+
 :root[data-luca-shell] .poly-auth-page .consent-companion-note {
   font-family: var(--font-ui);
   font-size: var(--text-meta);

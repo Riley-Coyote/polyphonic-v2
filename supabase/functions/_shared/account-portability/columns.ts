@@ -76,6 +76,8 @@ export const EXCLUDED_WAVE_SECRET_AND_OPERATIONAL_TABLES = [
   "messaging_event_receipts",
   "messaging_thread_bindings",
   "personal_capture_tokens",
+  "mnemos_identity_keys",
+  "mnemos_imessage_verifications",
 ] as const;
 
 /**

@@ -38,7 +38,8 @@ export type SupabaseLike = {
 export interface CompanionRef {
   id: string;
   name: string;
-  kind: "luca" | "custom";
+  kind: "luca" | "custom" | "external_mcp_mind";
+  handle?: string;
 }
 
 /** Who a save came from: the app the person connected, and the model that wrote it. */

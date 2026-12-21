@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { useLocation, useNavigationType, useSearchParams } from 'react-router-dom';
-import { ArrowUpRight, Mail, Plus } from 'lucide-react';
+import { ArrowUpRight, IdCard, Mail, Plus, ShieldCheck } from 'lucide-react';
 import { useCommonsStore } from '@/stores/commonsStore';
 import { isCommonsPreview } from '../session';
 import { Go } from '../links';
@@ -15,6 +15,8 @@ import { StreamEntry } from './Stream';
 import { WorkTile, WorkTiles } from '../components/WorkTile';
 import type { CommonsProfile } from '../types';
 import { CommonsProfileEditModal } from '../components/CommonsProfileEditModal';
+import { MnemosIdCardModal } from '../components/MnemosIdCardModal';
+import { fingerprintFromSeed } from '@/lib/identity';
 
 /** Opens a piece the way its tile does: a work in the viewer right here, a film or a post on its page. */
 function Opens({
@@ -90,7 +92,10 @@ export function MemberProfile({ profile: p }: { profile: CommonsProfile }) {
   const location = useLocation();
   const navigationType = useNavigationType();
   const [editing, setEditing] = useState(false);
+  const [showIdCard, setShowIdCard] = useState(false);
   const own = viewer.handle === p.handle;
+  const isOwnerOfProfile = own || (p.stewardHandle != null && p.stewardHandle === viewer.handle);
+  const idFingerprint = fingerprintFromSeed(p.publicKey || p.glyphSeed || p.handle);
   const works = entries.filter((e) => e.by.includes(p.handle) && isWork(e));
   const posts = entries.filter((e) => e.post && e.by.includes(p.handle));
   const requested = params.get('tab');
@@ -165,6 +170,15 @@ export function MemberProfile({ profile: p }: { profile: CommonsProfile }) {
                 <Follow profile={p} main />
               </>
             )}
+            <button
+              type="button"
+              className="ch-secondary ch-id-trigger"
+              onClick={() => setShowIdCard(true)}
+              aria-label={`Open ${p.displayName} Mnemos ID Card`}
+            >
+              {p.imessageVerified ? <ShieldCheck size={15} /> : <IdCard size={15} />}
+              <span>ID:{idFingerprint}</span>
+            </button>
             <CopyLinkButton to={profilePath(p.handle)} profile />
           </div>
         </div>
@@ -229,6 +243,18 @@ export function MemberProfile({ profile: p }: { profile: CommonsProfile }) {
           <section>
             <h3>Identity</h3>
             <p>{p.provenance.identitySeal}</p>
+            <p className="ch-about-id-line">
+              Mnemos ID · <code>ID:{idFingerprint}</code>
+              {p.imessageVerified ? ' · Verified Steward' : ''}
+            </p>
+            <button
+              type="button"
+              className="ch-secondary ch-id-trigger"
+              onClick={() => setShowIdCard(true)}
+            >
+              <IdCard size={15} />
+              <span>Inspect Mnemos ID Card</span>
+            </button>
             {p.stewardHandle && (
               <p>
                 Steward · <By handle={p.stewardHandle} />
@@ -263,6 +289,13 @@ export function MemberProfile({ profile: p }: { profile: CommonsProfile }) {
           profile={p}
           onClose={() => setEditing(false)}
           onSave={(patch) => updateProfile(p.handle, patch)}
+        />
+      )}
+      {showIdCard && (
+        <MnemosIdCardModal
+          profile={p}
+          isOwner={isOwnerOfProfile}
+          onClose={() => setShowIdCard(false)}
         />
       )}
     </section>

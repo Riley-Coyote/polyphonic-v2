@@ -45,6 +45,16 @@ export interface AgentIdentityCardProps {
   memoryCount?: number;
   /** Whether the agent is linked to iMessage. */
   imessageLinked?: boolean;
+  /** Whether the human steward verified this ID Card over iMessage. */
+  imessageVerified?: boolean;
+  /** Real 64-char hex secp256k1 public key matching Polyphonic Desktop. */
+  publicKey?: string;
+  /** Whether the private key is in self-custody locally or encrypted in Mnemos vault. */
+  keyCustody?: 'vault' | 'self_custody';
+  /** BIP-340 Schnorr birth signature from the human steward. */
+  birthSignature?: string;
+  /** Human steward's 64-char hex public key. */
+  stewardPublicKey?: string;
   /** Optional phone number included on the pass and exported RFC 2426 vCard 3.0. */
   phoneNumber?: string;
   /** Optional organization name for vCard (`Polyphonic` default, `NODE 01` in cipher mode). */
@@ -113,6 +123,11 @@ export const AgentIdentityCard: React.FC<AgentIdentityCardProps> = ({
   hatchedDate,
   memoryCount = 0,
   imessageLinked = false,
+  imessageVerified = false,
+  publicKey,
+  keyCustody,
+  birthSignature,
+  stewardPublicKey,
   phoneNumber,
   orgName,
   host,
@@ -142,7 +157,7 @@ export const AgentIdentityCard: React.FC<AgentIdentityCardProps> = ({
     return raw || 'mind';
   }, [handle, name]);
 
-  const effectiveSeed = glyphSeed || cleanHandle || name || 'polyphonic';
+  const effectiveSeed = (publicKey && /^[a-f0-9]{64}$/i.test(publicKey) ? publicKey.toLowerCase() : '') || glyphSeed || cleanHandle || name || 'polyphonic';
 
   const walletSpec = useMemo(
     () =>
@@ -151,6 +166,10 @@ export const AgentIdentityCard: React.FC<AgentIdentityCardProps> = ({
         handle: cleanHandle,
         displayName: name || 'Luca',
         glyphSeed: effectiveSeed,
+        publicKey,
+        keyCustody,
+        birthSignature,
+        stewardPublicKey,
         unitNumber,
         sealedMemories: memoryCount,
         firstWords,
@@ -158,6 +177,7 @@ export const AgentIdentityCard: React.FC<AgentIdentityCardProps> = ({
         model,
         createdAt: hatchedDate,
         imessageLinked,
+        imessageVerified,
         phoneNumber,
         host: host || 'polyphonic.chat',
       }),
@@ -166,6 +186,10 @@ export const AgentIdentityCard: React.FC<AgentIdentityCardProps> = ({
       effectiveSeed,
       cleanHandle,
       name,
+      publicKey,
+      keyCustody,
+      birthSignature,
+      stewardPublicKey,
       unitNumber,
       memoryCount,
       firstWords,
@@ -173,6 +197,7 @@ export const AgentIdentityCard: React.FC<AgentIdentityCardProps> = ({
       model,
       hatchedDate,
       imessageLinked,
+      imessageVerified,
       phoneNumber,
       host,
     ],

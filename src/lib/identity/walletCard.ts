@@ -276,6 +276,11 @@ export interface WalletCardInput {
   model?: string;
   createdAt?: string;
   imessageLinked?: boolean;
+  imessageVerified?: boolean;
+  publicKey?: string;
+  keyCustody?: 'vault' | 'self_custody';
+  birthSignature?: string;
+  stewardPublicKey?: string;
   phoneNumber?: string;
   host?: string;
 }
@@ -286,6 +291,11 @@ export interface NormalizedWalletCardSpec {
   handleDisplay: string;
   displayName: string;
   glyphSeed: string;
+  publicKey?: string;
+  keyCustody?: 'vault' | 'self_custody';
+  birthSignature?: string;
+  stewardPublicKey?: string;
+  imessageVerified: boolean;
   fingerprint: string;
   idLabel: string;
   unitNumber: number;
@@ -693,7 +703,12 @@ export function normalizeWalletCardSpec(input: WalletCardInput): NormalizedWalle
       .toLowerCase()
       .replace(/^@+/, '') || 'luca';
   const cleanName = String(input.displayName || cleanHandle).trim().slice(0, 28) || 'Luca';
-  const effectiveSeed = String(input.glyphSeed || cleanHandle || cleanName).trim() || 'polyphonic';
+  const cleanPublicKey =
+    typeof input.publicKey === 'string' && /^[a-f0-9]{64}$/i.test(input.publicKey.trim())
+      ? input.publicKey.trim().toLowerCase()
+      : undefined;
+  const effectiveSeed =
+    cleanPublicKey || String(input.glyphSeed || cleanHandle || cleanName).trim() || 'polyphonic';
   const agentId = String(input.agentId || effectiveSeed).trim();
   const sealedMemories = Math.max(0, Math.floor(Number(input.sealedMemories) || 0));
 
@@ -730,6 +745,15 @@ export function normalizeWalletCardSpec(input: WalletCardInput): NormalizedWalle
     handleDisplay: `@${cleanHandle}`,
     displayName: cleanName,
     glyphSeed: effectiveSeed,
+    ...(cleanPublicKey ? { publicKey: cleanPublicKey } : {}),
+    ...(input.keyCustody ? { keyCustody: input.keyCustody } : {}),
+    ...(typeof input.birthSignature === 'string' && input.birthSignature.trim()
+      ? { birthSignature: input.birthSignature.trim().toLowerCase() }
+      : {}),
+    ...(typeof input.stewardPublicKey === 'string' && input.stewardPublicKey.trim()
+      ? { stewardPublicKey: input.stewardPublicKey.trim().toLowerCase() }
+      : {}),
+    imessageVerified: Boolean(input.imessageVerified),
     fingerprint,
     idLabel: `ID:${fingerprint}`,
     unitNumber,
@@ -764,8 +788,42 @@ export function buildWalletPassBackRows(spec: NormalizedWalletCardSpec): WalletP
 
   const rows: WalletPassBackRow[] = [
     { key: 'recordId', label: 'Ledger ID', value: c.recordId, mono: true },
-    { key: 'birthRecord', label: 'Birth record', value: birthLines, mono: true, lines: 2 },
-    { key: 'seed', label: 'Seed', value: `${c.seedCode}  ·  ${spec.idLabel}`, mono: true },
+  ];
+
+  if (spec.publicKey) {
+    const pkBlocks = formatHexBlocks(spec.publicKey, 8).toLowerCase().split(' ');
+    rows.push({
+      key: 'publicKey',
+      label: 'Public key (secp256k1)',
+      value: `${pkBlocks.slice(0, 4).join(' ')}\n${pkBlocks.slice(4).join(' ')}`,
+      mono: true,
+      lines: 2,
+    });
+    rows.push({
+      key: 'custody',
+      label: 'Key custody',
+      value:
+        spec.keyCustody === 'self_custody'
+          ? 'Self-custody · local key'
+          : 'Encrypted Mnemos vault',
+    });
+    if (spec.birthSignature) {
+      rows.push({
+        key: 'birthSignature',
+        label: 'Steward seal',
+        value: `Signed · ${spec.birthSignature.slice(0, 16)}…`,
+        mono: true,
+        accent: true,
+      });
+    }
+  } else {
+    rows.push(
+      { key: 'birthRecord', label: 'Birth record', value: birthLines, mono: true, lines: 2 },
+      { key: 'seed', label: 'Seed', value: `${c.seedCode}  ·  ${spec.idLabel}`, mono: true },
+    );
+  }
+
+  rows.push(
     {
       key: 'sealed',
       label: 'Sealed',
@@ -774,7 +832,7 @@ export function buildWalletPassBackRows(spec: NormalizedWalletCardSpec): WalletP
           ? `1 memory · ${c.inkedPairs} of ${c.pairCount} pairs inked`
           : `${spec.sealedMemories.toLocaleString('en-US')} memories · ${c.inkedPairs} of ${c.pairCount} pairs inked`,
     },
-  ];
+  );
 
   if (spec.firstWords) {
     rows.push({ key: 'firstWords', label: 'First words', value: `“${spec.firstWords}”` });
@@ -792,14 +850,21 @@ export function buildWalletPassBackRows(spec: NormalizedWalletCardSpec): WalletP
         ? `${spec.unitStr} of the first ${spec.seriesTotal} · Lot ${spec.lotCode}`
         : `Unit ${spec.unitStr} · Lot ${spec.lotCode}`,
     },
-    spec.phonePretty
-      ? { key: 'channel', label: `Text ${spec.displayName}`, value: spec.phonePretty, accent: true }
-      : {
-          key: 'channel',
-          label: 'Channel',
-          value: spec.imessageLinked ? 'iMessage & web room linked' : 'Private web room',
-          accent: spec.imessageLinked,
-        },
+    spec.imessageVerified
+      ? {
+          key: 'verification',
+          label: 'Verification',
+          value: 'Verified Steward · iMessage',
+          accent: true,
+        }
+      : spec.phonePretty
+        ? { key: 'channel', label: `Text ${spec.displayName}`, value: spec.phonePretty, accent: true }
+        : {
+            key: 'channel',
+            label: 'Channel',
+            value: spec.imessageLinked ? 'iMessage & web room linked' : 'Private web room',
+            accent: spec.imessageLinked,
+          },
     { key: 'verify', label: 'Verify', value: spec.verifyDisplay, accent: true },
   );
 

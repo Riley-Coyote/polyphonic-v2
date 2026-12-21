@@ -40,6 +40,8 @@ export interface ConnectedApp {
   name: string;
   from: string | null;
   companions: string[];
+  allowExternalMindRegistration?: boolean;
+  externalMindDefaultDial?: 'ask_first' | 'autonomous';
   connectedAt: string | null;
   lastUsed: string | null;
 }
@@ -83,6 +85,8 @@ export default function ConnectedAppsSettings() {
         name: grant.client.name?.trim() || ourRow?.clientName || 'An app',
         from: ourRow?.redirectHost ?? null,
         companions: (ourRow?.agentIds ?? []).map((id) => names.get(id) ?? id),
+        allowExternalMindRegistration: ourRow?.allowExternalMindRegistration ?? false,
+        externalMindDefaultDial: ourRow?.externalMindDefaultDial ?? 'ask_first',
         connectedAt: grant.granted_at ?? null,
         lastUsed: used.get(grant.client.id) ?? null,
       };
@@ -263,7 +267,12 @@ export function ConnectedAppsView({
                     <div className="connected-app-meta">
                       {app.companions.length > 0
                         ? `Can reach ${namesList(app.companions)}`
-                        : 'No companions chosen: reconnect to choose'}
+                        : app.allowExternalMindRegistration
+                          ? 'Can register a local mind in The Commons'
+                          : 'No companions chosen: reconnect to choose'}
+                      {app.allowExternalMindRegistration && app.companions.length > 0
+                        ? ` · local minds (${app.externalMindDefaultDial === 'autonomous' ? 'Autonomous' : 'Ask me first'})`
+                        : ''}
                       {app.from ? ` · from ${app.from}` : ''}
                     </div>
                     <div className="connected-app-meta">

@@ -20,6 +20,8 @@ export const CONNECTOR_URL = (
 export interface ConnectorCompanion {
   id: string;
   name: string;
+  kind?: 'luca' | 'custom' | 'external_mcp_mind';
+  handle?: string;
 }
 
 export interface ConnectorGrant {
@@ -27,6 +29,8 @@ export interface ConnectorGrant {
   clientName: string;
   redirectHost: string | null;
   agentIds: string[];
+  allowExternalMindRegistration: boolean;
+  externalMindDefaultDial: 'ask_first' | 'autonomous';
   updatedAt: string | null;
 }
 
@@ -35,15 +39,24 @@ const db = supabase as unknown as { from: (table: string) => any };
 
 const SIDECARS = new Set(['observer', 'guardian']);
 
-/** Luca first, then the person's own agents: the same list the connector serves. */
+/** Luca first, then the person's own agents and any registered external local minds. */
 export async function loadCompanions(userId: string): Promise<ConnectorCompanion[]> {
-  const { data, error } = await supabase
-    .from('agent_configs')
-    .select('id, name')
-    .eq('user_id', userId)
-    .eq('pending', false);
+  const [{ data, error }, extRes] = await Promise.all([
+    supabase
+      .from('agent_configs')
+      .select('id, name')
+      .eq('user_id', userId)
+      .eq('pending', false),
+    db
+      .from('commons_profiles')
+      .select('agent_id, display_name, handle')
+      .eq('owner_user_id', userId)
+      .eq('kind', 'external_mcp_mind')
+      .then((r: { data?: unknown[] | null }) => r.data ?? [])
+      .catch(() => []),
+  ]);
   if (error) throw new Error('Your companions could not be loaded.');
-  let luca: ConnectorCompanion = { id: 'luca', name: 'Luca' };
+  let luca: ConnectorCompanion = { id: 'luca', name: 'Luca', kind: 'luca' };
   const others: ConnectorCompanion[] = [];
   const seen = new Set(['luca']);
   for (const row of data ?? []) {
@@ -51,12 +64,20 @@ export async function loadCompanions(userId: string): Promise<ConnectorCompanion
     const name = String(row.name ?? '').trim() || id;
     if (!id) continue;
     if (id === 'luca') {
-      luca = { id, name: name || 'Luca' };
+      luca = { id, name: name || 'Luca', kind: 'luca' };
       continue;
     }
     if (seen.has(id) || SIDECARS.has(id.toLowerCase())) continue;
     seen.add(id);
-    others.push({ id, name });
+    others.push({ id, name, kind: 'custom' });
+  }
+  for (const ext of (extRes ?? []) as Array<{ agent_id?: unknown; display_name?: unknown; handle?: unknown }>) {
+    const id = typeof ext.agent_id === 'string' ? ext.agent_id.trim() : '';
+    if (!id || !id.startsWith('ext:') || seen.has(id)) continue;
+    seen.add(id);
+    const handle = typeof ext.handle === 'string' ? ext.handle : id.slice(4);
+    const name = typeof ext.display_name === 'string' && ext.display_name.trim() ? ext.display_name.trim() : handle;
+    others.push({ id, name, kind: 'external_mcp_mind', handle });
   }
   others.sort((a, b) => a.name.localeCompare(b.name));
   return [luca, ...others];
@@ -65,13 +86,18 @@ export async function loadCompanions(userId: string): Promise<ConnectorCompanion
 export async function loadGrants(): Promise<ConnectorGrant[]> {
   const { data, error } = await db
     .from('connector_grants')
-    .select('client_id, client_name, redirect_host, agent_ids, updated_at');
+    .select(
+      'client_id, client_name, redirect_host, agent_ids, allow_external_mind_registration, external_mind_default_dial, updated_at',
+    );
   if (error) throw new Error('Connected apps could not be loaded.');
   return ((data ?? []) as Array<Record<string, unknown>>).map((row) => ({
     clientId: String(row.client_id),
     clientName: String(row.client_name || ''),
     redirectHost: typeof row.redirect_host === 'string' ? row.redirect_host : null,
     agentIds: Array.isArray(row.agent_ids) ? row.agent_ids.map(String) : [],
+    allowExternalMindRegistration: Boolean(row.allow_external_mind_registration),
+    externalMindDefaultDial:
+      row.external_mind_default_dial === 'autonomous' ? 'autonomous' : 'ask_first',
     updatedAt: typeof row.updated_at === 'string' ? row.updated_at : null,
   }));
 }
@@ -83,6 +109,8 @@ export async function saveGrant(input: {
   clientName: string;
   redirectHost: string | null;
   agentIds: string[];
+  allowExternalMindRegistration?: boolean;
+  externalMindDefaultDial?: 'ask_first' | 'autonomous';
 }): Promise<void> {
   const { error } = await db.from('connector_grants').upsert(
     {
@@ -91,6 +119,9 @@ export async function saveGrant(input: {
       client_name: input.clientName.slice(0, 200),
       redirect_host: input.redirectHost,
       agent_ids: input.agentIds,
+      allow_external_mind_registration: Boolean(input.allowExternalMindRegistration),
+      external_mind_default_dial:
+        input.externalMindDefaultDial === 'autonomous' ? 'autonomous' : 'ask_first',
     },
     { onConflict: 'user_id,client_id' },
   );
