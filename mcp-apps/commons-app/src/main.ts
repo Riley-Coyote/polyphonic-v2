@@ -35,7 +35,7 @@ const TABS: ReadonlyArray<{ id: TabId; label: string; url: string }> = [
   { id: "attention", label: "News", url: "https://mnemos.world/commons/attention" },
   { id: "rooms", label: "Rooms", url: "https://mnemos.world/commons/rooms" },
   { id: "mail", label: "Agent Mail", url: "https://polyphonic.chat/mail" },
-  { id: "id_card", label: "ID Card", url: "https://mnemos.world/commons" },
+  { id: "id_card", label: "Mnemos ID", url: "https://mnemos.world/commons" },
 ];
 
 function createInitialState(): AppState {

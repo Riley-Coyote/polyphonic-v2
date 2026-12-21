@@ -843,9 +843,13 @@ function IdentityInlineCard({ card }: { card: InlineIdentityCard }) {
             aria-hidden={flipped}
             data-testid="inline-identity-front"
           >
+            <div className="inline-commons__id-passport">
+              <span className="inline-commons__id-mono">MNEMOS ID</span>
+              {unitStr ? <span className="inline-commons__id-mono">NO. {unitStr}</span> : null}
+            </div>
+
             <div className="inline-commons__id-top">
               <h4 className="inline-commons__id-name">{card.name}</h4>
-              {unitStr ? <span className="inline-commons__id-mono">NO. {unitStr}</span> : null}
             </div>
 
             <div className="inline-commons__id-main">

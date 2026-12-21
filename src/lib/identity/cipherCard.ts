@@ -500,7 +500,7 @@ export function renderCardBits(opts: IdentityCardRenderOptions = {}): RenderedCa
     .replace(/^@+/, '')
     .trim();
   const handleLabel = `@${rawHandle.toUpperCase()}`;
-  const headerLeft = String(opts.headerLeft || 'POLYPHONIC // MIND CARD').toUpperCase();
+  const headerLeft = String(opts.headerLeft || 'MNEMOS ID').toUpperCase();
   const badgeText = String(opts.role || 'COMPANION')
     .toUpperCase()
     .trim()

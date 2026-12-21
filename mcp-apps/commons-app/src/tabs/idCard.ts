@@ -25,7 +25,7 @@ function buildFront(card: MnemosIdCard, seed: string, unit: string): HTMLElement
   return el(
     "section",
     "id-face id-front",
-    el("header", "id-head", el("span", null, `POLYPHONIC // ${human ? "STEWARD" : "MIND"} CARD`), el("span", null, `NO. ${unit}`)),
+    el("header", "id-head", el("span", null, "MNEMOS ID"), el("span", null, `NO. ${unit}`)),
     el("div", "id-stagecraft", creatureSpecimen(seed, card.handle, `${card.display_name}’s creature`)),
     el(
       "div",

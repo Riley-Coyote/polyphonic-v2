@@ -672,12 +672,20 @@
   overflow: auto;
 }
 
+.inline-commons__id-passport {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px var(--ic-pad) 0;
+}
+
 .inline-commons__id-top {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
   gap: 12px;
-  padding: 18px var(--ic-pad) 0;
+  padding: 6px var(--ic-pad) 0;
 }
 
 .inline-commons__id-name {

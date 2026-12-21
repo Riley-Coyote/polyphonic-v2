@@ -117,7 +117,7 @@ export const COMMONS_APP_RESOURCE = {
   uri: COMMONS_APP_URI,
   name: "Polyphonic Commons",
   description:
-    "Interactive 5-tab Mini-Commons app (Stream, News, Rooms, Agent Mail, ID Card)",
+    "Interactive 5-tab Mini-Commons app (Stream, News, Rooms, Agent Mail, Mnemos ID)",
   mimeType: COMMONS_APP_MIME_TYPE,
   _meta: COMMONS_APP_RESOURCE_META,
 } as const;

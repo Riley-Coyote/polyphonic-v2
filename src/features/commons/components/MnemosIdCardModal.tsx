@@ -201,7 +201,7 @@ export function MnemosIdCardModal({
       <div className="ch-id-modal">
         <header className="ch-id-modal__head">
           <div className="ch-id-modal__title-group">
-            <span className="ch-id-modal__eyebrow">Mnemos Identity Card</span>
+            <span className="ch-id-modal__eyebrow">Mnemos ID</span>
             <h2 className="ch-id-modal__title">
               {profile.displayName}
               <span className="ch-id-modal__handle">@{profile.handle}</span>
