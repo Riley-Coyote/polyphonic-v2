@@ -172,6 +172,11 @@ function localGuideFallback(content: string, context: LucaGuideContext): { reply
   };
 }
 
+export const GUEST_SIGN_IN_ACTIONS: LucaGuideAction[] = [
+  { type: 'navigate', target: '/signup', label: 'Create a free account' },
+  { type: 'navigate', target: '/login', label: 'Sign in' },
+];
+
 async function invokeGuideWithTimeout(
   context: LucaGuideContext,
   messages: Array<{ role: LucaGuideMessage['role']; content: string }>,
@@ -230,6 +235,24 @@ export const useLucaGuideStore = create<LucaGuideState>((set, get) => ({
       if (!get().messages.includes(userMessage)) return;
       if (error || (data && typeof data === 'object' && 'error' in data)) {
         throw new Error(error?.message ?? readFunctionError(data, 'Polyphonic Guide is unavailable'));
+      }
+
+      if (data?.sign_in_required) {
+        // The visitor has used the guest allowance: invite them to an account.
+        set((s) => ({
+          messages: [
+            ...s.messages,
+            nowMessage(
+              'assistant',
+              typeof data.reply === 'string' && data.reply.trim()
+                ? sanitizeGuideReply(data.reply)
+                : 'Create a free account to keep the conversation going.',
+              GUEST_SIGN_IN_ACTIONS,
+            ),
+          ],
+          sending: false,
+        }));
+        return;
       }
 
       const fallback = localGuideFallback(trimmed, guideContext);

@@ -2,7 +2,7 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { getCorsHeaders, handleCorsPreflightIfNeeded } from "../_shared/cors.ts";
 import { checkAndIncrement } from "../_shared/dailyQuota.ts";
-import { AuthError, ForbiddenError, ValidationError, errorResponse, newRequestId } from "../_shared/errors.ts";
+import { AuthError, QuotaExceededError, ValidationError, errorResponse, newRequestId } from "../_shared/errors.ts";
 import { FREE_LUCA_MODEL, resolveChatBackend } from "../_shared/model-backend.ts";
 
 type GuideActionType = "navigate" | "highlight" | "scroll_to" | "open_drawer" | "set_interface_mode";
@@ -203,6 +203,9 @@ function fallbackGuideResponse(
   };
 }
 
+const GUEST_SIGN_IN_REPLY =
+  "You\u2019ve used today\u2019s free questions. Create a free account to keep the conversation going \u2014 it only takes a moment.";
+
 function guideJsonResponse(
   payload: { reply: string; actions: GuideAction[]; fallback?: boolean },
   corsHeaders: Record<string, string>,
@@ -249,9 +252,10 @@ serve(async (req) => {
     if (authError || !user) {
       return fail(new AuthError());
     }
-    if (user.is_anonymous) {
-      return fail(new ForbiddenError("Sign in with an account to use Polyphonic Guide."));
-    }
+    // Visitors may ask the Guide before making an account. Their use of the
+    // shared key is bounded by the guest allowance below; past it they are
+    // asked to sign in.
+    const isGuest = user.is_anonymous === true;
 
     const body = await req.json();
     const context = (body.context || {}) as Record<string, unknown>;
@@ -278,8 +282,19 @@ serve(async (req) => {
     let backend;
     try {
       backend = await resolveChatBackend(supabase, user, FREE_LUCA_MODEL);
-      await checkAndIncrement(user.id, backend.quotaScope, backend.quotaLimit);
+      const usage = await checkAndIncrement(user.id, backend.quotaScope, backend.quotaLimit);
+      // The counter fails open for accounts; a guest never gets the shared key
+      // unless the allowance was actually counted.
+      if (isGuest && usage.current < 1) throw new Error("guest_allowance_unverified");
     } catch (err) {
+      if (isGuest && err instanceof QuotaExceededError) {
+        return new Response(JSON.stringify({
+          ok: true,
+          reply: GUEST_SIGN_IN_REPLY,
+          actions: [],
+          sign_in_required: true,
+        }), { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+      }
       console.warn("luca-app-guide backend unavailable; using deterministic guide fallback:", err);
       return guideJsonResponse({ ...fallback, fallback: true }, corsHeaders);
     }
