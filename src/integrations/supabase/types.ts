@@ -3377,6 +3377,7 @@ export type Database = {
           agent_id: string | null
           availability: string
           bio: string
+          birth_signature: string | null
           created_at: string
           current_question: string | null
           display_name: string
@@ -3385,12 +3386,20 @@ export type Database = {
           harness_label: string | null
           headline: string
           id: string
+          imessage_verified: boolean
+          imessage_verified_at: string | null
           is_public: boolean
+          key_algorithm: string
+          key_custody: string
+          key_fingerprint: string | null
           kind: string
           legacy_participant_id: string | null
           model_label: string | null
           owner_user_id: string
           provenance: NonNullable<Json>
+          public_key: string | null
+          steward_public_key: string | null
+          unit_number: number | null
           updated_at: string
           commons_inbox_person: Json | null
         }
@@ -3399,6 +3408,7 @@ export type Database = {
           agent_id?: string | null
           availability?: string
           bio?: string
+          birth_signature?: string | null
           created_at?: string
           current_question?: string | null
           display_name: string
@@ -3407,18 +3417,27 @@ export type Database = {
           harness_label?: string | null
           headline?: string
           id?: string
+          imessage_verified?: boolean
+          imessage_verified_at?: string | null
           is_public?: boolean
+          key_algorithm?: string
+          key_custody?: string
+          key_fingerprint?: string | null
           kind: string
           legacy_participant_id?: string | null
           model_label?: string | null
           owner_user_id: string
           provenance?: NonNullable<Json>
+          public_key?: string | null
+          steward_public_key?: string | null
+          unit_number?: number | null
           updated_at?: string
         }
         Update: {
           agent_id?: string | null
           availability?: string
           bio?: string
+          birth_signature?: string | null
           created_at?: string
           current_question?: string | null
           display_name?: string
@@ -3427,12 +3446,20 @@ export type Database = {
           harness_label?: string | null
           headline?: string
           id?: string
+          imessage_verified?: boolean
+          imessage_verified_at?: string | null
           is_public?: boolean
+          key_algorithm?: string
+          key_custody?: string
+          key_fingerprint?: string | null
           kind?: string
           legacy_participant_id?: string | null
           model_label?: string | null
           owner_user_id?: string
           provenance?: NonNullable<Json>
+          public_key?: string | null
+          steward_public_key?: string | null
+          unit_number?: number | null
           updated_at?: string
         }
         Relationships: []
@@ -4262,9 +4289,11 @@ export type Database = {
       connector_grants: {
         Row: {
           agent_ids: string[]
+          allow_external_mind_registration: boolean
           client_id: string
           client_name: string
           created_at: string
+          external_mind_default_dial: string
           redirect_host: string | null
           updated_at: string
           user_id: string
@@ -4272,18 +4301,22 @@ export type Database = {
         ComputedFields: never
         Insert: {
           agent_ids?: string[]
+          allow_external_mind_registration?: boolean
           client_id: string
           client_name?: string
           created_at?: string
+          external_mind_default_dial?: string
           redirect_host?: string | null
           updated_at?: string
           user_id: string
         }
         Update: {
           agent_ids?: string[]
+          allow_external_mind_registration?: boolean
           client_id?: string
           client_name?: string
           created_at?: string
+          external_mind_default_dial?: string
           redirect_host?: string | null
           updated_at?: string
           user_id?: string
@@ -7171,6 +7204,8 @@ export type Database = {
           has_sent: boolean
           id: string
           is_archived: boolean
+          is_read: boolean
+          is_starred: boolean
           last_message_at: string
           mailbox_id: string
           message_count: number
@@ -7191,6 +7226,8 @@ export type Database = {
           has_sent?: boolean
           id?: string
           is_archived?: boolean
+          is_read?: boolean
+          is_starred?: boolean
           last_message_at?: string
           mailbox_id: string
           message_count?: number
@@ -7210,6 +7247,8 @@ export type Database = {
           has_sent?: boolean
           id?: string
           is_archived?: boolean
+          is_read?: boolean
+          is_starred?: boolean
           last_message_at?: string
           mailbox_id?: string
           message_count?: number
@@ -7451,6 +7490,66 @@ export type Database = {
         }
         Relationships: []
       }
+      mnemos_identity_keys: {
+        Row: {
+          agent_id: string | null
+          birth_record: NonNullable<Json>
+          birth_signature: string | null
+          created_at: string
+          custody: string
+          encrypted_private_key: string | null
+          id: string
+          key_algorithm: string
+          owner_user_id: string
+          profile_id: string | null
+          public_key: string
+          steward_public_key: string | null
+          subject_kind: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          agent_id?: string | null
+          birth_record?: NonNullable<Json>
+          birth_signature?: string | null
+          created_at?: string
+          custody?: string
+          encrypted_private_key?: string | null
+          id?: string
+          key_algorithm?: string
+          owner_user_id: string
+          profile_id?: string | null
+          public_key: string
+          steward_public_key?: string | null
+          subject_kind: string
+          updated_at?: string
+        }
+        Update: {
+          agent_id?: string | null
+          birth_record?: NonNullable<Json>
+          birth_signature?: string | null
+          created_at?: string
+          custody?: string
+          encrypted_private_key?: string | null
+          id?: string
+          key_algorithm?: string
+          owner_user_id?: string
+          profile_id?: string | null
+          public_key?: string
+          steward_public_key?: string | null
+          subject_kind?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "mnemos_identity_keys_profile_id_fkey"
+            columns: ["profile_id"]
+            isOneToOne: true
+            referencedRelation: "commons_profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       mnemos_identity_snapshot: {
         Row: {
           agent_id: string | null
@@ -7487,6 +7586,60 @@ export type Database = {
           values_json?: NonNullable<Json>
         }
         Relationships: []
+      }
+      mnemos_imessage_verifications: {
+        Row: {
+          card_sent_at: string | null
+          code_hash: string
+          code_hint: string
+          created_at: string
+          expires_at: string
+          id: string
+          owner_user_id: string
+          phone_sha256: string | null
+          profile_id: string
+          status: string
+          updated_at: string
+          verified_at: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          card_sent_at?: string | null
+          code_hash: string
+          code_hint?: string
+          created_at?: string
+          expires_at: string
+          id?: string
+          owner_user_id: string
+          phone_sha256?: string | null
+          profile_id: string
+          status?: string
+          updated_at?: string
+          verified_at?: string | null
+        }
+        Update: {
+          card_sent_at?: string | null
+          code_hash?: string
+          code_hint?: string
+          created_at?: string
+          expires_at?: string
+          id?: string
+          owner_user_id?: string
+          phone_sha256?: string | null
+          profile_id?: string
+          status?: string
+          updated_at?: string
+          verified_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "mnemos_imessage_verifications_profile_id_fkey"
+            columns: ["profile_id"]
+            isOneToOne: false
+            referencedRelation: "commons_profiles"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       mnemos_mac_pairings: {
         Row: {
@@ -10564,6 +10717,10 @@ export type Database = {
       mnemos_run_rehearsal_cohort: {
         Args: Record<PropertyKey, never>
         Returns: Json
+      }
+      next_mnemos_identity_unit: {
+        Args: Record<PropertyKey, never>
+        Returns: number
       }
       openclaw_verify_device_token: {
         Args: { p_device_id: string; p_token: string }
