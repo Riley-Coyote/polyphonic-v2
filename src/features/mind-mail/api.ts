@@ -348,4 +348,73 @@ export const mindMailApi = {
       message_id: messageId,
     });
   },
+
+  listAllThreads(input: {
+    mailboxId?: string | null;
+    view: MindMailView | 'all';
+    search?: string;
+    unreadOnly?: boolean;
+    limit?: number;
+  }) {
+    return invokeManage<{ ok: true; threads: MindMailThreadSummary[] }>({
+      action: 'list_all_threads',
+      mailbox_id: input.mailboxId ?? undefined,
+      view: input.view,
+      search: input.search?.trim() || undefined,
+      unread_only: input.unreadOnly || undefined,
+      limit: input.limit ?? 60,
+    });
+  },
+
+  setThreadFlags(input: {
+    threadId: string;
+    isRead?: boolean;
+    isStarred?: boolean;
+    isArchived?: boolean;
+  }) {
+    return invokeManage<{ ok: true; thread: MindMailThreadSummary }>({
+      action: 'set_thread_flags',
+      thread_id: input.threadId,
+      is_read: input.isRead,
+      is_starred: input.isStarred,
+      is_archived: input.isArchived,
+    });
+  },
+
+  getAttachment(messageId: string, r2Key: string) {
+    return invokeManage<{
+      ok: true;
+      filename: string;
+      mime_type: string;
+      byte_size: number;
+      base64: string;
+    }>({
+      action: 'get_attachment',
+      message_id: messageId,
+      r2_key: r2Key,
+    });
+  },
+
+  aiDraftReply(input: {
+    mailboxId: string;
+    threadId?: string | null;
+    instruction?: string;
+    to?: string[];
+    subject?: string;
+  }) {
+    return invokeManage<{
+      ok: true;
+      thread?: MindMailThreadSummary;
+      draft?: MindMailMessage;
+      subject?: string;
+      text_body?: string;
+    }>({
+      action: 'ai_draft_reply',
+      mailbox_id: input.mailboxId,
+      thread_id: input.threadId ?? undefined,
+      instruction: input.instruction?.trim() || undefined,
+      to: input.to,
+      subject: input.subject,
+    });
+  },
 };

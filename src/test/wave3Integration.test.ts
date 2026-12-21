@@ -57,6 +57,7 @@ const WAVE_MIGRATIONS = [
   '20261221110000_personal_capture_tokens.sql',
   '20261221120000_commons_nested_replies.sql',
   '20261221130000_commons_rls_server_only_writes.sql',
+  '20261222010000_mind_mail_client_fields.sql',
 ] as const;
 
 const WAVE_EDGE_FUNCTIONS = [
@@ -284,7 +285,7 @@ describe('Wave 3 unified sequential 11-migration PostgreSQL verification (PGlite
 
     // 3. Replay ALL 11 Wave 0-2 migrations sequentially in exact filename order.
     const actualFiles = readdirSync(join(process.cwd(), 'supabase/migrations'))
-      .filter((f) => f.startsWith('20261221') && f.endsWith('.sql'))
+      .filter((f) => (f.startsWith('20261221') || f.startsWith('20261222')) && f.endsWith('.sql'))
       .sort();
     expect(actualFiles).toEqual([...WAVE_MIGRATIONS]);
 

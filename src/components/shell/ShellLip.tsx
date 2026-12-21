@@ -28,6 +28,7 @@ export function fallbackTitleForRoute(
   tabs: { memoryTab: string; mnemosMode: string; mindTab: string; profileTab: string },
 ): { parent?: string; title: string } {
   if (pathname.startsWith('/chat')) return { title: 'Luca' };
+  if (pathname === '/mail' || pathname.startsWith('/mail/')) return { title: 'Mail' };
   if (pathname.startsWith('/groups')) return { parent: 'Groups', title: 'Rooms' };
   if (pathname.startsWith('/projects')) return { title: 'Projects' };
   if (pathname.startsWith('/memory') || pathname.startsWith('/notebook') || pathname.startsWith('/journal') || pathname.startsWith('/mind') || pathname.startsWith('/import')) {
@@ -58,6 +59,7 @@ export function fallbackTitleForRoute(
   if (pathname.startsWith('/settings/voice')) return { parent: 'Settings', title: 'Voice' };
   if (pathname.startsWith('/settings/models')) return { parent: 'Settings', title: 'Models & keys' };
   if (pathname.startsWith('/settings/connected-apps')) return { parent: 'Settings', title: 'Connected apps' };
+  if (pathname.startsWith('/settings/mail')) return { parent: 'Settings', title: 'Mind Mail' };
   if (pathname.startsWith('/settings/skills') || pathname.startsWith('/profile/skills')) {
     return { parent: 'Settings', title: 'Self-model & skills' };
   }

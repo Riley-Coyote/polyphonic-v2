@@ -16,6 +16,7 @@ import type { Artifact } from '@/stores/artifactStore';
 export type RegistryShellPlaceId =
   | 'chats'
   | 'agents'
+  | 'mail'
   | 'memory'
   | 'commons'
   | 'research'

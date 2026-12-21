@@ -87,6 +87,8 @@ export interface MindMailThreadRow {
   has_pending_draft: boolean;
   has_quarantined: boolean;
   is_archived: boolean;
+  is_read?: boolean;
+  is_starred?: boolean;
   created_at: string;
   updated_at: string;
 }
@@ -196,6 +198,7 @@ export interface DraftGenerationPromptInput {
   inboundMessage: MindMailMessageRow;
   wrappedUntrustedBody: string;
   senderTrustLevel: TrustLevel;
+  stewardInstruction?: string | null;
 }
 
 export interface InboundPipelineDeps {
@@ -775,6 +778,17 @@ export async function processInboundMindEmail(
     sourceRef: inboundMessage.id,
     now,
   });
+
+  // Mark thread unread & unarchived so fresh replies resurface cleanly in Inbox.
+  try {
+    await deps.db
+      .from("mind_mail_threads")
+      .update({ is_read: false, is_archived: false, updated_at: nowIso })
+      .eq("id", thread.id)
+      .eq("user_id", mailbox.user_id);
+  } catch {
+    // Non-fatal on older schemas before client_fields migration.
+  }
 
   const macMode = await isMacMemoryMode(deps.db, mailbox.user_id);
   const engramIds: string[] = [];
@@ -1705,7 +1719,9 @@ export async function generateMindMailDraftWithOpenRouter(
     "",
     input.wrappedUntrustedBody,
     "",
-    "Draft a concise, helpful reply for your steward to review.",
+    input.stewardInstruction && input.stewardInstruction.trim()
+      ? `Steward instruction for this reply: ${input.stewardInstruction.trim().slice(0, 600)}`
+      : "Draft a concise, helpful reply for your steward to review.",
   ].join("\n");
 
   const resp = await fetchImpl("https://openrouter.ai/api/v1/chat/completions", {
@@ -1738,4 +1754,92 @@ export async function generateMindMailDraftWithOpenRouter(
     subject: formatReplySubject(input.inboundMessage.subject),
     textBody,
   };
+}
+
+/**
+ * Generates a fresh outbound draft from a steward's brief instruction
+ * (for blank Compose -> "Ask Mind to draft").
+ */
+export async function generateMindMailComposeWithOpenRouter(
+  db: MindMailDbClient,
+  input: {
+    mailbox: MindMailboxRow;
+    to: string[];
+    subject?: string;
+    instruction: string;
+  },
+  fetchImpl: typeof fetch = fetch,
+): Promise<{ subject: string; textBody: string } | null> {
+  if (!db.rpc) return null;
+  const { data: decryptedKey } = await db.rpc("decrypt_user_api_key", {
+    p_user_id: input.mailbox.user_id,
+  });
+  const apiKey = typeof decryptedKey === "string" ? decryptedKey.trim() : "";
+  if (!apiKey) return null;
+
+  let model = "anthropic/claude-sonnet-4.6";
+  const { data: agentRow } = await db
+    .from("agent_configs")
+    .select("model")
+    .eq("id", input.mailbox.agent_id)
+    .eq("user_id", input.mailbox.user_id)
+    .maybeSingle();
+  const configuredModel = (agentRow as { model?: string | null } | null)?.model;
+  if (typeof configuredModel === "string" && configuredModel.trim()) {
+    model = configuredModel.trim();
+  }
+
+  const systemPrompt = [
+    `You are ${input.mailbox.display_name}, drafting an email from ${input.mailbox.local_part}@${input.mailbox.domain}.`,
+    "Your steward will review and approve this draft before it is sent.",
+    "Respond strictly as JSON with keys `subject` (concise email subject) and `body` (clear, natural plain-text email body with no markdown fences).",
+  ].join("\n\n");
+
+  const userPrompt = [
+    `Recipient(s): ${input.to.join(", ") || "(to be filled)"}`,
+    input.subject?.trim() ? `Suggested subject: ${input.subject.trim()}` : "Suggest a concise subject line.",
+    `Steward instruction: ${input.instruction.trim().slice(0, 800)}`,
+  ].join("\n");
+
+  const resp = await fetchImpl("https://openrouter.ai/api/v1/chat/completions", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${apiKey}`,
+      "Content-Type": "application/json",
+      "HTTP-Referer": "https://polyphonic.chat",
+      "X-Title": "Polyphonic Mind Mail",
+    },
+    body: JSON.stringify({
+      model,
+      messages: [
+        { role: "system", content: systemPrompt },
+        { role: "user", content: userPrompt },
+      ],
+      temperature: 0.55,
+      max_tokens: 800,
+    }),
+  });
+
+  if (!resp.ok) return null;
+  const parsed = (await resp.json().catch(() => null)) as {
+    choices?: Array<{ message?: { content?: string } }>;
+  } | null;
+  const rawContent = parsed?.choices?.[0]?.message?.content?.trim() ?? "";
+  if (!rawContent) return null;
+
+  const cleaned = rawContent.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "").trim();
+  try {
+    const obj = JSON.parse(cleaned) as { subject?: unknown; body?: unknown };
+    const subj = typeof obj.subject === "string" && obj.subject.trim()
+      ? stripHeaderInjection(obj.subject).slice(0, 240)
+      : (input.subject?.trim() || "Quick note");
+    const textBody = typeof obj.body === "string" ? obj.body.trim() : "";
+    if (!textBody) return null;
+    return { subject: subj, textBody };
+  } catch {
+    return {
+      subject: input.subject?.trim() || "Quick note",
+      textBody: cleaned,
+    };
+  }
 }

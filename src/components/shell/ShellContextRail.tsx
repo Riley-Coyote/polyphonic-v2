@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useSidebarStore } from '@/stores/sidebarStore';
 import { resolveShellPlace, SHELL_FRAME_EDGE, SHELL_FRAME_PLACES_WIDTH, useShellStore } from '@/stores/shellStore';
@@ -9,6 +9,8 @@ import { CommonsRail } from './rails/CommonsRail';
 import { ResearchRail } from './rails/ResearchRail';
 import { ProfileRail } from './rails/ProfileRail';
 import { SettingsRail } from './rails/SettingsRail';
+
+const LazyMailRail = lazy(() => import('./rails/MailRail'));
 
 const RAIL_WIDTH_KEY = 'polyphonic:railWidth';
 const RAIL_DEFAULT = 220;
@@ -35,6 +37,12 @@ function renderRailForPlace(pathname: string) {
   switch (place) {
     case 'agents':
       return <AgentsRail />;
+    case 'mail':
+      return (
+        <Suspense fallback={null}>
+          <LazyMailRail />
+        </Suspense>
+      );
     case 'memory':
       return <MemoryRail />;
     case 'commons':

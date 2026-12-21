@@ -83,15 +83,22 @@ export default function MindMailSettingsPage() {
               reply stays a version-locked draft until you approve it.
             </p>
           </div>
-          {mailboxes && mailboxes.length > 0 ? (
-            <Link
-              to={`/agents/${encodeURIComponent(selectedAgent.id)}?tab=mail`}
-              className="mind-mail__btn mind-mail__btn--sm"
-            >
-              <span>Open {selectedAgent.name}’s room</span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+            <Link to="/mail" className="mind-mail__btn mind-mail__btn--primary mind-mail__btn--sm">
+              <Mail size={13} aria-hidden="true" />
+              <span>Open Mail</span>
               <ArrowRight size={12} aria-hidden="true" />
             </Link>
-          ) : null}
+            {mailboxes && mailboxes.length > 0 ? (
+              <Link
+                to={`/agents/${encodeURIComponent(selectedAgent.id)}?tab=mail`}
+                className="mind-mail__btn mind-mail__btn--sm"
+              >
+                <span>Open {selectedAgent.name}’s room</span>
+                <ArrowRight size={12} aria-hidden="true" />
+              </Link>
+            ) : null}
+          </div>
         </div>
 
         <div className="set-body">

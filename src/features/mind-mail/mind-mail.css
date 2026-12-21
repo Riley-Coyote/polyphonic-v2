@@ -13,7 +13,10 @@
 
 .mind-mail,
 .mind-mail-connected__list,
-.mind-mail-connected__row {
+.mind-mail-connected__row,
+.mail-app,
+.mail-app-claim-wrap,
+.mail-compose-drawer {
   --mm-ink: var(--mn-ink, var(--foreground, 0 0% 93.5%));
   --mm-ink-muted: var(--mn-ink-muted, var(--secondary-foreground, 0 0% 71%));
   --mm-ink-faint: var(--mn-ink-faint, var(--muted-foreground, 0 0% 53.5%));
@@ -34,12 +37,12 @@
   min-width: 0;
 }
 
-:is(.mind-mail, .mind-mail-connected__list, .mind-mail-connected__row) svg.lucide {
+:is(.mind-mail, .mind-mail-connected__list, .mind-mail-connected__row, .mail-app, .mail-app-claim-wrap, .mail-compose-drawer) svg.lucide {
   stroke-width: var(--ch-icon-stroke, 1.75);
   flex: none;
 }
 
-:is(.mind-mail, .mind-mail-connected__list, .mind-mail-connected__row) :is(button, a, [role='option'], [tabindex='0'], input[type='checkbox']):focus-visible {
+:is(.mind-mail, .mind-mail-connected__list, .mind-mail-connected__row, .mail-app, .mail-app-claim-wrap, .mail-compose-drawer) :is(button, a, [role='option'], [tabindex='0'], input[type='checkbox']):focus-visible {
   outline: 2px solid var(--mm-link);
   outline-offset: 2px;
 }

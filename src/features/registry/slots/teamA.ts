@@ -7,6 +7,7 @@ const MindMailConnectedSection = lazy(
   () => import('@/features/mind-mail/MindMailConnectedSection'),
 );
 const MindMailSettingsPage = lazy(() => import('@/features/mind-mail/MindMailSettingsPage'));
+const MailWorkspacePage = lazy(() => import('@/features/mind-mail/MailWorkspacePage'));
 
 /** Team A frontend slot (Personal Mind Email: @mnemos.world). Strictly React.lazy(). */
 export const teamASlot: FeatureSlotBundle = {
@@ -28,6 +29,12 @@ export const teamASlot: FeatureSlotBundle = {
     },
   ],
   routes: [
+    {
+      id: 'mind-mail-workspace',
+      path: '/mail',
+      shellPlace: 'mail',
+      component: MailWorkspacePage,
+    },
     {
       id: 'mind-mail-settings',
       path: '/settings/mail',

@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
+  ArrowUpRight,
   Check,
   Copy,
   Loader2,
@@ -643,6 +645,15 @@ export default function MindMailTab({
         </div>
 
         <div className="mind-mail__bar-actions">
+          {!isPreview ? (
+            <Link
+              to={`/mail?mailbox=${encodeURIComponent(mailbox.id)}`}
+              className="mind-mail__btn mind-mail__btn--ghost mind-mail__btn--sm"
+            >
+              <span>Full Mail</span>
+              <ArrowUpRight size={13} aria-hidden="true" />
+            </Link>
+          ) : null}
           {!isPreview ? (
             <button
               type="button"

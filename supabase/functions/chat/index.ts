@@ -30,6 +30,7 @@ import { formatProjectContextPrompt, loadProjectContextForThread } from "../_sha
 import { resolveUserChatBackend } from "../_shared/model-backend.ts";
 import { buildCustomAgentSystemPrompt } from "../_shared/agents/custom-agent-prompt.ts";
 import { buildLivingInkPrompt } from "../_shared/living-ink.ts";
+import { extractMindMailCardsFromToolMessages } from "../_shared/mind-mail/chat-cards.ts";
 
 function resolveThreadAgentId(thread: { agent_id?: unknown; primary_agent_id?: unknown } | null | undefined): string {
   const active = typeof thread?.agent_id === "string" ? thread.agent_id.trim() : "";
@@ -335,6 +336,7 @@ serve(async (req) => {
     if (toolMessages.length > 0) {
       openRouterMessages.push(...toolMessages);
     }
+    const mindMailCards = extractMindMailCardsFromToolMessages(toolMessages);
 
     // Start SSE stream
     const encoder = new TextEncoder();
@@ -497,6 +499,7 @@ serve(async (req) => {
               agent: agentId,
               thinking_content: fullThinking || null,
               tokens_used: tokensUsed,
+              ...(mindMailCards.length > 0 ? { metadata: { mind_mail_cards: mindMailCards } } : {}),
             }).select("id").single();
             if (insertError) {
               throw new Error(`Failed to save assistant message: ${insertError.message}`);
@@ -549,6 +552,7 @@ serve(async (req) => {
             message_id: insertedMessage?.id ?? null,
             billing_tier: backend.billingTier,
             key_source: backend.keySource,
+            ...(mindMailCards.length > 0 ? { reload_messages: true } : {}),
           });
         } catch (err) {
           const failure = err instanceof AppError ? err : new AppError("upstream_error", "Stream interrupted", 502);

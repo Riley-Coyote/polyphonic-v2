@@ -4,6 +4,7 @@ import { withOpenRouterRetry } from "../_shared/openrouter.ts";
 import { forActionPlanner, splitReading } from "../_shared/commons-reading.ts";
 import { isOpenRouterAccountError, openRouterAccountError, openRouterError, openRouterStreamError } from "../_shared/openrouter-errors.ts";
 import { getCorsHeaders, handleCorsPreflightIfNeeded } from "../_shared/cors.ts";
+import { extractMindMailCardsFromToolMessages } from "../_shared/mind-mail/chat-cards.ts";
 import {
   buildReasoningParams,
   extractThinkingFromResponse,
@@ -2624,9 +2625,15 @@ async function saveAssistantMessage(
 
   const attachments = buildAttachmentsFromToolMessages(toolMessages);
   const { citations, query: searchQuery } = buildCitationsFromToolMessages(toolMessages);
-  if (citations.length > 0) {
+  const mindMailCards = extractMindMailCardsFromToolMessages(toolMessages);
+  if (citations.length > 0 || mindMailCards.length > 0) {
     const base = (metadata && typeof metadata === "object") ? metadata : {};
-    metadata = { ...base, citations, ...(searchQuery ? { search_query: searchQuery } : {}) };
+    metadata = {
+      ...base,
+      ...(citations.length > 0 ? { citations } : {}),
+      ...(searchQuery ? { search_query: searchQuery } : {}),
+      ...(mindMailCards.length > 0 ? { mind_mail_cards: mindMailCards } : {}),
+    };
   }
 
   const duplicateMessageId = await findRecentDuplicateAssistantMessage(supabase, threadId, agentId, content);
@@ -2959,6 +2966,7 @@ async function singleModelStream(
 
         const streamAttachments = buildAttachmentsFromToolMessages(toolMessages);
         const { citations: streamCitations, query: streamQuery } = buildCitationsFromToolMessages(toolMessages);
+        const streamMindMailCards = extractMindMailCardsFromToolMessages(toolMessages);
         const completeToolCalls = [...streamedToolCalls.values()].filter((call) => call.id && call.function.name);
         const streamMetadata: Record<string, unknown> = {
           target_kind: options.runtimeProfile === "classic" ? "model" : "agent",
@@ -2970,6 +2978,7 @@ async function singleModelStream(
           provider_status: "completed",
           ...(streamCitations.length > 0 ? { citations: streamCitations } : {}),
           ...(streamQuery ? { search_query: streamQuery } : {}),
+          ...(streamMindMailCards.length > 0 ? { mind_mail_cards: streamMindMailCards } : {}),
           ...(shouldPreserveReasoningDetails(model) && reasoningDetails.length > 0
             ? { reasoning_details: reasoningDetails }
             : {}),
@@ -3078,7 +3087,7 @@ async function singleModelStream(
           request_id: requestId,
           billing_tier: options.backend?.billingTier ?? "byok",
           key_source: options.backend?.keySource ?? "user",
-          ...(hasCurationProposal ? { reload_messages: true } : {}),
+          ...(hasCurationProposal || streamMindMailCards.length > 0 ? { reload_messages: true } : {}),
         };
         if (options.idempotencyKey) {
           recordIdempotentResponse(supabase, options.idempotencyKey, userId, "chat-send", donePayload)

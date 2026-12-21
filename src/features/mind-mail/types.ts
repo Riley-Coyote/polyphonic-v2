@@ -12,7 +12,7 @@ export type MindMailMessageStatus =
   | 'sent'
   | 'failed'
   | 'rejected';
-export type MindMailView = 'inbox' | 'drafts' | 'quarantined' | 'sent';
+export type MindMailView = 'inbox' | 'drafts' | 'starred' | 'quarantined' | 'sent' | 'archive';
 
 export interface MindMailAttachmentRef {
   r2_key: string;
@@ -41,6 +41,11 @@ export interface MindMailbox {
   updated_at: string;
   pending_drafts?: number;
   quarantined_count?: number;
+  inbox_count?: number;
+  unread_count?: number;
+  sent_count?: number;
+  starred_count?: number;
+  archived_count?: number;
 }
 
 export interface MindMailAllowlistEntry {
@@ -69,12 +74,62 @@ export interface MindMailThreadSummary {
   has_pending_draft: boolean;
   has_quarantined: boolean;
   is_archived: boolean;
+  is_read?: boolean;
+  is_starred?: boolean;
   created_at: string;
   updated_at: string;
   preview?: string;
   latest_sender?: string;
   latest_status?: MindMailMessageStatus | null;
+  attachments_count?: number;
+  mailbox_email?: string | null;
+  mailbox_display_name?: string | null;
 }
+
+export interface InlineMindMailPreviewItem {
+  id: string;
+  thread_id: string;
+  direction: 'inbound' | 'outbound';
+  status: string;
+  from: string;
+  from_name?: string | null;
+  to: string[];
+  subject: string;
+  snippet: string;
+  text_body: string;
+  created_at: string;
+  auth_verified?: boolean;
+  matched_trust_level?: string | null;
+  attachments_count?: number;
+  is_forwarded_capture?: boolean;
+}
+
+export interface InlineMindMailReadCard {
+  kind: 'mail_read';
+  mailbox: string;
+  mailbox_id?: string | null;
+  mailbox_display_name?: string | null;
+  agent_id?: string | null;
+  messages: InlineMindMailPreviewItem[];
+}
+
+export interface InlineMindMailDraftCard {
+  kind: 'mail_draft';
+  message_id: string;
+  mail_thread_id: string;
+  mailbox_id?: string | null;
+  external_draft_id?: string | null;
+  approved_version_hash: string;
+  from: string;
+  from_name?: string | null;
+  to: string[];
+  subject: string;
+  text_body: string;
+  agent_id?: string | null;
+  taint_downgraded?: boolean;
+}
+
+export type InlineMindMailCard = InlineMindMailReadCard | InlineMindMailDraftCard;
 
 export interface MindMailMessage {
   id: string;

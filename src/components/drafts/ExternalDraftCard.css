@@ -365,6 +365,52 @@
   color: var(--edc-ink);
 }
 
+.ext-draft-card__email-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--edc-well);
+  box-shadow: inset 0 0 0 1px var(--ch-line, hsl(var(--mn-ink, 0 0% 93.5%) / 0.08));
+}
+
+.ext-draft-card__email-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid hsl(var(--mn-ink, 0 0% 93.5%) / 0.08);
+  font-size: 12.5px;
+}
+
+.ext-draft-card__email-meta > div {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+  gap: 8px;
+  align-items: baseline;
+}
+
+.ext-draft-card__email-label {
+  color: var(--edc-faint);
+  font-size: 11.5px;
+}
+
+.ext-draft-card__email-val {
+  color: var(--edc-soft);
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 12px;
+  word-break: break-word;
+}
+
+.ext-draft-card__email-body {
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: var(--edc-ink);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
 @media (prefers-reduced-motion: no-preference) {
   .ext-draft-card__editor,
   .ext-draft-card__payload {

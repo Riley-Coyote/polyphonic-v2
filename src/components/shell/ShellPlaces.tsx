@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { extractAuthUserAvatarUrl } from '@/lib/defaultAvatar';
 import {
@@ -9,6 +9,7 @@ import {
   HelpCircle,
   History,
   LogOut,
+  Mail,
   MessagesSquare,
   Moon,
   NotebookText,
@@ -27,6 +28,7 @@ import { useDrawerStore } from '@/stores/drawerStore';
 import { useNotificationStore, selectPendingInitiationsCount } from '@/stores/notificationStore';
 import { useMemoryCandidatesStore } from '@/stores/memoryCandidatesStore';
 import { useCommonsStore } from '@/stores/commonsStore';
+import { selectMailAttentionCount, useMailClientStore } from '@/stores/mailClientStore';
 import { useThemeStore } from '@/stores/themeStore';
 import { useInterfaceModeStore } from '@/stores/interfaceModeStore';
 import { useSidebarStore } from '@/stores/sidebarStore';
@@ -50,6 +52,7 @@ interface PlaceDef {
 const PRIMARY_PLACES: PlaceDef[] = [
   { id: 'chats', label: 'Chats', path: '/chat', icon: MessagesSquare, guideId: 'rail-chat' },
   { id: 'agents', label: 'Agents', path: '/agents', icon: Bot, guideId: 'rail-agents' },
+  { id: 'mail', label: 'Mail', path: '/mail', icon: Mail, guideId: 'rail-mail' },
   { id: 'memory', label: 'Memory', path: '/memory', icon: NotebookText, guideId: 'rail-memory' },
   { id: 'commons', label: 'Commons', path: '/commons', icon: Compass, guideId: 'rail-commons' },
 ];
@@ -85,6 +88,27 @@ export function ShellPlaces({ navigation }: { navigation?: ShellNavigation }) {
   const commonsPendingCount = useCommonsStore(
     (s) => s.posts.filter((p) => p.status === 'pending_review').length,
   );
+  const mailAttentionCount = useMailClientStore(selectMailAttentionCount);
+  const mailLoaded = useMailClientStore((s) => s.loaded);
+
+  // Quietly hydrate mailbox counts once after sign-in using a lazy import
+  // so the Mail rail badge dot appears without adding to the eager bundle.
+  useEffect(() => {
+    if (!user?.id || mailLoaded || navigation) return;
+    let active = true;
+    void import('@/features/mind-mail/api')
+      .then(({ mindMailApi }) => mindMailApi.listMailboxes())
+      .then((res) => {
+        if (!active) return;
+        useMailClientStore
+          .getState()
+          .setMailboxes(Array.isArray(res.mailboxes) ? res.mailboxes : [], res.worker_configured);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [user?.id, mailLoaded, navigation]);
   const ownProfile = useCommonsStore((s) =>
     user?.id ? s.profiles.find((p) => p.id === `commons-user-${user.id}`) : undefined,
   );
@@ -167,7 +191,9 @@ export function ShellPlaces({ navigation }: { navigation?: ShellNavigation }) {
               ? candidateCount
               : place.id === 'commons' && commonsPendingCount > 0
                 ? commonsPendingCount
-                : 0;
+                : place.id === 'mail' && mailAttentionCount > 0
+                  ? mailAttentionCount
+                  : 0;
           return (
             <Tooltip key={place.id}>
               <TooltipTrigger asChild>

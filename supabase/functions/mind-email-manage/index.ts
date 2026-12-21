@@ -31,6 +31,8 @@ import {
   createMindMailDraft,
   dispatchMindMailSend,
   editMindMailDraft,
+  generateMindMailComposeWithOpenRouter,
+  generateMindMailDraftWithOpenRouter,
   promoteQuarantinedMessage,
   rejectMindMailDraft,
   type MindMailboxRow,
@@ -38,6 +40,7 @@ import {
   type MindMailMessageRow,
   type MindMailThreadRow,
 } from "../_shared/mind-mail/pipeline.ts";
+import { wrapUntrustedExternal } from "../_shared/untrusted-input.ts";
 import type {
   AllowlistEntryType,
   InboundPolicy,
@@ -256,13 +259,19 @@ Deno.serve(async (req) => {
       if (listErr) return json(req, { error: "Could not load mailboxes" }, 503);
 
       const list = (mailboxes ?? []) as MindMailboxRow[];
-      const { data: pendingMsgs } = list.length > 0
-        ? await admin
-            .from("mind_mail_messages")
-            .select("mailbox_id, direction, status")
-            .eq("user_id", userId)
-            .in("status", ["draft", "approved", "quarantined"])
-        : { data: [] };
+      const [{ data: allThreads }, { data: pendingMsgs }] = list.length > 0
+        ? await Promise.all([
+            admin
+              .from("mind_mail_threads")
+              .select("mailbox_id, has_received, has_sent, has_pending_draft, has_quarantined, is_archived, is_read, is_starred")
+              .eq("user_id", userId),
+            admin
+              .from("mind_mail_messages")
+              .select("mailbox_id, direction, status")
+              .eq("user_id", userId)
+              .in("status", ["draft", "approved", "quarantined"]),
+          ])
+        : [{ data: [] }, { data: [] }];
 
       const draftMap = new Map<string, number>();
       const quarantineMap = new Map<string, number>();
@@ -275,12 +284,51 @@ Deno.serve(async (req) => {
         }
       }
 
+      const inboxMap = new Map<string, number>();
+      const unreadMap = new Map<string, number>();
+      const sentMap = new Map<string, number>();
+      const starredMap = new Map<string, number>();
+      const archiveMap = new Map<string, number>();
+
+      for (const t of (allThreads ?? []) as Array<{
+        mailbox_id: string;
+        has_received?: boolean;
+        has_sent?: boolean;
+        has_pending_draft?: boolean;
+        has_quarantined?: boolean;
+        is_archived?: boolean;
+        is_read?: boolean;
+        is_starred?: boolean;
+      }>) {
+        if (t.is_archived) {
+          archiveMap.set(t.mailbox_id, (archiveMap.get(t.mailbox_id) ?? 0) + 1);
+        } else {
+          if (t.has_received) {
+            inboxMap.set(t.mailbox_id, (inboxMap.get(t.mailbox_id) ?? 0) + 1);
+            if (t.is_read === false) {
+              unreadMap.set(t.mailbox_id, (unreadMap.get(t.mailbox_id) ?? 0) + 1);
+            }
+          }
+          if (t.has_sent) {
+            sentMap.set(t.mailbox_id, (sentMap.get(t.mailbox_id) ?? 0) + 1);
+          }
+        }
+        if (t.is_starred) {
+          starredMap.set(t.mailbox_id, (starredMap.get(t.mailbox_id) ?? 0) + 1);
+        }
+      }
+
       return json(req, {
         ok: true,
         mailboxes: list.map((mb) => ({
           ...mb,
           pending_drafts: draftMap.get(mb.id) ?? 0,
           quarantined_count: quarantineMap.get(mb.id) ?? 0,
+          inbox_count: inboxMap.get(mb.id) ?? 0,
+          unread_count: unreadMap.get(mb.id) ?? 0,
+          sent_count: sentMap.get(mb.id) ?? 0,
+          starred_count: starredMap.get(mb.id) ?? 0,
+          archived_count: archiveMap.get(mb.id) ?? 0,
         })),
         worker_configured: workerConfigured,
       });
@@ -798,6 +846,296 @@ Deno.serve(async (req) => {
         ok: true,
         synced_count: Array.isArray(acked) ? acked.length : 0,
       });
+    }
+
+    // 18. Unified cross-mailbox thread browser (`All Inboxes`, `Needs Approval`, `Starred`, `Archive`, search)
+    if (action === "list_all_threads") {
+      const mailboxIdFilter = typeof body?.mailbox_id === "string" && body.mailbox_id.trim()
+        ? assertUuid(body.mailbox_id)
+        : null;
+      const rawView = typeof body?.view === "string" ? body.view.trim().toLowerCase() : "inbox";
+      const validViews = new Set(["inbox", "drafts", "starred", "quarantined", "sent", "archive", "all"]);
+      const view = validViews.has(rawView) ? rawView : "inbox";
+      const search = typeof body?.search === "string" ? body.search.trim().toLowerCase().slice(0, 120) : "";
+      const unreadOnly = body?.unread_only === true;
+      const rawLimit = typeof body?.limit === "number" && Number.isFinite(body.limit) ? body.limit : 60;
+      const limit = Math.max(1, Math.min(120, Math.round(rawLimit)));
+
+      const { data: mbRows } = await admin
+        .from("mind_mailboxes")
+        .select("*")
+        .eq("user_id", userId)
+        .neq("status", "released");
+      const mailboxById = new Map<string, MindMailboxRow>();
+      for (const mb of (mbRows ?? []) as MindMailboxRow[]) {
+        mailboxById.set(mb.id, mb);
+      }
+
+      let query = admin
+        .from("mind_mail_threads")
+        .select("*")
+        .eq("user_id", userId);
+
+      if (mailboxIdFilter) {
+        query = query.eq("mailbox_id", mailboxIdFilter);
+      }
+
+      if (view === "archive") {
+        query = query.eq("is_archived", true);
+      } else if (view === "starred") {
+        query = query.eq("is_starred", true);
+      } else {
+        query = query.eq("is_archived", false);
+        if (view === "inbox") query = query.eq("has_received", true);
+        else if (view === "drafts") query = query.eq("has_pending_draft", true);
+        else if (view === "quarantined") query = query.eq("has_quarantined", true);
+        else if (view === "sent") query = query.eq("has_sent", true);
+      }
+
+      if (unreadOnly) {
+        query = query.eq("is_read", false);
+      }
+
+      const { data: threadsData, error: thErr } = await query
+        .order("last_message_at", { ascending: false })
+        .limit(search ? Math.min(200, limit * 3) : limit);
+      if (thErr) return json(req, { error: "Could not load threads" }, 503);
+
+      const threads = (threadsData ?? []) as MindMailThreadRow[];
+      const threadIds = threads.map((t) => t.id);
+
+      const latestByThread = new Map<string, MindMailMessageRow>();
+      const attachmentsByThread = new Map<string, number>();
+
+      if (threadIds.length > 0) {
+        const { data: msgRows } = await admin
+          .from("mind_mail_messages")
+          .select("id, thread_id, direction, status, envelope_from, header_from_name, header_to, subject, text_body, attachment_refs, is_forwarded_capture, created_at")
+          .eq("user_id", userId)
+          .in("thread_id", threadIds)
+          .order("created_at", { ascending: false });
+
+        for (const msg of (msgRows ?? []) as MindMailMessageRow[]) {
+          if (!latestByThread.has(msg.thread_id)) {
+            latestByThread.set(msg.thread_id, msg);
+          }
+          const attCount = Array.isArray(msg.attachment_refs) ? msg.attachment_refs.length : 0;
+          if (attCount > 0) {
+            attachmentsByThread.set(msg.thread_id, (attachmentsByThread.get(msg.thread_id) ?? 0) + attCount);
+          }
+        }
+      }
+
+      let hydrated = threads.map((thread) => {
+        const latest = latestByThread.get(thread.id);
+        const mb = mailboxById.get(thread.mailbox_id);
+        return {
+          ...thread,
+          is_read: thread.is_read ?? true,
+          is_starred: thread.is_starred ?? false,
+          preview: latest?.text_body ? latest.text_body.slice(0, 180).replace(/\s+/g, " ").trim() : "",
+          latest_sender: latest?.header_from_name || latest?.envelope_from || thread.participant_emails[0] || "",
+          latest_status: latest?.status ?? null,
+          attachments_count: attachmentsByThread.get(thread.id) ?? 0,
+          mailbox_email: mb ? `${mb.local_part}@${mb.domain}` : null,
+          mailbox_display_name: mb?.display_name ?? null,
+        };
+      });
+
+      if (search) {
+        hydrated = hydrated.filter((t) => {
+          const hay = [
+            t.subject,
+            t.latest_sender,
+            t.preview,
+            t.mailbox_email ?? "",
+            t.mailbox_display_name ?? "",
+            ...(t.participant_emails ?? []),
+          ]
+            .join(" ")
+            .toLowerCase();
+          return hay.includes(search);
+        }).slice(0, limit);
+      }
+
+      return json(req, { ok: true, threads: hydrated });
+    }
+
+    // 19. Update thread client flags (`is_read`, `is_starred`, `is_archived`)
+    if (action === "set_thread_flags") {
+      const threadId = assertUuid(body?.thread_id);
+      const patch: Record<string, unknown> = { updated_at: new Date().toISOString() };
+      if (typeof body?.is_read === "boolean") patch.is_read = body.is_read;
+      if (typeof body?.is_starred === "boolean") patch.is_starred = body.is_starred;
+      if (typeof body?.is_archived === "boolean") patch.is_archived = body.is_archived;
+
+      if (Object.keys(patch).length <= 1) {
+        return json(req, { error: "Provide at least one flag to update" }, 400);
+      }
+
+      const { data: updated, error: updErr } = await admin
+        .from("mind_mail_threads")
+        .update(patch)
+        .eq("id", threadId)
+        .eq("user_id", userId)
+        .select("*")
+        .maybeSingle();
+
+      if (updErr) return json(req, { error: "Could not update thread flags" }, 503);
+      if (!updated) return json(req, { error: "Thread not found" }, 404);
+      return json(req, { ok: true, thread: updated });
+    }
+
+    // 20. Secure owner-only attachment pickup from private R2 via Cloudflare Worker
+    if (action === "get_attachment") {
+      const messageId = assertUuid(body?.message_id);
+      const r2Key = typeof body?.r2_key === "string" ? body.r2_key.trim() : "";
+      if (!r2Key) return json(req, { error: "r2_key is required" }, 400);
+
+      const { data: msgRow, error: msgErr } = await admin
+        .from("mind_mail_messages")
+        .select("id, attachment_refs")
+        .eq("id", messageId)
+        .eq("user_id", userId)
+        .maybeSingle();
+
+      if (msgErr || !msgRow) return json(req, { error: "Message not found" }, 404);
+      const refs = Array.isArray((msgRow as { attachment_refs?: unknown[] }).attachment_refs)
+        ? ((msgRow as { attachment_refs: Array<{ r2_key?: string; filename?: string; mime_type?: string }> }).attachment_refs)
+        : [];
+      const matched = refs.find((r) => r?.r2_key === r2Key);
+      if (!matched) return json(req, { error: "Attachment not found on message" }, 404);
+
+      const workerUrl = (Deno.env.get("MIND_MAIL_WORKER_URL") ?? "").replace(/\/+$/, "");
+      const sendSecret = (Deno.env.get("MIND_MAIL_SEND_SECRET") ?? "").trim();
+      if (!workerUrl || !sendSecret) {
+        return json(req, { error: "Attachment storage is not configured" }, 503);
+      }
+
+      const encodedKey = r2Key.split("/").map((seg) => encodeURIComponent(seg)).join("/");
+      const resp = await fetch(`${workerUrl}/v1/attachments/${encodedKey}`, {
+        method: "GET",
+        headers: { "X-Mail-Secret": sendSecret },
+      });
+      if (!resp.ok) {
+        return json(req, { error: "Could not retrieve attachment" }, resp.status === 404 ? 404 : 502);
+      }
+
+      const buf = new Uint8Array(await resp.arrayBuffer());
+      if (buf.byteLength > 10 * 1024 * 1024) {
+        return json(req, { error: "Attachment exceeds inline preview limit (10 MB)" }, 413);
+      }
+      let binary = "";
+      const chunk = 0x8000;
+      for (let i = 0; i < buf.length; i += chunk) {
+        binary += String.fromCharCode(...buf.subarray(i, i + chunk));
+      }
+      const base64 = btoa(binary);
+
+      return json(req, {
+        ok: true,
+        filename: matched.filename || "attachment.bin",
+        mime_type: matched.mime_type || resp.headers.get("Content-Type") || "application/octet-stream",
+        byte_size: buf.byteLength,
+        base64,
+      });
+    }
+
+    // 21. Ask Mind to draft a reply (in an existing thread) or fresh email (in Compose)
+    if (action === "ai_draft_reply") {
+      const mailboxId = assertUuid(body?.mailbox_id);
+      const instruction = typeof body?.instruction === "string" ? body.instruction.trim().slice(0, 800) : "";
+      const threadId = typeof body?.thread_id === "string" && body.thread_id.trim()
+        ? assertUuid(body.thread_id)
+        : null;
+
+      const { data: mbRow } = await admin
+        .from("mind_mailboxes")
+        .select("*")
+        .eq("id", mailboxId)
+        .eq("user_id", userId)
+        .neq("status", "released")
+        .maybeSingle();
+      if (!mbRow) return json(req, { error: "Mailbox not found" }, 404);
+      const mailbox = mbRow as MindMailboxRow;
+
+      if (threadId) {
+        const [{ data: thRow }, { data: msgRows }] = await Promise.all([
+          admin.from("mind_mail_threads").select("*").eq("id", threadId).eq("user_id", userId).maybeSingle(),
+          admin
+            .from("mind_mail_messages")
+            .select("*")
+            .eq("thread_id", threadId)
+            .eq("user_id", userId)
+            .order("created_at", { ascending: true }),
+        ]);
+        if (!thRow) return json(req, { error: "Thread not found" }, 404);
+        const thread = thRow as MindMailThreadRow;
+        const msgs = (msgRows ?? []) as MindMailMessageRow[];
+        const latestInbound = [...msgs].reverse().find((m) => m.direction === "inbound") ?? msgs[msgs.length - 1];
+        if (!latestInbound) return json(req, { error: "Thread has no messages to reply to" }, 400);
+
+        const wrapped = wrapUntrustedExternal("mind_mail", latestInbound.text_body.slice(0, 6000), {
+          from: latestInbound.envelope_from,
+          subject: latestInbound.subject,
+          message_id: latestInbound.id,
+        });
+        const generated = await generateMindMailDraftWithOpenRouter(db, {
+          mailbox,
+          thread,
+          inboundMessage: latestInbound,
+          wrappedUntrustedBody: wrapped,
+          senderTrustLevel: latestInbound.matched_trust_level ?? "trusted_contact",
+          stewardInstruction: instruction || null,
+        });
+        if (!generated?.textBody) {
+          return json(req, { error: "Could not generate draft right now (check your model API key)." }, 502);
+        }
+
+        const replyTarget = latestInbound.reply_to || latestInbound.envelope_from || thread.participant_emails[0];
+        if (!replyTarget) return json(req, { error: "No valid reply recipient found" }, 400);
+        const refs = Array.from(
+          new Set([
+            ...(latestInbound.references_ids ?? []),
+            ...(latestInbound.rfc_message_id ? [latestInbound.rfc_message_id] : []),
+          ]),
+        );
+
+        const created = await createMindMailDraft(db, {
+          userId,
+          mailbox,
+          to: [replyTarget],
+          subject: generated.subject || thread.subject,
+          textBody: generated.textBody,
+          threadId: thread.id,
+          inReplyTo: latestInbound.rfc_message_id ?? null,
+          referencesIds: refs,
+          hopCount: Math.min(4, (latestInbound.hop_count ?? 0) + 1),
+          untrustedOrigin: false,
+        });
+        return json(req, { ok: true, thread: created.thread, draft: created.draft }, 201);
+      }
+
+      // Blank compose AI draft (returns suggested subject + textBody for the Compose drawer)
+      if (!instruction) {
+        return json(req, { error: "Provide an instruction for what to write" }, 400);
+      }
+      const rawTo = Array.isArray(body?.to)
+        ? body.to.filter((e): e is string => typeof e === "string")
+        : typeof body?.to === "string"
+          ? body.to.split(",").map((s) => s.trim()).filter(Boolean)
+          : [];
+      const subjectHint = typeof body?.subject === "string" ? body.subject : "";
+      const generated = await generateMindMailComposeWithOpenRouter(db, {
+        mailbox,
+        to: rawTo,
+        subject: subjectHint,
+        instruction,
+      });
+      if (!generated?.textBody) {
+        return json(req, { error: "Could not generate draft right now (check your model API key)." }, 502);
+      }
+      return json(req, { ok: true, subject: generated.subject, text_body: generated.textBody });
     }
 
     return json(req, { error: `Unknown action: ${action}` }, 400);

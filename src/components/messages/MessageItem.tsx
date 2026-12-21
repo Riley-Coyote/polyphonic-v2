@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Activity, AlertCircle, BookOpen, Check, Copy, CornerUpLeft, Pencil, RotateCcw, RotateCw, SmilePlus } from 'lucide-react';
 import { useAuthStore } from '@/stores/authStore';
 import { useThreadStore, type Message } from '@/stores/threadStore';
@@ -20,6 +20,9 @@ import ImageCard from '@/components/messages/ImageCard';
 import { MediaGalleryGrid } from '@/components/messages/MediaGalleryGrid';
 import type { MediaLightboxItem } from '@/components/messages/MediaLightbox';
 import SearchCitationsCard, { type Citation } from '@/components/messages/SearchCitationsCard';
+import type { InlineMindMailCard } from '@/features/mind-mail/types';
+
+const LazyInlineMindMailCards = lazy(() => import('@/features/mind-mail/InlineMindMailCard'));
 import CodePreviewCard from '@/components/attachments/CodePreviewCard';
 import ArtifactChip from '@/components/canvas/ArtifactChip';
 import { AgentFace } from '@/components/shell/AgentFace';
@@ -626,10 +629,21 @@ function MessageItemImpl({
         {(() => {
           const md = (msg as any).metadata;
           const cites: Citation[] | undefined = md?.citations;
-          if (Array.isArray(cites) && cites.length > 0) {
-            return <SearchCitationsCard citations={cites} query={md?.search_query} />;
-          }
-          return null;
+          const mailCards: InlineMindMailCard[] | undefined = Array.isArray(md?.mind_mail_cards)
+            ? md.mind_mail_cards
+            : undefined;
+          return (
+            <>
+              {Array.isArray(cites) && cites.length > 0 ? (
+                <SearchCitationsCard citations={cites} query={md?.search_query} />
+              ) : null}
+              {mailCards && mailCards.length > 0 ? (
+                <Suspense fallback={null}>
+                  <LazyInlineMindMailCards cards={mailCards} />
+                </Suspense>
+              ) : null}
+            </>
+          );
         })()}
 
         {attachedArtifacts.map((artifact) => (

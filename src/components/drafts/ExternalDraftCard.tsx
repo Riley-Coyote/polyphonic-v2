@@ -5,7 +5,9 @@ import {
   ChevronDown,
   ChevronRight,
   Loader2,
+  Mail,
   Pencil,
+  Send,
   X,
 } from 'lucide-react';
 import { FunctionsHttpError } from '@supabase/supabase-js';
@@ -72,6 +74,39 @@ function formatActionLabel(actionKind: string): string {
   return actionKind.replace(/[_-]+/g, ' ').trim();
 }
 
+function isMindMailEmailDraft(draft: ExternalDraftCardData): boolean {
+  return draft.provider === 'mind_mail' && draft.action_kind === 'send_email';
+}
+
+function extractEmailDraftFields(payload: Record<string, unknown> | null | undefined): {
+  to: string[];
+  subject: string;
+  body: string;
+  from: string;
+} {
+  const p = payload && typeof payload === 'object' ? payload : {};
+  const rawTo = p.to;
+  const to = Array.isArray(rawTo)
+    ? rawTo.map((v) => String(v ?? '').trim()).filter(Boolean)
+    : typeof rawTo === 'string' && rawTo.trim()
+      ? rawTo.split(/[,\n;]+/).map((v) => v.trim()).filter(Boolean)
+      : [];
+  const subject = typeof p.subject === 'string' ? p.subject : '';
+  const body =
+    typeof p.text_body === 'string'
+      ? p.text_body
+      : typeof p.body === 'string'
+        ? p.body
+        : '';
+  const from =
+    typeof p.from === 'string'
+      ? p.from
+      : typeof p.mailbox_email === 'string'
+        ? p.mailbox_email
+        : '';
+  return { to, subject, body, from };
+}
+
 async function invokeDraftAction(body: Record<string, unknown>): Promise<ExternalDraftCardData> {
   const { data, error } = await supabase.functions.invoke('ext-draft-action', { body });
   if (error) {
@@ -115,6 +150,10 @@ export default function ExternalDraftCard({
   const [editPayloadText, setEditPayloadText] = useState(() =>
     JSON.stringify(draft.payload ?? {}, null, 2),
   );
+  const initialEmail = extractEmailDraftFields(draft.payload);
+  const [editEmailTo, setEditEmailTo] = useState(() => initialEmail.to.join(', '));
+  const [editEmailSubject, setEditEmailSubject] = useState(initialEmail.subject);
+  const [editEmailBody, setEditEmailBody] = useState(initialEmail.body);
   const [busyAction, setBusyAction] = useState<'approve' | 'edit' | 'dismiss' | null>(null);
   const [error, setError] = useState<string | null>(null);
   const editVoiceId = useId();
@@ -133,21 +172,35 @@ export default function ExternalDraftCard({
       setEditTitle(draft.title);
       setEditSummary(draft.summary ?? '');
       setEditPayloadText(JSON.stringify(draft.payload ?? {}, null, 2));
+      const syncedEmail = extractEmailDraftFields(draft.payload);
+      setEditEmailTo(syncedEmail.to.join(', '));
+      setEditEmailSubject(syncedEmail.subject);
+      setEditEmailBody(syncedEmail.body);
     } else if (!editing) {
       setEditTitle(draft.title);
       setEditSummary(draft.summary ?? '');
       setEditPayloadText(JSON.stringify(draft.payload ?? {}, null, 2));
+      const syncedEmail = extractEmailDraftFields(draft.payload);
+      setEditEmailTo(syncedEmail.to.join(', '));
+      setEditEmailSubject(syncedEmail.subject);
+      setEditEmailBody(syncedEmail.body);
     }
   }
 
   const isPending = current.status === 'pending';
   const isBusy = busyAction !== null || current.status === 'executing';
+  const isEmailDraft = isMindMailEmailDraft(current);
+  const emailFields = isEmailDraft ? extractEmailDraftFields(current.payload) : null;
 
   const commitUpdated = (next: ExternalDraftCardData) => {
     setCurrent(next);
     setEditTitle(next.title);
     setEditSummary(next.summary ?? '');
     setEditPayloadText(JSON.stringify(next.payload ?? {}, null, 2));
+    const syncedEmail = extractEmailDraftFields(next.payload);
+    setEditEmailTo(syncedEmail.to.join(', '));
+    setEditEmailSubject(syncedEmail.subject);
+    setEditEmailBody(syncedEmail.body);
     onUpdated?.(next);
   };
 
@@ -156,26 +209,61 @@ export default function ExternalDraftCard({
     setEditTitle(current.title);
     setEditSummary(current.summary ?? '');
     setEditPayloadText(JSON.stringify(current.payload ?? {}, null, 2));
+    const syncedEmail = extractEmailDraftFields(current.payload);
+    setEditEmailTo(syncedEmail.to.join(', '));
+    setEditEmailSubject(syncedEmail.subject);
+    setEditEmailBody(syncedEmail.body);
     setEditing(true);
   };
 
   const handleSaveEdit = async () => {
-    const cleanTitle = editTitle.trim();
-    if (!cleanTitle) {
-      setError('Title cannot be empty.');
-      return;
-    }
+    let cleanTitle = editTitle.trim();
+    let cleanSummary: string | null = editSummary.trim() || null;
     let parsedPayload: Record<string, unknown>;
-    try {
-      const raw: unknown = JSON.parse(editPayloadText);
-      if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
-        setError('Payload must be a JSON object.');
+
+    if (isEmailDraft) {
+      const recipients = editEmailTo
+        .split(/[,\n;]+/)
+        .map((v) => v.trim())
+        .filter(Boolean);
+      const cleanSubject = editEmailSubject.trim();
+      const cleanBody = editEmailBody.trim();
+      if (recipients.length === 0) {
+        setError('Add at least one recipient email address.');
         return;
       }
-      parsedPayload = raw as Record<string, unknown>;
-    } catch {
-      setError('Payload contains invalid JSON.');
-      return;
+      if (!cleanSubject) {
+        setError('Subject cannot be empty.');
+        return;
+      }
+      if (!cleanBody) {
+        setError('Message body cannot be empty.');
+        return;
+      }
+      cleanTitle = cleanSubject;
+      cleanSummary = `To ${recipients.join(', ')}`;
+      parsedPayload = {
+        ...(current.payload ?? {}),
+        to: recipients,
+        subject: cleanSubject,
+        text_body: cleanBody,
+      };
+    } else {
+      if (!cleanTitle) {
+        setError('Title cannot be empty.');
+        return;
+      }
+      try {
+        const raw: unknown = JSON.parse(editPayloadText);
+        if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+          setError('Payload must be a JSON object.');
+          return;
+        }
+        parsedPayload = raw as Record<string, unknown>;
+      } catch {
+        setError('Payload contains invalid JSON.');
+        return;
+      }
     }
 
     setBusyAction('edit');
@@ -184,7 +272,7 @@ export default function ExternalDraftCard({
       const next = onEditSave
         ? await onEditSave(current.id, {
             title: cleanTitle,
-            summary: editSummary.trim() || null,
+            summary: cleanSummary,
             payload: parsedPayload,
           })
         : await invokeDraftAction({
@@ -192,7 +280,7 @@ export default function ExternalDraftCard({
             draft_id: current.id,
             version_hash: current.version_hash,
             title: cleanTitle,
-            summary: editSummary.trim() || null,
+            summary: cleanSummary,
             payload: parsedPayload,
           });
       commitUpdated(next);
@@ -254,16 +342,21 @@ export default function ExternalDraftCard({
       <header className="ext-draft-card__head">
         <div className="ext-draft-card__meta-wrap">
           <div className="ext-draft-card__eyebrow">
-            <span>{current.provider}</span>
+            {isEmailDraft ? <Mail size={12} aria-hidden="true" /> : null}
+            <span>{isEmailDraft ? 'Mind Mail' : current.provider}</span>
             <span aria-hidden="true">·</span>
-            <span>{formatActionLabel(current.action_kind)}</span>
+            <span>{isEmailDraft ? 'email draft' : formatActionLabel(current.action_kind)}</span>
           </div>
-          <h3 className="ext-draft-card__title">{current.title}</h3>
+          <h3 className="ext-draft-card__title">
+            {isEmailDraft && emailFields?.subject ? emailFields.subject : current.title}
+          </h3>
         </div>
-        <span className="ext-draft-card__status">{formatStatusLabel(current.status)}</span>
+        <span className="ext-draft-card__status">
+          {isEmailDraft && current.status === 'executed' ? 'Sent' : formatStatusLabel(current.status)}
+        </span>
       </header>
 
-      {current.summary && !editing ? (
+      {current.summary && !editing && !isEmailDraft ? (
         <p className="ext-draft-card__summary">{current.summary}</p>
       ) : null}
 
@@ -288,43 +381,102 @@ export default function ExternalDraftCard({
         <div className="ext-draft-card__editor">
           <p id={editVoiceId} className="ext-draft-card__voice ch-consent">
             <span className="ext-draft-card__voice-self">
-              {current.provider} ({formatActionLabel(current.action_kind)})
+              {isEmailDraft ? 'Mind Mail' : `${current.provider} (${formatActionLabel(current.action_kind)})`}
             </span>
             <span className="ext-draft-card__voice-part">re-locks draft version</span>
-            <span className="ext-draft-card__voice-part">executes only after your approval</span>
+            <span className="ext-draft-card__voice-part">sends only after your approval</span>
           </p>
-          <label className="ext-draft-card__field">
-            <span className="ext-draft-card__label">Title</span>
-            <input
-              type="text"
-              className="ext-draft-card__input"
-              aria-describedby={editVoiceId}
-              value={editTitle}
-              maxLength={240}
-              onChange={(e) => setEditTitle(e.target.value)}
-            />
-          </label>
-          <label className="ext-draft-card__field">
-            <span className="ext-draft-card__label">Summary</span>
-            <input
-              type="text"
-              className="ext-draft-card__input"
-              aria-describedby={editVoiceId}
-              value={editSummary}
-              maxLength={1000}
-              onChange={(e) => setEditSummary(e.target.value)}
-            />
-          </label>
-          <label className="ext-draft-card__field">
-            <span className="ext-draft-card__label">Payload (JSON)</span>
-            <textarea
-              className="ext-draft-card__textarea ext-draft-card__textarea--mono"
-              aria-describedby={editVoiceId}
-              rows={6}
-              value={editPayloadText}
-              onChange={(e) => setEditPayloadText(e.target.value)}
-            />
-          </label>
+          {isEmailDraft ? (
+            <>
+              <label className="ext-draft-card__field">
+                <span className="ext-draft-card__label">To</span>
+                <input
+                  type="text"
+                  className="ext-draft-card__input"
+                  aria-describedby={editVoiceId}
+                  value={editEmailTo}
+                  onChange={(e) => setEditEmailTo(e.target.value)}
+                  placeholder="name@example.com"
+                />
+              </label>
+              <label className="ext-draft-card__field">
+                <span className="ext-draft-card__label">Subject</span>
+                <input
+                  type="text"
+                  className="ext-draft-card__input"
+                  aria-describedby={editVoiceId}
+                  value={editEmailSubject}
+                  maxLength={240}
+                  onChange={(e) => setEditEmailSubject(e.target.value)}
+                />
+              </label>
+              <label className="ext-draft-card__field">
+                <span className="ext-draft-card__label">Message</span>
+                <textarea
+                  className="ext-draft-card__textarea"
+                  aria-describedby={editVoiceId}
+                  rows={6}
+                  value={editEmailBody}
+                  onChange={(e) => setEditEmailBody(e.target.value)}
+                />
+              </label>
+            </>
+          ) : (
+            <>
+              <label className="ext-draft-card__field">
+                <span className="ext-draft-card__label">Title</span>
+                <input
+                  type="text"
+                  className="ext-draft-card__input"
+                  aria-describedby={editVoiceId}
+                  value={editTitle}
+                  maxLength={240}
+                  onChange={(e) => setEditTitle(e.target.value)}
+                />
+              </label>
+              <label className="ext-draft-card__field">
+                <span className="ext-draft-card__label">Summary</span>
+                <input
+                  type="text"
+                  className="ext-draft-card__input"
+                  aria-describedby={editVoiceId}
+                  value={editSummary}
+                  maxLength={1000}
+                  onChange={(e) => setEditSummary(e.target.value)}
+                />
+              </label>
+              <label className="ext-draft-card__field">
+                <span className="ext-draft-card__label">Payload (JSON)</span>
+                <textarea
+                  className="ext-draft-card__textarea ext-draft-card__textarea--mono"
+                  aria-describedby={editVoiceId}
+                  rows={6}
+                  value={editPayloadText}
+                  onChange={(e) => setEditPayloadText(e.target.value)}
+                />
+              </label>
+            </>
+          )}
+        </div>
+      ) : isEmailDraft && emailFields ? (
+        <div className="ext-draft-card__email-preview" data-testid="external-draft-email-preview">
+          <div className="ext-draft-card__email-meta">
+            {emailFields.from ? (
+              <div>
+                <span className="ext-draft-card__email-label">From</span>
+                <span className="ext-draft-card__email-val">{emailFields.from}</span>
+              </div>
+            ) : null}
+            {emailFields.to.length > 0 ? (
+              <div>
+                <span className="ext-draft-card__email-label">To</span>
+                <span className="ext-draft-card__email-val">{emailFields.to.join(', ')}</span>
+              </div>
+            ) : null}
+          </div>
+          {emailFields.body ? (
+            <div className="ext-draft-card__email-body">{emailFields.body}</div>
+          ) : null}
         </div>
       ) : (
         <>
@@ -409,10 +561,20 @@ export default function ExternalDraftCard({
                 >
                   {busyAction === 'approve' ? (
                     <Loader2 size={13} className="animate-spin" aria-hidden="true" />
+                  ) : isEmailDraft ? (
+                    <Send size={13} aria-hidden="true" />
                   ) : (
                     <Check size={13} aria-hidden="true" />
                   )}
-                  <span>{busyAction === 'approve' ? 'Executing…' : 'Approve & Execute'}</span>
+                  <span>
+                    {busyAction === 'approve'
+                      ? isEmailDraft
+                        ? 'Sending…'
+                        : 'Executing…'
+                      : isEmailDraft
+                        ? 'Approve & Send'
+                        : 'Approve & Execute'}
+                  </span>
                 </button>
               </>
             )}

@@ -5,6 +5,7 @@ import { FEATURE_SHELL_PLACES } from '@/features/registry';
 export type ShellPlaceId =
   | 'chats'
   | 'agents'
+  | 'mail'
   | 'memory'
   | 'commons'
   | 'research'
@@ -85,6 +86,9 @@ export function resolveShellPlace(pathname: string): ShellPlaceId {
     || pathname.startsWith('/imessage')
   ) {
     return 'agents';
+  }
+  if (pathname === '/mail' || pathname.startsWith('/mail/')) {
+    return 'mail';
   }
   if (
     pathname.startsWith('/memory')
