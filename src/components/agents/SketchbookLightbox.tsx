@@ -12,7 +12,7 @@ import {
   ZoomOut,
 } from 'lucide-react';
 import { LOOKBOOK_FIVE_COLORS } from '@/lib/identity';
-import { sanitizeSvg } from '@/lib/sanitizeSvg';
+import { sanitizeSvg, svgToSafeDataUrl } from '@/lib/sanitizeSvg';
 import { useThemeStore } from '@/stores/themeStore';
 import '@/styles/sketchbook-lightbox.css';
 
@@ -1186,9 +1186,9 @@ export const SketchbookLightbox: React.FC<SketchbookLightboxProps> = ({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [open, item, onClose, togglePlayPause, triggerReplay, triggerFinish, stepZoom, resetZoom]);
 
-  const sanitizedSvgMarkup = useMemo(() => {
+  const sanitizedSvgDataUrl = useMemo(() => {
     if (!item || item.kind !== 'svg' || !item.svgSource) return '';
-    return sanitizeSvg(item.svgSource);
+    return svgToSafeDataUrl(item.svgSource);
   }, [item]);
 
   if (!open || !item || typeof document === 'undefined') return null;
@@ -1369,15 +1369,19 @@ export const SketchbookLightbox: React.FC<SketchbookLightboxProps> = ({
                   }}
                 />
               )}
-              {item.kind === 'svg' && sanitizedSvgMarkup && (
+              {item.kind === 'svg' && sanitizedSvgDataUrl && (
                 <div
                   className="sb-lb__media-svg"
                   style={{
                     transform: `translate3d(${pan.x}px, ${pan.y}px, 0) scale(${zoom})`,
                   }}
-                  // Strictly sanitized via sanitizeSvg() above
-                  dangerouslySetInnerHTML={{ __html: sanitizedSvgMarkup }}
-                />
+                >
+                  <img
+                    src={sanitizedSvgDataUrl}
+                    alt={item.alt || titleText}
+                    draggable={false}
+                  />
+                </div>
               )}
             </div>
           )}

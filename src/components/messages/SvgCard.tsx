@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { Maximize2, Code2, Eye, ExternalLink } from 'lucide-react';
 import MediaLightbox from './MediaLightbox';
 import CodeBlock from '@/components/rich/CodeBlock';
-import { sanitizeSvg } from '@/lib/sanitizeSvg';
+import { svgToSafeDataUrl } from '@/lib/sanitizeSvg';
 
 interface Props {
   source: string;
@@ -12,15 +12,15 @@ interface Props {
 
 /**
  * Inline SVG renderer used for `create_artifact kind=svg` content embedded
- * directly in a chat message. Renders the SVG inline via sanitised
- * dangerouslySetInnerHTML (single source of truth — no iframe reflow blanks
- * on remount) with a toolbar for source/expand/canvas.
+ * directly in a chat message. Renders the sanitised SVG inside an isolated
+ * scriptless `<img>` (`data:image/svg+xml`) so untrusted artwork can never
+ * execute JavaScript or touch the host DOM, with a toolbar for source/expand/canvas.
  */
 export default function SvgCard({ source, title, onOpenCanvas }: Props) {
   const [open, setOpen] = useState(false);
   const [view, setView] = useState<'preview' | 'code'>('preview');
 
-  const clean = useMemo(() => sanitizeSvg(source), [source]);
+  const safeSvgUrl = useMemo(() => svgToSafeDataUrl(source), [source]);
 
   const stop = (e: React.MouseEvent) => e.stopPropagation();
 
@@ -58,8 +58,9 @@ export default function SvgCard({ source, title, onOpenCanvas }: Props) {
               setOpen(true);
             }
           }}
-          dangerouslySetInnerHTML={{ __html: clean }}
-        />
+        >
+          {safeSvgUrl && <img src={safeSvgUrl} alt={title || 'SVG preview'} draggable={false} />}
+        </div>
       ) : (
         <div className="svg-card-code" onClick={stop}><CodeBlock lang="xml" source={source} /></div>
       )}

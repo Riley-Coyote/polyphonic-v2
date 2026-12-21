@@ -9,6 +9,12 @@ export interface AgentScope {
 
 export const NON_SUBSTRATE_AGENT_IDS = new Set(["observer", "guardian"]);
 
+export const SAFE_AGENT_ID_RE = /^[a-zA-Z0-9_-]{1,64}$/;
+
+export function isSafeAgentId(value: unknown): value is string {
+  return typeof value === "string" && SAFE_AGENT_ID_RE.test(value.trim());
+}
+
 export function normalizeAgentId(value: unknown): string {
   return typeof value === "string" && value.trim() ? value.trim() : "luca";
 }
@@ -116,7 +122,7 @@ export async function filterValidAgentScopes(
       userId: scope.userId,
       agentId: normalizeAgentId(scope.agentId),
     }))
-    .filter((scope) => scope.userId && isSubstrateAgentId(scope.agentId));
+    .filter((scope) => scope.userId && isSafeAgentId(scope.agentId) && isSubstrateAgentId(scope.agentId));
 
   const lucaScopes = normalized.filter((scope) => scope.agentId === "luca");
   const customScopes = normalized.filter((scope) => scope.agentId !== "luca");

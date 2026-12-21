@@ -93,9 +93,11 @@ describe('agent-scoped autonomy runtime', () => {
     const candidateAutoCommit = readRepoFile('supabase/migrations/20260628002851_a6cb05f4-acb3-4939-be83-6e3a783c35c1.sql');
 
     expect(gate).toContain('processName: string,\n  agentId = "luca"');
+    expect(gate).toContain('isSafeAgentId(scopedAgentId)');
     expect(gate).toContain('.eq("agent_id", scopedAgentId)');
+    expect(gate).toContain('.eq("primary_agent_id", scopedAgentId)');
     expect(gate).toContain('agent_id: scopedAgentId');
-    expect(gate).toContain('primary_agent_id.eq');
+    expect(gate).not.toContain('.or(');
     expect(consolidate).toContain('.from("activity_events")');
     expect(consolidate).toContain('.eq("agent_id", agentId)');
     expect(consolidate).toContain('.eq("metadata->>process", "mnemos-consolidate")');
@@ -152,13 +154,17 @@ describe('agent-scoped autonomy runtime', () => {
     const hypomnemaGate = readRepoFile('supabase/functions/hypomnema-gate/index.ts');
     const hypomnemaWrite = readRepoFile('supabase/functions/_shared/hypomnema/write.ts');
 
-    expect(emotional).toContain('.or(`agent_id.eq.${agent_id},primary_agent_id.eq.${agent_id}`)');
+    expect(emotional).toContain('isSafeAgentId(agent_id)');
+    expect(emotional).toContain('.eq("primary_agent_id", agent_id)');
     expect(emotional).toContain('.in("thread_id", recentThreadIds)');
     expect(emotional).toContain('.eq("agent_id", agent_id)');
+    expect(emotional).not.toContain('.or(');
 
+    expect(journal).toContain('isSafeAgentId(agentId)');
     expect(journal).toContain('.eq("id", conversation_id)');
     expect(journal).toContain('.eq("user_id", user_id)');
-    expect(journal).toContain('.or(`agent_id.eq.${agentId},primary_agent_id.eq.${agentId}`)');
+    expect(journal).toContain('.eq("primary_agent_id", agentId)');
+    expect(journal).not.toContain('.or(');
 
     expect(chat).toContain(".from('thought_initiations')");
     expect(chat).toContain(".eq('agent_id', activeAgentId)");

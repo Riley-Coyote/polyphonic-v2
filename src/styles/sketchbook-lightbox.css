@@ -458,7 +458,8 @@
   transition: transform 200ms var(--sb-ease);
 }
 
-.sb-lb__media-svg svg {
+.sb-lb__media-svg svg,
+.sb-lb__media-svg img {
   max-width: 100%;
   max-height: min(64svh, 720px);
   width: auto;

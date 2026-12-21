@@ -2,6 +2,7 @@
 // Accepts a partial agent config, validates env transitions, and upserts the row.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import { getCorsHeaders } from "../_shared/cors.ts";
+import { isSafeAgentId } from "../_shared/agent-scope.ts";
 import { ensureCanCreateCustomAgent } from "../_shared/custom-agent-entitlements.ts";
 import {
   DEFAULT_MODEL_MIND_TOOLS,
@@ -95,6 +96,12 @@ Deno.serve(async (req) => {
       return jsonResponse({ error: "Field 'id' (agent id) is required" }, 400);
     }
     const agentId = body.id.trim();
+    if (!isSafeAgentId(agentId)) {
+      return jsonResponse(
+        { error: "Agent id may only contain letters, numbers, hyphens, and underscores (max 64 chars)" },
+        400,
+      );
+    }
     const creatingReservedAgent = RESERVED_AGENT_IDS.has(agentId);
 
     if (body.name !== undefined && typeof body.name !== "string") {

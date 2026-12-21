@@ -4,7 +4,7 @@ import { generateAutonomous, normalizeAutonomousContent } from "../_shared/auton
 import { getCorsHeaders, handleCorsPreflightIfNeeded } from "../_shared/cors.ts";
 import { resolveRoleModel } from "../_shared/model-backend.ts";
 import { logActivity } from "../_shared/activity-log.ts";
-import { isSubstrateAgentId, normalizeAgentId, nonSubstrateResponse } from "../_shared/agent-scope.ts";
+import { isSafeAgentId, isSubstrateAgentId, normalizeAgentId, nonSubstrateResponse } from "../_shared/agent-scope.ts";
 
 serve(async (req) => {
   const preflightResponse = handleCorsPreflightIfNeeded(req);
@@ -14,6 +14,13 @@ serve(async (req) => {
     const body = await req.json();
     const { conversation_id, trigger_type = "periodic" } = body;
     const requestedAgentId = normalizeAgentId(body.agent_id);
+
+    if (!isSafeAgentId(requestedAgentId)) {
+      return new Response(JSON.stringify({ error: "Invalid agent_id format" }), {
+        status: 400,
+        headers: { ...getCorsHeaders(req), "Content-Type": "application/json" },
+      });
+    }
 
     if (!isSubstrateAgentId(requestedAgentId)) {
       return nonSubstrateResponse(requestedAgentId, "journal-write", getCorsHeaders(req));
@@ -104,6 +111,12 @@ serve(async (req) => {
     }
 
     const agentId = (agentConfig.id as string) || requestedAgentId;
+    if (!isSafeAgentId(agentId)) {
+      return new Response(JSON.stringify({ error: "Invalid agent_id format" }), {
+        status: 400,
+        headers: { ...getCorsHeaders(req), "Content-Type": "application/json" },
+      });
+    }
     const agentName = (agentConfig.name as string | null) || agentId;
 
     // Validate conversation_id (thread_id) belongs to this user and this agent before
@@ -113,12 +126,14 @@ serve(async (req) => {
     if (conversation_id) {
       const { data: convCheck } = await supabase
         .from("threads")
-        .select("id")
+        .select("id, agent_id, primary_agent_id")
         .eq("id", conversation_id)
         .eq("user_id", user_id)
-        .or(`agent_id.eq.${agentId},primary_agent_id.eq.${agentId}`)
         .maybeSingle();
-      validConversationId = convCheck ? conversation_id : null;
+      validConversationId =
+        convCheck && (convCheck.agent_id === agentId || convCheck.primary_agent_id === agentId)
+          ? conversation_id
+          : null;
     }
     const sourceContext: Record<string, unknown> = {
       type: "journal_write",
@@ -271,36 +286,54 @@ serve(async (req) => {
     if (trigger_type === "post_conversation" && validConversationId) {
       const { data: msgs } = await supabase
         .from("messages")
-        .select("role, content, created_at")
+        .select("role, content, agent, created_at")
         .eq("user_id", user_id)
         .eq("thread_id", validConversationId)
-        .or(`agent.is.null,agent.eq.${agentId},role.eq.user`)
         .order("created_at", { ascending: true })
-        .limit(50);
-      recentMessages = msgs || [];
+        .limit(200);
+      recentMessages = (msgs || [])
+        .filter((m: any) => m.role === "user" || m.agent == null || m.agent === agentId)
+        .slice(0, 50);
     } else {
-      // Periodic: get messages from last 24 hours across all threads
+      // Periodic: get messages from last 24 hours across this agent's threads
       const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
-      const { data: recentThreads } = await supabase
-        .from("threads")
-        .select("id")
-        .eq("user_id", user_id)
-        .or(`agent_id.eq.${agentId},primary_agent_id.eq.${agentId}`)
-        .gte("updated_at", since)
-        .order("updated_at", { ascending: false })
-        .limit(5);
+      const [{ data: threadsByAgent }, { data: threadsByPrimary }] = await Promise.all([
+        supabase
+          .from("threads")
+          .select("id, updated_at")
+          .eq("user_id", user_id)
+          .eq("agent_id", agentId)
+          .gte("updated_at", since)
+          .order("updated_at", { ascending: false })
+          .limit(5),
+        supabase
+          .from("threads")
+          .select("id, updated_at")
+          .eq("user_id", user_id)
+          .eq("primary_agent_id", agentId)
+          .gte("updated_at", since)
+          .order("updated_at", { ascending: false })
+          .limit(5),
+      ]);
 
-      if (recentThreads && recentThreads.length > 0) {
+      const recentThreads = [...new Map(
+        [...(threadsByAgent || []), ...(threadsByPrimary || [])]
+          .sort((a: any, b: any) => String(b.updated_at || "").localeCompare(String(a.updated_at || "")))
+          .map((t: any) => [t.id, t]),
+      ).values()].slice(0, 5);
+
+      if (recentThreads.length > 0) {
         const threadIds = recentThreads.map((c: any) => c.id);
         const { data: msgs } = await supabase
           .from("messages")
-          .select("role, content, created_at, thread_id")
+          .select("role, content, agent, created_at, thread_id")
           .eq("user_id", user_id)
           .in("thread_id", threadIds)
-          .or(`agent.is.null,agent.eq.${agentId},role.eq.user`)
           .order("created_at", { ascending: true })
-          .limit(100);
-        recentMessages = msgs || [];
+          .limit(250);
+        recentMessages = (msgs || [])
+          .filter((m: any) => m.role === "user" || m.agent == null || m.agent === agentId)
+          .slice(0, 100);
       }
     }
 

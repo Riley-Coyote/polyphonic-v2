@@ -14254,7 +14254,8 @@ a.luca-download-trigger {
 }
 .svg-card-actions { display: inline-flex; align-items: center; gap: 2px; }
 .svg-card-frame { width: 100%; background: transparent; padding: 0; display: block; overflow: hidden; cursor: zoom-in; }
-.svg-card-frame > svg { display: block; width: 100%; height: auto; max-height: 70vh; }
+.svg-card-frame > svg,
+.svg-card-frame > img { display: block; width: 100%; height: auto; max-height: 70vh; }
 
 .svg-card-code { max-height: 320px; overflow: auto; background: var(--floor); }
 
@@ -14326,7 +14327,8 @@ a.luca-download-trigger {
   display: flex; align-items: center; justify-content: center;
   overflow: hidden;
 }
-.media-lightbox-svg > svg { display: block; width: 100%; height: auto; max-height: calc(85vh - 48px); }
+.media-lightbox-svg > svg,
+.media-lightbox-svg > img { display: block; width: 100%; height: auto; max-height: calc(85vh - 48px); }
 
 .media-lightbox-edit {
   position: fixed; left: 50%; transform: translateX(-50%); bottom: 24px;

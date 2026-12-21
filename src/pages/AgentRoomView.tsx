@@ -26,7 +26,7 @@ import {
   type SketchbookBookNavItem,
   type SketchbookLightboxItem,
 } from '@/components/agents/SketchbookLightbox';
-import { sanitizeSvg } from '@/lib/sanitizeSvg';
+import { svgToSafeDataUrl } from '@/lib/sanitizeSvg';
 import { formatClockTime } from '@/lib/formatTime';
 import {
   formatCompactAgo,
@@ -315,11 +315,11 @@ function WorkTile({
   onOpen: (work: AgentWorkItem) => void;
   variant?: 'compact' | 'gallery';
 }) {
-  const sanitizedSvg = useMemo(
-    () => (work.svgSource ? sanitizeSvg(work.svgSource) : ''),
+  const sanitizedSvgUrl = useMemo(
+    () => (work.svgSource ? svgToSafeDataUrl(work.svgSource) : ''),
     [work.svgSource],
   );
-  const hasVisualPlate = Boolean(work.imageUrl || sanitizedSvg);
+  const hasVisualPlate = Boolean(work.imageUrl || sanitizedSvgUrl);
   const isCodeTile = !hasVisualPlate && isCodeLikeWork(work);
   const docPreview = useMemo(
     () => (!hasVisualPlate && !isCodeTile ? extractDocPreview(work.content, work.title) : null),
@@ -362,12 +362,10 @@ function WorkTile({
             className="poly-agent-room__work-img"
             loading="lazy"
           />
-        ) : sanitizedSvg ? (
-          <span
-            className="poly-agent-room__work-svg"
-            dangerouslySetInnerHTML={{ __html: sanitizedSvg }}
-            aria-hidden="true"
-          />
+        ) : sanitizedSvgUrl ? (
+          <span className="poly-agent-room__work-svg" aria-hidden="true">
+            <img src={sanitizedSvgUrl} alt="" loading="lazy" decoding="async" />
+          </span>
         ) : isCodeTile ? (
           <span className="poly-agent-room__code-tile" aria-hidden="true">
             <span className="poly-agent-room__code-tile-lang">

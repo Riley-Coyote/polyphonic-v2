@@ -9,6 +9,7 @@ import {
 } from '../../supabase/functions/_shared/model-minds';
 import { buildCommonsMindSystemPrompt } from '../../supabase/functions/_shared/commons-collab';
 import { sniffStrictMediaMime } from '../../supabase/functions/_shared/messaging-bridge/runtime';
+import { isSafeAgentId } from '../../supabase/functions/_shared/agent-scope';
 
 const readRepo = (relPath: string) => readFileSync(join(process.cwd(), relPath), 'utf8');
 
@@ -229,5 +230,52 @@ describe('Deep security scan hardening (3 criticals + high-value warnings)', () 
     expect(idCardFn).not.toContain('body.phone_number');
     expect(idCardFn).toContain('recentCount ?? 0) >= 3');
     expect(idCardFn).toContain('429');
+  });
+
+  it('Round 3 Criticals & Companion Filter Hardening: eliminates SVG dangerouslySetInnerHTML and all agent_id .or() filter injection', () => {
+    // 3 SVG XSS criticals + sibling SVG preview surfaces never inject raw SVG into the DOM
+    for (const svgSurface of [
+      'src/components/messages/MediaLightbox.tsx',
+      'src/components/agents/SketchbookLightbox.tsx',
+      'src/components/messages/MediaGalleryGrid.tsx',
+      'src/components/messages/SvgCard.tsx',
+      'src/pages/AgentRoomView.tsx',
+    ]) {
+      const src = readRepo(svgSurface);
+      expect(src, `${svgSurface} must not use dangerouslySetInnerHTML`).not.toContain('dangerouslySetInnerHTML');
+      expect(src, `${svgSurface} must render SVG via svgToSafeDataUrl`).toContain('svgToSafeDataUrl');
+    }
+
+    // Strict agent_id format validation blocks all PostgREST filter-delimiter payloads
+    expect(isSafeAgentId('luca')).toBe(true);
+    expect(isSafeAgentId('model-claude-opus')).toBe(true);
+    expect(isSafeAgentId('custom_mind-01')).toBe(true);
+    for (const hostileId of [
+      '',
+      'luca,role.eq.assistant',
+      'luca),id.neq.0',
+      'luca.eq.other',
+      'luca"or"1',
+      'luca;drop',
+      'a'.repeat(65),
+    ]) {
+      expect(isSafeAgentId(hostileId), `must reject ${hostileId}`).toBe(false);
+    }
+
+    // Companion query paths enforce isSafeAgentId and never interpolate agent_id into .or()
+    const saveFn = readRepo('supabase/functions/agent-config-save/index.ts');
+    expect(saveFn).toContain('if (!isSafeAgentId(agentId))');
+
+    for (const fnPath of [
+      'supabase/functions/journal-write/index.ts',
+      'supabase/functions/memory-extract/index.ts',
+      'supabase/functions/_shared/activity-gate.ts',
+      'supabase/functions/anima-emotional-state/index.ts',
+      'supabase/functions/anima-heartbeat/index.ts',
+    ]) {
+      const src = readRepo(fnPath);
+      expect(src, `${fnPath} must enforce isSafeAgentId`).toContain('isSafeAgentId(');
+      expect(src, `${fnPath} must not use raw .or() filter interpolation`).not.toContain('.or(');
+    }
   });
 });

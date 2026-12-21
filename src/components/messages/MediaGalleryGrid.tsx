@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { Download, ImageOff, Maximize2, Play } from 'lucide-react';
-import { sanitizeSvg } from '@/lib/sanitizeSvg';
+import { svgToSafeDataUrl } from '@/lib/sanitizeSvg';
 import MediaLightbox, { type MediaLightboxItem } from './MediaLightbox';
 import VideoPlayer, { formatMediaTime } from './VideoPlayer';
 
@@ -59,8 +59,8 @@ function MediaTile({ item, index, overflowCount, onOpen }: MediaTileProps) {
   const [errored, setErrored] = useState(false);
   const [videoDuration, setVideoDuration] = useState(item.durationHint ?? 0);
 
-  const cleanSvg = useMemo(
-    () => (item.kind === 'svg' && item.svgSource ? sanitizeSvg(item.svgSource) : ''),
+  const cleanSvgUrl = useMemo(
+    () => (item.kind === 'svg' && item.svgSource ? svgToSafeDataUrl(item.svgSource) : ''),
     [item.kind, item.svgSource],
   );
 
@@ -131,12 +131,10 @@ function MediaTile({ item, index, overflowCount, onOpen }: MediaTileProps) {
               </>
             )}
           </>
-        ) : item.kind === 'svg' && cleanSvg ? (
-          <span
-            className="poly-media-tile__svg"
-            aria-hidden="true"
-            dangerouslySetInnerHTML={{ __html: cleanSvg }}
-          />
+        ) : item.kind === 'svg' && cleanSvgUrl ? (
+          <span className="poly-media-tile__svg" aria-hidden="true">
+            <img src={cleanSvgUrl} alt="" loading="lazy" decoding="async" />
+          </span>
         ) : (
           <>
             {!loaded && <span className="poly-media-tile__placeholder" aria-hidden="true" />}

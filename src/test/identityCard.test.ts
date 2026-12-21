@@ -544,12 +544,20 @@ describe('AgentIdentityCard & SketchbookLightbox UI contracts', () => {
       screen.getByText('Tried letting the quiet margin carry the composition.'),
     ).toBeInTheDocument();
 
-    // Ensure unsafe script & inline handler were stripped
+    // Ensure SVG renders inside an isolated scriptless <img> data URL (never injected into DOM)
     const dialog = screen.getByTestId('sketchbook-lightbox');
     expect(dialog.querySelector('script')).toBeNull();
-    const circle = dialog.querySelector('circle');
-    expect(circle).not.toBeNull();
-    expect(circle?.getAttribute('onclick')).toBeNull();
+    expect(dialog.querySelector('.sb-lb__media-svg svg')).toBeNull();
+    expect(dialog.querySelector('.sb-lb__media-svg circle')).toBeNull();
+    const img = dialog.querySelector('.sb-lb__media-svg img') as HTMLImageElement | null;
+    expect(img).not.toBeNull();
+    expect(img?.getAttribute('src')).toMatch(/^data:image\/svg\+xml;charset=utf-8,/);
+    const decodedSvg = decodeURIComponent(
+      (img?.getAttribute('src') ?? '').replace(/^data:image\/svg\+xml;charset=utf-8,/, ''),
+    );
+    expect(decodedSvg).toContain('<circle');
+    expect(decodedSvg).not.toMatch(/<script/i);
+    expect(decodedSvg).not.toMatch(/onclick/i);
 
     // Toggle collapsible right chat slot
     expect(screen.queryByText('Live studio chat panel')).not.toBeInTheDocument();

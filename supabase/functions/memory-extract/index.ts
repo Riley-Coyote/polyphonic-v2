@@ -1,7 +1,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { getCorsHeaders, handleCorsPreflightIfNeeded } from "../_shared/cors.ts";
-import { isSubstrateAgentId, normalizeAgentId, nonSubstrateResponse, resolveScopeAgentId } from "../_shared/agent-scope.ts";
+import { isSafeAgentId, isSubstrateAgentId, normalizeAgentId, nonSubstrateResponse, resolveScopeAgentId } from "../_shared/agent-scope.ts";
 import { withModelRetry } from "../_shared/modelRetry.ts";
 import { resolveRoleModel } from "../_shared/model-backend.ts";
 
@@ -232,6 +232,12 @@ serve(async (req) => {
         requestedAgentId, threadAgentId: agent_id, conversation_id, user_id,
       });
     }
+    if (!isSafeAgentId(agent_id)) {
+      return new Response(JSON.stringify({ error: "Invalid agent_id format" }), {
+        status: 400,
+        headers: { ...getCorsHeaders(req), "Content-Type": "application/json" },
+      });
+    }
     if (!isSubstrateAgentId(agent_id)) {
       return nonSubstrateResponse(agent_id, "memory-extract", getCorsHeaders(req));
     }
@@ -250,14 +256,16 @@ serve(async (req) => {
       .single();
     const jobId = job?.id;
 
-    // Fetch conversation messages
-    const { data: messages, error: msgError } = await supabase
+    // Fetch conversation messages (parameterized query + strict agent ownership filter)
+    const { data: rawMessages, error: msgError } = await supabase
       .from("messages")
-      .select("role, content, created_at")
+      .select("role, content, agent, created_at")
       .eq("user_id", user_id)
       .eq("thread_id", conversation_id)
-      .or(`agent.is.null,agent.eq.${agent_id},role.eq.user`)
       .order("created_at", { ascending: true });
+    const messages = (rawMessages || []).filter(
+      (m: any) => m.role === "user" || m.agent == null || m.agent === agent_id,
+    );
 
     if (msgError || !messages || messages.length < 2) {
       if (jobId)

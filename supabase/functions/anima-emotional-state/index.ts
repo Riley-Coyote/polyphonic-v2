@@ -2,7 +2,7 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { getCorsHeaders, handleCorsPreflightIfNeeded } from "../_shared/cors.ts";
 import { logActivity } from "../_shared/activity-log.ts";
-import { isSubstrateAgentId, normalizeAgentId, nonSubstrateResponse } from "../_shared/agent-scope.ts";
+import { isSafeAgentId, isSubstrateAgentId, normalizeAgentId, nonSubstrateResponse } from "../_shared/agent-scope.ts";
 
 const DIMENSIONS = ["curiosity", "restlessness", "warmth", "clarity", "creative_flow", "isolation"] as const;
 
@@ -53,31 +53,58 @@ serve(async (req) => {
       user_id = claimsData.claims.sub as string;
     }
 
+    if (!isSafeAgentId(agent_id)) {
+      return new Response(JSON.stringify({ error: "Invalid agent_id format" }), {
+        status: 400, headers: { ...getCorsHeaders(req), "Content-Type": "application/json" },
+      });
+    }
     if (!isSubstrateAgentId(agent_id)) {
       return nonSubstrateResponse(agent_id, "anima-emotional-state", getCorsHeaders(req));
     }
 
     const since48h = new Date(Date.now() - 48 * 3600000).toISOString();
-    const { data: recentThreads } = await supabase
-      .from("threads")
-      .select("id")
-      .eq("user_id", user_id)
-      .or(`agent_id.eq.${agent_id},primary_agent_id.eq.${agent_id}`)
-      .gte("updated_at", since48h)
-      .order("updated_at", { ascending: false })
-      .limit(20);
+    const [{ data: threadsByAgent }, { data: threadsByPrimary }] = await Promise.all([
+      supabase
+        .from("threads")
+        .select("id, updated_at")
+        .eq("user_id", user_id)
+        .eq("agent_id", agent_id)
+        .gte("updated_at", since48h)
+        .order("updated_at", { ascending: false })
+        .limit(20),
+      supabase
+        .from("threads")
+        .select("id, updated_at")
+        .eq("user_id", user_id)
+        .eq("primary_agent_id", agent_id)
+        .gte("updated_at", since48h)
+        .order("updated_at", { ascending: false })
+        .limit(20),
+    ]);
 
-    const recentThreadIds = (recentThreads || []).map((thread: { id: string }) => thread.id);
+    const recentThreadIds = [...new Map(
+      [...(threadsByAgent || []), ...(threadsByPrimary || [])]
+        .sort((a: { updated_at?: string }, b: { updated_at?: string }) =>
+          String(b.updated_at || "").localeCompare(String(a.updated_at || "")),
+        )
+        .map((thread: { id: string }) => [thread.id, thread.id]),
+    ).values()].slice(0, 20);
+
     const recentMessagesQuery = recentThreadIds.length > 0
       ? supabase
         .from("messages")
-        .select("role, content, created_at")
+        .select("role, content, agent, created_at")
         .eq("user_id", user_id)
         .in("thread_id", recentThreadIds)
-        .or(`role.eq.user,agent.eq.${agent_id}`)
         .gte("created_at", since48h)
         .order("created_at", { ascending: false })
-        .limit(100)
+        .limit(200)
+        .then(({ data, error }: { data: any[] | null; error: any }) => ({
+          data: (data || [])
+            .filter((m: any) => m.role === "user" || m.agent === agent_id)
+            .slice(0, 100),
+          error,
+        }))
       : Promise.resolve({ data: [] });
 
     // Parallel data fetch

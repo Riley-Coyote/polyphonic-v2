@@ -239,7 +239,8 @@
   background: hsl(var(--mn-surface));
 }
 
-:root[data-luca-shell] .poly-media-tile__svg > svg {
+:root[data-luca-shell] .poly-media-tile__svg > svg,
+:root[data-luca-shell] .poly-media-tile__svg > img {
   display: block;
   max-width: 100%;
   max-height: 100%;
@@ -1769,7 +1770,8 @@
   overflow: hidden;
 }
 
-:root[data-luca-shell] .poly-lightbox__svg > svg {
+:root[data-luca-shell] .poly-lightbox__svg > svg,
+:root[data-luca-shell] .poly-lightbox__svg > img {
   display: block;
   width: 100%;
   height: auto;
@@ -2202,7 +2204,8 @@
   background: hsl(var(--mn-surface));
 }
 
-:root[data-luca-shell] .poly-lightbox__thumb-svg > svg {
+:root[data-luca-shell] .poly-lightbox__thumb-svg > svg,
+:root[data-luca-shell] .poly-lightbox__thumb-svg > img {
   display: block;
   max-width: 100%;
   max-height: 100%;

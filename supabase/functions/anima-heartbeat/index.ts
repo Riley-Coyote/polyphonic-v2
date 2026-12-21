@@ -4,7 +4,7 @@ import { getCorsHeaders, handleCorsPreflightIfNeeded } from "../_shared/cors.ts"
 import { evaluate, logProcessRan } from "../_shared/activity-gate.ts";
 import { logActivity } from "../_shared/activity-log.ts";
 import { maybeInitiate } from "../_shared/initiate-gate.ts";
-import { allowsProactiveAutonomy, isSubstrateAgentId, loadActiveAgentScopes } from "../_shared/agent-scope.ts";
+import { allowsProactiveAutonomy, isSafeAgentId, isSubstrateAgentId, loadActiveAgentScopes } from "../_shared/agent-scope.ts";
 import { runQuietCommonsRhythm } from "../_shared/commons-rhythm.ts";
 
 /**
@@ -118,7 +118,7 @@ async function processUser(
   agentId = "luca",
 ): Promise<UserAction[]> {
   const actions: UserAction[] = [];
-  if (!isSubstrateAgentId(agentId)) return actions;
+  if (!isSafeAgentId(agentId) || !isSubstrateAgentId(agentId)) return actions;
 
   const MAX_ACTIONS = 2;
   const canProactivelyReachOut = await allowsProactiveAutonomy(supabase, userId, agentId);
@@ -298,15 +298,28 @@ async function processUser(
 
   // ─── Priority 4: High curiosity emotional state → explore topics from recent conversations ───
   if (emotional && (emotional.curiosity ?? 0) >= 0.7 && actions.length < MAX_ACTIONS) {
-    // Find a recent conversation topic to explore
-    const { data: recentThread } = await supabase
-      .from("threads")
-      .select("id")
-      .eq("user_id", userId)
-      .or(`agent_id.eq.${agentId},primary_agent_id.eq.${agentId}`)
-      .order("updated_at", { ascending: false })
-      .limit(1)
-      .maybeSingle();
+    // Find a recent conversation topic to explore (parameterized agent_id + primary_agent_id lookup)
+    const [{ data: recentByAgent }, { data: recentByPrimary }] = await Promise.all([
+      supabase
+        .from("threads")
+        .select("id, updated_at")
+        .eq("user_id", userId)
+        .eq("agent_id", agentId)
+        .order("updated_at", { ascending: false })
+        .limit(1)
+        .maybeSingle(),
+      supabase
+        .from("threads")
+        .select("id, updated_at")
+        .eq("user_id", userId)
+        .eq("primary_agent_id", agentId)
+        .order("updated_at", { ascending: false })
+        .limit(1)
+        .maybeSingle(),
+    ]);
+    const recentThread = [recentByAgent, recentByPrimary]
+      .filter((t): t is { id: string; updated_at?: string } => Boolean(t?.id))
+      .sort((a, b) => String(b.updated_at || "").localeCompare(String(a.updated_at || "")))[0] ?? null;
     const { data: recentMsg } = recentThread?.id
       ? await supabase
           .from("messages")

@@ -16,7 +16,7 @@ import {
   Wand2,
   X,
 } from 'lucide-react';
-import { sanitizeSvg } from '@/lib/sanitizeSvg';
+import { svgToSafeDataUrl } from '@/lib/sanitizeSvg';
 import { useShellVersionStore } from '@/stores/shellVersionStore';
 import { useDialogFocus } from '@/hooks/useDialogFocus';
 import VideoPlayer from './VideoPlayer';
@@ -255,12 +255,13 @@ function ClassicMediaLightbox({
 
         <div className="media-lightbox-stage">
           {isSvg && svgSource ? (
-            <div
-              className="media-lightbox-svg"
-              role="img"
-              aria-label={alt || 'SVG preview'}
-              dangerouslySetInnerHTML={{ __html: sanitizeSvg(svgSource) }}
-            />
+            <div className="media-lightbox-svg">
+              <img
+                src={svgToSafeDataUrl(svgSource)}
+                alt={alt || 'SVG preview'}
+                draggable={false}
+              />
+            </div>
           ) : (
             <img src={src} alt={alt || ''} className="media-lightbox-img" />
           )}
@@ -416,13 +417,13 @@ function DesktopMediaLightbox({
     || initialInfoOpen,
   );
 
-  const cleanSvg = useMemo(
-    () => (item.kind === 'svg' && item.svgSource ? sanitizeSvg(item.svgSource) : ''),
+  const cleanSvgUrl = useMemo(
+    () => (item.kind === 'svg' && item.svgSource ? svgToSafeDataUrl(item.svgSource) : ''),
     [item.kind, item.svgSource],
   );
 
-  const thumbSvgs = useMemo(
-    () => list.map((entry) => (entry.kind === 'svg' && entry.svgSource ? sanitizeSvg(entry.svgSource) : '')),
+  const thumbSvgUrls = useMemo(
+    () => list.map((entry) => (entry.kind === 'svg' && entry.svgSource ? svgToSafeDataUrl(entry.svgSource) : '')),
     [list],
   );
 
@@ -895,13 +896,14 @@ function DesktopMediaLightbox({
               onPointerUp={handleMediaPointerUp}
               onPointerCancel={handleMediaPointerUp}
             >
-              {item.kind === 'svg' && cleanSvg ? (
-                <div
-                  className="poly-lightbox__svg"
-                  role="img"
-                  aria-label={item.alt || activeTitle}
-                  dangerouslySetInnerHTML={{ __html: cleanSvg }}
-                />
+              {item.kind === 'svg' && cleanSvgUrl ? (
+                <div className="poly-lightbox__svg">
+                  <img
+                    src={cleanSvgUrl}
+                    alt={item.alt || activeTitle}
+                    draggable={false}
+                  />
+                </div>
               ) : (
                 <img
                   src={item.src}
@@ -1053,12 +1055,10 @@ function DesktopMediaLightbox({
                       <Play size={11} fill="currentColor" strokeWidth={1.6} />
                     </span>
                   </>
-                ) : entry.kind === 'svg' && thumbSvgs[idx] ? (
-                  <span
-                    className="poly-lightbox__thumb-svg"
-                    aria-hidden="true"
-                    dangerouslySetInnerHTML={{ __html: thumbSvgs[idx] }}
-                  />
+                ) : entry.kind === 'svg' && thumbSvgUrls[idx] ? (
+                  <span className="poly-lightbox__thumb-svg" aria-hidden="true">
+                    <img src={thumbSvgUrls[idx]} alt="" loading="lazy" decoding="async" />
+                  </span>
                 ) : (
                   <img src={entry.src} alt="" loading="lazy" decoding="async" />
                 )}

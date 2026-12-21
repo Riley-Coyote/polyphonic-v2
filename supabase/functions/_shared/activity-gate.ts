@@ -10,7 +10,7 @@
  */
 
 import { SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { isSubstrateAgentId, normalizeAgentId } from "./agent-scope.ts";
+import { isSafeAgentId, isSubstrateAgentId, normalizeAgentId } from "./agent-scope.ts";
 
 export interface GateResult {
   shouldRun: boolean;
@@ -166,6 +166,13 @@ export async function evaluate(
   agentId = "luca",
 ): Promise<GateResult> {
   const scopedAgentId = normalizeAgentId(agentId);
+  if (!isSafeAgentId(scopedAgentId)) {
+    return {
+      shouldRun: false,
+      reason: "invalid_agent_id",
+      urgency: 0,
+    };
+  }
   if (!isSubstrateAgentId(scopedAgentId)) {
     return {
       shouldRun: false,
@@ -190,7 +197,8 @@ export async function evaluate(
     // Parallel data fetch — all the signals we need
     const [
       { data: lastRunLog },
-      { count: recentMessagesCount },
+      { data: recentThreadsByAgent },
+      { data: recentThreadsByPrimary },
       { count: recentJournalsCount },
       { count: recentThoughtsCount },
       { count: thoughts24hCount },
@@ -211,12 +219,18 @@ export async function evaluate(
         .order("created_at", { ascending: false })
         .limit(1)
         .maybeSingle(),
-      // Recent messages
+      // Recent threads (parameterized agent_id + primary_agent_id lookup)
       supabase
         .from("threads")
-        .select("id", { count: "exact", head: true })
+        .select("id")
         .eq("user_id", userId)
-        .or(`agent_id.eq.${scopedAgentId},primary_agent_id.eq.${scopedAgentId}`)
+        .eq("agent_id", scopedAgentId)
+        .gte("updated_at", since2h),
+      supabase
+        .from("threads")
+        .select("id")
+        .eq("user_id", userId)
+        .eq("primary_agent_id", scopedAgentId)
         .gte("updated_at", since2h),
       // Recent journals
       supabase
@@ -280,6 +294,11 @@ export async function evaluate(
         .gte("created_at", since2h),
     ]);
 
+    const recentMessagesCount = new Set([
+      ...(recentThreadsByAgent || []).map((t: { id: string }) => t.id),
+      ...(recentThreadsByPrimary || []).map((t: { id: string }) => t.id),
+    ]).size;
+
     // Check cooldown
     const lastRunAt = lastRunLog?.created_at
       ? new Date(lastRunLog.created_at).getTime()
@@ -307,19 +326,33 @@ export async function evaluate(
       }
     }
 
-    // Find most recent message time
+    // Find most recent message time (parameterized agent_id + primary_agent_id lookup)
     // We need the actual timestamp for msSinceLastMessage
-    const { data: lastMsg } = await supabase
-      .from("threads")
-      .select("updated_at")
-      .eq("user_id", userId)
-      .or(`agent_id.eq.${scopedAgentId},primary_agent_id.eq.${scopedAgentId}`)
-      .order("updated_at", { ascending: false })
-      .limit(1)
-      .maybeSingle();
+    const [{ data: lastByAgent }, { data: lastByPrimary }] = await Promise.all([
+      supabase
+        .from("threads")
+        .select("updated_at")
+        .eq("user_id", userId)
+        .eq("agent_id", scopedAgentId)
+        .order("updated_at", { ascending: false })
+        .limit(1)
+        .maybeSingle(),
+      supabase
+        .from("threads")
+        .select("updated_at")
+        .eq("user_id", userId)
+        .eq("primary_agent_id", scopedAgentId)
+        .order("updated_at", { ascending: false })
+        .limit(1)
+        .maybeSingle(),
+    ]);
 
-    const msSinceLastMessage = lastMsg?.updated_at
-      ? now - new Date(lastMsg.updated_at).getTime()
+    const lastTimestamps = [lastByAgent?.updated_at, lastByPrimary?.updated_at]
+      .filter((ts): ts is string => typeof ts === "string" && ts.length > 0)
+      .map((ts) => new Date(ts).getTime())
+      .filter((ms) => Number.isFinite(ms));
+    const msSinceLastMessage = lastTimestamps.length > 0
+      ? now - Math.max(...lastTimestamps)
       : Infinity;
 
     // Build signal context
