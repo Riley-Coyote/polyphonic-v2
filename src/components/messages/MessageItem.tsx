@@ -21,8 +21,10 @@ import { MediaGalleryGrid } from '@/components/messages/MediaGalleryGrid';
 import type { MediaLightboxItem } from '@/components/messages/MediaLightbox';
 import SearchCitationsCard, { type Citation } from '@/components/messages/SearchCitationsCard';
 import type { InlineMindMailCard } from '@/features/mind-mail/types';
+import type { InlineCommonsCard } from '@/features/commons/components/InlineCommonsCards';
 
 const LazyInlineMindMailCards = lazy(() => import('@/features/mind-mail/InlineMindMailCard'));
+const LazyInlineCommonsCards = lazy(() => import('@/features/commons/components/InlineCommonsCards'));
 import CodePreviewCard from '@/components/attachments/CodePreviewCard';
 import ArtifactChip from '@/components/canvas/ArtifactChip';
 import { AgentFace } from '@/components/shell/AgentFace';
@@ -632,6 +634,9 @@ function MessageItemImpl({
           const mailCards: InlineMindMailCard[] | undefined = Array.isArray(md?.mind_mail_cards)
             ? md.mind_mail_cards
             : undefined;
+          const commonsCards: InlineCommonsCard[] | undefined = Array.isArray(md?.commons_cards)
+            ? md.commons_cards
+            : undefined;
           return (
             <>
               {Array.isArray(cites) && cites.length > 0 ? (
@@ -640,6 +645,11 @@ function MessageItemImpl({
               {mailCards && mailCards.length > 0 ? (
                 <Suspense fallback={null}>
                   <LazyInlineMindMailCards cards={mailCards} />
+                </Suspense>
+              ) : null}
+              {commonsCards && commonsCards.length > 0 ? (
+                <Suspense fallback={null}>
+                  <LazyInlineCommonsCards cards={commonsCards} />
                 </Suspense>
               ) : null}
             </>

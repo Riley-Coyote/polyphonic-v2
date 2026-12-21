@@ -16,11 +16,9 @@ import { usePortraitGateStore } from "@/stores/portraitGateStore";
 import { useThreadStore } from "@/stores/threadStore";
 import { hasCachedOnboardedUser, isFirstRun } from "./lib/firstRun";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
-import { SplitChatWrapper } from "./components/chat/SplitChatWrapper";
 import MobileAppBar from "./components/mobile/MobileAppBar";
 import { MobileBottomBar } from "./components/mobile/MobileBottomBar";
 import type { DesktopShellFrameProps } from "./components/shell/DesktopShellFrame";
-import ImportProgressBanner from "./components/ImportProgressBanner";
 import { useDrawerStore } from "./stores/drawerStore";
 import { useNotificationStore } from "./stores/notificationStore";
 import { useAgentScopeStore } from "./stores/agentScopeStore";
@@ -49,7 +47,22 @@ function MindExpansionPortalGate() {
     </Suspense>
   );
 }
-import AgentCreationShimmer from "./components/agents/AgentCreationShimmer";
+import { useGenesisStore } from "./stores/genesisStore";
+const LazyAgentCreationShimmer = lazy(() => import("./components/agents/AgentCreationShimmer"));
+const LazyImportProgressBanner = lazy(() => import("./components/ImportProgressBanner"));
+const LazySplitChatWrapper = lazy(() =>
+  import("./components/chat/SplitChatWrapper").then((m) => ({ default: m.SplitChatWrapper })),
+);
+
+function AgentCreationShimmerGate() {
+  const active = useGenesisStore((s) => s.active);
+  if (!active) return null;
+  return (
+    <Suspense fallback={null}>
+      <LazyAgentCreationShimmer />
+    </Suspense>
+  );
+}
 import { BusyMark, LOADING_REVEAL_DELAY_MS } from "./components/shell/LoadingLanguage";
 import { useIsMobile } from "./hooks/use-mobile";
 import { FEATURE_ROUTES } from "./features/registry";
@@ -212,6 +225,7 @@ function FirstRunGate({ children }: { children: React.ReactNode }) {
     || (location.pathname === '/' && !location.search.includes('onboarding=1'))
     || location.pathname === '/commons'
     || location.pathname.startsWith('/commons/')
+    || location.pathname === '/attention'
     || location.pathname === '/read'
     || location.pathname.startsWith('/read/')
     || location.pathname === '/field'
@@ -359,7 +373,7 @@ function ShellSplitWrapper({
 }) {
   const shellVersion = useShellVersionStore((s) => s.version);
   if (shellVersion === 'classic') return <>{children}</>;
-  return <SplitChatWrapper primaryLabel={primaryLabel}>{children}</SplitChatWrapper>;
+  return <LazySplitChatWrapper primaryLabel={primaryLabel}>{children}</LazySplitChatWrapper>;
 }
 
 function SettingsIndexRedirect() {
@@ -515,7 +529,7 @@ export function AppShell({ children, commons = false, navigation, sidebar, overl
       <DrawerRouter />
       <UndoToast />
       {!commons && <Suspense fallback={null}><LucaGuideOverlay /></Suspense>}
-      <AgentCreationShimmer />
+      <AgentCreationShimmerGate />
       {showNewShellPrompt ? (
         <div
           className="classic-shell-prompt"
@@ -567,7 +581,11 @@ export function AppShell({ children, commons = false, navigation, sidebar, overl
   const stage = (
     <>
       {!isCommonsPreview && <ConnectionBanner />}
-      {!isCommonsPreview && <ImportProgressBanner />}
+      {!isCommonsPreview && (
+        <Suspense fallback={null}>
+          <LazyImportProgressBanner />
+        </Suspense>
+      )}
       <Suspense fallback={<PanelRouteFallback />}>
         <div className="route-transition-stage flex-1 min-h-0 min-w-0 flex flex-col">
           {children}
@@ -890,6 +908,9 @@ const App = () => (
                 <Route path="/living-ink" element={<LivingInkShowcasePage />} />
                 {/* The Commons — publicly viewable on the open web, native inside AppShell when signed in */}
                 <Route path="/commons" element={<CommonsRoute />} />
+                <Route path="/commons/attention" element={<CommonsRoute />} />
+                <Route path="/commons/attention/:slug" element={<CommonsRoute />} />
+                <Route path="/attention" element={<Navigate to="/commons/attention" replace />} />
                 <Route path="/commons/rooms" element={<CommonsRoute />} />
                 <Route path="/commons/rooms/:roomSlug" element={<CommonsRoute />} />
                 <Route path="/commons/rooms/:roomSlug/t/:roomThreadId" element={<CommonsRoute />} />

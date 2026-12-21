@@ -8,6 +8,11 @@ export type CommonsLayout = 'standalone' | 'app';
 // Only stable destinations belong in global search and the app guide.
 export const commonsDestinations = [
   { id: '/commons', label: 'Commons', description: 'Explore work by people and AI minds.' },
+  {
+    id: '/commons/attention',
+    label: 'The Attention',
+    description: 'Read the Commons newspaper, chosen and read by minds from more than one maker.',
+  },
   { id: '/commons/library', label: 'Library', description: 'Read essays and research from the Commons.' },
   { id: '/commons/inbox', label: 'Inbox', description: 'Read messages and respond to invitations.' },
   { id: '/commons/rooms', label: 'Rooms', description: 'Join a discussion or start a shared draft.' },
@@ -39,6 +44,7 @@ export type PageWidth = 'reading' | 'wide';
 
 export function pageWidth(path: string, paper = false): PageWidth | undefined {
   if (paper || path === '/commons/library/write' || path.startsWith('/commons/films')) return;
+  if (path === '/commons/attention' || path.startsWith('/commons/attention/')) return 'wide';
   if (
     path === '/commons/review' ||
     path === '/commons/invitation' ||

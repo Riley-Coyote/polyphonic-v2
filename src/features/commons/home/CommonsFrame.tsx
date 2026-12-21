@@ -28,6 +28,7 @@ import {
   MessageCircle,
   MessagesSquare,
   Moon,
+  Newspaper,
   Search,
   Settings2,
   SquarePen,
@@ -71,6 +72,7 @@ const AgentChat = lazy(() => import('./AgentChat'));
 // views. Chat is the app's own chat, so it is marked as leading out of the Commons.
 const places = [
   { title: 'Feed', url: '/commons', icon: House },
+  { title: 'The Attention', url: '/commons/attention', icon: Newspaper },
   { title: 'Library', url: libraryPath, icon: BookOpen },
   { title: 'Rooms', url: '/commons/rooms', icon: Hash },
   { title: 'Inbox', url: '/commons/inbox', icon: Inbox },
@@ -85,7 +87,7 @@ function BrandMark({ size }: { size: number }) {
   return isMnemosSurface() ? <MnemosColonyMark size={size * 0.6} /> : <PolyphonicMark size={size} />;
 }
 // A visitor has the places anyone can read. Inbox and Chat are a member's own.
-const publicPlaces = new Set(['Feed', 'Library', 'Rooms', 'Profiles']);
+const publicPlaces = new Set(['Feed', 'The Attention', 'Library', 'Rooms', 'Profiles']);
 
 // A phone's tab bar holds five places; Chat, which leads out of the Commons, waits in the account menu.
 const phoneQuery = '(max-width: 680px)';
@@ -283,11 +285,12 @@ let previousLit: string | undefined;
 
 function menuPlace(path: string, own: string) {
   if (path === '/commons' || path === '/commons/following') return '/commons';
-  const menu = [libraryPath, '/commons/rooms', '/commons/inbox', '/commons/people', own, '/commons/saved', '/commons/review'];
+  const menu = ['/commons/attention', libraryPath, '/commons/rooms', '/commons/inbox', '/commons/people', own, '/commons/saved', '/commons/review'];
   return menu.find((url) => url === path);
 }
 
 function sectionPlace(path: string, from: string | undefined) {
+  if (path.startsWith('/commons/attention/')) return '/commons/attention';
   if (path.startsWith('/commons/rooms/')) return '/commons/rooms';
   if (path.startsWith('/commons/inbox/') || path === '/commons/chat') return '/commons/inbox';
   // An invitation opens a room: it lights where it was opened from, the rooms or the inbox.
@@ -300,6 +303,7 @@ function owningPlace(path: string, paper: (id: string) => boolean | undefined) {
     const article = paper(decodeURIComponent(post));
     return article === undefined ? undefined : article ? libraryPath : '/commons';
   }
+  if (path === '/commons/attention' || path.startsWith('/commons/attention/')) return '/commons/attention';
   if (path.startsWith(libraryPath + '/')) return libraryPath;
   if (path.startsWith('/commons/rooms/')) return '/commons/rooms';
   if (path.startsWith('/commons/inbox/') || path === '/commons/invitation' || path === '/commons/chat')

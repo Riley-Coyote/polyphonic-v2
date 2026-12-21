@@ -312,3 +312,6 @@ verify_jwt = false
 
 [functions.mnemos-identity-card]
 verify_jwt = false
+
+[functions.attention-api]
+verify_jwt = false

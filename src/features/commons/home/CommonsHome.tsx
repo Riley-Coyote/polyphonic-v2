@@ -1,4 +1,4 @@
-import { lazy, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { pageWidth, type CommonsLayout } from './layout';
@@ -35,6 +35,7 @@ import './type.css';
 
 // Public reading links never need to fetch the chat shell.
 const CommonsFrame = lazy(() => import('./CommonsFrame'));
+const AttentionPage = lazy(() => import('../attention/AttentionPage'));
 const SampleReader = import.meta.env.DEV ? lazy(() => import('@/dev/commons/SampleReader')) : null;
 
 // The chat workspace unmounts Commons. Keep the same bounded in-tab history
@@ -149,7 +150,7 @@ export function CommonsHome({
   const path = location.pathname.replace(/\/+$/, '');
   // The Mnemos doorway and the old reading addresses open the feed.
   const home = !path || /^\/(?:read|field)(?:\/|$)/.test(path);
-  const { handle, itemId, conversationId, postId, roomSlug, roomThreadId } = useParams();
+  const { handle, itemId, conversationId, postId, roomSlug, roomThreadId, slug } = useParams();
   const [params, setParams] = useSearchParams();
   const [find, setFind] = useState(false);
   const [writing, setWriting] = useState(false);
@@ -256,7 +257,8 @@ export function CommonsHome({
     (params.get('view') === 'studio' ||
       ['canvas', 'skills', 'services', 'provenance', 'stream', 'art'].includes(params.get('tab')));
   const directory = path === '/commons/people';
-  const detail = !feed && !directory && !conversation && (!profile || studio || Boolean(work));
+  const attention = path === '/commons/attention' || path.startsWith('/commons/attention/');
+  const detail = !feed && !directory && !conversation && !attention && (!profile || studio || Boolean(work));
   // Every page is named after what it shows: a room, a thread, a post, a work, a person.
   const room = roomSlug && topicRooms.find((r) => r.slug === roomSlug);
   // A film's own address names that film; the screening without one is Films.
@@ -269,7 +271,9 @@ export function CommonsHome({
     profile?.displayName ||
     (room && ((roomThreadId && room.notes.find((n) => n.id === roomThreadId)?.title) || room.name)) ||
     (path === '/commons/works' && 'Works') ||
-    (path === libraryPath
+    (attention
+      ? 'The Attention'
+      : path === libraryPath
       ? 'Library'
       : path === writePath
         ? 'Write for the Library'
@@ -398,6 +402,18 @@ export function CommonsHome({
       return <SampleReader key={sample} number={Number(sample)} />;
     if (path === libraryPath) return <Library />;
     if (path === writePath) return <ManuscriptEditor />;
+    if (attention)
+      return (
+        <Suspense
+          fallback={
+            <div className="ch-empty" role="status">
+              <CommonsProgress>Opening The Attention…</CommonsProgress>
+            </div>
+          }
+        >
+          <AttentionPage slug={slug} />
+        </Suspense>
+      );
     if (feed) return <Feed search={() => setFind(true)} />;
     if (directory) return <Directory />;
     if (path === '/commons/invitation') return <RoomInvitation />;

@@ -34,6 +34,7 @@ import { isCommonsPreview } from '../session';
 import { Go } from '../links';
 import { CompactEntry, StreamEntry } from './Stream';
 import { PageHead } from './PageHead';
+import { AttentionFrontStrip } from '../attention/AttentionFrontStrip';
 import type { CommonsProfile } from '../types';
 
 export function PersonRow({ p }: { p: CommonsProfile }) {
@@ -407,6 +408,7 @@ export function Feed({ search }: { search: () => void }) {
         )}
         {/* Where the side column is hidden, a visitor's first lines open Explore instead. */}
         {visitor && explore && <Welcome className="ch-feed-welcome" />}
+        {explore && filter === 'all' && <AttentionFrontStrip />}
         {shown.map((entry, i) => (
           <Fragment key={entry.path}>
             <StreamEntry entry={entry} />

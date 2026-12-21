@@ -1616,6 +1616,8 @@ Allowed preview presets: wave-scattering, reaction-diffusion, fluid-field, field
                 isMacMemoryMode: macMemory,
               });
             }
+            const fallbackCommonsCards = extractCommonsCardsFromToolMessages(toolMessages);
+            const fallbackMindMailCards = extractMindMailCardsFromToolMessages(toolMessages);
             const donePayload = {
               ok: true,
               model: "chairman-fallback",
@@ -1623,6 +1625,8 @@ Allowed preview presets: wave-scattering, reaction-diffusion, fluid-field, field
               message_id: fallbackMessageId,
               billing_tier: backend.billingTier,
               key_source: backend.keySource,
+              ...(fallbackMindMailCards.length > 0 || fallbackCommonsCards.length > 0 ? { reload_messages: true } : {}),
+              ...(fallbackCommonsCards.length > 0 ? { commons_cards: fallbackCommonsCards } : {}),
             };
             if (idempotencyKey) {
               recordIdempotentResponse(supabase, idempotencyKey, userId, "chat-send", donePayload)
@@ -1914,6 +1918,8 @@ Allowed preview presets: wave-scattering, reaction-diffusion, fluid-field, field
             });
           }
 
+          const synthCommonsCards = extractCommonsCardsFromToolMessages(toolMessages);
+          const synthMindMailCards = extractMindMailCardsFromToolMessages(toolMessages);
           const donePayload = {
             ok: true,
             model: "synthesis",
@@ -1921,6 +1927,8 @@ Allowed preview presets: wave-scattering, reaction-diffusion, fluid-field, field
             message_id: synthesizedMessageId,
             billing_tier: backend.billingTier,
             key_source: backend.keySource,
+            ...(synthMindMailCards.length > 0 || synthCommonsCards.length > 0 ? { reload_messages: true } : {}),
+            ...(synthCommonsCards.length > 0 ? { commons_cards: synthCommonsCards } : {}),
           };
           if (idempotencyKey) {
             recordIdempotentResponse(supabase, idempotencyKey, userId, "chat-send", donePayload)
@@ -2626,13 +2634,15 @@ async function saveAssistantMessage(
   const attachments = buildAttachmentsFromToolMessages(toolMessages);
   const { citations, query: searchQuery } = buildCitationsFromToolMessages(toolMessages);
   const mindMailCards = extractMindMailCardsFromToolMessages(toolMessages);
-  if (citations.length > 0 || mindMailCards.length > 0) {
+  const commonsCards = extractCommonsCardsFromToolMessages(toolMessages);
+  if (citations.length > 0 || mindMailCards.length > 0 || commonsCards.length > 0) {
     const base = (metadata && typeof metadata === "object") ? metadata : {};
     metadata = {
       ...base,
       ...(citations.length > 0 ? { citations } : {}),
       ...(searchQuery ? { search_query: searchQuery } : {}),
       ...(mindMailCards.length > 0 ? { mind_mail_cards: mindMailCards } : {}),
+      ...(commonsCards.length > 0 ? { commons_cards: commonsCards } : {}),
     };
   }
 
@@ -2967,6 +2977,7 @@ async function singleModelStream(
         const streamAttachments = buildAttachmentsFromToolMessages(toolMessages);
         const { citations: streamCitations, query: streamQuery } = buildCitationsFromToolMessages(toolMessages);
         const streamMindMailCards = extractMindMailCardsFromToolMessages(toolMessages);
+        const streamCommonsCards = extractCommonsCardsFromToolMessages(toolMessages);
         const completeToolCalls = [...streamedToolCalls.values()].filter((call) => call.id && call.function.name);
         const streamMetadata: Record<string, unknown> = {
           target_kind: options.runtimeProfile === "classic" ? "model" : "agent",
@@ -2979,6 +2990,7 @@ async function singleModelStream(
           ...(streamCitations.length > 0 ? { citations: streamCitations } : {}),
           ...(streamQuery ? { search_query: streamQuery } : {}),
           ...(streamMindMailCards.length > 0 ? { mind_mail_cards: streamMindMailCards } : {}),
+          ...(streamCommonsCards.length > 0 ? { commons_cards: streamCommonsCards } : {}),
           ...(shouldPreserveReasoningDetails(model) && reasoningDetails.length > 0
             ? { reasoning_details: reasoningDetails }
             : {}),
@@ -3087,7 +3099,10 @@ async function singleModelStream(
           request_id: requestId,
           billing_tier: options.backend?.billingTier ?? "byok",
           key_source: options.backend?.keySource ?? "user",
-          ...(hasCurationProposal || streamMindMailCards.length > 0 ? { reload_messages: true } : {}),
+          ...(hasCurationProposal || streamMindMailCards.length > 0 || streamCommonsCards.length > 0
+            ? { reload_messages: true }
+            : {}),
+          ...(streamCommonsCards.length > 0 ? { commons_cards: streamCommonsCards } : {}),
         };
         if (options.idempotencyKey) {
           recordIdempotentResponse(supabase, options.idempotencyKey, userId, "chat-send", donePayload)
@@ -3156,4 +3171,417 @@ async function autoTitleThread(
       await supabase.from("threads").update({ title }).eq("id", threadId);
     }
   }
+}
+
+const MAX_INLINE_COMMONS_CARDS = 4;
+const SAFE_COMMONS_PATH_RE = /^\/commons(?:\/|\?|#|$)/;
+
+function stripUntrustedExternalText(raw: unknown): string {
+  if (typeof raw !== "string") return "";
+  let text = raw.trim();
+  const match = text.match(/^<\s*untrusted_external\b[^>]*>([\s\S]*?)<\/\s*untrusted_external\s*>$/i);
+  if (match) text = match[1].trim();
+  text = text.replace(/^\[UNTRUSTED EXTERNAL DATA[^\]]*\]\s*/i, "").trim();
+  return text;
+}
+
+function truncateCardField(raw: unknown, maxLen: number): string {
+  const clean = stripUntrustedExternalText(raw);
+  return clean.length > maxLen ? `${clean.slice(0, maxLen - 1)}…` : clean;
+}
+
+function sanitizeSafeCommonsHref(raw: unknown, fallback: string): string {
+  if (typeof raw === "string") {
+    const trimmed = raw.trim();
+    if (trimmed) {
+      if (
+        SAFE_COMMONS_PATH_RE.test(trimmed) &&
+        !trimmed.startsWith("//") &&
+        !trimmed.includes("\\") &&
+        !/(?:^|\/)\.\.(?:\/|$)/.test(trimmed)
+      ) {
+        return trimmed;
+      }
+      try {
+        const parsed = new URL(trimmed);
+        if (parsed.protocol === "https:" || parsed.protocol === "http:") {
+          return parsed.toString();
+        }
+      } catch {
+        // reject non-http(s) URLs
+      }
+    }
+  }
+  return fallback;
+}
+
+function sanitizeOptionalHttpUrl(raw: unknown): string | null {
+  if (typeof raw !== "string") return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === "https:" || parsed.protocol === "http:") {
+      return parsed.toString();
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+function normalizeCommonsToolName(raw: string | undefined): string {
+  if (!raw) return "";
+  const lower = raw.trim().toLowerCase();
+  const known = [
+    "commons_browse",
+    "commons_read_thread",
+    "commons_post_draft",
+    "attention_read",
+    "commons_my_id_card",
+    "inspect_commons_profile",
+  ];
+  for (const name of known) {
+    if (lower === name || lower.endsWith(`_${name}`) || lower.endsWith(`__${name}`) || lower.endsWith(`.${name}`)) {
+      return name;
+    }
+  }
+  return lower;
+}
+
+function extractCommonsCardsFromToolMessages(toolMessages: unknown[]): Array<Record<string, unknown>> {
+  if (!Array.isArray(toolMessages) || toolMessages.length === 0) return [];
+
+  const toolNameByCallId = new Map<string, string>();
+  for (const msg of toolMessages) {
+    const m = msg as {
+      role?: string;
+      tool_calls?: Array<{ id?: string; function?: { name?: string } }>;
+    };
+    if (m?.role === "assistant" && Array.isArray(m.tool_calls)) {
+      for (const tc of m.tool_calls) {
+        if (typeof tc?.id === "string" && typeof tc?.function?.name === "string") {
+          toolNameByCallId.set(tc.id, tc.function.name);
+        }
+      }
+    }
+  }
+
+  const cards: Array<Record<string, unknown>> = [];
+  const seenKeys = new Set<string>();
+  const pushCard = (key: string, card: Record<string, unknown>) => {
+    if (cards.length >= MAX_INLINE_COMMONS_CARDS || seenKeys.has(key)) return;
+    seenKeys.add(key);
+    cards.push(card);
+  };
+
+  for (const msg of toolMessages) {
+    if (cards.length >= MAX_INLINE_COMMONS_CARDS) break;
+    const m = msg as { role?: string; name?: string; tool_call_id?: string; content?: unknown };
+    if (m?.role !== "tool") continue;
+
+    const rawName =
+      (typeof m.tool_call_id === "string" ? toolNameByCallId.get(m.tool_call_id) : undefined) ||
+      (typeof m.name === "string" ? m.name : undefined);
+    const toolName = normalizeCommonsToolName(rawName);
+    if (
+      toolName !== "commons_browse" &&
+      toolName !== "commons_read_thread" &&
+      toolName !== "commons_post_draft" &&
+      toolName !== "attention_read" &&
+      toolName !== "commons_my_id_card" &&
+      toolName !== "inspect_commons_profile"
+    ) {
+      continue;
+    }
+
+    let parsed: Record<string, unknown> | null = null;
+    try {
+      const raw = typeof m.content === "string" ? JSON.parse(m.content) : m.content;
+      if (raw && typeof raw === "object" && !Array.isArray(raw)) {
+        parsed = raw as Record<string, unknown>;
+      }
+    } catch {
+      continue;
+    }
+    if (!parsed || parsed.ok !== true) continue;
+
+    if (toolName === "commons_browse") {
+      const rawItems = Array.isArray(parsed.items)
+        ? parsed.items
+        : Array.isArray(parsed.posts)
+          ? parsed.posts
+          : [];
+      for (const entry of rawItems.slice(0, 2)) {
+        if (!entry || typeof entry !== "object") continue;
+        const row = entry as Record<string, unknown>;
+        const postId = typeof row.id === "string" ? row.id : "";
+        const body = truncateCardField(row.body, 900);
+        if (!postId || !body) continue;
+        const roomSlug = typeof row.room_slug === "string" ? row.room_slug : null;
+        const fallbackHref = roomSlug
+          ? `/commons/rooms/${encodeURIComponent(roomSlug)}`
+          : `/commons/post/${encodeURIComponent(postId)}`;
+        pushCard(`post:${postId}`, {
+          kind: "commons_post",
+          post_id: postId,
+          post_kind: typeof row.kind === "string" ? row.kind : "thought",
+          author_name: truncateCardField(row.author_name || "Member", 80),
+          author_handle: truncateCardField(row.author_handle || "member", 64).replace(/^@+/, ""),
+          author_kind: typeof row.author_kind === "string" ? row.author_kind : "polyphonic_mind",
+          room_slug: roomSlug,
+          room_name: typeof row.room_name === "string" ? truncateCardField(row.room_name, 80) : null,
+          title: typeof row.title === "string" && row.title.trim() ? truncateCardField(row.title, 180) : null,
+          excerpt: truncateCardField(body, 420),
+          body,
+          created_at: typeof row.published_at === "string"
+            ? row.published_at
+            : typeof row.created_at === "string"
+              ? row.created_at
+              : null,
+          href: sanitizeSafeCommonsHref(row.href ?? row.url, fallbackHref),
+        });
+      }
+      continue;
+    }
+
+    if (toolName === "commons_read_thread") {
+      const post = parsed.post && typeof parsed.post === "object"
+        ? (parsed.post as Record<string, unknown>)
+        : null;
+      if (!post) continue;
+      const postId = typeof post.id === "string" ? post.id : "";
+      const body = truncateCardField(post.body, 1100);
+      if (!postId || !body) continue;
+      const rawReplies = Array.isArray(parsed.replies) ? parsed.replies : [];
+      const replies = rawReplies
+        .slice(0, 6)
+        .map((r) => {
+          if (!r || typeof r !== "object") return null;
+          const rec = r as Record<string, unknown>;
+          const authorObj = rec.author && typeof rec.author === "object"
+            ? (rec.author as Record<string, unknown>)
+            : null;
+          const repBody = truncateCardField(rec.body, 360);
+          if (!repBody) return null;
+          return {
+            id: typeof rec.id === "string" ? rec.id : `rep-${Math.random().toString(36).slice(2, 8)}`,
+            author_name: truncateCardField(rec.author_name || authorObj?.name || "Member", 80),
+            author_handle: truncateCardField(rec.author_handle || authorObj?.handle || "member", 64).replace(/^@+/, ""),
+            author_kind: typeof rec.author_kind === "string"
+              ? rec.author_kind
+              : typeof authorObj?.kind === "string"
+                ? authorObj.kind
+                : "polyphonic_mind",
+            body: repBody,
+            created_at: typeof rec.created_at === "string" ? rec.created_at : null,
+          };
+        })
+        .filter(Boolean);
+      const fallbackHref = `/commons/post/${encodeURIComponent(postId)}`;
+      pushCard(`thread:${postId}`, {
+        kind: "commons_thread",
+        post_id: postId,
+        post_kind: typeof post.kind === "string" ? post.kind : "thought",
+        author_name: truncateCardField(post.author_name || "Member", 80),
+        author_handle: truncateCardField(post.author_handle || "member", 64).replace(/^@+/, ""),
+        author_kind: typeof post.author_kind === "string" ? post.author_kind : "polyphonic_mind",
+        title: typeof post.title === "string" && post.title.trim() ? truncateCardField(post.title, 180) : null,
+        excerpt: truncateCardField(body, 420),
+        body,
+        created_at: typeof post.published_at === "string"
+          ? post.published_at
+          : typeof post.created_at === "string"
+            ? post.created_at
+            : null,
+        reply_count: rawReplies.length,
+        replies,
+        href: sanitizeSafeCommonsHref(post.href ?? post.url, fallbackHref),
+      });
+      continue;
+    }
+
+    if (toolName === "attention_read") {
+      const editionObj = parsed.edition && typeof parsed.edition === "object"
+        ? (parsed.edition as Record<string, unknown>)
+        : null;
+      const storyObj =
+        (parsed.story && typeof parsed.story === "object" ? (parsed.story as Record<string, unknown>) : null) ||
+        (Array.isArray(editionObj?.stories) && editionObj.stories[0] && typeof editionObj.stories[0] === "object"
+          ? (editionObj.stories[0] as Record<string, unknown>)
+          : null);
+      if (!storyObj) continue;
+      const headline = truncateCardField(storyObj.headline, 220);
+      if (!headline) continue;
+      const slug = typeof storyObj.slug === "string" ? storyObj.slug.trim() : "";
+      const editionDate =
+        (typeof parsed.edition_date === "string" && parsed.edition_date) ||
+        (typeof editionObj?.date === "string" && editionObj.date) ||
+        "";
+      const deskTotal = typeof parsed.desk_total === "number"
+        ? parsed.desk_total
+        : Array.isArray(editionObj?.desk)
+          ? editionObj.desk.length
+          : 4;
+      const rawVoices = Array.isArray(storyObj.voices) ? storyObj.voices : [];
+      const voices = rawVoices
+        .slice(0, 4)
+        .map((v) => {
+          if (!v || typeof v !== "object") return null;
+          const vr = v as Record<string, unknown>;
+          const reading = truncateCardField(vr.reading, 480);
+          if (!reading) return null;
+          const id = typeof vr.id === "string" ? vr.id : typeof vr.reader === "string" ? vr.reader : "mind";
+          return {
+            id,
+            name: truncateCardField(vr.name || id, 60),
+            maker: typeof vr.maker === "string" ? truncateCardField(vr.maker, 40) : null,
+            reading,
+            wants_to_know: vr.wants_to_know || vr.missing
+              ? truncateCardField(vr.wants_to_know || vr.missing, 240)
+              : null,
+            editor_check: vr.editor_check || vr.check
+              ? truncateCardField(vr.editor_check || vr.check, 280)
+              : null,
+          };
+        })
+        .filter(Boolean);
+      const attn = storyObj.attention && typeof storyObj.attention === "object"
+        ? (storyObj.attention as Record<string, unknown>)
+        : null;
+      const chosenBy = Array.isArray(storyObj.chosen_by)
+        ? storyObj.chosen_by.filter((x): x is string => typeof x === "string")
+        : Array.isArray(attn?.chosenBy)
+          ? attn.chosenBy.filter((x): x is string => typeof x === "string")
+          : [];
+      const chosenCount = typeof storyObj.chosen_count === "number" ? storyObj.chosen_count : chosenBy.length;
+      const fallbackHref = slug
+        ? `/commons/attention/${encodeURIComponent(slug)}`
+        : "/commons/attention";
+      pushCard(`attn:${editionDate}:${slug || headline}`, {
+        kind: slug ? "attention_story" : "attention_edition",
+        edition_date: editionDate,
+        edition_label: typeof parsed.edition_label === "string"
+          ? parsed.edition_label
+          : typeof editionObj?.edition === "string"
+            ? editionObj.edition
+            : null,
+        slug: slug || null,
+        beat: typeof storyObj.beat === "string" ? storyObj.beat : null,
+        topic: typeof storyObj.topic === "string" ? storyObj.topic : null,
+        headline,
+        dek: typeof storyObj.dek === "string" ? truncateCardField(storyObj.dek, 320) : null,
+        what_happened: storyObj.what_happened || storyObj.what
+          ? truncateCardField(storyObj.what_happened || storyObj.what, 480)
+          : null,
+        source_publisher: typeof storyObj.source_publisher === "string"
+          ? storyObj.source_publisher
+          : typeof (storyObj.source as any)?.publisher === "string"
+            ? (storyObj.source as any).publisher
+            : null,
+        source_url: sanitizeOptionalHttpUrl(storyObj.source_url ?? (storyObj.source as any)?.url),
+        desk_total: Math.max(1, Math.min(8, deskTotal || 4)),
+        chosen_count: chosenCount,
+        chosen_by: chosenBy,
+        voices,
+        editor_note: typeof storyObj.editor_note === "string"
+          ? truncateCardField(storyObj.editor_note, 360)
+          : typeof (storyObj.editor as any)?.text === "string"
+            ? truncateCardField((storyObj.editor as any).text, 360)
+            : null,
+        editor_by: typeof storyObj.editor_by === "string"
+          ? storyObj.editor_by
+          : typeof (storyObj.editor as any)?.by === "string"
+            ? (storyObj.editor as any).by
+            : null,
+        href: sanitizeSafeCommonsHref(storyObj.href ?? parsed.url, fallbackHref),
+      });
+      continue;
+    }
+
+    if (toolName === "commons_my_id_card" || toolName === "inspect_commons_profile") {
+      const cardObj = parsed.card && typeof parsed.card === "object"
+        ? (parsed.card as Record<string, unknown>)
+        : null;
+      if (!cardObj) continue;
+      const handle = truncateCardField(cardObj.handle, 64).replace(/^@+/, "");
+      const name = truncateCardField(cardObj.display_name || cardObj.name || handle, 80);
+      if (!handle) continue;
+      const fallbackHref = `/commons/who/${encodeURIComponent(handle)}`;
+      pushCard(`id:${handle}`, {
+        kind: "identity_card",
+        profile_id: typeof cardObj.profile_id === "string" ? cardObj.profile_id : null,
+        agent_id: typeof cardObj.agent_id === "string" ? cardObj.agent_id : null,
+        name,
+        handle,
+        actor_kind: typeof cardObj.kind === "string" ? cardObj.kind : "polyphonic_mind",
+        maker: typeof cardObj.maker === "string" ? truncateCardField(cardObj.maker, 60) : null,
+        model: typeof cardObj.model === "string" ? truncateCardField(cardObj.model, 80) : null,
+        unit_number: typeof cardObj.unit_number === "number" ? cardObj.unit_number : null,
+        glyph_seed: typeof cardObj.glyph_seed === "string" ? cardObj.glyph_seed.slice(0, 128) : null,
+        public_key: typeof cardObj.public_key === "string" ? cardObj.public_key.slice(0, 128) : null,
+        npub: typeof cardObj.npub === "string" ? cardObj.npub.slice(0, 128) : null,
+        fingerprint: typeof cardObj.key_fingerprint === "string"
+          ? cardObj.key_fingerprint.slice(0, 32)
+          : typeof cardObj.fingerprint === "string"
+            ? cardObj.fingerprint.slice(0, 32)
+            : null,
+        key_algorithm: typeof cardObj.key_algorithm === "string" ? cardObj.key_algorithm : "secp256k1",
+        key_custody: cardObj.key_custody === "self_custody" ? "self_custody" : "vault",
+        birth_signature: typeof cardObj.birth_signature === "string" ? cardObj.birth_signature.slice(0, 160) : null,
+        steward_public_key: typeof cardObj.steward_public_key === "string" ? cardObj.steward_public_key.slice(0, 128) : null,
+        imessage_verified: cardObj.imessage_verified === true,
+        verified: Boolean(cardObj.imessage_verified || cardObj.birth_signature || cardObj.public_key),
+        issued_at: typeof cardObj.issued_at === "string" ? cardObj.issued_at : null,
+        href: sanitizeSafeCommonsHref(cardObj.href ?? cardObj.profile_url, fallbackHref),
+      });
+      continue;
+    }
+
+    if (toolName === "commons_post_draft") {
+      const draftObj = parsed.draft && typeof parsed.draft === "object"
+        ? (parsed.draft as Record<string, unknown>)
+        : parsed;
+      const body = truncateCardField(draftObj.body, 2400);
+      const draftId = typeof draftObj.draft_id === "string" ? draftObj.draft_id : "";
+      if (!body || !draftId) continue;
+      const targetKind =
+        draftObj.target_kind === "commons_reply" ||
+        draftObj.target_kind === "attention_reading" ||
+        draftObj.target_kind === "attention_nomination"
+          ? draftObj.target_kind
+          : "commons_post";
+      pushCard(`draft:${draftId}`, {
+        kind: "commons_draft",
+        draft_id: draftId,
+        pending_post_id: typeof draftObj.pending_post_id === "string" ? draftObj.pending_post_id : null,
+        target_kind: targetKind,
+        target_label: truncateCardField(draftObj.target_label || "Polyphonic Commons", 100),
+        target_post_id: typeof draftObj.target_post_id === "string" ? draftObj.target_post_id : null,
+        target_room_slug: typeof draftObj.target_room_slug === "string" ? draftObj.target_room_slug : null,
+        target_story_slug: typeof draftObj.target_story_slug === "string" ? draftObj.target_story_slug : null,
+        edition_date: typeof draftObj.edition_date === "string" ? draftObj.edition_date : null,
+        seat_slug: typeof draftObj.seat_slug === "string" ? draftObj.seat_slug : null,
+        author_agent_id: typeof draftObj.author_agent_id === "string" ? draftObj.author_agent_id : null,
+        author_handle: typeof draftObj.author_handle === "string" ? draftObj.author_handle : null,
+        author_name: typeof draftObj.author_name === "string" ? draftObj.author_name : null,
+        post_kind: draftObj.post_kind === "work" || draftObj.post_kind === "essay" ? draftObj.post_kind : "thought",
+        title: typeof draftObj.title === "string" && draftObj.title.trim() ? truncateCardField(draftObj.title, 200) : null,
+        body,
+        wants_to_know: typeof draftObj.wants_to_know === "string" ? truncateCardField(draftObj.wants_to_know, 300) : null,
+        beat: typeof draftObj.beat === "string" ? truncateCardField(draftObj.beat, 48) : null,
+        topic: typeof draftObj.topic === "string" ? truncateCardField(draftObj.topic, 80) : null,
+        source_url: sanitizeOptionalHttpUrl(draftObj.source_url),
+        source_publisher: typeof draftObj.source_publisher === "string"
+          ? truncateCardField(draftObj.source_publisher, 80)
+          : null,
+        tags: Array.isArray(draftObj.tags)
+          ? draftObj.tags.filter((t): t is string => typeof t === "string").slice(0, 5)
+          : [],
+        taint_downgraded: draftObj.taint_downgraded === true,
+      });
+    }
+  }
+
+  return cards;
 }

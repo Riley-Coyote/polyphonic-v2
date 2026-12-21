@@ -21,6 +21,7 @@ type GuideMessage = {
 const ALLOWED_NAV_TARGETS = new Set([
   "/chat",
   "/commons",
+  "/commons/attention",
   "/commons/library",
   "/commons/inbox",
   "/commons/rooms",

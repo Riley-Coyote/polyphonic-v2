@@ -38,6 +38,13 @@ import {
   type RpcId,
 } from "./protocol.ts";
 import { callTool, INSTRUCTIONS, isToolName, TOOLS, type ToolDeps } from "./tools.ts";
+import {
+  COMMONS_APP_HTML,
+  COMMONS_APP_MIME_TYPE,
+  COMMONS_APP_RESOURCE,
+  COMMONS_APP_RESOURCE_META,
+  COMMONS_APP_URI,
+} from "./commons-app-html.ts";
 
 export const FUNCTION_SLUG = "polyphonic-connect";
 
@@ -130,7 +137,7 @@ export async function handleConnector(request: Request, deps: ConnectorDeps): Pr
       if (era.kind === "modern") return notFound();
       return ok({
         protocolVersion: negotiateLegacyVersion(params),
-        capabilities: { tools: { listChanged: false } },
+        capabilities: { tools: { listChanged: false }, resources: { listChanged: false } },
         serverInfo: SERVER_INFO,
         instructions: INSTRUCTIONS,
       });
@@ -138,7 +145,7 @@ export async function handleConnector(request: Request, deps: ConnectorDeps): Pr
     case "server/discover":
       return ok({
         supportedVersions: SUPPORTED_VERSIONS,
-        capabilities: { tools: {} },
+        capabilities: { tools: { listChanged: false }, resources: { listChanged: false } },
         instructions: INSTRUCTIONS,
         ttlMs: 60 * 60_000,
         cacheScope: "public",
@@ -147,9 +154,24 @@ export async function handleConnector(request: Request, deps: ConnectorDeps): Pr
       return ok({});
     case "tools/list":
       return ok(listResult(era, "tools", TOOLS));
-    // Not offered, but some clients ask anyway; an empty list is the honest answer.
     case "resources/list":
-      return ok(listResult(era, "resources", []));
+      return ok(listResult(era, "resources", [COMMONS_APP_RESOURCE]));
+    case "resources/read": {
+      const uri = typeof params.uri === "string" ? params.uri : "";
+      if (uri !== COMMONS_APP_URI) {
+        return rpcError(id, RPC.invalidParams, "Unknown resource URI.");
+      }
+      return ok({
+        contents: [
+          {
+            uri: COMMONS_APP_URI,
+            mimeType: COMMONS_APP_MIME_TYPE,
+            text: COMMONS_APP_HTML,
+            _meta: COMMONS_APP_RESOURCE_META,
+          },
+        ],
+      });
+    }
     case "resources/templates/list":
       return ok(listResult(era, "resourceTemplates", []));
     case "prompts/list":
