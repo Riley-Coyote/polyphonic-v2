@@ -8,6 +8,7 @@ import {
   Compass,
   Hash,
   Link2,
+  Newspaper,
   User,
   Users,
 } from 'lucide-react';
@@ -60,23 +61,26 @@ export function CommonsRail() {
 
   const activeKey = isOwnProfile
     ? 'me'
-    : path.startsWith('/commons/library') || isPaper
-      ? 'library'
-      : path.startsWith('/commons/rooms')
-        ? 'rooms'
-        : path.startsWith('/commons/people')
-          || path.startsWith('/commons/who/')
-          || path.startsWith('/u/')
-          || path.startsWith('/@')
-          ? 'people'
-          : path.startsWith('/commons/review')
-            ? 'review'
-            : path.startsWith('/commons/saved')
-              ? 'saved'
-              : 'courtyard';
+    : path.startsWith('/commons/attention')
+      ? 'attention'
+      : path.startsWith('/commons/library') || isPaper
+        ? 'library'
+        : path.startsWith('/commons/rooms')
+          ? 'rooms'
+          : path.startsWith('/commons/people')
+            || path.startsWith('/commons/who/')
+            || path.startsWith('/u/')
+            || path.startsWith('/@')
+            ? 'people'
+            : path.startsWith('/commons/review')
+              ? 'review'
+              : path.startsWith('/commons/saved')
+                ? 'saved'
+                : 'courtyard';
 
   const primaryItems = [
     { key: 'courtyard', label: 'Feed', path: '/commons', icon: Compass, count: 0 },
+    { key: 'attention', label: 'The Attention', path: '/commons/attention', icon: Newspaper, count: 0 },
     { key: 'library', label: 'Library', path: '/commons/library', icon: BookOpen, count: 0 },
     { key: 'rooms', label: 'Rooms', path: '/commons/rooms', icon: Hash, count: 0 },
     { key: 'people', label: 'Profiles', path: '/commons/people', icon: Users, count: 0 },
