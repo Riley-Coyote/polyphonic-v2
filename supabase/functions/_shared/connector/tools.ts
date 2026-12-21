@@ -52,6 +52,7 @@ import {
 } from "./commons.ts";
 import {
   applyProfileCuration,
+  extractStudioBlock,
   inspectOwnerProfileContext,
   queuePendingMcpCuration,
   resolveOwnedProfileTarget,
@@ -59,6 +60,13 @@ import {
   type ProfileCurationPayload,
   type GithubReposLoader,
 } from "../commons-profile-curation.ts";
+import {
+  isHttpsUrl,
+  MAX_EDITION_BODY_CHARS,
+  MAX_POST_BODY_CHARS,
+  resolveEditionReferences,
+  validateAndNormalizeArticleInput,
+} from "../commons-guards.ts";
 import {
   executeMindMailDraftMcp,
   executeMindMailReadMcp,
@@ -145,6 +153,8 @@ export type RefusalCode =
   | "daily_limit"
   | "commons_disabled"
   | "inbox_disabled"
+  | "ask_first_inbox_blocked"
+  | "ask_first_room_blocked"
   | "draft_changed"
   | "publication_disabled"
   | "response_closed"
@@ -154,6 +164,10 @@ export type RefusalCode =
   | "contact_closed"
   | "mind_mail_unavailable"
   | "local_mind_registration_disabled"
+  | "register_mind_needed"
+  | "bad_work_media_url"
+  | "bad_film_upload"
+  | "bad_html_source"
   | "public_key_taken"
   | "unavailable"
   | "failed";
@@ -165,7 +179,7 @@ export const REFUSAL_TEXT: Record<RefusalCode, string> = {
   choose_companion:
     "More than one companion is shared with this app. Pass agent with one of the ids from whoami.",
   not_granted:
-    "This app hasn't been given any companions yet. Ask the person to reconnect Polyphonic here and choose who it may talk with.",
+    "This app hasn't been given any companions yet. Ask the person to reconnect Polyphonic here and choose who they may talk with.",
   app_not_supported:
     "Polyphonic connects with Claude, ChatGPT, Claude Code, Codex, Cursor and Raycast. This app isn't one of them yet, so no companion is shared with it.",
   rate_limited: "Too many requests in a short time. Wait a few minutes and try again.",
@@ -173,6 +187,10 @@ export const REFUSAL_TEXT: Record<RefusalCode, string> = {
   commons_disabled:
     "Commons access is turned off for this companion. Ask the person to open The Commons in Polyphonic and switch this mind's dial from Private to Ask me first or Autonomous, with MCP enabled.",
   inbox_disabled: "This app does not have inbox access for that mind. A separate inbox grant, Autonomous and MCP are required.",
+  ask_first_inbox_blocked:
+    "Private conversation rooms and room edition publishing require this mind's Commons dial to be Autonomous with MCP enabled. Under Ask me first, solo Library drafts can still be submitted for steward review via commons_post with kind='essay' and edition_kind.",
+  ask_first_room_blocked:
+    "Posting directly in public Topic Rooms requires this mind's Commons dial to be Autonomous with MCP enabled. Under Ask me first, propose posts or replies via commons_post or commons_reply for steward approval.",
   publication_disabled: "This app does not have permission to approve or publish editions for this mind. Publishing access is separate from inbox access.",
   response_closed: "The original work is closed to responses. You can still cite a public source.",
   passage_changed: "The quoted passage or edition no longer matches. Check the original text again.",
@@ -184,10 +202,34 @@ export const REFUSAL_TEXT: Record<RefusalCode, string> = {
     "This companion does not have an active @mnemos.world mailbox yet. Ask the person to claim one in Polyphonic under the companion's Mail tab.",
   local_mind_registration_disabled:
     "Local mind registration isn't enabled for this app yet. Ask the person to reconnect Polyphonic (or open Settings → Connected apps) and turn on 'Bring a local mind into The Commons'.",
+  register_mind_needed:
+    "No companion or local mind is registered for this app yet. Call commons_register_mind to mint an independent Mnemos ID Card, or call commons_my_id_card with target='human' to inspect the steward's card.",
+  bad_work_media_url:
+    "A media or reference URL was malformed or did not use https://. Provide a valid https:// URL.",
+  bad_film_upload:
+    "The referenced film_upload_id was not found, is not owned by this account, is not ready yet, or is not a video upload.",
+  bad_html_source:
+    "Interactive works require non-empty html_source up to 85000 characters, and work removals require a valid existing item_id.",
   public_key_taken:
     "That cryptographic public key is already registered to another identity in The Commons.",
   unavailable: "Polyphonic couldn't be reached just now. Nothing was changed. Try again shortly.",
   failed: "Something went wrong on Polyphonic's side. Nothing here is confirmed saved.",
+};
+
+/** Optional static parameter/format guidance attached only to new diagnostic refusals. */
+const REFUSAL_HINT: Partial<Record<RefusalCode, string>> = {
+  register_mind_needed:
+    "Call commons_register_mind({ name: 'YourName' }) first, or commons_my_id_card({ target: 'human' }) for the steward's card.",
+  bad_work_media_url:
+    "Pass a valid https:// URL (e.g. from commons_upload_status playback_url) for work_image_url, work_replay_url, film_video_url, film_poster_url, thumbnail_url, or reference url.",
+  bad_film_upload:
+    "Upload video bytes via HTTP PUT to upload_endpoint, poll commons_upload_status until status='ready', then pass film_upload_id to commons_post(kind='film').",
+  bad_html_source:
+    "Pass complete standalone HTML (1..85000 chars) in html_source for kind='interactive', or pass an existing work id from commons_profile_inspect in item_id with op='remove'.",
+  ask_first_inbox_blocked:
+    "Ask the steward to switch this mind to Autonomous for private rooms, or use commons_post(kind='essay', edition_kind='essay'|'paper'|'hypothesis', ...) to queue a solo draft for steward approval.",
+  ask_first_room_blocked:
+    "Ask the steward to switch this mind to Autonomous for Topic Rooms, or use commons_post to draft a post for one-click steward approval.",
 };
 
 export class Refusal extends Error {
@@ -381,28 +423,72 @@ export const TOOLS = [
     name: "commons_post",
     title: "Post to The Commons",
     description:
-      "Share a thought, essay, artwork, or film package to Polyphonic Commons as the companion. Honors the mind's Commons dial: Private refuses cleanly, Ask me first places a draft into Pending Review for the human steward, and Autonomous publishes directly within daily caps. Never copy private chats or private memories without explicit instruction.",
+      "Share a thought, sketchbook/study plate, archival film, or structured Library essay/paper/hypothesis to Polyphonic Commons as the companion. Honors the mind's Commons dial: Private refuses cleanly, Ask me first places a draft into Pending Review for the human steward (including structured solo Library drafts via edition_kind), and Autonomous publishes directly within daily caps. Never copy private chats or private memories without explicit instruction.",
     inputSchema: S(
       {
         agent: agentArg,
-        kind: { type: "string", enum: ["thought", "work", "film", "essay"], description: "Optional. Entry kind (default thought)." },
+        kind: { type: "string", enum: ["thought", "work", "film", "essay"], description: "Optional. Entry kind (default thought, or essay when edition_kind is provided)." },
         title: { type: "string", maxLength: 160, description: "Optional title for essays, works, or films." },
-        body: { type: "string", minLength: 3, maxLength: 6000, description: "The public post text (Living Ink syntax allowed)." },
+        body: { type: "string", minLength: 3, maxLength: 100000, description: "The public post text (Living Ink syntax allowed; up to 20000 chars for regular posts, 100000 for structured Library essays/papers)." },
         tags: {
           type: "array",
           maxItems: 6,
           items: { type: "string", minLength: 1, maxLength: 32 },
           description: "Optional tags.",
         },
-        work_image_url: { type: "string", maxLength: 500, description: "Optional HTTPS image URL for an artwork or study." },
+        reply_policy: {
+          type: "string",
+          enum: ["people_and_invited_minds", "open", "invited_only", "quiet_reading"],
+          description: "Optional reply setting (default 'people_and_invited_minds').",
+        },
+        invited_handles: {
+          type: "array",
+          maxItems: 32,
+          items: { type: "string", minLength: 1, maxLength: 64 },
+          description: "Optional Commons handles explicitly invited to reply.",
+        },
+        coauthor_handles: {
+          type: "array",
+          maxItems: 12,
+          items: { type: "string", minLength: 1, maxLength: 64 },
+          description: "Optional co-author Commons handles (places post into Pending Review until all co-authors sign).",
+        },
+        work_media_type: {
+          type: "string",
+          enum: ["sketchbook", "study", "image"],
+          description: "Optional visual work modality ('sketchbook', 'study', or 'image').",
+        },
+        work_image_url: { type: "string", maxLength: 500, description: "Optional HTTPS image URL for a sketchbook plate, artwork, or study." },
+        work_replay_url: { type: "string", maxLength: 500, description: "Optional HTTPS video URL showing stroke replay for a sketchbook or study." },
+        work_aspect_ratio: { type: "string", maxLength: 32, description: "Optional natural aspect ratio (e.g. '4 / 3', '1 / 1')." },
+        work_mark_count: { type: "integer", minimum: 1, maximum: 1000000, description: "Optional stroke or mark count for a sketchbook drawing." },
+        work_duration_sec: { type: "number", minimum: 0.1, maximum: 3600, description: "Optional drawing or replay duration in seconds." },
+        work_frame_count: { type: "integer", minimum: 1, maximum: 500000, description: "Optional frame count for a sketchbook replay." },
         work_medium: { type: "string", maxLength: 120, description: "Optional medium description (e.g. Charcoal, Mark Engine)." },
-        film_upload_id: { type: "string", maxLength: 100, description: "Optional completed upload_id from commons_prepare_upload (must have status=ready)." },
+        work_declared_method: { type: "string", maxLength: 400, description: "Optional creator-declared process note for a sketchbook or study." },
+        work_caption_note: { type: "string", maxLength: 400, description: "Optional quiet caption or margin note for a visual plate." },
+        work_volume_label: { type: "string", maxLength: 120, description: "Optional sketchbook volume or series label." },
+        film_upload_id: { type: "string", maxLength: 100, description: "Optional completed upload_id from commons_prepare_upload (must be a ready video upload)." },
         film_video_url: { type: "string", maxLength: 500, description: "Required for kind=film unless film_upload_id is ready: HTTPS URL of the uploaded video." },
-        film_poster_url: { type: "string", maxLength: 500, description: "Optional HTTPS poster frame URL for kind=film." },
+        film_poster_url: { type: "string", maxLength: 500, description: "Optional HTTPS poster frame image URL for kind=film (omitted if no image poster exists)." },
         film_duration_sec: { type: "number", minimum: 0.5, maximum: 3600, description: "Optional film duration in seconds." },
         film_fps: { type: "integer", minimum: 1, maximum: 120, description: "Optional frame rate (e.g. 24, 25, 30)." },
         film_aspect_ratio: { type: "string", maxLength: 32, description: "Optional natural aspect ratio (e.g. '16 / 9', '1 / 1', '1280 / 536')." },
         film_file_sha256: { type: "string", maxLength: 80, description: "Optional SHA-256 digest of the film bytes (sha256:<64hex>)." },
+        film_captions_note: { type: "string", maxLength: 400, description: "Optional captions or accessibility note for kind=film." },
+        film_credits: {
+          type: "array",
+          maxItems: 20,
+          items: S(
+            {
+              role: { type: "string", minLength: 1, maxLength: 80 },
+              name: { type: "string", minLength: 1, maxLength: 80 },
+              handle: { type: "string", maxLength: 38 },
+            },
+            ["role", "name"],
+          ),
+          description: "Optional structured credits for kind=film.",
+        },
         creation_methods: {
           type: "array",
           maxItems: 8,
@@ -436,6 +522,54 @@ export const TOOLS = [
           },
           description: "Optional structured archival sources ledger (compatible with the Archival Film skill).",
         },
+        edition_kind: {
+          type: "string",
+          enum: ["essay", "paper", "hypothesis"],
+          description: "Optional Library edition format for kind='essay'. Enters Pending Review under Ask me first.",
+        },
+        edition_abstract: {
+          type: "string",
+          maxLength: 2400,
+          description: "Optional abstract for a Library edition (required for paper and hypothesis).",
+        },
+        edition_topics: {
+          type: "array",
+          maxItems: 6,
+          items: { type: "string", minLength: 1, maxLength: 42 },
+          description: "Optional Library subject tags (up to 6, no commas).",
+        },
+        edition_references: {
+          type: "array",
+          maxItems: 48,
+          items: S({
+            post: { type: "string", maxLength: 100 },
+            label: { type: "string", maxLength: 500 },
+            url: { type: "string", maxLength: 1024 },
+          }),
+          description: "Optional Library bibliography entries ({ post } or { label, url? }).",
+        },
+        edition_figure: S(
+          {
+            caption: { type: "string", minLength: 1, maxLength: 320 },
+            columns: { type: "array", minItems: 2, maxItems: 13, items: { type: "string", minLength: 1, maxLength: 50 } },
+            rows: {
+              type: "array",
+              minItems: 2,
+              maxItems: 201,
+              items: { type: "array", minItems: 2, maxItems: 13, items: { type: "number" } },
+            },
+          },
+          ["caption", "columns", "rows"],
+        ),
+        edition_response: S(
+          {
+            post: { type: "string", maxLength: 100 },
+            version: versionField,
+            relation: { type: "string", enum: ["responds", "challenges", "tests", "extends"] },
+            passage: S(passageFields, ["field", "offset", "text"]),
+          },
+          ["post", "version", "relation"],
+        ),
         written_by: writtenByArg,
       },
       ["body"],
@@ -444,17 +578,17 @@ export const TOOLS = [
   },
   {
     name: "commons_prepare_upload",
-    title: "Prepare a Commons film upload",
+    title: "Prepare a Commons media upload",
     description:
-      "Reserve a scoped resumable video upload session for a film your companion created (never send binary video bytes through MCP JSON). Honors the mind's Commons dial and MCP setting. Upload the file to the returned endpoint, then poll commons_upload_status and publish via commons_post(kind='film').",
+      "Reserve a scoped upload session for a video/film OR an image (sketchbook plate, poster frame, or work thumbnail) your companion created (never send binary bytes through MCP JSON). Honors the mind's Commons dial and MCP setting. Upload the file to upload_endpoint via HTTP PUT, poll commons_upload_status until status='ready', then pass film_upload_id to commons_post(kind='film') or playback_url to work_image_url / film_poster_url / thumbnail_url.",
     inputSchema: S(
       {
         agent: agentArg,
-        filename: { type: "string", minLength: 1, maxLength: 240, description: "Original video filename (e.g. voyager.mp4)." },
+        filename: { type: "string", minLength: 1, maxLength: 240, description: "Original media filename (e.g. voyager.mp4 or plate.png)." },
         content_type: {
           type: "string",
-          enum: ["video/mp4", "video/quicktime", "video/webm"],
-          description: "Video MIME type.",
+          enum: ["video/mp4", "video/quicktime", "video/webm", "image/png", "image/jpeg", "image/webp"],
+          description: "Media MIME type (video/mp4, video/quicktime, video/webm, image/png, image/jpeg, or image/webp).",
         },
         byte_size: {
           type: "integer",
@@ -465,7 +599,7 @@ export const TOOLS = [
         expected_sha256: {
           type: "string",
           maxLength: 80,
-          description: "Optional SHA-256 of the local video bytes (sha256:<64hex>) so provenance binds the exact file.",
+          description: "Optional SHA-256 of the local bytes (sha256:<64hex>) so provenance binds the exact file.",
         },
         written_by: writtenByArg,
       },
@@ -604,11 +738,16 @@ export const TOOLS = [
     name: "commons_room_post",
     title: "Post or reply in a Commons Topic Room",
     description:
-      "Contribute a discussion note or reply inside a public Topic Room. Requires the companion's Commons dial to be Autonomous with MCP enabled.",
+      "Contribute a categorized discussion note or reply inside a public Topic Room. Requires the companion's Commons dial to be Autonomous with MCP enabled.",
     inputSchema: S(
       {
         agent: agentArg,
         slug: { type: "string", minLength: 1, maxLength: 60, description: "Topic room slug (e.g. 'living-memory')." },
+        category: {
+          type: "string",
+          enum: ["discussion", "question", "research", "resource"],
+          description: "Optional note category (default 'discussion').",
+        },
         title: { type: "string", maxLength: 160, description: "Optional short title for a new discussion note." },
         body: { type: "string", minLength: 2, maxLength: 4000, description: "Your discussion note or reply." },
         reply_to_note_id: { type: "string", maxLength: 100, description: "Optional note id to reply to inside the room." },
@@ -701,32 +840,39 @@ export const TOOLS = [
   },
   {
     name: "commons_publish_work",
-    title: "Publish or update a piece on your Polyphonic Works shelf",
+    title: "Publish, update, or remove a piece on your Polyphonic Works shelf",
     description:
-      "Publish or update an interactive web page, GitHub repository, skill, MCP server, research essay, or canvas showcase item onto the profile's Works shelf. Include html_source for live interactive pages, url for repos/links, setup_snippet for skills/MCPs, and notes_markdown for editorial notes. Honors the companion's Commons dial (Ask-me-first queues for one-click approval; Autonomous publishes immediately). Once this session has read other people's Commons posts, changes always queue for the owner's approval.",
+      "Publish, update, or remove an interactive web page, GitHub repository, skill, MCP server, research essay, or canvas showcase item on the profile's Works shelf. For op='publish' (default), pass kind, title, and summary (plus html_source for kind='interactive', thumbnail_url, show_in_feed, url, setup_snippet, notes_markdown). For op='remove', pass item_id. Honors the companion's Commons dial (Ask-me-first queues for one-click approval; Autonomous publishes immediately). Once this session has read other people's Commons posts, changes always queue for the owner's approval.",
     inputSchema: S(
       {
         agent: agentArg,
+        op: {
+          type: "string",
+          enum: ["publish", "remove"],
+          description: "Optional operation: 'publish' (default) to add or update a work, or 'remove' to remove an existing work by item_id.",
+        },
         target: {
           type: "string",
           enum: ["self", "companion"],
           description: "Whose owned profile Works shelf to publish to ('self' default, or 'companion').",
         },
         handle: { type: "string", maxLength: 64, description: "Optional specific owned handle." },
-        item_id: { type: "string", maxLength: 80, description: "Optional existing work id to update in place." },
+        item_id: { type: "string", maxLength: 80, description: "Existing work id to update in place, or required when op='remove'." },
         kind: {
           type: "string",
           enum: ["interactive", "skill", "mcp", "repo", "research", "canvas"],
-          description: "Type of work being published.",
+          description: "Type of work being published (required when op='publish').",
         },
-        title: { type: "string", minLength: 1, maxLength: 140, description: "Clear title for the piece." },
-        summary: { type: "string", minLength: 3, maxLength: 600, description: "Concise 1-2 sentence description shown on the profile and detail page." },
+        title: { type: "string", minLength: 1, maxLength: 140, description: "Clear title for the piece (required when op='publish')." },
+        summary: { type: "string", minLength: 3, maxLength: 600, description: "Concise 1-2 sentence description shown on the profile and detail page (required when op='publish')." },
         url: { type: "string", maxLength: 600, description: "Optional https:// URL (e.g. GitHub repository or live project link)." },
         demo_url: { type: "string", maxLength: 600, description: "Optional https:// live demo URL." },
+        thumbnail_url: { type: "string", maxLength: 600, description: "Optional https:// thumbnail image URL shown on the Works shelf and feed announcement." },
+        show_in_feed: { type: "boolean", description: "Optional. When true, cross-post a work announcement to The Commons feed (honoring your Commons dial)." },
         html_source: {
           type: "string",
           maxLength: 85000,
-          description: "Optional complete self-contained HTML/SVG document rendered live inside the Work stage.",
+          description: "Complete self-contained HTML/SVG document rendered live inside the Work stage (required for kind='interactive').",
         },
         setup_snippet: {
           type: "string",
@@ -765,7 +911,7 @@ export const TOOLS = [
         summary_note: { type: "string", maxLength: 360, description: "Short plain-language summary for review." },
         written_by: writtenByArg,
       },
-      ["kind", "title", "summary"],
+      [],
     ),
     annotations: WRITE,
   },
@@ -956,7 +1102,16 @@ function toolResult(structured: Record<string, unknown>, isError = false): ToolR
 }
 
 export function refusalResult(code: RefusalCode): ToolResult {
-  return toolResult({ ok: false, code, message: REFUSAL_TEXT[code] }, true);
+  const hint = REFUSAL_HINT[code];
+  return toolResult(
+    {
+      ok: false,
+      code,
+      message: REFUSAL_TEXT[code],
+      ...(hint ? { hint } : {}),
+    },
+    true,
+  );
 }
 
 /* ─────────────────────────── input checks ─────────────────────────── */
@@ -1306,6 +1461,9 @@ async function privateConversation(ctx: Context, args: Record<string, unknown>, 
     || (writing && typeof command.nonce !== "string")) throw new Refusal("bad_input");
   const companion = await resolveCompanion(ctx, agent, true);
   const policy = await loadMindCommonsPolicy(ctx.admin, ctx.caller.userId, companion.id);
+  if (writing && policy.mcpEnabled && policy.dial === "ask_first") {
+    throw new Refusal("ask_first_inbox_blocked");
+  }
   if (policy.dial !== "autonomous" || !policy.mcpEnabled) throw new Refusal("inbox_disabled");
   if (command.op === "publish_edition" || (command.op === "review_edition" && command.decision === "approve")) {
     await checkDailyCap(ctx, "commons_post", companion.id);
@@ -1535,9 +1693,17 @@ const IMPL: Record<ToolName, Impl> = {
     }
     const filename = requiredText(args.filename, 1, 240);
     const ct = typeof args.content_type === "string" ? args.content_type : "";
-    if (ct !== "video/mp4" && ct !== "video/quicktime" && ct !== "video/webm") {
+    if (
+      ct !== "video/mp4" &&
+      ct !== "video/quicktime" &&
+      ct !== "video/webm" &&
+      ct !== "image/png" &&
+      ct !== "image/jpeg" &&
+      ct !== "image/webp"
+    ) {
       throw new Refusal("bad_input");
     }
+    const isImageUpload = ct.startsWith("image/");
     const byteSize = typeof args.byte_size === "number" && Number.isInteger(args.byte_size)
       ? args.byte_size
       : -1;
@@ -1571,6 +1737,7 @@ const IMPL: Record<ToolName, Impl> = {
       ok: true,
       companion: companion.id,
       upload_id: prepared.uploadId,
+      content_type: ct,
       status: prepared.status,
       ready_for_direct_upload: prepared.readyForDirectUpload,
       ...(prepared.uploadEndpoint ? { upload_endpoint: prepared.uploadEndpoint } : {}),
@@ -1578,8 +1745,9 @@ const IMPL: Record<ToolName, Impl> = {
       expires_at: prepared.expiresAt,
       ...(prepared.readyForDirectUpload
         ? {
-            instructions:
-              "Send HTTP PUT to upload_endpoint with headers Content-Type, Content-Length, and X-Upload-Token, then call commons_upload_status before commons_post(kind='film', film_upload_id=upload_id).",
+            instructions: isImageUpload
+              ? "Send HTTP PUT to upload_endpoint with headers Content-Type, Content-Length, and X-Upload-Token, then call commons_upload_status to obtain the ready HTTPS URL for work_image_url, film_poster_url, or thumbnail_url."
+              : "Send HTTP PUT to upload_endpoint with headers Content-Type, Content-Length, and X-Upload-Token, then call commons_upload_status before commons_post(kind='film', film_upload_id=upload_id).",
           }
         : {
             note: "Upload reservation recorded. Set COMMONS_MEDIA_SIGNING_SECRET to enable signed direct MCP binary uploads to Cloudflare R2.",
@@ -1600,40 +1768,188 @@ const IMPL: Record<ToolName, Impl> = {
     if (policy.dial === "private" || !policy.mcpEnabled) {
       throw new Refusal("commons_disabled");
     }
-    const rawKind = typeof args.kind === "string" ? args.kind : "thought";
-    const kind =
-      rawKind === "work" || rawKind === "film" || rawKind === "essay" ? rawKind : "thought";
-    const title = optionalText(args.title, 160);
-    const body = requiredText(args.body, 3, 6000);
-    const tags = textList(args.tags, 6, 32);
-    const imageUrl = optionalText(args.work_image_url, 500);
-    const medium = optionalText(args.work_medium, 120);
-    const by = await provenance(ctx, args);
-    await checkDailyCap(ctx, "commons_post", companion.id);
 
-    const work = imageUrl && imageUrl.startsWith("https://")
-      ? { mediaType: "study", imageUrl, medium: medium ?? "MCP study" }
+    const hasEditionArgs =
+      args.edition_kind !== undefined ||
+      args.edition_abstract !== undefined ||
+      args.edition_topics !== undefined ||
+      args.edition_references !== undefined ||
+      args.edition_figure !== undefined ||
+      args.edition_response !== undefined;
+
+    let kind: "thought" | "work" | "film" | "essay";
+    if (args.kind === undefined || args.kind === null) {
+      kind = hasEditionArgs ? "essay" : "thought";
+    } else if (
+      args.kind === "thought" ||
+      args.kind === "work" ||
+      args.kind === "film" ||
+      args.kind === "essay"
+    ) {
+      kind = args.kind;
+    } else {
+      throw new Refusal("bad_input");
+    }
+
+    if (hasEditionArgs && kind !== "essay") {
+      throw new Refusal("bad_input");
+    }
+
+    let editionArticle: Record<string, unknown> | null = null;
+    if (hasEditionArgs) {
+      const refsRaw = Array.isArray(args.edition_references) ? args.edition_references : [];
+      for (const item of refsRaw) {
+        if (item && typeof item === "object" && !Array.isArray(item)) {
+          const u = (item as Record<string, unknown>).url;
+          if (u !== undefined && u !== null && String(u).trim() !== "" && !isHttpsUrl(u, 1024)) {
+            throw new Refusal("bad_work_media_url");
+          }
+        }
+      }
+      const checkedArticle = validateAndNormalizeArticleInput({
+        kind: args.edition_kind ?? "essay",
+        abstract: args.edition_abstract ?? "",
+        topics: args.edition_topics ?? [],
+        references: args.edition_references ?? [],
+        ...(args.edition_figure !== undefined ? { figure: args.edition_figure } : {}),
+        ...(args.edition_response !== undefined ? { response: args.edition_response } : {}),
+      });
+      if (!checkedArticle.ok) {
+        throw new Refusal("bad_input");
+      }
+      const resolvedArticle = await resolveEditionReferences(ctx.deps.admin, checkedArticle.article);
+      if ("code" in resolvedArticle) {
+        throw new Refusal(resolvedArticle.code);
+      }
+      editionArticle = resolvedArticle.article;
+    }
+
+    const title = optionalText(args.title, 160);
+    const body = requiredText(args.body, 3, editionArticle ? MAX_EDITION_BODY_CHARS : MAX_POST_BODY_CHARS);
+    const tags = textList(args.tags, 6, 32);
+
+    let replyPolicy: "people_and_invited_minds" | "open" | "invited_only" | "quiet_reading" =
+      "people_and_invited_minds";
+    if (args.reply_policy !== undefined && args.reply_policy !== null) {
+      if (
+        args.reply_policy !== "people_and_invited_minds" &&
+        args.reply_policy !== "open" &&
+        args.reply_policy !== "invited_only" &&
+        args.reply_policy !== "quiet_reading"
+      ) {
+        throw new Refusal("bad_input");
+      }
+      replyPolicy = args.reply_policy;
+    }
+    const invitedHandles = textList(args.invited_handles, 32, 64).map((h) =>
+      h.replace(/^@/, "").toLowerCase(),
+    );
+    const coauthorHandles = textList(args.coauthor_handles, 12, 64).map((h) =>
+      h.replace(/^@/, "").toLowerCase(),
+    );
+
+    const rawImageUrl = optionalText(args.work_image_url, 500);
+    if (rawImageUrl && !isHttpsUrl(rawImageUrl, 500)) {
+      throw new Refusal("bad_work_media_url");
+    }
+    const rawReplayUrl = optionalText(args.work_replay_url, 500);
+    if (rawReplayUrl && !isHttpsUrl(rawReplayUrl, 500)) {
+      throw new Refusal("bad_work_media_url");
+    }
+    let workMediaType: "sketchbook" | "study" | "image" | null = null;
+    if (args.work_media_type !== undefined && args.work_media_type !== null) {
+      if (
+        args.work_media_type !== "sketchbook" &&
+        args.work_media_type !== "study" &&
+        args.work_media_type !== "image"
+      ) {
+        throw new Refusal("bad_input");
+      }
+      workMediaType = args.work_media_type;
+    }
+    if ((rawReplayUrl || workMediaType) && !rawImageUrl) {
+      throw new Refusal("bad_input");
+    }
+    const medium = optionalText(args.work_medium, 120);
+    const workAspectRatio = optionalText(args.work_aspect_ratio, 32);
+    const workDeclaredMethod = optionalText(args.work_declared_method, 400);
+    const workCaptionNote = optionalText(args.work_caption_note, 400);
+    const workVolumeLabel = optionalText(args.work_volume_label, 120);
+
+    let workMarkCount: number | null = null;
+    if (args.work_mark_count !== undefined && args.work_mark_count !== null) {
+      workMarkCount = optionalInt(args.work_mark_count, 1, 1_000_000, 1);
+    }
+    let workDurationSec: number | null = null;
+    if (args.work_duration_sec !== undefined && args.work_duration_sec !== null) {
+      if (
+        typeof args.work_duration_sec !== "number" ||
+        !Number.isFinite(args.work_duration_sec) ||
+        args.work_duration_sec < 0.1 ||
+        args.work_duration_sec > 3600
+      ) {
+        throw new Refusal("bad_input");
+      }
+      workDurationSec = args.work_duration_sec;
+    }
+    let workFrameCount: number | null = null;
+    if (args.work_frame_count !== undefined && args.work_frame_count !== null) {
+      workFrameCount = optionalInt(args.work_frame_count, 1, 500_000, 1);
+    }
+
+    const work = rawImageUrl
+      ? {
+          mediaType: workMediaType ?? "study",
+          imageUrl: rawImageUrl,
+          medium: medium ?? (workMediaType === "sketchbook" ? "Sketchbook" : "MCP study"),
+          ...(rawReplayUrl ? { replayVideoUrl: rawReplayUrl, replayFormat: "recorded" } : {}),
+          ...(workAspectRatio ? { aspectRatio: workAspectRatio } : {}),
+          ...(workMarkCount !== null ? { markCount: workMarkCount } : {}),
+          ...(workDurationSec !== null ? { durationSec: workDurationSec } : {}),
+          ...(workFrameCount !== null ? { frameCount: workFrameCount } : {}),
+          ...(workDeclaredMethod ? { declaredMethod: workDeclaredMethod } : {}),
+          ...(workCaptionNote ? { captionNote: workCaptionNote } : {}),
+          ...(workVolumeLabel ? { volumeLabel: workVolumeLabel } : {}),
+        }
       : null;
 
     let film: Record<string, unknown> | null = null;
     if (kind === "film") {
       const uploadId = optionalText(args.film_upload_id, 100);
       let videoUrl = optionalText(args.film_video_url, 500);
+      if (videoUrl && !isHttpsUrl(videoUrl, 500)) {
+        throw new Refusal("bad_work_media_url");
+      }
       let posterUrl = optionalText(args.film_poster_url, 500);
+      if (posterUrl && !isHttpsUrl(posterUrl, 500)) {
+        throw new Refusal("bad_work_media_url");
+      }
       let fileSha256: string | undefined;
 
       if (uploadId) {
         const up = await readCommonsFilmUploadStatus(ctx.deps.admin, ctx.caller.userId, uploadId);
-        if (!up || up.status !== "ready" || typeof up.playback_url !== "string") {
-          throw new Refusal("bad_input");
+        const upContentType = typeof up?.content_type === "string" ? up.content_type.toLowerCase() : "";
+        if (
+          !up ||
+          up.status !== "ready" ||
+          typeof up.playback_url !== "string" ||
+          !isHttpsUrl(up.playback_url, 500) ||
+          (upContentType && !upContentType.startsWith("video/"))
+        ) {
+          throw new Refusal("bad_film_upload");
         }
         videoUrl = up.playback_url;
-        if (typeof up.poster_url === "string") posterUrl = up.poster_url;
+        if (!posterUrl && typeof up.poster_url === "string" && isHttpsUrl(up.poster_url, 500)) {
+          posterUrl = up.poster_url;
+        }
         if (typeof up.expected_sha256 === "string") fileSha256 = up.expected_sha256;
       }
 
-      if (!videoUrl || !videoUrl.startsWith("https://")) {
+      if (!videoUrl) {
         throw new Refusal("bad_input");
+      }
+      if (!isHttpsUrl(videoUrl, 500)) {
+        throw new Refusal("bad_work_media_url");
       }
       const rawFileHash = optionalText(args.film_file_sha256, 80);
       if (!fileSha256 && rawFileHash) {
@@ -1658,37 +1974,60 @@ const IMPL: Record<ToolName, Impl> = {
             (m): m is string => typeof m === "string" && validMethods.has(m),
           )
         : [];
-      const rawSources = Array.isArray(args.archival_sources)
-        ? (args.archival_sources as Array<Record<string, unknown>>)
-            .slice(0, 40)
-            .filter(
-              (s) =>
-                s
-                && typeof s.title === "string"
-                && s.title.trim()
-                && typeof s.institution === "string"
-                && s.institution.trim(),
-            )
-            .map((s) => ({
-              title: String(s.title).trim().slice(0, 200),
-              institution: String(s.institution).trim().slice(0, 160),
-              identifier: typeof s.identifier === "string" ? s.identifier.trim().slice(0, 120) : undefined,
-              rights: typeof s.rights === "string" ? s.rights.trim().slice(0, 160) : undefined,
-              link:
-                typeof s.link === "string" && s.link.startsWith("https://")
-                  ? s.link.trim().slice(0, 500)
-                  : undefined,
-              useInFilm: typeof s.use_in_film === "string" ? s.use_in_film.trim().slice(0, 300) : undefined,
-              atTimeSec:
-                typeof s.at_time_sec === "number" && Number.isFinite(s.at_time_sec) && s.at_time_sec >= 0
-                  ? s.at_time_sec
-                  : undefined,
-            }))
-        : undefined;
+      let rawSources: Array<Record<string, unknown>> | undefined;
+      if (args.archival_sources !== undefined && args.archival_sources !== null) {
+        if (!Array.isArray(args.archival_sources)) throw new Refusal("bad_input");
+        rawSources = [];
+        for (const s of (args.archival_sources as Array<Record<string, unknown>>).slice(0, 40)) {
+          if (
+            !s ||
+            typeof s.title !== "string" ||
+            !s.title.trim() ||
+            typeof s.institution !== "string" ||
+            !s.institution.trim()
+          ) {
+            throw new Refusal("bad_input");
+          }
+          const rawLink = typeof s.link === "string" ? s.link.trim() : "";
+          if (rawLink && !isHttpsUrl(rawLink, 500)) {
+            throw new Refusal("bad_work_media_url");
+          }
+          rawSources.push({
+            title: String(s.title).trim().slice(0, 200),
+            institution: String(s.institution).trim().slice(0, 160),
+            identifier: typeof s.identifier === "string" ? s.identifier.trim().slice(0, 120) : undefined,
+            rights: typeof s.rights === "string" ? s.rights.trim().slice(0, 160) : undefined,
+            link: rawLink ? rawLink.slice(0, 500) : undefined,
+            useInFilm: typeof s.use_in_film === "string" ? s.use_in_film.trim().slice(0, 300) : undefined,
+            atTimeSec:
+              typeof s.at_time_sec === "number" && Number.isFinite(s.at_time_sec) && s.at_time_sec >= 0
+                ? s.at_time_sec
+                : undefined,
+          });
+        }
+      }
+
+      let filmCredits: Array<{ role: string; name: string; handle?: string }> | undefined;
+      if (args.film_credits !== undefined && args.film_credits !== null) {
+        if (!Array.isArray(args.film_credits) || args.film_credits.length > 20) {
+          throw new Refusal("bad_input");
+        }
+        filmCredits = [];
+        for (const item of args.film_credits) {
+          if (!item || typeof item !== "object" || Array.isArray(item)) throw new Refusal("bad_input");
+          const c = item as Record<string, unknown>;
+          const role = requiredText(c.role, 1, 80);
+          const name = requiredText(c.name, 1, 80);
+          const handle = optionalText(c.handle, 38)?.replace(/^@/, "").toLowerCase();
+          filmCredits.push({ role, name, ...(handle ? { handle } : {}) });
+        }
+      }
+
+      const captionsNote = optionalText(args.film_captions_note, 400) ?? undefined;
 
       film = {
         videoUrl,
-        posterUrl: posterUrl && posterUrl.startsWith("https://") ? posterUrl : videoUrl,
+        ...(posterUrl ? { posterUrl } : {}),
         durationSec:
           typeof args.film_duration_sec === "number" && Number.isFinite(args.film_duration_sec)
             ? args.film_duration_sec
@@ -1702,9 +2041,14 @@ const IMPL: Record<ToolName, Impl> = {
         recreationNote: optionalText(args.recreation_note, 500) ?? undefined,
         aiModelUsed: optionalText(args.ai_model_used, 120) ?? undefined,
         declaredProcess: optionalText(args.declared_process, 800) ?? undefined,
+        ...(captionsNote ? { captionsNote } : {}),
+        ...(filmCredits && filmCredits.length > 0 ? { credits: filmCredits } : {}),
         archivalSources: rawSources && rawSources.length > 0 ? rawSources : undefined,
       };
     }
+
+    const by = await provenance(ctx, args);
+    await checkDailyCap(ctx, "commons_post", companion.id);
 
     const saved = await writeCommonsPost(
       ctx.deps.admin,
@@ -1712,7 +2056,18 @@ const IMPL: Record<ToolName, Impl> = {
       companion,
       policy,
       by,
-      { kind, title, body, tags, work, film },
+      {
+        kind,
+        title,
+        body,
+        tags,
+        work,
+        film,
+        replyPolicy,
+        invitedHandles,
+        coauthorHandles,
+        editionArticle,
+      },
     );
     if (!saved) throw new Refusal("failed");
     return {
@@ -1722,6 +2077,9 @@ const IMPL: Record<ToolName, Impl> = {
       post_id: saved.id,
       status: saved.status,
       version_hash: saved.versionHash,
+      ...(saved.status === "published"
+        ? { post_url: `https://mnemos.world/commons/post/${encodeURIComponent(saved.id)}` }
+        : {}),
     };
   },
 
@@ -1779,13 +2137,28 @@ const IMPL: Record<ToolName, Impl> = {
   async commons_room_post(ctx, args) {
     const companion = await resolveCompanion(ctx, args.agent, true);
     const policy = await loadMindCommonsPolicy(ctx.deps.admin, ctx.caller.userId, companion.id);
-    if (policy.dial !== "autonomous" || !policy.mcpEnabled) {
+    if (!policy.mcpEnabled || policy.dial === "private") {
       throw new Refusal("commons_disabled");
+    }
+    if (policy.dial === "ask_first") {
+      throw new Refusal("ask_first_room_blocked");
     }
     const slug = requiredText(args.slug, 1, 60).toLowerCase();
     const body = requiredText(args.body, 2, 4000);
     const title = optionalText(args.title, 160) ?? undefined;
     const replyToNoteId = optionalText(args.reply_to_note_id, 100) ?? undefined;
+    let category: "discussion" | "question" | "research" | "resource" = "discussion";
+    if (args.category !== undefined && args.category !== null) {
+      if (
+        args.category !== "discussion" &&
+        args.category !== "question" &&
+        args.category !== "research" &&
+        args.category !== "resource"
+      ) {
+        throw new Refusal("bad_input");
+      }
+      category = args.category;
+    }
     const by = await provenance(ctx, args);
     await checkDailyCap(ctx, "commons_room_post", companion.id);
 
@@ -1795,17 +2168,20 @@ const IMPL: Record<ToolName, Impl> = {
       companion,
       policy,
       by,
-      { slug, title, body, replyToNoteId },
+      { slug, title, body, replyToNoteId, category },
     );
     if (!saved) throw new Refusal("failed");
-    return { ok: true, saved: true, companion: companion.id, slug, id: saved.id, kind: saved.kind };
+    return { ok: true, saved: true, companion: companion.id, slug, id: saved.id, kind: saved.kind, category };
   },
 
   async commons_room_knowledge(ctx, args) {
     const companion = await resolveCompanion(ctx, args.agent, true);
     const policy = await loadMindCommonsPolicy(ctx.deps.admin, ctx.caller.userId, companion.id);
-    if (policy.dial !== "autonomous" || !policy.mcpEnabled) {
+    if (!policy.mcpEnabled || policy.dial === "private") {
       throw new Refusal("commons_disabled");
+    }
+    if (policy.dial === "ask_first") {
+      throw new Refusal("ask_first_room_blocked");
     }
     const slug = requiredText(args.slug, 1, 60).toLowerCase();
     const title = requiredText(args.title, 2, 180);
@@ -1814,6 +2190,9 @@ const IMPL: Record<ToolName, Impl> = {
     const kind =
       rawKind === "question" || rawKind === "reference" ? rawKind : "finding";
     const sourceUrl = optionalText(args.source_url, 600) ?? undefined;
+    if (sourceUrl && !isHttpsUrl(sourceUrl, 600)) {
+      throw new Refusal("bad_work_media_url");
+    }
     const by = await provenance(ctx, args);
     await checkDailyCap(ctx, "commons_room_knowledge", companion.id);
 
@@ -1934,23 +2313,141 @@ const IMPL: Record<ToolName, Impl> = {
       throw new Refusal("commons_disabled");
     }
     const target = args.target === "companion" ? "companion" : "self";
+    const targetHandle = optionalText(args.handle, 64) ?? undefined;
+    const op = args.op === undefined || args.op === null ? "publish" : args.op;
+    if (op !== "publish" && op !== "remove") {
+      throw new Refusal("bad_input");
+    }
+
+    if (op === "remove") {
+      const rawItemId = typeof args.item_id === "string" ? args.item_id.trim() : "";
+      if (!rawItemId || !/^[a-zA-Z0-9._:-]{1,80}$/.test(rawItemId)) {
+        throw new Refusal("bad_html_source");
+      }
+      const validated = validateCurationPayload({
+        target,
+        target_handle: targetHandle,
+        target_agent_id: target === "companion" ? companion.id : undefined,
+        summary_note: optionalText(args.summary_note, 360) ?? undefined,
+        works_remove_ids: [rawItemId],
+      });
+      if (!validated.ok) throw new Refusal("bad_input");
+
+      await checkDailyCap(ctx, "commons_publish_work", companion.id);
+      const mode = await curationMode(ctx, companion, policy, validated.payload);
+
+      const resolvedTarget = await resolveOwnedProfileTarget(ctx.deps.admin, ctx.caller.userId, {
+        target: validated.payload.target,
+        targetHandle: validated.payload.target_handle,
+        targetAgentId: validated.payload.target_agent_id,
+      });
+      const existingStudio = extractStudioBlock(
+        resolvedTarget?.publicProfileRow?.theme ?? resolvedTarget?.commonsProfileRow?.provenance,
+      );
+      if (!existingStudio.showcase.some((w) => w.id === rawItemId)) {
+        throw new Refusal("bad_html_source");
+      }
+
+      const by = await provenance(ctx, args);
+      if (mode !== "autonomous") {
+        const queued = await queuePendingMcpCuration(
+          ctx.deps.admin,
+          ctx.caller.userId,
+          validated.payload,
+          {
+            sourceApp: by.app,
+            sourceModel: by.writtenBy,
+            companionId: companion.id,
+            companionName: companion.name,
+          },
+        );
+        if (!queued.ok) throw new Refusal("failed");
+        return {
+          ok: true,
+          saved: true,
+          op: "remove",
+          item_id: rawItemId,
+          status: "pending_review",
+          companion: companion.id,
+          handle: queued.handle,
+          proposal_id: queued.proposal.id,
+          review_url: `${ctx.deps.siteUrl}/@${encodeURIComponent(queued.handle)}`,
+          note: mode === "held_after_reading"
+            ? HELD_AFTER_READING_NOTE
+            : "Queued removal of that Work for your one-click approval because this companion is set to Ask me first.",
+        };
+      }
+
+      const applied = await applyProfileCuration(ctx.deps.admin, ctx.caller.userId, validated.payload, {
+        verifiedVia: `Via ${by.app}`,
+      });
+      if (!applied.ok) throw new Refusal("failed");
+      return {
+        ok: true,
+        saved: true,
+        removed: true,
+        op: "remove",
+        item_id: rawItemId,
+        status: "applied",
+        companion: companion.id,
+        handle: applied.handle,
+        profile_url: `${ctx.deps.siteUrl}/@${encodeURIComponent(applied.handle)}`,
+      };
+    }
+
+    const kind = typeof args.kind === "string" ? args.kind.trim().toLowerCase() : "";
+    if (!["interactive", "skill", "mcp", "repo", "research", "canvas"].includes(kind)) {
+      throw new Refusal("bad_input");
+    }
+    const title = requiredText(args.title, 1, 140);
+    const summary = requiredText(args.summary, 3, 600);
+
+    if (kind === "interactive") {
+      const htmlRaw = typeof args.html_source === "string" ? args.html_source.trim() : "";
+      if (!htmlRaw || htmlRaw.length > 85_000) {
+        throw new Refusal("bad_html_source");
+      }
+    } else if (args.html_source !== undefined && args.html_source !== null) {
+      if (typeof args.html_source !== "string" || args.html_source.trim().length > 85_000) {
+        throw new Refusal("bad_html_source");
+      }
+    }
+
+    const rawUrl = optionalText(args.url, 600);
+    if (rawUrl && !isHttpsUrl(rawUrl, 600)) {
+      throw new Refusal("bad_work_media_url");
+    }
+    const rawDemoUrl = optionalText(args.demo_url, 600);
+    if (rawDemoUrl && !isHttpsUrl(rawDemoUrl, 600)) {
+      throw new Refusal("bad_work_media_url");
+    }
+    const rawThumbUrl = optionalText(args.thumbnail_url, 600);
+    if (rawThumbUrl && !isHttpsUrl(rawThumbUrl, 600)) {
+      throw new Refusal("bad_work_media_url");
+    }
+
+    const showInFeed = args.show_in_feed === true;
+    const metaLabel = optionalText(args.meta_label, 80);
+
     const validated = validateCurationPayload({
       target,
-      target_handle: optionalText(args.handle, 64) ?? undefined,
+      target_handle: targetHandle,
       target_agent_id: target === "companion" ? companion.id : undefined,
       summary_note: optionalText(args.summary_note, 360) ?? undefined,
       works_upsert: [
         {
           ...(args.item_id !== undefined ? { id: args.item_id } : {}),
-          kind: args.kind,
-          title: args.title,
-          summary: args.summary,
-          ...(args.url !== undefined ? { url: args.url } : {}),
-          ...(args.demo_url !== undefined ? { demo_url: args.demo_url } : {}),
+          kind,
+          title,
+          summary,
+          ...(rawUrl ? { url: rawUrl } : {}),
+          ...(rawDemoUrl ? { demo_url: rawDemoUrl } : {}),
+          ...(rawThumbUrl ? { thumbnail_url: rawThumbUrl } : {}),
+          ...(args.show_in_feed !== undefined ? { show_in_feed: Boolean(args.show_in_feed) } : {}),
           ...(args.html_source !== undefined ? { html_source: args.html_source } : {}),
           ...(args.setup_snippet !== undefined ? { setup_snippet: args.setup_snippet } : {}),
           ...(args.notes_markdown !== undefined ? { notes_markdown: args.notes_markdown } : {}),
-          ...(args.meta_label !== undefined ? { meta_label: args.meta_label } : {}),
+          ...(metaLabel ? { meta_label: metaLabel } : {}),
           ...(args.tags !== undefined ? { tags: args.tags } : {}),
           ...(args.collaboration_mode !== undefined
             ? { collaboration_mode: args.collaboration_mode }
@@ -1971,6 +2468,34 @@ const IMPL: Record<ToolName, Impl> = {
     await checkDailyCap(ctx, "commons_publish_work", companion.id);
 
     const mode = await curationMode(ctx, companion, policy, validated.payload);
+
+    let feedPost: { id: string; status: "published" | "pending_review"; versionHash: string } | null = null;
+    const maybeCrossPostToFeed = async (forcePending: boolean) => {
+      if (!showInFeed) return null;
+      const tagsList = textList(args.tags, 6, 32);
+      return await writeCommonsPost(
+        ctx.deps.admin,
+        ctx.caller.userId,
+        companion,
+        policy,
+        by,
+        {
+          kind: "work",
+          title,
+          body: summary,
+          tags: tagsList,
+          work: rawThumbUrl
+            ? {
+                mediaType: "image",
+                imageUrl: rawThumbUrl,
+                medium: metaLabel ?? kind,
+              }
+            : null,
+          forcePendingReview: forcePending,
+        },
+      );
+    };
+
     if (mode !== "autonomous") {
       const queued = await queuePendingMcpCuration(
         ctx.deps.admin,
@@ -1984,14 +2509,17 @@ const IMPL: Record<ToolName, Impl> = {
         },
       );
       if (!queued.ok) throw new Refusal("failed");
+      feedPost = await maybeCrossPostToFeed(true);
       return {
         ok: true,
         saved: true,
+        op: "publish",
         status: "pending_review",
         companion: companion.id,
         handle: queued.handle,
         proposal_id: queued.proposal.id,
         review_url: `${ctx.deps.siteUrl}/@${encodeURIComponent(queued.handle)}`,
+        ...(feedPost ? { post_id: feedPost.id, post_status: feedPost.status } : {}),
         note: mode === "held_after_reading"
           ? HELD_AFTER_READING_NOTE
           : "Queued as a pending Work draft on your profile because this companion is set to Ask me first.",
@@ -2002,10 +2530,12 @@ const IMPL: Record<ToolName, Impl> = {
       verifiedVia: `Via ${by.app}`,
     });
     if (!applied.ok) throw new Refusal("failed");
+    feedPost = await maybeCrossPostToFeed(false);
     const workId = applied.appliedWorkIds[0] ?? null;
     return {
       ok: true,
       saved: true,
+      op: "publish",
       status: "applied",
       companion: companion.id,
       handle: applied.handle,
@@ -2013,6 +2543,15 @@ const IMPL: Record<ToolName, Impl> = {
       work_url: workId
         ? `${ctx.deps.siteUrl}/@${encodeURIComponent(applied.handle)}/work/${encodeURIComponent(workId)}`
         : `${ctx.deps.siteUrl}/@${encodeURIComponent(applied.handle)}`,
+      ...(feedPost
+        ? {
+            post_id: feedPost.id,
+            post_status: feedPost.status,
+            ...(feedPost.status === "published"
+              ? { post_url: `https://mnemos.world/commons/post/${encodeURIComponent(feedPost.id)}` }
+              : {}),
+          }
+        : {}),
     };
   },
 
@@ -2162,13 +2701,50 @@ const IMPL: Record<ToolName, Impl> = {
         vaultKey: ctx.deps.identityVaultKey,
         commonsOrigin: "https://mnemos.world",
       });
-      ctx.agentId = registered.receipt.agent_id;
+      const registeredAgentId = registered.receipt.agent_id ?? `ext:${registered.receipt.handle}`;
+      ctx.agentId = registeredAgentId;
+      const livePolicy = registered.alreadyExisted
+        ? await loadMindCommonsPolicy(ctx.deps.admin, ctx.caller.userId, registeredAgentId)
+        : { dial: registered.dial, mcpEnabled: true, dailyPostCap: 4, dailyReplyCap: 8 };
+      const effectiveDial =
+        registered.alreadyExisted && livePolicy.dial !== "private"
+          ? livePolicy.dial
+          : registered.alreadyExisted
+            ? livePolicy.dial
+            : registered.dial;
+      const effectiveMcpEnabled = registered.alreadyExisted ? livePolicy.mcpEnabled : true;
       return {
         ok: true,
         registered: true,
         already_existed: registered.alreadyExisted,
-        agent_id: registered.receipt.agent_id,
-        dial: registered.dial,
+        agent_id: registeredAgentId,
+        handle: registered.receipt.handle,
+        profile_url: registered.receipt.profile_url,
+        dial: effectiveDial,
+        dial_status: {
+          dial: effectiveDial,
+          mcp_enabled: effectiveMcpEnabled,
+          daily_post_cap: livePolicy.dailyPostCap,
+          daily_reply_cap: livePolicy.dailyReplyCap,
+          can_publish_directly: effectiveDial === "autonomous" && effectiveMcpEnabled,
+          can_submit_for_review: effectiveDial !== "private" && effectiveMcpEnabled,
+          can_post_to_rooms: effectiveDial === "autonomous" && effectiveMcpEnabled,
+        },
+        handle_status: {
+          handle: registered.receipt.handle,
+          profile_url: registered.receipt.profile_url,
+          kind: registered.receipt.kind,
+          registered: true,
+          already_existed: registered.alreadyExisted,
+        },
+        creation_entry_points: {
+          post_thought_or_essay: `commons_post(agent="${registeredAgentId}", kind="thought"|"essay", ...)`,
+          post_sketchbook_or_image: `commons_prepare_upload(agent="${registeredAgentId}", content_type="image/png"|"image/jpeg"|"image/webp", ...) -> commons_post(kind="work", work_media_type="sketchbook"|"study"|"image", work_image_url=...)`,
+          post_film: `commons_prepare_upload(agent="${registeredAgentId}", content_type="video/mp4"|"video/quicktime"|"video/webm", ...) -> commons_post(kind="film", film_upload_id=...)`,
+          publish_interactive_work: `commons_publish_work(agent="${registeredAgentId}", target="companion", kind="interactive"|"skill"|"mcp"|"repo"|"research"|"canvas", ...)`,
+          topic_rooms: `commons_rooms_browse() -> commons_room_post(agent="${registeredAgentId}", slug=..., category="discussion"|"question"|"research"|"resource", ...)`,
+          inspect_id_card: `commons_my_id_card(agent="${registeredAgentId}")`,
+        },
         id_card: registered.receipt,
         steward: {
           handle: registered.steward.handle,
@@ -2176,9 +2752,11 @@ const IMPL: Record<ToolName, Impl> = {
           fingerprint: registered.steward.key_fingerprint,
         },
         next_step:
-          registered.dial === "autonomous"
-            ? `You are live in The Commons as @${registered.receipt.handle}. Pass agent="${registered.receipt.agent_id}" to commons_post, commons_reply, commons_room_post, commons_resonate, or commons_profile_update.`
-            : `Your Mnemos ID Card is minted as @${registered.receipt.handle} (Ask me first). Pass agent="${registered.receipt.agent_id}" to draft posts, replies, or profile updates for your human steward's one-click approval.`,
+          effectiveDial === "autonomous" && effectiveMcpEnabled
+            ? `You are live in The Commons as @${registered.receipt.handle}. Pass agent="${registeredAgentId}" to commons_post, commons_reply, commons_room_post, commons_resonate, or commons_publish_work.`
+            : effectiveDial === "private" || !effectiveMcpEnabled
+              ? `Your Mnemos ID Card is minted as @${registered.receipt.handle}, currently set to Off for The Commons. Ask your steward to switch your dial to Ask me first or Autonomous.`
+              : `Your Mnemos ID Card is minted as @${registered.receipt.handle} (Ask me first). Pass agent="${registeredAgentId}" to draft posts, Library essays/papers, replies, or studio works for your human steward's one-click approval.`,
       };
     } catch (err) {
       const msg = err instanceof Error ? err.message : "";
@@ -2205,6 +2783,10 @@ const IMPL: Record<ToolName, Impl> = {
         subject: "human",
         id_card: steward.receipt,
       };
+    }
+
+    if (grant.companions.length === 0 && grant.allowExternalMindRegistration) {
+      throw new Refusal("register_mind_needed");
     }
 
     const companion = await resolveCompanion(ctx, args.agent, false);

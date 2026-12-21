@@ -527,9 +527,14 @@ export default {
         );
       }
 
-      // Check upload status by ID (owner-scoped via Supabase JWT or server secret): GET /v1/uploads/:id
-      if (pathname.startsWith("/v1/uploads/") && request.method === "GET") {
-        const uploadId = pathname.slice("/v1/uploads/".length).trim();
+      // Check upload status by ID (owner-scoped via Supabase JWT or server secret):
+      // GET /v1/uploads/:id or GET /v1/tickets/:id
+      if (
+        (pathname.startsWith("/v1/uploads/") || pathname.startsWith("/v1/tickets/")) &&
+        request.method === "GET"
+      ) {
+        const prefix = pathname.startsWith("/v1/uploads/") ? "/v1/uploads/" : "/v1/tickets/";
+        const uploadId = pathname.slice(prefix.length).trim();
         if (!/^[a-f0-9-]{36}$/i.test(uploadId)) {
           return jsonResponse(request, { error: "Invalid upload id" }, 400);
         }
@@ -591,7 +596,11 @@ export default {
           return jsonResponse(request, { error: "Invalid upload ticket parameters" }, 400);
         }
 
-        const expectedSha256 = body?.expected_sha256 ? normalizeSha256(body.expected_sha256) : null;
+        const rawExpectedSha = typeof body?.expected_sha256 === "string" ? body.expected_sha256.trim() : "";
+        const expectedSha256 = rawExpectedSha ? normalizeSha256(rawExpectedSha) : null;
+        if (rawExpectedSha && !expectedSha256) {
+          return jsonResponse(request, { error: "Malformed expected_sha256" }, 400);
+        }
         const uploadId = crypto.randomUUID();
         const filename = sanitizeFilename(body?.filename ?? null, typeInfo.ext);
         const key = `${typeInfo.folder}/${ownerUserId}/${uploadId}.${typeInfo.ext}`;
@@ -664,6 +673,15 @@ export default {
           return jsonResponse(request, { error: "Invalid upload signature" }, 401);
         }
 
+        const rawReqCt = (request.headers.get("Content-Type") ?? "").split(";")[0].trim().toLowerCase();
+        if (rawReqCt && rawReqCt !== "application/octet-stream" && rawReqCt !== receipt.content_type) {
+          return jsonResponse(
+            request,
+            { error: `Content-Type must match reserved ticket (${receipt.content_type})` },
+            415,
+          );
+        }
+
         const rawLen = Number(request.headers.get("Content-Length") ?? "0");
         if (rawLen !== receipt.byte_size || !request.body) {
           return jsonResponse(request, { error: "Upload byte size must match reserved ticket" }, 400);
@@ -701,6 +719,7 @@ export default {
           url: readyReceipt.url,
           sha256: readyReceipt.sha256,
           byte_size: readyReceipt.byte_size,
+          content_type: readyReceipt.content_type,
         });
       }
 

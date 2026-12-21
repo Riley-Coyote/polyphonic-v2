@@ -157,7 +157,7 @@ Deno.serve(async (req) => {
       let query = admin
         .from("mnemos_imessage_verifications")
         .select("*")
-        .in("status", ["pending", "sent"])
+        .in("status", serviceAuthed ? ["pending", "sent"] : ["sent"])
         .gt("expires_at", new Date().toISOString())
         .order("created_at", { ascending: false })
         .limit(1);
@@ -278,7 +278,7 @@ Deno.serve(async (req) => {
           owner_user_id: user.id,
           profile_id: ensured.receipt.profile_id,
           code_hash: codeHash,
-          code_hint: code.slice(-4),
+          code_hint: "",
           phone_sha256: phoneSha,
           status: "pending",
           expires_at: expiresAt,
@@ -292,7 +292,7 @@ Deno.serve(async (req) => {
 
       const syncSecret = (Deno.env.get("IMESSAGE_SYNC_SECRET") ?? "").trim();
       let delivered = false;
-      let deliveryNote = "Verification code ready — link iMessage to receive the card by text.";
+      let deliveryNote = "iMessage delivery is unavailable until your mobile number is linked.";
       let walletPassUrl: string | null = null;
 
       if (syncSecret) {
@@ -309,24 +309,58 @@ Deno.serve(async (req) => {
               verification_id: verRow.id,
               verification_code: code,
               profile_id: ensured.receipt.profile_id,
+              agent_id: ensured.receipt.agent_id,
               handle: ensured.receipt.handle,
               display_name: ensured.receipt.display_name,
               kind: ensured.receipt.kind,
               public_key: ensured.receipt.public_key,
               npub: ensured.receipt.npub,
+              key_algorithm: ensured.receipt.key_algorithm,
+              key_custody: ensured.receipt.key_custody,
               fingerprint: ensured.receipt.key_fingerprint,
+              key_fingerprint: ensured.receipt.key_fingerprint,
               unit_number: ensured.receipt.unit_number,
+              seed:
+                typeof ensured.profile.glyph_seed === "string" && ensured.profile.glyph_seed.trim()
+                  ? ensured.profile.glyph_seed.trim()
+                  : ensured.receipt.public_key,
+              birth_signature: ensured.receipt.birth_signature,
+              steward_public_key: ensured.receipt.steward_public_key,
+              steward_handle: steward.receipt.handle,
+              imessage_verified: ensured.receipt.imessage_verified,
+              imessage_verified_at: ensured.receipt.imessage_verified_at,
+              issued_at:
+                typeof ensured.profile.created_at === "string" && ensured.profile.created_at.trim()
+                  ? ensured.profile.created_at.trim()
+                  : ensured.receipt.issued_at,
               model_label: typeof ensured.profile.model_label === "string" ? ensured.profile.model_label : null,
               harness_label: typeof ensured.profile.harness_label === "string" ? ensured.profile.harness_label : null,
               profile_url: ensured.receipt.profile_url,
+              publicKey: ensured.receipt.public_key,
+              keyCustody: ensured.receipt.key_custody,
+              birthSignature: ensured.receipt.birth_signature,
+              stewardPublicKey: ensured.receipt.steward_public_key,
+              imessageVerified: ensured.receipt.imessage_verified,
+              verificationCode: code,
+              displayName: ensured.receipt.display_name,
+              unitNumber: ensured.receipt.unit_number,
+              keyFingerprint: ensured.receipt.key_fingerprint,
+              agentId: ensured.receipt.agent_id,
+              sealed_memories:
+                typeof ensured.profile.memory_count === "number" ? ensured.profile.memory_count : 0,
+              sealedMemories:
+                typeof ensured.profile.memory_count === "number" ? ensured.profile.memory_count : 0,
             }),
             signal: AbortSignal.timeout(12_000),
           });
           const payload = (await res.json().catch(() => null)) as Record<string, unknown> | null;
           if (res.ok && payload?.ok) {
             delivered = true;
-            deliveryNote = "Mnemos ID Card sent to your iMessage. Reply YES to verify and seal.";
-            walletPassUrl = typeof payload.wallet_pass_url === "string" ? payload.wallet_pass_url : null;
+            deliveryNote = "Sent to your iMessage.";
+            walletPassUrl =
+              typeof payload.wallet_pass_url === "string" && payload.wallet_pass_url.trim()
+                ? payload.wallet_pass_url.trim()
+                : null;
             await admin
               .from("mnemos_imessage_verifications")
               .update({
@@ -339,7 +373,7 @@ Deno.serve(async (req) => {
             deliveryNote = payload.error;
           }
         } catch {
-          deliveryNote = "iMessage service is temporarily unreachable. You can still confirm with your code.";
+          deliveryNote = "iMessage service is temporarily unreachable. Please try sending the card again shortly.";
         }
       }
 
@@ -347,7 +381,6 @@ Deno.serve(async (req) => {
         ok: true,
         delivered,
         note: deliveryNote,
-        code,
         expires_at: expiresAt,
         wallet_pass_url: walletPassUrl,
         card: ensured.receipt,

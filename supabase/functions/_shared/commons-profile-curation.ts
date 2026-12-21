@@ -15,6 +15,7 @@
  */
 
 import type { LinkedRepo } from "./linked-accounts-rules.ts";
+import { isHttpsUrl, isSafeInternalCommonsPath } from "./commons-guards.ts";
 
 export type GithubReposLoader = (
   userId: string,
@@ -52,6 +53,8 @@ export interface CurationWorkInput {
   notes_markdown?: string;
   meta_label?: string;
   tags?: string[];
+  thumbnail_url?: string;
+  show_in_feed?: boolean;
   collaboration_mode?: CurationCollaborationMode;
   collaboration_prompt?: string;
   coauthor_handles?: string[];
@@ -114,6 +117,8 @@ export interface StoredShowcaseItem {
   notesMarkdown?: string;
   metaLabel?: string;
   tags?: string[];
+  thumbnailUrl?: string;
+  showInFeed?: boolean;
   collaborationMode: CurationCollaborationMode;
   collaborationPrompt?: string;
   pinned?: boolean;
@@ -210,10 +215,8 @@ function cleanStr(v: unknown, max: number): string {
 function cleanHttpsUrl(v: unknown, max = 600): string | undefined {
   if (typeof v !== "string") return undefined;
   const trimmed = v.trim();
-  if (!trimmed) return undefined;
-  const normalized = /^https?:\/\//i.test(trimmed) ? trimmed : "";
-  if (!normalized || normalized.length > max) return undefined;
-  return normalized;
+  if (!trimmed || trimmed.length > max) return undefined;
+  return isHttpsUrl(trimmed, max) ? trimmed : undefined;
 }
 
 function cleanHandle(v: unknown): string {
@@ -314,8 +317,15 @@ export function validateCurationPayload(
     }
     if (typeof p.cover_image_url === "string") {
       const trimmed = p.cover_image_url.trim();
-      if (trimmed === "" || trimmed.startsWith("/commons/") || /^https:\/\//i.test(trimmed)) {
-        next.cover_image_url = trimmed.slice(0, 500);
+      if (trimmed === "") {
+        next.cover_image_url = "";
+      } else if (
+        trimmed.length <= 500 &&
+        (isHttpsUrl(trimmed, 500) || isSafeInternalCommonsPath(trimmed, "/commons/"))
+      ) {
+        next.cover_image_url = trimmed;
+      } else {
+        return { ok: false, error: "cover_image_url must be a valid https:// URL or /commons/ path." };
       }
     }
     if (typeof p.availability === "string" && VALID_AVAILABILITY.has(p.availability as CurationAvailability)) {
@@ -328,8 +338,12 @@ export function validateCurationPayload(
       const cleanLinks: CurationLinkInput[] = [];
       for (const item of p.links.slice(0, 8)) {
         const rec = asRecord(item);
-        const url = cleanHttpsUrl(rec.url);
-        if (!url) continue;
+        const rawUrl = typeof rec.url === "string" ? rec.url.trim() : "";
+        if (!rawUrl) continue;
+        const url = cleanHttpsUrl(rawUrl);
+        if (!url) {
+          return { ok: false, error: "Profile links must use valid https:// URLs." };
+        }
         const label =
           cleanStr(rec.label, 60) ||
           url.replace(/^https?:\/\/(www\.)?/i, "").split("/")[0] ||
@@ -381,6 +395,19 @@ export function validateCurationPayload(
           error: `Interactive work "${title}" exceeds the maximum page size (${MAX_HTML_CHARS} characters).`,
         };
       }
+      if (typeof r.url === "string" && r.url.trim() && !cleanHttpsUrl(r.url)) {
+        return { ok: false, error: `Work "${title}" url must be a valid https:// URL.` };
+      }
+      if (typeof r.demo_url === "string" && r.demo_url.trim() && !cleanHttpsUrl(r.demo_url)) {
+        return { ok: false, error: `Work "${title}" demo_url must be a valid https:// URL.` };
+      }
+      if (
+        typeof r.thumbnail_url === "string" &&
+        r.thumbnail_url.trim() &&
+        !cleanHttpsUrl(r.thumbnail_url)
+      ) {
+        return { ok: false, error: `Work "${title}" thumbnail_url must be a valid https:// URL.` };
+      }
 
       worksUpsert.push({
         ...(typeof r.id === "string" && r.id.trim() ? { id: cleanStr(r.id, 80) } : {}),
@@ -389,6 +416,8 @@ export function validateCurationPayload(
         summary,
         ...(cleanHttpsUrl(r.url) ? { url: cleanHttpsUrl(r.url) } : {}),
         ...(cleanHttpsUrl(r.demo_url) ? { demo_url: cleanHttpsUrl(r.demo_url) } : {}),
+        ...(cleanHttpsUrl(r.thumbnail_url) ? { thumbnail_url: cleanHttpsUrl(r.thumbnail_url) } : {}),
+        ...(typeof r.show_in_feed === "boolean" ? { show_in_feed: r.show_in_feed } : {}),
         ...(htmlRaw ? { html_source: htmlRaw } : {}),
         ...(cleanStr(r.setup_snippet, 4000) ? { setup_snippet: cleanStr(r.setup_snippet, 4000) } : {}),
         ...(cleanStr(r.notes_markdown, 12000) ? { notes_markdown: cleanStr(r.notes_markdown, 12000) } : {}),
@@ -704,6 +733,8 @@ export async function inspectOwnerProfileContext(
         title: w.title,
         summary: w.summary,
         url: w.url ?? null,
+        thumbnail_url: w.thumbnailUrl ?? null,
+        show_in_feed: w.showInFeed ?? null,
         has_html_source: Boolean(w.htmlSource),
         meta_label: w.metaLabel ?? null,
         tags: w.tags ?? [],
@@ -758,6 +789,8 @@ export async function inspectOwnerProfileContext(
         title: w.title,
         summary: w.summary,
         url: w.url ?? null,
+        thumbnail_url: w.thumbnailUrl ?? null,
+        show_in_feed: w.showInFeed ?? null,
         has_html_source: Boolean(w.htmlSource),
         meta_label: w.metaLabel ?? null,
         tags: w.tags ?? [],
@@ -921,6 +954,16 @@ function mergeStudioWithChanges(
             ? { metaLabel: prev.metaLabel }
             : {}),
         ...(incoming.tags !== undefined ? { tags: incoming.tags } : prev?.tags ? { tags: prev.tags } : {}),
+        ...(incoming.thumbnail_url !== undefined
+          ? { thumbnailUrl: incoming.thumbnail_url }
+          : prev?.thumbnailUrl
+            ? { thumbnailUrl: prev.thumbnailUrl }
+            : {}),
+        ...(incoming.show_in_feed !== undefined
+          ? { showInFeed: incoming.show_in_feed }
+          : prev?.showInFeed !== undefined
+            ? { showInFeed: prev.showInFeed }
+            : {}),
         collaborationMode: incoming.collaboration_mode ?? prev?.collaborationMode ?? "showcase",
         ...(incoming.collaboration_prompt !== undefined
           ? { collaborationPrompt: incoming.collaboration_prompt }

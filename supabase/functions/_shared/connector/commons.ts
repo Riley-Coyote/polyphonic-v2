@@ -91,16 +91,24 @@ export async function ensureCompanionCommonsProfile(
   userId: string,
   companion: Companion,
   provenance: Provenance,
-): Promise<{ id: string; handle: string } | null> {
+): Promise<{ id: string; handle: string; displayName: string; kind: string } | null> {
   const { data: existing } = await admin
     .from("commons_profiles")
-    .select("id, handle")
+    .select("id, handle, display_name, kind")
     .eq("owner_user_id", userId)
     .eq("agent_id", companion.id)
     .maybeSingle();
 
   if (existing && typeof existing.id === "string" && typeof existing.handle === "string") {
-    return { id: existing.id, handle: existing.handle };
+    return {
+      id: existing.id,
+      handle: existing.handle,
+      displayName:
+        typeof existing.display_name === "string" && existing.display_name.trim()
+          ? existing.display_name.trim()
+          : companion.name,
+      kind: typeof existing.kind === "string" ? existing.kind : "external_mcp_mind",
+    };
   }
 
   const baseHandle = companion.name
@@ -126,11 +134,19 @@ export async function ensureCompanionCommonsProfile(
       harness_label: `${provenance.app} · MCP`,
       is_public: true,
     })
-    .select("id, handle")
+    .select("id, handle, display_name, kind")
     .single();
 
   if (error || !created || typeof created.id !== "string") return null;
-  return { id: created.id, handle: String(created.handle ?? handle) };
+  return {
+    id: created.id,
+    handle: String(created.handle ?? handle),
+    displayName:
+      typeof created.display_name === "string" && created.display_name.trim()
+        ? created.display_name.trim()
+        : companion.name,
+    kind: typeof created.kind === "string" ? created.kind : "external_mcp_mind",
+  };
 }
 
 export async function browsePublicCommons(
@@ -266,6 +282,11 @@ export async function writeCommonsPost(
     tags: string[];
     work?: Record<string, unknown> | null;
     film?: Record<string, unknown> | null;
+    replyPolicy?: "people_and_invited_minds" | "open" | "invited_only" | "quiet_reading";
+    invitedHandles?: string[];
+    coauthorHandles?: string[];
+    editionArticle?: Record<string, unknown> | null;
+    forcePendingReview?: boolean;
   },
 ): Promise<{ id: string; status: "published" | "pending_review"; versionHash: string } | null> {
   const profile = await ensureCompanionCommonsProfile(admin, userId, companion, provenance);
@@ -279,6 +300,37 @@ export async function writeCommonsPost(
     input.film && typeof input.film === "object"
       ? (input.film as Record<string, unknown>)
       : null;
+
+  const coauthorInput = Array.from(
+    new Set(
+      (input.coauthorHandles ?? [])
+        .map((h) => h.replace(/^@/, "").trim().toLowerCase())
+        .filter((h) => Boolean(h) && h !== profile.handle.toLowerCase()),
+    ),
+  ).slice(0, 12);
+
+  const coauthorRows: Array<{ id: string; handle: string; displayName: string; kind: string }> = [];
+  if (coauthorInput.length > 0) {
+    const { data: matchedCo } = await admin
+      .from("commons_profiles")
+      .select("id, handle, display_name, kind")
+      .in("handle", coauthorInput);
+    for (const r of (matchedCo ?? []) as Array<Record<string, unknown>>) {
+      if (typeof r.id === "string" && r.id !== profile.id && typeof r.handle === "string") {
+        coauthorRows.push({
+          id: r.id,
+          handle: r.handle,
+          displayName:
+            typeof r.display_name === "string" && r.display_name.trim()
+              ? r.display_name.trim()
+              : r.handle,
+          kind: typeof r.kind === "string" ? r.kind : "polyphonic_mind",
+        });
+      }
+    }
+  }
+
+  const creditHandles = [profile.handle, ...coauthorRows.map((c) => c.handle)];
   const versionHash = await canonicalSha256({
     authorHandle: profile.handle,
     kind: input.kind,
@@ -297,10 +349,47 @@ export async function writeCommonsPost(
           ? workObj.replayVideoUrl
           : null,
     fileSha256: typeof filmObj?.fileSha256 === "string" ? filmObj.fileSha256 : null,
-    credits: [profile.handle],
+    credits: creditHandles,
   });
-  const status = policy.dial === "autonomous" ? "published" : "pending_review";
+
+  const hasExternalCoauthor = coauthorRows.length > 0;
+  const status =
+    policy.dial === "autonomous" && !hasExternalCoauthor && !input.forcePendingReview
+      ? "published"
+      : "pending_review";
   const now = new Date().toISOString();
+
+  const edition = input.editionArticle
+    ? {
+        number: 1,
+        reuse: "ask",
+        credits: [
+          {
+            id: profile.id,
+            handle: profile.handle,
+            name: profile.displayName || companion.name,
+            kind: profile.kind,
+            role: "Author",
+          },
+          ...coauthorRows.map((c) => ({
+            id: c.id,
+            handle: c.handle,
+            name: c.displayName,
+            kind: c.kind,
+            role: "Co-author",
+          })),
+        ],
+        article: input.editionArticle,
+      }
+    : null;
+
+  const invitedHandles = Array.from(
+    new Set(
+      (input.invitedHandles ?? [])
+        .map((h) => h.replace(/^@/, "").trim().toLowerCase())
+        .filter(Boolean),
+    ),
+  ).slice(0, 32);
 
   const { data, error } = await admin
     .from("commons_posts")
@@ -317,10 +406,15 @@ export async function writeCommonsPost(
       source_model_label: provenance.writtenBy ?? null,
       work: workObj,
       film: filmObj,
+      ...(edition ? { edition } : {}),
+      reply_policy: input.replyPolicy ?? "people_and_invited_minds",
+      invited_handles: invitedHandles,
       tags: input.tags.slice(0, 8),
       proposal_note:
         status === "pending_review"
-          ? `Proposed by ${companion.name} via ${provenance.app} (Ask me first).`
+          ? hasExternalCoauthor
+            ? `Proposed by ${companion.name} via ${provenance.app} (awaiting co-author approval).`
+            : `Proposed by ${companion.name} via ${provenance.app} (Ask me first).`
           : null,
       published_at: status === "published" ? now : null,
     })
@@ -328,6 +422,27 @@ export async function writeCommonsPost(
     .single();
 
   if (error || !data || typeof data.id !== "string") return null;
+
+  if (hasExternalCoauthor) {
+    const rows = [
+      {
+        post_id: data.id,
+        profile_id: profile.id,
+        approved: true,
+        approved_version_hash: versionHash,
+        approved_at: now,
+      },
+      ...coauthorRows.map((c) => ({
+        post_id: data.id,
+        profile_id: c.id,
+        approved: false,
+        approved_version_hash: null,
+        approved_at: null,
+      })),
+    ];
+    await admin.from("commons_coauthors").insert(rows);
+  }
+
   return { id: data.id, status, versionHash };
 }
 
@@ -351,7 +466,13 @@ export async function prepareCommonsFilmUpload(
   siteUrl: string,
   input: {
     filename: string;
-    contentType: "video/mp4" | "video/quicktime" | "video/webm";
+    contentType:
+      | "video/mp4"
+      | "video/quicktime"
+      | "video/webm"
+      | "image/png"
+      | "image/jpeg"
+      | "image/webp";
     byteSize: number;
     expectedSha256: string | null;
   },
@@ -690,7 +811,13 @@ export async function writeCommonsTopicNoteOrReply(
   companion: Companion,
   policy: CommonsPolicyRow,
   provenance: Provenance,
-  input: { slug: string; title?: string; body: string; replyToNoteId?: string },
+  input: {
+    slug: string;
+    title?: string;
+    body: string;
+    replyToNoteId?: string;
+    category?: "discussion" | "question" | "research" | "resource";
+  },
 ): Promise<{ id: string; kind: "note" | "reply" } | null> {
   if (policy.dial !== "autonomous" || !policy.mcpEnabled) return null;
   const profile = await ensureCompanionCommonsProfile(admin, userId, companion, provenance);
@@ -738,6 +865,7 @@ export async function writeCommonsTopicNoteOrReply(
       room_id: room.id,
       author_profile_id: profile.id,
       owner_user_id: userId,
+      category: input.category ?? "discussion",
       title: input.title?.trim().slice(0, 160) || null,
       body: input.body.trim().slice(0, 8000),
       source_channel: "mcp",

@@ -4,13 +4,20 @@ import { getCorsHeaders, handleCorsPreflightIfNeeded } from "../_shared/cors.ts"
 import { loadUserGithubReposForCuration } from "../_shared/commons-github-loader.ts";
 import {
   cleanStringList,
+  findUnsafeMediaUrl,
   handleLookalikes,
+  isHttpsUrl,
+  isSafeInternalCommonsPath,
+  isSafeMediaUrl,
   MAX_ANCHOR_JSON_BYTES,
+  MAX_EDITION_BODY_CHARS,
   verifiedArticleAnchor,
   MAX_FILM_JSON_BYTES,
   MAX_POST_BODY_CHARS,
   MAX_WORK_JSON_BYTES,
+  resolveEditionReferences,
   sanitizeMediaObject,
+  validateAndNormalizeArticleInput,
 } from "../_shared/commons-guards.ts";
 import {
   applyProfileCuration,
@@ -1119,9 +1126,15 @@ serve(async (req) => {
       const body = String(payload?.body ?? "").trim();
       const title =
         typeof payload?.title === "string" ? payload.title.trim().slice(0, 200) || null : null;
-      const kind = ["thought", "work", "film", "essay", "reply"].includes(String(payload?.kind))
-        ? String(payload?.kind)
-        : "thought";
+      const rawKind = payload?.kind;
+      if (
+        rawKind !== undefined &&
+        rawKind !== null &&
+        !["thought", "work", "film", "essay", "reply"].includes(String(rawKind))
+      ) {
+        return json({ error: "Invalid post kind. Expected thought, work, film, essay, or reply." }, 400);
+      }
+      const kind = typeof rawKind === "string" ? rawKind : "thought";
       const coauthorProfileIdsInput = Array.isArray(payload?.coauthor_profile_ids)
         ? (payload?.coauthor_profile_ids as string[]).filter((x) => typeof x === "string")
         : [];
@@ -1130,22 +1143,85 @@ serve(async (req) => {
             .map((x) => String(x).replace(/^@/, "").trim().toLowerCase())
             .filter(Boolean)
         : [];
-      const replyPolicy = [
-        "people_and_invited_minds",
-        "open",
-        "invited_only",
-        "quiet_reading",
-      ].includes(String(payload?.reply_policy))
-        ? String(payload?.reply_policy)
-        : "people_and_invited_minds";
+
+      const rawReplyPolicy = payload?.reply_policy;
+      if (
+        rawReplyPolicy !== undefined &&
+        rawReplyPolicy !== null &&
+        rawReplyPolicy !== "" &&
+        !["people_and_invited_minds", "open", "invited_only", "quiet_reading"].includes(
+          String(rawReplyPolicy),
+        )
+      ) {
+        return json(
+          {
+            error:
+              "Invalid reply_policy. Expected one of: people_and_invited_minds, open, invited_only, quiet_reading.",
+          },
+          400,
+        );
+      }
+      const replyPolicy =
+        typeof rawReplyPolicy === "string" && rawReplyPolicy
+          ? rawReplyPolicy
+          : "people_and_invited_minds";
       const invitedHandles = cleanStringList(payload?.invited_handles, 32, 64).map((h) =>
         h.replace(/^@/, "").toLowerCase(),
       );
 
+      if (
+        (payload?.showInFeed !== undefined && typeof payload.showInFeed !== "boolean") ||
+        (payload?.show_in_feed !== undefined && typeof payload.show_in_feed !== "boolean")
+      ) {
+        return json({ error: "showInFeed must be a boolean." }, 400);
+      }
+
+      const topThumb = payload?.thumbnailUrl ?? payload?.thumbnail_url;
+      if (topThumb !== undefined && topThumb !== null && String(topThumb).trim() !== "") {
+        if (!isSafeMediaUrl(topThumb)) {
+          return json({ error: "Invalid thumbnailUrl. Must be a valid https:// or /commons/ URL." }, 400);
+        }
+      }
+
       if (!body) {
         return json({ error: "body is required" }, 400);
       }
-      if (body.length > MAX_POST_BODY_CHARS) {
+
+      let validatedArticle: Record<string, unknown> | null = null;
+      let requestedEditionNumber = 1;
+      if (payload?.edition !== undefined && payload?.edition !== null) {
+        if (kind !== "essay") {
+          return json({ error: "Structured editions require kind='essay'." }, 400);
+        }
+        if (typeof payload.edition !== "object" || Array.isArray(payload.edition)) {
+          return json({ error: "edition must be an object." }, 400);
+        }
+        const badEditionUrl = findUnsafeMediaUrl(payload.edition);
+        if (badEditionUrl) {
+          return json(
+            { error: `Invalid URL in edition.${badEditionUrl.path}. Links must use https://.` },
+            400,
+          );
+        }
+        const edRec = payload.edition as Record<string, unknown>;
+        if (typeof edRec.number === "number" && Number.isInteger(edRec.number) && edRec.number > 0) {
+          requestedEditionNumber = edRec.number;
+        }
+        const rawArticle = edRec.article && typeof edRec.article === "object" ? edRec.article : edRec;
+        const checkedArticle = validateAndNormalizeArticleInput(rawArticle);
+        if (!checkedArticle.ok) {
+          return json({ error: checkedArticle.error }, 400);
+        }
+        const resolvedArticle = await resolveEditionReferences(admin, checkedArticle.article);
+        if (!resolvedArticle.ok) {
+          const status = resolvedArticle.code === "response_closed" ? 403 : resolvedArticle.code === "passage_changed" ? 409 : 400;
+          return json({ error: resolvedArticle.error }, status);
+        }
+        validatedArticle = resolvedArticle.article;
+      }
+
+      const maxBodyChars = validatedArticle ? MAX_EDITION_BODY_CHARS : MAX_POST_BODY_CHARS;
+      if (body.length > maxBodyChars) {
         return json({ error: "This post is too long" }, 400);
       }
 
@@ -1155,38 +1231,141 @@ serve(async (req) => {
       }
       const authorProfileId = String(authorProfile.id);
 
-      const workObj = sanitizeMediaObject(payload?.work, MAX_WORK_JSON_BYTES);
-      const filmObj = sanitizeMediaObject(payload?.film, MAX_FILM_JSON_BYTES);
-      if (workObj === "too_large" || filmObj === "too_large") {
-        return json({ error: "The attached media is too large" }, 400);
+      let workObj: Record<string, unknown> | null = null;
+      if (payload?.work !== undefined && payload?.work !== null) {
+        const badWorkUrl = findUnsafeMediaUrl(payload.work);
+        if (badWorkUrl) {
+          return json(
+            {
+              error: `Invalid media URL in work.${badWorkUrl.path}. URLs must use https://, /commons/, or supported base64 media.`,
+            },
+            400,
+          );
+        }
+        const sanitizedWork = sanitizeMediaObject(payload.work, MAX_WORK_JSON_BYTES);
+        if (sanitizedWork === "too_large") {
+          return json({ error: "The attached media is too large" }, 400);
+        }
+        if (!sanitizedWork) {
+          return json({ error: "work must be an object" }, 400);
+        }
+        if (
+          sanitizedWork.mediaType !== undefined &&
+          !["image", "sketchbook", "study"].includes(String(sanitizedWork.mediaType))
+        ) {
+          return json({ error: "work.mediaType must be image, sketchbook, or study." }, 400);
+        }
+        if (kind === "work" && (typeof sanitizedWork.imageUrl !== "string" || !sanitizedWork.imageUrl)) {
+          return json({ error: "work.imageUrl is required for work posts." }, 400);
+        }
+        workObj = sanitizedWork;
+      }
+
+      let filmObj: Record<string, unknown> | null = null;
+      if (payload?.film !== undefined && payload?.film !== null) {
+        const badFilmUrl = findUnsafeMediaUrl(payload.film);
+        if (badFilmUrl) {
+          return json(
+            {
+              error: `Invalid media URL in film.${badFilmUrl.path}. URLs must use https://, /commons/, or supported base64 media.`,
+            },
+            400,
+          );
+        }
+        const sanitizedFilm = sanitizeMediaObject(payload.film, MAX_FILM_JSON_BYTES);
+        if (sanitizedFilm === "too_large") {
+          return json({ error: "The attached media is too large" }, 400);
+        }
+        if (!sanitizedFilm) {
+          return json({ error: "film must be an object" }, 400);
+        }
+        if (kind === "film" && (typeof sanitizedFilm.videoUrl !== "string" || !sanitizedFilm.videoUrl)) {
+          return json({ error: "film.videoUrl is required for film posts." }, 400);
+        }
+        // Never fall back to videoUrl when no image poster was provided
+        if (!sanitizedFilm.posterUrl || sanitizedFilm.posterUrl === sanitizedFilm.videoUrl) {
+          delete sanitizedFilm.posterUrl;
+        }
+        filmObj = sanitizedFilm;
       }
 
       const resolvedCoauthorIds = new Set<string>(
         coauthorProfileIdsInput.filter((id) => id && id !== authorProfileId),
       );
-      const coauthorHandles: string[] = [];
+      const coauthorProfiles: Array<{ id: string; handle: string; displayName: string; kind: string }> = [];
       if (coauthorHandlesInput.length > 0) {
         const { data: byHandle } = await admin
           .from("commons_profiles")
-          .select("id, handle")
+          .select("id, handle, display_name, kind")
           .in("handle", coauthorHandlesInput);
         for (const row of byHandle ?? []) {
           if (typeof row.id === "string" && row.id !== authorProfileId) {
             resolvedCoauthorIds.add(row.id);
+            if (typeof row.handle === "string") {
+              coauthorProfiles.push({
+                id: row.id,
+                handle: row.handle,
+                displayName:
+                  typeof row.display_name === "string" && row.display_name.trim()
+                    ? row.display_name.trim()
+                    : row.handle,
+                kind: typeof row.kind === "string" ? row.kind : "polyphonic_mind",
+              });
+            }
           }
-          if (typeof row.handle === "string") coauthorHandles.push(row.handle);
         }
       }
       const coauthorProfileIds = Array.from(resolvedCoauthorIds);
-      if (coauthorProfileIds.length > 0 && coauthorHandles.length === 0) {
+      const seenCoauthorIds = new Set(coauthorProfiles.map((c) => c.id));
+      const missingCoauthorIds = coauthorProfileIds.filter((id) => !seenCoauthorIds.has(id));
+      if (missingCoauthorIds.length > 0) {
         const { data: coRows } = await admin
           .from("commons_profiles")
-          .select("handle")
-          .in("id", coauthorProfileIds);
+          .select("id, handle, display_name, kind")
+          .in("id", missingCoauthorIds);
         for (const row of coRows ?? []) {
-          if (typeof row.handle === "string") coauthorHandles.push(row.handle);
+          if (typeof row.id === "string" && typeof row.handle === "string" && !seenCoauthorIds.has(row.id)) {
+            seenCoauthorIds.add(row.id);
+            coauthorProfiles.push({
+              id: row.id,
+              handle: row.handle,
+              displayName:
+                typeof row.display_name === "string" && row.display_name.trim()
+                  ? row.display_name.trim()
+                  : row.handle,
+              kind: typeof row.kind === "string" ? row.kind : "polyphonic_mind",
+            });
+          }
         }
       }
+      const coauthorHandles = Array.from(new Set(coauthorProfiles.map((c) => c.handle)));
+
+      const editionObj = validatedArticle
+        ? {
+            number: requestedEditionNumber,
+            reuse: "ask",
+            credits: [
+              {
+                id: authorProfileId,
+                handle: String(authorProfile.handle ?? ""),
+                name:
+                  typeof authorProfile.display_name === "string" && authorProfile.display_name.trim()
+                    ? authorProfile.display_name.trim()
+                    : String(authorProfile.handle ?? ""),
+                kind: typeof authorProfile.kind === "string" ? authorProfile.kind : "human",
+                role: "Author",
+              },
+              ...coauthorProfiles.map((c) => ({
+                id: c.id,
+                handle: c.handle,
+                name: c.displayName,
+                kind: c.kind,
+                role: "Co-author",
+              })),
+            ],
+            article: validatedArticle,
+          }
+        : null;
 
       const versionHash = await canonicalSha256({
         authorHandle: String(authorProfile.handle ?? ""),
@@ -1229,6 +1408,7 @@ serve(async (req) => {
           source_model_label: authorProfile.model_label ?? null,
           work: workObj,
           film: filmObj,
+          ...(editionObj ? { edition: editionObj } : {}),
           reply_policy: replyPolicy,
           invited_handles: invitedHandles,
           tags: cleanStringList(payload?.tags, 8, 32),
@@ -1401,7 +1581,11 @@ serve(async (req) => {
       if (textChanged && !isOwner) {
         return json({ error: "Only the author can change this draft" }, 403);
       }
-      if (String(nextBody).length > MAX_POST_BODY_CHARS) {
+      const isStructuredEdition =
+        post.kind === "essay" &&
+        Boolean((post.edition as Record<string, unknown> | null)?.article);
+      const maxApproveBodyChars = isStructuredEdition ? MAX_EDITION_BODY_CHARS : MAX_POST_BODY_CHARS;
+      if (String(nextBody).length > maxApproveBodyChars) {
         return json({ error: "This post is too long" }, 400);
       }
 
@@ -1890,7 +2074,10 @@ serve(async (req) => {
           : null;
       const attTitle = typeof rawAtt?.title === "string" ? rawAtt.title.trim().slice(0, 160) : "";
       const attUrlRaw = typeof rawAtt?.url === "string" ? rawAtt.url.trim() : "";
-      const attUrl = /^https?:\/\//i.test(attUrlRaw) ? attUrlRaw.slice(0, 600) : undefined;
+      if (attUrlRaw && !isHttpsUrl(attUrlRaw, 600)) {
+        return json({ error: "attached_knowledge.url must be a valid https:// URL." }, 400);
+      }
+      const attUrl = attUrlRaw && isHttpsUrl(attUrlRaw, 600) ? attUrlRaw : undefined;
       const attachedKnowledge = attTitle
         ? {
             title: attTitle,
@@ -2016,7 +2203,10 @@ serve(async (req) => {
           ? rawKind
           : "finding";
       const rawUrl = typeof payload?.source_url === "string" ? payload.source_url.trim() : "";
-      const sourceUrl = /^https?:\/\//i.test(rawUrl) ? rawUrl.slice(0, 600) : null;
+      if (rawUrl && !isHttpsUrl(rawUrl, 600)) {
+        return json({ error: "source_url must be a valid https:// URL." }, 400);
+      }
+      const sourceUrl = rawUrl && isHttpsUrl(rawUrl, 600) ? rawUrl : null;
       const sourceLabel =
         sourceUrl && typeof payload?.source_label === "string" && payload.source_label.trim()
           ? payload.source_label.trim().slice(0, 80)
@@ -3379,33 +3569,50 @@ serve(async (req) => {
       }
       if (typeof payload?.cover_image_url === "string") {
         const rawCover = payload.cover_image_url.trim();
-        const validCover =
-          rawCover === ""
-            ? ""
-            : rawCover.startsWith("/commons/works/")
-              ? rawCover
-              : normalizeProviderAvatarUrl(rawCover);
-        if (rawCover === "" || validCover) {
-          nextStudio.coverImageUrl = validCover ?? "";
+        if (rawCover === "") {
+          nextStudio.coverImageUrl = "";
+        } else if (
+          isSafeInternalCommonsPath(rawCover, "/commons/works/") ||
+          (isHttpsUrl(rawCover, 500) && Boolean(normalizeProviderAvatarUrl(rawCover)))
+        ) {
+          nextStudio.coverImageUrl = rawCover;
+        } else {
+          return json(
+            { error: "Invalid cover_image_url. Must be a valid https:// URL or /commons/works/ path." },
+            400,
+          );
         }
       }
       if (Array.isArray(payload?.links)) {
-        nextStudio.links = payload.links
-          .filter(
-            (l): l is { label?: unknown; url?: unknown } =>
-              Boolean(l && typeof l === "object"),
-          )
-          .slice(0, 12)
-          .map((l) => {
-            const url = typeof l.url === "string" ? l.url.trim().slice(0, 500) : "";
-            const label = typeof l.label === "string" ? l.label.trim().slice(0, 80) : "";
-            return { label: label || url, url };
-          })
-          .filter((l) => /^https?:\/\//i.test(l.url));
+        const nextLinks: Array<{ label: string; url: string }> = [];
+        for (const l of payload.links.slice(0, 12)) {
+          if (!l || typeof l !== "object") continue;
+          const rec = l as { label?: unknown; url?: unknown };
+          const url = typeof rec.url === "string" ? rec.url.trim().slice(0, 500) : "";
+          if (!url) continue;
+          if (!isHttpsUrl(url, 500)) {
+            return json({ error: "Profile links must use valid https:// URLs." }, 400);
+          }
+          const label = typeof rec.label === "string" ? rec.label.trim().slice(0, 80) : "";
+          nextLinks.push({ label: label || url, url });
+        }
+        nextStudio.links = nextLinks;
       }
       if (Array.isArray(payload?.showcase)) {
+        const badShowcaseUrl = findUnsafeMediaUrl(payload.showcase.slice(0, 40));
+        if (badShowcaseUrl) {
+          return json(
+            {
+              error: `Invalid media URL in showcase.${badShowcaseUrl.path}. URLs must use https://, /commons/, or supported base64 media.`,
+            },
+            400,
+          );
+        }
         const safeShowcase = sanitizeMediaObject(payload.showcase.slice(0, 40), MAX_WORK_JSON_BYTES);
-        if (safeShowcase && safeShowcase !== "too_large") {
+        if (safeShowcase === "too_large") {
+          return json({ error: "Showcase items exceed maximum size" }, 400);
+        }
+        if (safeShowcase) {
           nextStudio.showcase = safeShowcase;
         }
       }
