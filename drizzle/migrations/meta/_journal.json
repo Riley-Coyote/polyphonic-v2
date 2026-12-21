@@ -330,6 +330,13 @@
       "when": 1797834967861,
       "tag": "0046_lock_imessage_verifications",
       "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1797837950475,
+      "tag": "0047_security_hardening_criticals",
+      "breakpoints": true
     }
   ]
 }
