@@ -204,10 +204,10 @@
   position: relative;
   display: flex;
   align-items: center;
-  height: 34px;
+  height: 36px;
   border-radius: 999px;
-  background: hsl(var(--mn-ink) / 0.055);
-  padding: 0 10px 0 12px;
+  background: hsl(var(--mn-raised));
+  padding: 0 11px 0 13px;
   gap: 7px;
 }
 
@@ -320,8 +320,8 @@
   display: grid;
   grid-template-columns: 12px minmax(0, 1fr);
   gap: 6px;
-  padding: 11px 12px 11px 8px;
-  border-radius: 10px;
+  padding: 12px 12px 12px 8px;
+  border-radius: 14px;
   cursor: pointer;
   outline: none;
   transition: background-color 110ms ease-out;
@@ -332,7 +332,7 @@
 }
 
 .mail-thread-row[aria-selected='true'] {
-  background: hsl(var(--mn-ink) / 0.085);
+  background: hsl(var(--mn-raised));
 }
 
 .mail-thread-row:focus-visible {
@@ -631,24 +631,24 @@
   max-width: 860px;
 }
 
-/* ── Individual Message Cards ────────────────────────────────────────────── */
+/* ── Individual Message Cards (borderless-first matte tonal elevation) ───── */
 .mail-msg-card {
-  border-radius: 14px;
-  padding: 18px 20px;
+  border-radius: var(--r-card, 18px);
+  padding: 20px 22px;
   background: hsl(var(--mn-raised));
-  border: 1px solid hsl(var(--mn-ink) / 0.06);
+  border: 0;
   display: flex;
   flex-direction: column;
   gap: 14px;
 }
 
 .mail-msg-card--draft {
-  background: color-mix(in srgb, hsl(var(--mn-act, 210 100% 52%)) 5%, hsl(var(--mn-raised)));
-  border-color: hsl(var(--mn-act, 210 100% 52%) / 0.22);
+  background: color-mix(in srgb, hsl(var(--mn-act, 210 100% 52%)) 6%, hsl(var(--mn-raised)));
+  box-shadow: inset 0 0 0 1px hsl(var(--mn-act, 210 100% 52%) / 0.22);
 }
 
 .mail-msg-card--quarantined {
-  border-color: hsl(var(--destructive, 0 58% 62%) / 0.28);
+  box-shadow: inset 0 0 0 1px hsl(var(--destructive, 0 58% 62%) / 0.28);
 }
 
 .mail-msg-card--discarded {
@@ -906,10 +906,10 @@
 /* ── Inline Reply & Ask-Mind-To-Draft Dock ───────────────────────────────── */
 .mail-reply-dock {
   max-width: 860px;
-  border-radius: 14px;
-  border: 1px solid hsl(var(--mn-ink) / 0.08);
+  border-radius: var(--r-card, 18px);
+  border: 0;
   background: hsl(var(--mn-raised));
-  padding: 12px 14px 14px;
+  padding: 14px 16px 16px;
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -972,13 +972,20 @@
   width: min(560px, calc(100vw - 96px));
   max-height: min(640px, calc(100dvh - 72px));
   z-index: 70;
-  border-radius: 16px;
-  background: hsl(var(--mn-raised));
-  border: 1px solid hsl(var(--mn-ink) / 0.12);
-  box-shadow: 0 18px 50px rgb(0 0 0 / 0.45);
+  border-radius: 20px;
+  background: hsl(var(--mn-glass, var(--mn-raised)));
+  border: 1px solid hsl(var(--mn-ink) / 0.09);
+  box-shadow: 0 20px 56px rgb(0 0 0 / 0.5);
   display: flex;
   flex-direction: column;
   overflow: hidden;
+}
+
+:root:not(.dark) .mail-compose-drawer {
+  background: hsl(var(--mn-surface));
+  box-shadow:
+    0 2px 10px rgb(0 0 0 / 0.06),
+    0 18px 48px rgb(0 0 0 / 0.14);
 }
 
 .mail-compose-drawer__head {

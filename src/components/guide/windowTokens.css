@@ -44,9 +44,9 @@
   --ch-control: 36px;
   --ch-control-dense: 28px; /* only inside dense rows */
   --ch-radius-control: 999px;
-  --ch-radius-row: 8px;
-  --ch-radius-media: 14px; /* pictures, panels, menus */
-  --ch-radius-dialog: 20px; /* dialogs and sheets */
+  --ch-radius-row: 10px;
+  --ch-radius-media: 18px; /* pictures, panels, menus */
+  --ch-radius-dialog: 22px; /* dialogs and sheets */
   --ch-avatar-s: 20px;
   --ch-avatar-m: 28px;
   --ch-avatar-l: 36px;
@@ -90,12 +90,12 @@
   body:has(.ch-home) [data-sonner-toaster]
 ) {
   --ch-bg: #fff;
-  --ch-ink: #17171a;
-  --ch-soft: #414246;
-  --ch-faint: #696a70;
-  --ch-line: #e8e8ea;
-  --ch-hover: #f4f4f5;
-  --ch-panel: #fff;
+  --ch-ink: #0d0d0d;
+  --ch-soft: #5d5d5d;
+  --ch-faint: #8b8b8b;
+  --ch-line: rgba(0, 0, 0, 0.075);
+  --ch-hover: #f4f4f4;
+  --ch-panel: #f4f4f4;
   /* Where you write. On the page it is the hover grey; on a raised surface (below) it steps up from the panel by
      the same contrast the hover grey has on the page. */
   --ch-field: var(--ch-hover);
@@ -153,12 +153,12 @@
    work viewer. */
 :where(.pc-films-cinema, .pc-lightbox.ch-art) {
   --ch-bg: #000;
-  --ch-ink: #f0f0f2;
-  --ch-soft: #d2d2d6;
-  --ch-faint: #9a9ba1;
-  --ch-line: #1e1e20;
-  --ch-hover: #121214;
-  --ch-panel: #101012;
+  --ch-ink: #f3f3f3;
+  --ch-soft: #adadad;
+  --ch-faint: #7d7d7d;
+  --ch-line: rgba(255, 255, 255, 0.08);
+  --ch-hover: #202020;
+  --ch-panel: #171717;
   --ch-link: #56a7ff;
   --mn-ink: 240 7.1% 94.5%;
   --mn-ink-muted: 240 4.7% 83.1%;

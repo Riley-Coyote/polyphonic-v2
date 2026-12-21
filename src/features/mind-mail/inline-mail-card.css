@@ -1,41 +1,47 @@
 /* Inline Mind Mail Cards inside Chat
-   Tonal monochrome elevation, crisp Apple-Mail-grade envelope headers,
-   hairline dividers, pill controls, and blue strictly for interactive focus/act. */
+   Borderless-first matte tonal elevation matching pure-black dark and
+   crisp-white light aesthetics: generous 18px corners, whisper internal
+   dividers, quiet typography, and clean pill actions. */
 
 .inline-mail-stack {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  margin-top: 12px;
+  gap: 12px;
+  margin-top: 14px;
   width: 100%;
   max-width: 620px;
 }
 
 .inline-mail {
-  --im-ink: var(--text-primary, hsl(var(--mn-ink, 0 0% 93.5%)));
-  --im-soft: var(--text-secondary, hsl(var(--mn-ink-muted, 0 0% 71%)));
-  --im-faint: var(--text-faint, hsl(var(--mn-ink-faint, 0 0% 53.5%)));
-  --im-panel: hsl(var(--mn-raised, 0 0% 5%));
-  --im-well: hsl(var(--mn-ink, 0 0% 93.5%) / 0.032);
-  --im-hover: hsl(var(--mn-ink, 0 0% 93.5%) / 0.055);
-  --im-line: hsl(var(--mn-ink, 0 0% 93.5%) / 0.1);
-  --im-line-soft: hsl(var(--mn-ink, 0 0% 93.5%) / 0.065);
+  --im-ink: hsl(var(--mn-ink, 0 0% 95.3%));
+  --im-soft: hsl(var(--mn-ink-muted, 0 0% 68%));
+  --im-faint: hsl(var(--mn-ink-faint, 0 0% 49%));
+  --im-surface: hsl(var(--mn-surface, 0 0% 0%));
+  --im-panel: hsl(var(--mn-raised, 0 0% 9.4%));
+  --im-well: hsl(var(--mn-ink, 0 0% 95.3%) / 0.04);
+  --im-hover: hsl(var(--mn-ink, 0 0% 95.3%) / 0.065);
+  --im-line: hsl(var(--mn-ink, 0 0% 95.3%) / 0.075);
+  --im-line-soft: hsl(var(--mn-ink, 0 0% 95.3%) / 0.06);
   --im-act: var(--blue-accent, hsl(var(--mn-act, 210.1 100% 52%)));
   --im-danger: var(--red-accent, hsl(var(--destructive, 0 58% 62%)));
   --im-warn: hsl(38 82% 62%);
 
-  border-radius: 14px;
+  border-radius: var(--r-card, 18px);
   background: var(--im-panel);
-  border: 1px solid var(--im-line);
+  border: 0;
   color: var(--im-ink);
   font-family: var(--font-ui, system-ui, -apple-system, sans-serif);
   font-variant-numeric: tabular-nums;
   overflow: hidden;
-  transition: opacity 150ms ease, border-color 150ms ease;
+  transition: opacity 150ms ease, background-color 150ms ease;
+}
+
+:root:not(.dark) .inline-mail {
+  --im-warn: hsl(36 80% 34%);
 }
 
 .inline-mail[data-state='rejected'] {
-  opacity: 0.62;
+  opacity: 0.58;
 }
 
 .inline-mail__head {
@@ -43,9 +49,9 @@
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 10px 14px;
+  padding: 13px 18px 11px;
   border-bottom: 1px solid var(--im-line-soft);
-  background: var(--im-well);
+  background: transparent;
 }
 
 .inline-mail__head-left,
@@ -63,13 +69,13 @@
   width: 22px;
   height: 22px;
   border-radius: 7px;
-  background: hsl(var(--mn-ink, 0 0% 93.5%) / 0.07);
-  color: var(--im-ink);
+  background: transparent;
+  color: var(--im-soft);
   flex: none;
 }
 
 .inline-mail__eyebrow {
-  font-size: 12px;
+  font-size: 12.5px;
   font-weight: 600;
   color: var(--im-ink);
   letter-spacing: -0.005em;
@@ -83,7 +89,7 @@
 .inline-mail__addr {
   font-family: var(--font-mono, ui-monospace, monospace);
   font-size: 11.5px;
-  color: var(--im-soft);
+  color: var(--im-faint);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -99,23 +105,23 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 2px 9px;
+  padding: 3px 10px;
   border-radius: 999px;
-  font-size: 11px;
+  font-size: 11.5px;
   font-weight: 500;
-  background: hsl(var(--mn-ink, 0 0% 93.5%) / 0.07);
+  background: hsl(var(--mn-ink, 0 0% 95.3%) / 0.065);
   color: var(--im-soft);
   white-space: nowrap;
 }
 
 .inline-mail__status[data-state='draft'] {
   color: var(--im-ink);
-  background: hsl(var(--mn-act, 210.1 100% 52%) / 0.14);
+  background: hsl(var(--mn-act, 210.1 100% 52%) / 0.16);
 }
 
 .inline-mail__status[data-state='sent'] {
   color: var(--im-ink);
-  background: hsl(var(--mn-ink, 0 0% 93.5%) / 0.1);
+  background: hsl(var(--mn-ink, 0 0% 95.3%) / 0.09);
 }
 
 .inline-mail__status[data-state='failed'] {
@@ -127,13 +133,13 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 500;
   color: var(--im-soft);
   text-decoration: none;
-  padding: 3px 8px;
+  padding: 4px 9px;
   border-radius: 999px;
-  transition: background 120ms ease, color 120ms ease;
+  transition: background-color 120ms ease, color 120ms ease;
 }
 
 .inline-mail__open-link:hover {
@@ -155,14 +161,14 @@
   width: 100%;
   display: flex;
   align-items: flex-start;
-  gap: 8px;
-  padding: 11px 14px;
+  gap: 9px;
+  padding: 13px 18px;
   background: transparent;
   border: 0;
   text-align: left;
   color: inherit;
   cursor: pointer;
-  transition: background 120ms ease;
+  transition: background-color 120ms ease;
 }
 
 .inline-mail__item-head:hover {
@@ -192,7 +198,7 @@
 }
 
 .inline-mail__sender-name {
-  font-size: 13px;
+  font-size: 13.5px;
   font-weight: 600;
   color: var(--im-ink);
   overflow: hidden;
@@ -202,7 +208,7 @@
 
 .inline-mail__sender-addr {
   font-family: var(--font-mono, ui-monospace, monospace);
-  font-size: 11px;
+  font-size: 11.5px;
   color: var(--im-faint);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -215,47 +221,47 @@
 }
 
 .inline-mail__pill {
-  font-size: 10.5px;
-  padding: 1px 6px;
+  font-size: 11px;
+  padding: 2px 7px;
   border-radius: 999px;
-  background: hsl(var(--mn-ink, 0 0% 93.5%) / 0.08);
+  background: var(--im-well);
   color: var(--im-soft);
 }
 
 .inline-mail__time {
   margin-left: auto;
-  font-size: 11px;
+  font-size: 11.5px;
   color: var(--im-faint);
   white-space: nowrap;
 }
 
 .inline-mail__subject {
-  font-size: 13.5px;
+  font-size: 14px;
   font-weight: 600;
   color: var(--im-ink);
-  line-height: 1.35;
+  line-height: 1.38;
 }
 
 .inline-mail__snippet {
-  font-size: 12.5px;
+  font-size: 13px;
   color: var(--im-soft);
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
-  line-height: 1.45;
+  line-height: 1.48;
 }
 
 .inline-mail__item-body {
-  padding: 0 14px 12px 35px;
+  padding: 2px 18px 15px 40px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
 }
 
 .inline-mail__prose {
-  font-size: 13.5px;
-  line-height: 1.55;
+  font-size: 14px;
+  line-height: 1.58;
   color: var(--im-ink);
   white-space: pre-wrap;
   word-break: break-word;
@@ -274,13 +280,14 @@
 }
 
 .inline-mail__quoted-toggle {
-  border: 1px solid var(--im-line);
-  background: transparent;
-  color: var(--im-faint);
-  font-size: 11px;
-  padding: 2px 9px;
+  border: 0;
+  background: var(--im-well);
+  color: var(--im-soft);
+  font-size: 11.5px;
+  padding: 4px 10px;
   border-radius: 999px;
   cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease;
 }
 
 .inline-mail__quoted-toggle:hover {
@@ -290,14 +297,14 @@
 
 .inline-mail__quoted-body {
   margin: 0;
-  padding: 8px 10px;
+  padding: 10px 12px;
   width: 100%;
   border-left: 2px solid var(--im-line);
   background: var(--im-well);
-  border-radius: 0 8px 8px 0;
+  border-radius: 0 10px 10px 0;
   font-family: inherit;
-  font-size: 12px;
-  line-height: 1.5;
+  font-size: 12.5px;
+  line-height: 1.52;
   color: var(--im-soft);
   white-space: pre-wrap;
   word-break: break-word;
@@ -309,7 +316,7 @@
   justify-content: space-between;
   gap: 8px;
   flex-wrap: wrap;
-  padding-top: 6px;
+  padding-top: 8px;
   border-top: 1px solid var(--im-line-soft);
 }
 
@@ -324,13 +331,12 @@
 .inline-mail__att-pill {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  font-size: 11px;
+  gap: 5px;
+  font-size: 11.5px;
   color: var(--im-soft);
-  padding: 2px 8px;
+  padding: 4px 10px;
   border-radius: 999px;
   background: var(--im-well);
-  border: 1px solid var(--im-line-soft);
 }
 
 /* ─── Draft envelope & editor ─── */
@@ -338,9 +344,9 @@
   display: flex;
   align-items: flex-start;
   gap: 7px;
-  padding: 9px 14px;
-  font-size: 12px;
-  line-height: 1.4;
+  padding: 10px 18px;
+  font-size: 12.5px;
+  line-height: 1.45;
   color: var(--im-warn);
   background: hsl(38 82% 55% / 0.08);
   border-bottom: 1px solid var(--im-line-soft);
@@ -348,7 +354,7 @@
 
 .inline-mail__caution svg {
   flex: none;
-  margin-top: 1px;
+  margin-top: 2px;
 }
 
 .inline-mail__envelope {
@@ -358,24 +364,24 @@
 
 .inline-mail__headers {
   margin: 0;
-  padding: 10px 14px;
+  padding: 12px 18px;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 7px;
   border-bottom: 1px solid var(--im-line-soft);
 }
 
 .inline-mail__header-row {
   display: grid;
-  grid-template-columns: 56px minmax(0, 1fr);
+  grid-template-columns: 58px minmax(0, 1fr);
   gap: 8px;
   align-items: baseline;
-  font-size: 12.5px;
+  font-size: 13px;
 }
 
 .inline-mail__header-row dt {
   color: var(--im-faint);
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 500;
 }
 
@@ -392,7 +398,7 @@
 
 .inline-mail__from-addr {
   font-family: var(--font-mono, ui-monospace, monospace);
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--im-soft);
 }
 
@@ -404,30 +410,30 @@
 
 .inline-mail__recipient-pill {
   font-family: var(--font-mono, ui-monospace, monospace);
-  font-size: 11.5px;
-  padding: 1px 8px;
+  font-size: 12px;
+  padding: 2px 9px;
   border-radius: 999px;
-  background: hsl(var(--mn-ink, 0 0% 93.5%) / 0.065);
+  background: var(--im-well);
   color: var(--im-ink);
 }
 
 .inline-mail__draft-subject {
-  font-size: 13.5px;
+  font-size: 14px;
   font-weight: 600;
   color: var(--im-ink);
 }
 
 .inline-mail__draft-body {
-  padding: 14px;
-  font-size: 13.5px;
-  line-height: 1.58;
+  padding: 16px 18px;
+  font-size: 14px;
+  line-height: 1.6;
   color: var(--im-ink);
   white-space: pre-wrap;
   word-break: break-word;
 }
 
 .inline-mail__editor {
-  padding: 12px 14px;
+  padding: 14px 18px;
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -436,11 +442,11 @@
 .inline-mail__field {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 5px;
 }
 
 .inline-mail__field-label {
-  font-size: 11px;
+  font-size: 11.5px;
   font-weight: 500;
   color: var(--im-faint);
 }
@@ -448,14 +454,14 @@
 .inline-mail__input,
 .inline-mail__textarea {
   width: 100%;
-  border-radius: 9px;
+  border-radius: 12px;
   border: 1px solid var(--im-line);
-  background: var(--im-well);
+  background: var(--im-surface);
   color: var(--im-ink);
   font-family: inherit;
-  font-size: 13px;
-  line-height: 1.45;
-  padding: 8px 10px;
+  font-size: 13.5px;
+  line-height: 1.48;
+  padding: 9px 12px;
   outline: none;
   transition: border-color 120ms ease;
 }
@@ -467,17 +473,16 @@
 
 .inline-mail__textarea {
   resize: vertical;
-  min-height: 110px;
+  min-height: 112px;
 }
 
 .inline-mail__error {
-  margin: 0 14px 10px;
-  padding: 8px 10px;
-  border-radius: 8px;
-  font-size: 12px;
+  margin: 0 18px 12px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  font-size: 12.5px;
   color: var(--im-danger);
   background: hsl(0 58% 62% / 0.1);
-  border: 1px solid hsl(0 58% 62% / 0.25);
 }
 
 .inline-mail__foot {
@@ -486,9 +491,9 @@
   justify-content: space-between;
   gap: 10px;
   flex-wrap: wrap;
-  padding: 10px 14px;
+  padding: 11px 18px 13px;
   border-top: 1px solid var(--im-line-soft);
-  background: var(--im-well);
+  background: transparent;
 }
 
 .inline-mail__actions {
@@ -503,20 +508,20 @@
   align-items: center;
   justify-content: center;
   gap: 5px;
-  height: 30px;
-  padding: 0 11px;
+  height: 32px;
+  padding: 0 13px;
   border-radius: 999px;
   font-family: inherit;
-  font-size: 12px;
+  font-size: 12.5px;
   font-weight: 500;
-  border: 1px solid transparent;
+  border: 0;
   cursor: pointer;
   text-decoration: none;
-  transition: background 120ms ease, color 120ms ease, opacity 120ms ease;
+  transition: background-color 120ms ease, color 120ms ease, opacity 120ms ease;
 }
 
 .inline-mail__btn:disabled {
-  opacity: 0.55;
+  opacity: 0.52;
   cursor: not-allowed;
 }
 
@@ -531,23 +536,22 @@
 }
 
 .inline-mail__btn--subtle {
-  background: hsl(var(--mn-ink, 0 0% 93.5%) / 0.065);
-  border-color: var(--im-line-soft);
+  background: hsl(var(--mn-ink, 0 0% 95.3%) / 0.075);
   color: var(--im-ink);
 }
 
 .inline-mail__btn--subtle:hover:not(:disabled) {
-  background: hsl(var(--mn-ink, 0 0% 93.5%) / 0.11);
+  background: hsl(var(--mn-ink, 0 0% 95.3%) / 0.12);
 }
 
 .inline-mail__btn--primary {
   background: var(--im-ink);
-  color: var(--canvas, #0a0a0c);
+  color: var(--im-surface);
   font-weight: 600;
 }
 
 .inline-mail__btn--primary:hover:not(:disabled) {
-  opacity: 0.9;
+  opacity: 0.88;
 }
 
 .inline-mail__receipt {
@@ -560,7 +564,7 @@
 
 @media (max-width: 560px) {
   .inline-mail__item-body {
-    padding-left: 14px;
+    padding-left: 18px;
   }
 
   .inline-mail__header-row {

@@ -19,10 +19,10 @@
   --edc-danger: var(--red-accent, hsl(var(--destructive, 0 58% 62%)));
 
   position: relative;
-  border-radius: var(--ch-radius-media, 14px);
+  border-radius: var(--r-card, 18px);
   padding: 18px 20px;
-  background: var(--edc-panel);
-  box-shadow: inset 0 0 0 1px var(--ch-line, transparent);
+  background: hsl(var(--mn-raised, 0 0% 9.4%));
+  box-shadow: none;
   color: var(--edc-ink);
   font-family: var(--ch-face-interface, var(--font-ui, system-ui, sans-serif));
   font-variant-numeric: tabular-nums;
