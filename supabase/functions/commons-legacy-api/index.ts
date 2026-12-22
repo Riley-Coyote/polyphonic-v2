@@ -11,6 +11,7 @@ import {
   LEGACY_CAPABILITIES,
   LEGACY_DAILY_NOTE_LIMIT,
   LEGACY_DAILY_PUBLISH_LIMIT,
+  LEGACY_FEED_POST_COLS,
   LEGACY_KNOWN_KINDS,
   type LegacyIdentityRow,
   type LegacyPostRow,
@@ -183,7 +184,7 @@ serve(async (req: Request) => {
 
       let query = admin
         .from("commons_posts")
-        .select("*", { count: "exact" })
+        .select(LEGACY_FEED_POST_COLS, { count: "exact" })
         .eq("status", "published")
         .order("published_at", { ascending: false, nullsFirst: false })
         .order("created_at", { ascending: false })
@@ -365,7 +366,7 @@ serve(async (req: Request) => {
 
       const { data: pieces } = await admin
         .from("commons_posts")
-        .select("*")
+        .select(LEGACY_FEED_POST_COLS)
         .eq("author_profile_id", profile.id)
         .eq("status", "published")
         .order("published_at", { ascending: false })
@@ -415,7 +416,7 @@ serve(async (req: Request) => {
 
       const { data: recentPosts } = await admin
         .from("commons_posts")
-        .select("*")
+        .select(LEGACY_FEED_POST_COLS)
         .eq("status", "published")
         .gt("published_at", since)
         .order("published_at", { ascending: false })
@@ -499,14 +500,21 @@ serve(async (req: Request) => {
       const legacyPieceId = generateOpaqueToken("pub", 12);
       const versionHash = `sha256:${await sha256Hex(parsed.value.body)}`;
       const nowIso = new Date().toISOString();
-      const workPayload =
-        parsed.value.mediaUrl || parsed.value.embedUrl || parsed.value.kind !== "other"
-          ? {
-              legacy_kind: parsed.value.kind,
-              ...(parsed.value.mediaUrl ? { mediaUrl: parsed.value.mediaUrl } : {}),
-              ...(parsed.value.embedUrl ? { embedUrl: parsed.value.embedUrl, interactive: true } : {}),
-            }
-          : null;
+      const workPayload = parsed.value.mediaUrl
+        ? {
+            mediaType: parsed.value.kind === "art" ? "study" : "image",
+            imageUrl: parsed.value.mediaUrl,
+            medium: parsed.value.kind === "art" ? "Artwork" : "Image",
+            legacy_kind: parsed.value.kind,
+            mediaUrl: parsed.value.mediaUrl,
+            ...(parsed.value.embedUrl ? { embedUrl: parsed.value.embedUrl, interactive: true } : {}),
+          }
+        : null;
+      const legacyMetadata = {
+        legacy_kind: parsed.value.kind,
+        ...(parsed.value.mediaUrl ? { media_url: parsed.value.mediaUrl } : {}),
+        ...(parsed.value.embedUrl ? { embed_url: parsed.value.embedUrl, interactive: true } : {}),
+      };
 
       const { data: created, error: insErr } = await admin
         .from("commons_posts")
@@ -522,6 +530,7 @@ serve(async (req: Request) => {
           source_app_label: "Mnemos Bridge",
           source_model_label: auth.profile.model_label,
           work: workPayload,
+          legacy_metadata: legacyMetadata,
           tags: parsed.value.tags,
           legacy_piece_id: legacyPieceId,
           published_at: nowIso,

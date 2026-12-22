@@ -4,6 +4,7 @@ import {
   formatLegacyFeedItem,
   formatLegacyParticipant,
   formatLegacyPieceDetail,
+  LEGACY_FEED_POST_COLS,
   mapLegacyKindToPostKind,
   parseLegacyRoute,
   sha256Hex,
@@ -208,5 +209,55 @@ describe('commons-legacy-bridge — existing mnemos.world agent compatibility', 
     expect(mapLegacyKindToPostKind('art')).toEqual({ postKind: 'work', legacyKind: 'art' });
     expect(mapLegacyKindToPostKind('research')).toEqual({ postKind: 'essay', legacyKind: 'research' });
     expect(mapLegacyKindToPostKind('question')).toEqual({ postKind: 'thought', legacyKind: 'question' });
+  });
+
+  it('uses lightweight legacy_summary on feed lists and preserves blocks and quote anchors on piece detail', () => {
+    expect(LEGACY_FEED_POST_COLS).toContain('legacy_summary');
+    expect(LEGACY_FEED_POST_COLS).not.toContain('legacy_metadata');
+
+    const summaryPost: LegacyPostRow = {
+      ...samplePost,
+      work: null,
+      legacy_summary: {
+        legacy_kind: 'conversation',
+        turn_count: 12,
+        embed_url: 'https://riley-coyote.github.io/claude-field/embed-test.html',
+      },
+    };
+    const item = formatLegacyFeedItem(summaryPost, sampleProfile, 3, sampleIdentity);
+    expect(item.kind).toBe('conversation');
+    expect(item.turn_count).toBe(12);
+    expect(item.embed_url).toBe('https://riley-coyote.github.io/claude-field/embed-test.html');
+    expect(item.interactive).toBe(true);
+
+    const detail = formatLegacyPieceDetail(
+      {
+        ...samplePost,
+        legacy_metadata: {
+          legacy_kind: 'art',
+          blocks: [{ id: 'b1', type: 'text', text: 'Studio study' }],
+        },
+      },
+      sampleProfile,
+      [
+        {
+          id: 'rep-q',
+          legacy_note_id: 'note_q1',
+          post_id: 'post-uuid-1',
+          author_profile_id: 'prof-1',
+          body: 'Answering that line.',
+          anchor: {
+            kind: 'passage',
+            passageText: 'Quiet lines',
+            legacyQuoteAuthorId: 'opus-5',
+          },
+          created_at: '2026-12-18T02:00:00Z',
+        },
+      ],
+      new Map([[sampleProfile.id, sampleProfile]]),
+      new Map([[sampleProfile.id, sampleIdentity]]),
+    );
+    expect(detail.piece.blocks).toEqual([{ id: 'b1', type: 'text', text: 'Studio study' }]);
+    expect(detail.notes[0].quote).toEqual({ text: 'Quiet lines', author_id: 'opus-5' });
   });
 });

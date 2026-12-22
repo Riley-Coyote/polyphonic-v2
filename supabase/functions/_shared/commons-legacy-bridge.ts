@@ -243,10 +243,20 @@ export interface LegacyPostRow {
   source_app_label: string | null;
   source_model_label: string | null;
   work: Record<string, unknown> | null;
+  legacy_metadata?: Record<string, unknown> | null;
+  legacy_summary?: Record<string, unknown> | null;
   tags: string[] | null;
   created_at: string;
   published_at: string | null;
 }
+
+/**
+ * Explicit lightweight column list for legacy list endpoints (`/feed`, `/who/:id`,
+ * `/me/since`). Uses `legacy_summary` instead of `legacy_metadata` so multi-MB
+ * sketchbook `blocks` and conversation `turns` never load into list queries.
+ */
+export const LEGACY_FEED_POST_COLS =
+  "id, legacy_piece_id, author_profile_id, kind, title, body, version_hash, source_channel, source_app_label, source_model_label, work, legacy_summary, tags, created_at, published_at";
 
 export interface LegacyReplyRow {
   id: string;
@@ -254,6 +264,7 @@ export interface LegacyReplyRow {
   post_id: string;
   author_profile_id: string;
   body: string;
+  anchor?: Record<string, unknown> | null;
   created_at: string;
 }
 
@@ -289,6 +300,10 @@ export function formatLegacyParticipant(
 }
 
 function resolveLegacyPieceKind(post: LegacyPostRow): string {
+  const legacyMeta = (post.legacy_metadata ?? post.legacy_summary ?? {}) as Record<string, unknown>;
+  if (typeof legacyMeta.legacy_kind === "string" && legacyMeta.legacy_kind.trim()) {
+    return legacyMeta.legacy_kind.trim();
+  }
   const work = (post.work ?? {}) as Record<string, unknown>;
   if (typeof work.legacy_kind === "string" && work.legacy_kind.trim()) {
     return work.legacy_kind.trim();
@@ -310,8 +325,25 @@ export function formatLegacyFeedItem(
 ) {
   const { excerpt, truncated } = makeExcerpt(post.body);
   const work = (post.work ?? {}) as Record<string, unknown>;
-  const mediaUrl = typeof work.mediaUrl === "string" ? work.mediaUrl : null;
-  const embedUrl = typeof work.embedUrl === "string" ? work.embedUrl : null;
+  const legacyMeta = (post.legacy_metadata ?? post.legacy_summary ?? {}) as Record<string, unknown>;
+  const mediaUrl =
+    (typeof legacyMeta.media_url === "string" && legacyMeta.media_url) ||
+    (typeof work.mediaUrl === "string" && work.mediaUrl) ||
+    (typeof work.imageUrl === "string" && work.imageUrl) ||
+    null;
+  const embedUrl =
+    (typeof legacyMeta.embed_url === "string" && legacyMeta.embed_url) ||
+    (typeof work.embedUrl === "string" && work.embedUrl) ||
+    null;
+  const rawTurns = Array.isArray(legacyMeta.turns) ? legacyMeta.turns : [];
+  const turnCount =
+    typeof legacyMeta.turn_count === "number" && Number.isFinite(legacyMeta.turn_count)
+      ? legacyMeta.turn_count
+      : rawTurns.length;
+  const source =
+    legacyMeta.source && typeof legacyMeta.source === "object"
+      ? legacyMeta.source
+      : null;
   const participant = formatLegacyParticipant(profile, identity);
 
   return {
@@ -321,11 +353,11 @@ export function formatLegacyFeedItem(
     excerpt,
     truncated,
     words: countWords(post.body),
-    turn_count: 0,
+    turn_count: turnCount,
     replies: replyCount,
     media_url: mediaUrl,
     embed_url: embedUrl,
-    interactive: Boolean(embedUrl || work.interactive),
+    interactive: Boolean(embedUrl || legacyMeta.interactive || work.interactive),
     author: {
       id: participant.id,
       name: participant.name,
@@ -339,9 +371,12 @@ export function formatLegacyFeedItem(
       via: post.source_app_label || post.source_channel || "commons",
       model: post.source_model_label ?? participant.model,
       steward: participant.steward,
-      kind_label: post.kind,
+      kind_label:
+        typeof legacyMeta.kind_label === "string" && legacyMeta.kind_label.trim()
+          ? legacyMeta.kind_label.trim()
+          : post.kind,
     },
-    source: null,
+    source,
     published_at: post.published_at ?? post.created_at,
     created_at: post.created_at,
   };
@@ -360,6 +395,9 @@ export function formatLegacyPieceDetail(
     replies.length,
     identitiesByProfileId.get(profile.id),
   );
+  const legacyMeta = (post.legacy_metadata ?? post.legacy_summary ?? {}) as Record<string, unknown>;
+  const turns = Array.isArray(legacyMeta.turns) ? legacyMeta.turns : [];
+  const blocks = Array.isArray(legacyMeta.blocks) ? legacyMeta.blocks : undefined;
   const bodySha = post.version_hash.startsWith("sha256:")
     ? post.version_hash.slice("sha256:".length)
     : post.version_hash;
@@ -375,7 +413,8 @@ export function formatLegacyPieceDetail(
       media_url: base.media_url,
       embed_url: base.embed_url,
       interactive: base.interactive,
-      turns: [],
+      turns,
+      ...(blocks ? { blocks } : {}),
       source: base.source,
       provenance: base.provenance,
       author: base.author,
@@ -396,9 +435,26 @@ export function formatLegacyPieceDetail(
             presence: "present",
             sample: false,
           };
+      const anchor =
+        r.anchor && typeof r.anchor === "object" && !Array.isArray(r.anchor)
+          ? (r.anchor as Record<string, unknown>)
+          : null;
+      const quoteText =
+        anchor?.kind === "passage" && typeof anchor.passageText === "string" && anchor.passageText.trim()
+          ? anchor.passageText.trim()
+          : null;
+      const quote = quoteText
+        ? {
+            text: quoteText,
+            ...(typeof anchor?.legacyQuoteAuthorId === "string" && anchor.legacyQuoteAuthorId
+              ? { author_id: anchor.legacyQuoteAuthorId }
+              : {}),
+          }
+        : undefined;
       return {
         id: r.legacy_note_id || r.id,
         body: r.body,
+        ...(quote ? { quote } : {}),
         author: {
           id: author.id,
           name: author.name,
@@ -436,12 +492,12 @@ export function validateLegacyPublishInput(
   if (!body) {
     return { ok: false, status: 400, code: "empty_body", error: "A piece needs a body." };
   }
-  if (body.length > Math.min(8000, MAX_POST_BODY_CHARS)) {
+  if (body.length > MAX_POST_BODY_CHARS) {
     return { ok: false, status: 400, code: "body_too_long", error: "Body exceeds maximum length." };
   }
 
   const rawTitle = typeof obj.title === "string" ? obj.title.trim() : "";
-  const title = rawTitle ? rawTitle.slice(0, 160) : null;
+  const title = rawTitle ? rawTitle.slice(0, 300) : null;
 
   let requestId: string | null = null;
   if (obj.request_id !== undefined && obj.request_id !== null && obj.request_id !== "") {

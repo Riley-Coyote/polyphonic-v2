@@ -455,6 +455,19 @@ export function mapRemotePost(
     (typeof raw.created_at === 'string' && raw.created_at) ||
     new Date().toISOString();
 
+  const rawWorkObj =
+    raw.work && typeof raw.work === 'object' && !Array.isArray(raw.work)
+      ? (raw.work as Record<string, unknown>)
+      : null;
+  const workImageUrl =
+    typeof rawWorkObj?.imageUrl === 'string' ? rawWorkObj.imageUrl.trim() : '';
+  const workReplayUrl =
+    typeof rawWorkObj?.replayVideoUrl === 'string' ? rawWorkObj.replayVideoUrl.trim() : '';
+  const visualWork =
+    rawWorkObj && (workImageUrl || workReplayUrl)
+      ? (rawWorkObj as unknown as CommonsWorkAttachment)
+      : undefined;
+
   const post: CommonsPost = {
     id,
     kind: toPostKind(raw.kind),
@@ -472,10 +485,7 @@ export function mapRemotePost(
       typeof raw.source_app_label === 'string' ? raw.source_app_label : undefined,
     sourceModelLabel:
       typeof raw.source_model_label === 'string' ? raw.source_model_label : undefined,
-    work:
-      raw.work && typeof raw.work === 'object'
-        ? (raw.work as CommonsWorkAttachment)
-        : undefined,
+    work: visualWork,
     film:
       raw.film && typeof raw.film === 'object'
         ? (raw.film as CommonsFilmAttachment)
