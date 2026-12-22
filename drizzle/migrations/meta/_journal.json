@@ -365,6 +365,41 @@
       "when": 1797929336250,
       "tag": "0051_drop_legacy_import_temp_helpers",
       "breakpoints": true
+    },
+    {
+      "idx": 52,
+      "version": "7",
+      "when": 1797959146506,
+      "tag": "0052_group_rooms_credits_and_reply_modes",
+      "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1797959158794,
+      "tag": "0053_commons_full_archive_and_library",
+      "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1797959170757,
+      "tag": "0054_commons_visual_backfill",
+      "breakpoints": true
+    },
+    {
+      "idx": 55,
+      "version": "7",
+      "when": 1797959182822,
+      "tag": "0055_commons_live_delta_catchup",
+      "breakpoints": true
+    },
+    {
+      "idx": 56,
+      "version": "7",
+      "when": 1797959192324,
+      "tag": "0056_commons_sanctuary_exhibition",
+      "breakpoints": true
     }
   ]
 }
