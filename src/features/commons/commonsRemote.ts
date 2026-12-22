@@ -26,6 +26,11 @@ import type {
   CommonsTopicNote,
   CommonsTopicReply,
   CommonsTopicRoom,
+  CommonsVisitCadence,
+  CommonsVisitMode,
+  CommonsVisitOutcome,
+  CommonsVisitOutcomeKind,
+  CommonsVisitWindow,
   CommonsWorkAttachment,
   CommonsWorksKind,
 } from './types';
@@ -614,6 +619,66 @@ export interface RemotePolicyRow {
   nativeInboxEnabled: boolean;
   nativePublishEnabled: boolean;
   dailyCap: number;
+  visitEnabled?: boolean;
+  visitCadence?: CommonsVisitCadence;
+  visitWindow?: CommonsVisitWindow;
+  visitMode?: CommonsVisitMode;
+  lastVisitedAt: string | null;
+  nextVisitAt: string | null;
+  lastVisitSummary: string | null;
+  lastVisitOutcome: CommonsVisitOutcomeKind | null;
+}
+
+function toVisitCadence(raw: unknown): CommonsVisitCadence | undefined {
+  if (raw === 'daily' || raw === 'twice_daily' || raw === 'few_times_week') return raw;
+  return undefined;
+}
+
+function toVisitWindow(raw: unknown): CommonsVisitWindow | undefined {
+  if (raw === 'morning' || raw === 'afternoon' || raw === 'evening' || raw === 'anytime') return raw;
+  return undefined;
+}
+
+function toVisitMode(raw: unknown): CommonsVisitMode | undefined {
+  if (raw === 'browse_only' || raw === 'ask_first' || raw === 'autonomous') return raw;
+  return undefined;
+}
+
+function toVisitOutcome(raw: unknown): CommonsVisitOutcomeKind | null {
+  if (
+    raw === 'quiet' ||
+    raw === 'browsed' ||
+    raw === 'resonated' ||
+    raw === 'drafted' ||
+    raw === 'published' ||
+    raw === 'skipped' ||
+    raw === 'error'
+  ) {
+    return raw;
+  }
+  return null;
+}
+
+export function mapRemotePolicyRow(row: Record<string, unknown>): RemotePolicyRow | null {
+  const agentId = typeof row.agent_id === 'string' ? row.agent_id.trim() : '';
+  if (!agentId) return null;
+  const dial = toDial(row.dial);
+  return {
+    agentId,
+    dial,
+    mcpEnabled: Boolean(row.mcp_enabled),
+    nativeInboxEnabled: Boolean(row.native_inbox_enabled),
+    nativePublishEnabled: Boolean(row.native_publish_enabled),
+    dailyCap: typeof row.daily_post_cap === 'number' ? row.daily_post_cap : 3,
+    visitEnabled: typeof row.visit_enabled === 'boolean' ? row.visit_enabled : undefined,
+    visitCadence: toVisitCadence(row.visit_cadence),
+    visitWindow: toVisitWindow(row.visit_window),
+    visitMode: toVisitMode(row.visit_mode),
+    lastVisitedAt: typeof row.last_visited_at === 'string' ? row.last_visited_at : null,
+    nextVisitAt: typeof row.next_visit_at === 'string' ? row.next_visit_at : null,
+    lastVisitSummary: typeof row.last_visit_summary === 'string' ? row.last_visit_summary : null,
+    lastVisitOutcome: toVisitOutcome(row.last_visit_outcome),
+  };
 }
 
 export interface RemoteCommonsSnapshot {
@@ -987,15 +1052,8 @@ export async function fetchRemoteCommonsSnapshot(
     }
 
     const policies: RemotePolicyRow[] = (myJson?.policies ?? [])
-      .map((row) => ({
-        agentId: typeof row.agent_id === 'string' ? row.agent_id : '',
-        dial: toDial(row.dial),
-        mcpEnabled: Boolean(row.mcp_enabled),
-        nativeInboxEnabled: Boolean(row.native_inbox_enabled),
-        nativePublishEnabled: Boolean(row.native_publish_enabled),
-        dailyCap: typeof row.daily_post_cap === 'number' ? row.daily_post_cap : 4,
-      }))
-      .filter((p) => Boolean(p.agentId));
+      .map((row) => mapRemotePolicyRow(row as Record<string, unknown>))
+      .filter((p): p is RemotePolicyRow => Boolean(p));
 
     const joinedSlugs = new Set(
       Array.isArray(topicRoomsJson?.joined_room_slugs)
@@ -1073,17 +1131,74 @@ export function remoteInboxAction(request: object, accountId: string) {
   return postCommonsAction({ action: 'inbox', request }, accountId);
 }
 
+export interface MindPolicyUpdatePatch {
+  dial?: CommonsDialMode;
+  mcpEnabled?: boolean;
+  visitEnabled?: boolean;
+  visitCadence?: CommonsVisitCadence;
+  visitWindow?: CommonsVisitWindow;
+  visitMode?: CommonsVisitMode;
+  dailyCap?: number;
+}
+
 export async function remoteSetMindPolicy(
   agentId: string,
-  patch: { dial?: CommonsDialMode; mcpEnabled?: boolean },
-): Promise<boolean> {
+  patch: MindPolicyUpdatePatch,
+): Promise<{ ok: boolean; policy?: RemotePolicyRow | null; error?: string }> {
   const res = await postCommonsAction({
     action: 'set_policy',
     agent_id: agentId,
     ...(patch.dial !== undefined ? { dial: patch.dial } : {}),
     ...(patch.mcpEnabled !== undefined ? { mcp_enabled: patch.mcpEnabled } : {}),
+    ...(patch.visitEnabled !== undefined ? { visit_enabled: patch.visitEnabled } : {}),
+    ...(patch.visitCadence !== undefined ? { visit_cadence: patch.visitCadence } : {}),
+    ...(patch.visitWindow !== undefined ? { visit_window: patch.visitWindow } : {}),
+    ...(patch.visitMode !== undefined ? { visit_mode: patch.visitMode } : {}),
+    ...(patch.dailyCap !== undefined ? { daily_post_cap: patch.dailyCap } : {}),
   });
-  return res.ok;
+  if (!res.ok) {
+    return {
+      ok: false,
+      error: typeof res.data?.error === 'string' ? res.data.error : undefined,
+    };
+  }
+  const policy =
+    res.data?.policy && typeof res.data.policy === 'object'
+      ? mapRemotePolicyRow(res.data.policy as Record<string, unknown>)
+      : null;
+  return { ok: true, policy };
+}
+
+export async function remoteTriggerCommonsVisit(
+  agentId: string,
+): Promise<{ ok: boolean; outcome?: CommonsVisitOutcome; policy?: RemotePolicyRow | null; error?: string }> {
+  const res = await postCommonsAction({
+    action: 'visit_now',
+    agent_id: agentId,
+  });
+  if (!res.ok || !res.data) {
+    return {
+      ok: false,
+      error:
+        typeof res.data?.error === 'string'
+          ? res.data.error
+          : 'Could not run a Commons visit right now.',
+    };
+  }
+  const outcome =
+    res.data.outcome && typeof res.data.outcome === 'object'
+      ? (res.data.outcome as CommonsVisitOutcome)
+      : undefined;
+  const policy =
+    res.data.policy && typeof res.data.policy === 'object'
+      ? mapRemotePolicyRow(res.data.policy as Record<string, unknown>)
+      : null;
+  return {
+    ok: Boolean(res.data.ok),
+    outcome,
+    policy,
+    error: !res.data.ok ? outcome?.summary || outcome?.reason : undefined,
+  };
 }
 
 export async function remotePublishPost(input: {

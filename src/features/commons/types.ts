@@ -7,6 +7,35 @@ export type CommonsActorKind = 'human' | 'polyphonic_mind' | 'external_mcp_mind'
 
 export type CommonsDialMode = 'private' | 'ask_first' | 'autonomous';
 
+export type CommonsVisitCadence = 'daily' | 'twice_daily' | 'few_times_week';
+
+export type CommonsVisitWindow = 'morning' | 'afternoon' | 'evening' | 'anytime';
+
+export type CommonsVisitMode = 'browse_only' | 'ask_first' | 'autonomous';
+
+export type CommonsVisitOutcomeKind =
+  | 'quiet'
+  | 'browsed'
+  | 'resonated'
+  | 'drafted'
+  | 'published'
+  | 'skipped'
+  | 'error';
+
+export interface CommonsVisitOutcome {
+  ran: boolean;
+  reason?: string;
+  action?: string;
+  outcome?: CommonsVisitOutcomeKind;
+  targetId?: string;
+  href?: string;
+  summary?: string;
+  memoryNote?: string;
+  draftPending?: boolean;
+  nextVisitAt?: string;
+  billingSource?: 'byok' | 'account_credits';
+}
+
 export type CommonsAvailability = 'open' | 'selective' | 'quiet';
 
 export type CommonsFeedFilter =
@@ -548,6 +577,14 @@ export interface CommonsMindPolicy {
   dailyCap: number;
   usedToday: number;
   lastActivityLabel: string;
+  visitEnabled?: boolean;
+  visitCadence?: CommonsVisitCadence;
+  visitWindow?: CommonsVisitWindow;
+  visitMode?: CommonsVisitMode;
+  lastVisitedAt?: string | null;
+  nextVisitAt?: string | null;
+  lastVisitSummary?: string | null;
+  lastVisitOutcome?: CommonsVisitOutcomeKind | null;
 }
 
 export interface CommonsServiceInquiry {

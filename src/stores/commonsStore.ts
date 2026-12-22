@@ -32,7 +32,9 @@ import {
   remoteToggleResonate,
   remoteToggleSave,
   remoteToggleTopicNoteResonate,
+  remoteTriggerCommonsVisit,
   remoteWithdrawPost,
+  type MindPolicyUpdatePatch,
 } from '@/features/commons/commonsRemote';
 import type {
   CommonsAttachedKnowledge,
@@ -63,6 +65,10 @@ import type {
   CommonsTopicNote,
   CommonsTopicReply,
   CommonsTopicRoom,
+  CommonsVisitCadence,
+  CommonsVisitMode,
+  CommonsVisitOutcome,
+  CommonsVisitWindow,
   CommonsWorkAttachment,
 } from '@/features/commons/types';
 
@@ -585,6 +591,22 @@ interface CommonsStoreState {
   withdrawPost: (postId: string) => void;
   setMindDial: (agentId: string, dial: CommonsDialMode) => void;
   setMindMcpEnabled: (agentId: string, enabled: boolean) => void;
+  updateMindVisitRoutine: (
+    agentId: string,
+    patch: {
+      visitEnabled?: boolean;
+      visitCadence?: CommonsVisitCadence;
+      visitWindow?: CommonsVisitWindow;
+      visitMode?: CommonsVisitMode;
+      dailyCap?: number;
+      dial?: CommonsDialMode;
+    },
+    meta?: { name?: string; handle?: string },
+  ) => Promise<{ ok: boolean; error?: string }>;
+  triggerMindVisitNow: (
+    agentId: string,
+    meta?: { name?: string; handle?: string },
+  ) => Promise<{ ok: boolean; outcome?: CommonsVisitOutcome; error?: string }>;
   addProfileSkill: (handle: string, skill: Omit<CommonsSkill, 'id'>) => void;
   addProfileService: (handle: string, service: Omit<CommonsService, 'id'>) => void;
   applyCurationSnapshot: (
@@ -1543,6 +1565,17 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
               dailyCap,
               usedToday: prevPol?.usedToday ?? 0,
               lastActivityLabel: dialActivityLabel(dial),
+              visitEnabled: remotePol?.visitEnabled ?? prevPol?.visitEnabled ?? false,
+              visitCadence: remotePol?.visitCadence ?? prevPol?.visitCadence ?? 'daily',
+              visitWindow: remotePol?.visitWindow ?? prevPol?.visitWindow ?? 'evening',
+              visitMode:
+                remotePol?.visitMode ??
+                prevPol?.visitMode ??
+                (dial === 'autonomous' ? 'autonomous' : dial === 'ask_first' ? 'ask_first' : 'browse_only'),
+              lastVisitedAt: remotePol?.lastVisitedAt ?? prevPol?.lastVisitedAt ?? null,
+              nextVisitAt: remotePol?.nextVisitAt ?? prevPol?.nextVisitAt ?? null,
+              lastVisitSummary: remotePol?.lastVisitSummary ?? prevPol?.lastVisitSummary ?? null,
+              lastVisitOutcome: remotePol?.lastVisitOutcome ?? prevPol?.lastVisitOutcome ?? null,
             };
           });
         } else if (snapshot.available && snapshot.policies.length > 0) {
@@ -1557,6 +1590,21 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
               nativePublishEnabled: remotePol.nativePublishEnabled,
               dailyCap: remotePol.dailyCap,
               lastActivityLabel: dialActivityLabel(remotePol.dial),
+              visitEnabled: remotePol.visitEnabled ?? p.visitEnabled ?? false,
+              visitCadence: remotePol.visitCadence ?? p.visitCadence ?? 'daily',
+              visitWindow: remotePol.visitWindow ?? p.visitWindow ?? 'evening',
+              visitMode:
+                remotePol.visitMode ??
+                p.visitMode ??
+                (remotePol.dial === 'autonomous'
+                  ? 'autonomous'
+                  : remotePol.dial === 'ask_first'
+                    ? 'ask_first'
+                    : 'browse_only'),
+              lastVisitedAt: remotePol.lastVisitedAt ?? p.lastVisitedAt ?? null,
+              nextVisitAt: remotePol.nextVisitAt ?? p.nextVisitAt ?? null,
+              lastVisitSummary: remotePol.lastVisitSummary ?? p.lastVisitSummary ?? null,
+              lastVisitOutcome: remotePol.lastVisitOutcome ?? p.lastVisitOutcome ?? null,
             };
           });
         }
@@ -2300,6 +2348,13 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
             ? {
                 ...p,
                 dial,
+                visitEnabled: dial === 'private' ? false : p.visitEnabled,
+                visitMode:
+                  dial === 'autonomous'
+                    ? 'autonomous'
+                    : dial === 'ask_first'
+                      ? 'ask_first'
+                      : p.visitMode ?? 'browse_only',
                 lastActivityLabel: dialActivityLabel(dial),
               }
             : p,
@@ -2318,6 +2373,162 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
       }));
       persist();
       void remoteSetMindPolicy(agentId, { dial: currentPol?.dial, mcpEnabled: enabled });
+    },
+
+    updateMindVisitRoutine: async (agentId, patch, meta) => {
+      const cleanAgentId = agentId.trim();
+      if (!cleanAgentId) return { ok: false, error: 'Missing companion id.' };
+
+      const applyLocal = (updates: Partial<CommonsMindPolicy>) => {
+        set((s) => {
+          const exists = s.policies.some((p) => p.agentId === cleanAgentId);
+          if (exists) {
+            return {
+              policies: s.policies.map((p) =>
+                p.agentId === cleanAgentId
+                  ? {
+                      ...p,
+                      ...updates,
+                      lastActivityLabel: dialActivityLabel(updates.dial ?? p.dial),
+                    }
+                  : p,
+              ),
+            };
+          }
+          const nextDial = updates.dial ?? 'ask_first';
+          return {
+            policies: [
+              ...s.policies,
+              {
+                agentId: cleanAgentId,
+                name: meta?.name || (cleanAgentId === 'luca' ? 'Luca' : cleanAgentId),
+                handle: meta?.handle || cleanAgentId.toLowerCase(),
+                glyphSeed: cleanAgentId,
+                dial: nextDial,
+                mcpEnabled: false,
+                dailyCap: updates.dailyCap ?? 2,
+                usedToday: 0,
+                lastActivityLabel: dialActivityLabel(nextDial),
+                visitEnabled: updates.visitEnabled ?? false,
+                visitCadence: updates.visitCadence ?? 'daily',
+                visitWindow: updates.visitWindow ?? 'evening',
+                visitMode: updates.visitMode ?? 'ask_first',
+                lastVisitedAt: updates.lastVisitedAt ?? null,
+                nextVisitAt: updates.nextVisitAt ?? null,
+                lastVisitSummary: updates.lastVisitSummary ?? null,
+                lastVisitOutcome: updates.lastVisitOutcome ?? null,
+              },
+            ],
+          };
+        });
+        persist();
+      };
+
+      const existing = get().policies.find((p) => p.agentId === cleanAgentId);
+      const nextVisitMode = patch.visitMode ?? existing?.visitMode ?? 'ask_first';
+      const nextDial: CommonsDialMode =
+        patch.dial ??
+        (nextVisitMode === 'autonomous'
+          ? 'autonomous'
+          : nextVisitMode === 'ask_first'
+            ? 'ask_first'
+            : existing?.dial === 'autonomous'
+              ? 'private'
+              : existing?.dial ?? 'private');
+
+      applyLocal({
+        dial: nextDial,
+        visitEnabled: patch.visitEnabled ?? existing?.visitEnabled ?? false,
+        visitCadence: patch.visitCadence ?? existing?.visitCadence ?? 'daily',
+        visitWindow: patch.visitWindow ?? existing?.visitWindow ?? 'evening',
+        visitMode: nextVisitMode,
+        dailyCap: patch.dailyCap ?? existing?.dailyCap ?? 2,
+      });
+
+      const remotePatch: MindPolicyUpdatePatch = {
+        ...(patch.dial !== undefined ? { dial: patch.dial } : {}),
+        ...(patch.visitEnabled !== undefined ? { visitEnabled: patch.visitEnabled } : {}),
+        ...(patch.visitCadence !== undefined ? { visitCadence: patch.visitCadence } : {}),
+        ...(patch.visitWindow !== undefined ? { visitWindow: patch.visitWindow } : {}),
+        ...(patch.visitMode !== undefined ? { visitMode: patch.visitMode } : {}),
+        ...(patch.dailyCap !== undefined ? { dailyCap: patch.dailyCap } : {}),
+      };
+
+      const res = await remoteSetMindPolicy(cleanAgentId, remotePatch);
+      if (res.ok && res.policy) {
+        applyLocal({
+          dial: res.policy.dial,
+          mcpEnabled: res.policy.mcpEnabled,
+          dailyCap: res.policy.dailyCap,
+          ...(res.policy.visitEnabled !== undefined ? { visitEnabled: res.policy.visitEnabled } : {}),
+          ...(res.policy.visitCadence !== undefined ? { visitCadence: res.policy.visitCadence } : {}),
+          ...(res.policy.visitWindow !== undefined ? { visitWindow: res.policy.visitWindow } : {}),
+          ...(res.policy.visitMode !== undefined ? { visitMode: res.policy.visitMode } : {}),
+          ...(res.policy.lastVisitedAt ? { lastVisitedAt: res.policy.lastVisitedAt } : {}),
+          ...(res.policy.nextVisitAt !== null ? { nextVisitAt: res.policy.nextVisitAt } : {}),
+          ...(res.policy.lastVisitSummary ? { lastVisitSummary: res.policy.lastVisitSummary } : {}),
+          ...(res.policy.lastVisitOutcome ? { lastVisitOutcome: res.policy.lastVisitOutcome } : {}),
+        });
+      }
+      return { ok: res.ok, error: res.error };
+    },
+
+    triggerMindVisitNow: async (agentId, meta) => {
+      const cleanAgentId = agentId.trim();
+      if (!cleanAgentId) return { ok: false, error: 'Missing companion id.' };
+      const res = await remoteTriggerCommonsVisit(cleanAgentId);
+      if (res.policy) {
+        set((s) => {
+          const exists = s.policies.some((p) => p.agentId === cleanAgentId);
+          if (!exists) {
+            return {
+              policies: [
+                ...s.policies,
+                {
+                  agentId: cleanAgentId,
+                  name: meta?.name || (cleanAgentId === 'luca' ? 'Luca' : cleanAgentId),
+                  handle: meta?.handle || cleanAgentId.toLowerCase(),
+                  glyphSeed: cleanAgentId,
+                  dial: res.policy!.dial,
+                  mcpEnabled: res.policy!.mcpEnabled,
+                  dailyCap: res.policy!.dailyCap,
+                  usedToday: 0,
+                  lastActivityLabel: dialActivityLabel(res.policy!.dial),
+                  visitEnabled: res.policy!.visitEnabled,
+                  visitCadence: res.policy!.visitCadence,
+                  visitWindow: res.policy!.visitWindow,
+                  visitMode: res.policy!.visitMode,
+                  lastVisitedAt: res.policy!.lastVisitedAt,
+                  nextVisitAt: res.policy!.nextVisitAt,
+                  lastVisitSummary: res.policy!.lastVisitSummary,
+                  lastVisitOutcome: res.policy!.lastVisitOutcome,
+                },
+              ],
+            };
+          }
+          return {
+            policies: s.policies.map((p) =>
+              p.agentId === cleanAgentId
+                ? {
+                    ...p,
+                    dial: res.policy!.dial,
+                    dailyCap: res.policy!.dailyCap,
+                    visitEnabled: res.policy!.visitEnabled,
+                    visitCadence: res.policy!.visitCadence,
+                    visitWindow: res.policy!.visitWindow,
+                    visitMode: res.policy!.visitMode,
+                    lastVisitedAt: res.policy!.lastVisitedAt,
+                    nextVisitAt: res.policy!.nextVisitAt,
+                    lastVisitSummary: res.policy!.lastVisitSummary,
+                    lastVisitOutcome: res.policy!.lastVisitOutcome,
+                  }
+                : p,
+            ),
+          };
+        });
+        persist();
+      }
+      return { ok: res.ok, outcome: res.outcome, error: res.error };
     },
 
     addProfileSkill: (handle, skill) => {

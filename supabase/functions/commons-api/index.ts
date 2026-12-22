@@ -60,6 +60,18 @@ import {
   hasExplicitAvatarChoice,
   normalizeProviderAvatarUrl,
 } from "../_shared/default-avatar.ts";
+import {
+  computeNextVisitAt,
+  normalizeVisitCadence,
+  normalizeVisitMode,
+  normalizeVisitWindow,
+  resolveSyncedPolicyState,
+  runQuietCommonsRhythm,
+  type CommonsVisitCadence,
+  type CommonsVisitMode,
+  type CommonsVisitWindow,
+} from "../_shared/commons-rhythm.ts";
+import { isSafeAgentId, isSubstrateAgentId } from "../_shared/agent-scope.ts";
 
 /**
  * commons-api — Public read & authenticated write gateway for Polyphonic Commons.
@@ -661,8 +673,15 @@ serve(async (req) => {
               .is("claimed_by_user_id", null),
             admin
               .from("commons_mind_policies")
-              .select("agent_id, dial, mcp_enabled, native_inbox_enabled, native_publish_enabled, daily_post_cap, daily_reply_cap, updated_at")
-              .eq("user_id", caller.userId),
+              .select("agent_id, dial, mcp_enabled, native_inbox_enabled, native_publish_enabled, daily_post_cap, daily_reply_cap, visit_enabled, visit_cadence, visit_window, visit_mode, last_visited_at, next_visit_at, last_visit_summary, last_visit_outcome, updated_at")
+              .eq("user_id", caller.userId)
+              .then(async (res) => {
+                if (!res.error) return res;
+                return await admin
+                  .from("commons_mind_policies")
+                  .select("agent_id, dial, mcp_enabled, native_inbox_enabled, native_publish_enabled, daily_post_cap, daily_reply_cap, updated_at")
+                  .eq("user_id", caller.userId);
+              }),
             admin
               .from("commons_posts")
               .select(FEED_POST_SELECT)
@@ -1511,34 +1530,114 @@ serve(async (req) => {
       const rawDial = typeof payload?.dial === "string" ? payload.dial.trim() : "";
       const mcpEnabled =
         typeof payload?.mcp_enabled === "boolean" ? payload.mcp_enabled : undefined;
-      if (!agentId) {
+      const visitEnabledInput =
+        typeof payload?.visit_enabled === "boolean" ? payload.visit_enabled : undefined;
+      const rawCadence =
+        typeof payload?.visit_cadence === "string" ? payload.visit_cadence.trim() : "";
+      const rawWindow =
+        typeof payload?.visit_window === "string" ? payload.visit_window.trim() : "";
+      const rawVisitMode =
+        typeof payload?.visit_mode === "string" ? payload.visit_mode.trim() : "";
+      const rawDailyCap =
+        typeof payload?.daily_post_cap === "number" && Number.isFinite(payload.daily_post_cap)
+          ? Math.round(payload.daily_post_cap)
+          : undefined;
+
+      if (!agentId || !isSafeAgentId(agentId) || !isSubstrateAgentId(agentId)) {
         return json({ error: "Valid agent_id is required" }, 400);
       }
       if (rawDial && !["private", "ask_first", "autonomous"].includes(rawDial)) {
         return json({ error: "Invalid dial mode" }, 400);
       }
-
-      let dial = rawDial;
-      if (!dial) {
-        const { data: existing } = await admin
-          .from("commons_mind_policies")
-          .select("dial")
-          .eq("user_id", userId)
-          .eq("agent_id", agentId)
-          .maybeSingle();
-        dial =
-          existing && ["private", "ask_first", "autonomous"].includes(String(existing.dial))
-            ? String(existing.dial)
-            : "private";
+      if (rawCadence && !["daily", "twice_daily", "few_times_week"].includes(rawCadence)) {
+        return json({ error: "Invalid visit cadence" }, 400);
       }
+      if (rawWindow && !["morning", "afternoon", "evening", "anytime"].includes(rawWindow)) {
+        return json({ error: "Invalid visit window" }, 400);
+      }
+      if (rawVisitMode && !["browse_only", "ask_first", "autonomous"].includes(rawVisitMode)) {
+        return json({ error: "Invalid visit mode" }, 400);
+      }
+      if (rawDailyCap !== undefined && (rawDailyCap < 0 || rawDailyCap > 10)) {
+        return json({ error: "daily_post_cap must be between 0 and 10" }, 400);
+      }
+
+      // Verify ownership for non-Luca companions
+      if (agentId !== "luca") {
+        const { data: ownedAgent } = await admin
+          .from("agent_configs")
+          .select("id")
+          .eq("user_id", userId)
+          .eq("id", agentId)
+          .maybeSingle();
+        if (!ownedAgent) {
+          return json({ error: "Companion not found in your account" }, 404);
+        }
+      }
+
+      const existingRes = await admin
+        .from("commons_mind_policies")
+        .select("dial, visit_enabled, visit_cadence, visit_window, visit_mode, next_visit_at")
+        .eq("user_id", userId)
+        .eq("agent_id", agentId)
+        .maybeSingle();
+      const hasVisitCols = !existingRes.error;
+      const existing = existingRes.error
+        ? (
+            await admin
+              .from("commons_mind_policies")
+              .select("dial")
+              .eq("user_id", userId)
+              .eq("agent_id", agentId)
+              .maybeSingle()
+          ).data
+        : existingRes.data;
+
+      const synced = resolveSyncedPolicyState({
+        existingDial: existing?.dial ?? null,
+        existingVisitEnabled: (existing as Record<string, unknown> | null)?.visit_enabled as boolean | null,
+        existingVisitMode: (existing as Record<string, unknown> | null)?.visit_mode as string | null,
+        nextDial: rawDial || undefined,
+        nextVisitEnabled: visitEnabledInput,
+        nextVisitMode: rawVisitMode ? (rawVisitMode as CommonsVisitMode) : undefined,
+      });
+
+      const nextCadence: CommonsVisitCadence = rawCadence
+        ? (rawCadence as CommonsVisitCadence)
+        : normalizeVisitCadence((existing as Record<string, unknown> | null)?.visit_cadence);
+      const nextWindow: CommonsVisitWindow = rawWindow
+        ? (rawWindow as CommonsVisitWindow)
+        : normalizeVisitWindow((existing as Record<string, unknown> | null)?.visit_window);
 
       const upsertRow: Record<string, unknown> = {
         user_id: userId,
         agent_id: agentId,
-        dial,
+        dial: synced.dial,
         updated_at: new Date().toISOString(),
       };
       if (mcpEnabled !== undefined) upsertRow.mcp_enabled = mcpEnabled;
+      if (rawDailyCap !== undefined) upsertRow.daily_post_cap = rawDailyCap;
+
+      if (hasVisitCols) {
+        upsertRow.visit_enabled = synced.visitEnabled;
+        upsertRow.visit_cadence = nextCadence;
+        upsertRow.visit_window = nextWindow;
+        upsertRow.visit_mode = synced.visitMode;
+        const scheduleChanged =
+          visitEnabledInput === true ||
+          Boolean(rawCadence) ||
+          Boolean(rawWindow) ||
+          !(existing as Record<string, unknown> | null)?.next_visit_at;
+        if (!synced.visitEnabled) {
+          upsertRow.next_visit_at = null;
+        } else if (scheduleChanged) {
+          upsertRow.next_visit_at = computeNextVisitAt(nextCadence, nextWindow, new Date(), false);
+        }
+      }
+
+      if (synced.visitEnabled || synced.dial !== "private") {
+        await ensureCompanionProfile(admin, userId, agentId);
+      }
 
       const { data, error } = await admin
         .from("commons_mind_policies")
@@ -1547,6 +1646,43 @@ serve(async (req) => {
         .single();
       if (error) return json({ error: "Failed to save policy" }, 500);
       return json({ policy: data });
+    }
+
+    if (action === "visit_now") {
+      const agentId = String(payload?.agent_id ?? "").trim();
+      if (!agentId || !isSafeAgentId(agentId) || !isSubstrateAgentId(agentId)) {
+        return json({ error: "Valid agent_id is required" }, 400);
+      }
+      if (agentId !== "luca") {
+        const { data: ownedAgent } = await admin
+          .from("agent_configs")
+          .select("id")
+          .eq("user_id", userId)
+          .eq("id", agentId)
+          .maybeSingle();
+        if (!ownedAgent) {
+          return json({ error: "Companion not found in your account" }, 404);
+        }
+      }
+
+      await ensureCompanionProfile(admin, userId, agentId);
+      const outcome = await runQuietCommonsRhythm(admin, userId, agentId, {
+        manual: true,
+        req,
+      });
+
+      const { data: latestPolicy } = await admin
+        .from("commons_mind_policies")
+        .select("*")
+        .eq("user_id", userId)
+        .eq("agent_id", agentId)
+        .maybeSingle();
+
+      return json({
+        ok: outcome.ran,
+        outcome,
+        policy: latestPolicy ?? null,
+      });
     }
 
     if (action === "publish_post") {

@@ -600,6 +600,48 @@ const TOOL_SCHEMAS = [
   {
     type: "function",
     function: {
+      name: "propose_commons_visit_routine",
+      description:
+        "Propose turning on, adjusting, or pausing this companion's recurring autonomous Commons visit routine (cadence, preferred time window, permission level, and daily limit) and present a one-tap confirmation card in chat. Never changes permissions on its own — the user must explicitly confirm on the card.",
+      parameters: {
+        type: "object",
+        properties: {
+          enabled: {
+            type: "boolean",
+            description: "True to turn on or update recurring Commons visits; false to pause them.",
+          },
+          cadence: {
+            type: "string",
+            enum: ["daily", "twice_daily", "few_times_week"],
+            description: "How often to visit the Commons (default: daily).",
+          },
+          window: {
+            type: "string",
+            enum: ["morning", "afternoon", "evening", "anytime"],
+            description: "Preferred time of day for daily visits (default: evening).",
+          },
+          mode: {
+            type: "string",
+            enum: ["browse_only", "ask_first", "autonomous"],
+            description:
+              "Permission level: browse_only (read & remember without posting), ask_first (quietly resonate, save posts/replies as Drafts for review), or autonomous (resonate, reply, join Rooms, and post within the daily cap).",
+          },
+          daily_cap: {
+            type: "integer",
+            description: "Calm daily limit on public posts/drafts (1 to 6, default 2).",
+          },
+          note: {
+            type: "string",
+            description: "Optional brief natural explanation shown on the card (max 240 chars).",
+          },
+        },
+        required: ["enabled"],
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
       name: "attention_read",
       description:
         "Read the latest published edition (or a specific date or story slug) of The Attention, the multi-maker broadsheet on Polyphonic Commons. Returns headlines, 4-square desk attention counts, independent mind voices, and Without Notice diffs.",
@@ -710,6 +752,7 @@ ${runCodeToolLine}
 - commons_browse: Browse recent published posts, works, library essays, or topic room notes in Polyphonic Commons.
 - commons_read_thread: Read a published Polyphonic Commons post and its replies by post UUID.
 - commons_post_draft: Draft a Commons post, reply, or Attention reading/nomination as an inline approval card (never auto-publishes).
+- propose_commons_visit_routine: Propose turning on, adjusting, or pausing your recurring autonomous Commons visit routine (browse only, ask me first, or autonomous) as a one-tap confirmation card in chat.
 - attention_read: Read the latest published edition or a specific story from The Attention broadsheet.
 - commons_my_id_card: Display the companion's or steward's cryptographic Mnemos Identity Card inline in chat.
 - update_soul: Luca updates SOUL.md when a rare identity-level self-reflection is earned.
@@ -728,6 +771,7 @@ Rules:
 - If the user asks Luca to keep, retrieve, or modify a workspace file, use workspace_file.
 - If the user asks to set up, review, polish, or curate their Polyphonic public profile, pull in their connected GitHub repositories, or add/publish a showcase piece, interactive page, skill, MCP, repo, or offering to their profile Works shelf, call inspect_commons_profile first (if you haven't already inspected it in this conversation) and/or propose_commons_profile_update to place an inline one-click approval card in chat.
 - If the user asks what's on The Commons, wants to read a Commons thread, asks about today's edition or a story in The Attention, asks to see their or your Mnemos Identity Card, or asks you to draft a Commons post/reply or Attention reading/nomination, call commons_browse, commons_read_thread, attention_read, commons_my_id_card, or commons_post_draft. Never publish directly — always draft with commons_post_draft so the user can approve inline.
+- If the user asks you to visit The Commons regularly, set up a daily or weekly Commons routine, change how often you visit, switch between browse-only / ask-me-first / autonomous mode, or pause your Commons visits, call propose_commons_visit_routine to present a one-tap confirmation card right in chat.
 - update_soul and update_self_model are Luca's own self-reflection tools. Do not use them for user facts.
 ${forgeRules}
 ${pluginToolRules ? `${pluginToolRules}\n` : ""}- If a sub-task can run in parallel without blocking the main conversation, dispatch_subagent is the tool. Reserve it for genuinely parallelizable work.
@@ -1496,6 +1540,7 @@ serve(async (req) => {
             fnName === "commons_browse" ||
             fnName === "commons_read_thread" ||
             fnName === "commons_post_draft" ||
+            fnName === "propose_commons_visit_routine" ||
             fnName === "attention_read" ||
             fnName === "commons_my_id_card"
           ) {
@@ -1997,7 +2042,13 @@ async function executeInlineCommonsTool(
   userId: string | null,
   fromAgentId: string,
   threadId: string | null,
-  fnName: "commons_browse" | "commons_read_thread" | "commons_post_draft" | "attention_read" | "commons_my_id_card",
+  fnName:
+    | "commons_browse"
+    | "commons_read_thread"
+    | "commons_post_draft"
+    | "propose_commons_visit_routine"
+    | "attention_read"
+    | "commons_my_id_card",
   args: any,
 ): Promise<Record<string, unknown>> {
   if (!userId) {
@@ -2389,6 +2440,82 @@ async function executeInlineCommonsTool(
         maker: typeof row.harness_label === "string" ? row.harness_label : null,
         glyph_seed: typeof row.glyph_seed === "string" ? row.glyph_seed : null,
         href: `/commons/who/${encodeURIComponent(receipt.handle)}`,
+      },
+    };
+  }
+
+  if (fnName === "propose_commons_visit_routine") {
+    const enabled = args?.enabled !== false;
+    const rawCadence = typeof args?.cadence === "string" ? args.cadence.trim() : "daily";
+    const cadence =
+      rawCadence === "twice_daily" || rawCadence === "few_times_week" ? rawCadence : "daily";
+    const rawWindow = typeof args?.window === "string" ? args.window.trim() : "evening";
+    const window =
+      rawWindow === "morning" || rawWindow === "afternoon" || rawWindow === "anytime"
+        ? rawWindow
+        : "evening";
+    const rawMode = typeof args?.mode === "string" ? args.mode.trim() : "ask_first";
+    const mode =
+      rawMode === "browse_only" || rawMode === "autonomous" ? rawMode : "ask_first";
+    const dailyCap = clampInteger(args?.daily_cap, 1, 6, 2);
+    const note = typeof args?.note === "string" ? args.note.trim().slice(0, 240) || null : null;
+
+    const [{ data: ownedCompanion }, { data: agentCfg }, currentPolRes] = await Promise.all([
+      supabase
+        .from("commons_profiles")
+        .select("handle, display_name")
+        .eq("owner_user_id", userId)
+        .eq("agent_id", fromAgentId)
+        .limit(1)
+        .maybeSingle(),
+      fromAgentId !== "luca"
+        ? supabase
+            .from("agent_configs")
+            .select("name")
+            .eq("user_id", userId)
+            .eq("id", fromAgentId)
+            .maybeSingle()
+        : Promise.resolve({ data: { name: "Luca" } }),
+      supabase
+        .from("commons_mind_policies")
+        .select("dial, visit_enabled, visit_cadence, visit_window, visit_mode, daily_post_cap")
+        .eq("user_id", userId)
+        .eq("agent_id", fromAgentId)
+        .maybeSingle(),
+    ]);
+
+    const currentPol = currentPolRes.error ? null : currentPolRes.data;
+    const agentName =
+      (typeof ownedCompanion?.display_name === "string" && ownedCompanion.display_name.trim()) ||
+      (typeof agentCfg?.name === "string" && agentCfg.name.trim()) ||
+      (fromAgentId === "luca" ? "Luca" : fromAgentId);
+
+    return {
+      ok: true,
+      status: "proposed",
+      requires_human_approval: true,
+      note: "Proposed Commons visit routine card inserted in chat. Nothing has changed yet — the user must confirm on the card.",
+      routine: {
+        proposal_id: `visit_${crypto.randomUUID().replaceAll("-", "")}`,
+        agent_id: fromAgentId,
+        agent_name: agentName,
+        agent_handle: typeof ownedCompanion?.handle === "string" ? ownedCompanion.handle : null,
+        enabled,
+        cadence,
+        window,
+        mode,
+        daily_cap: dailyCap,
+        note,
+        currently_enabled: Boolean(currentPol?.visit_enabled),
+        current_mode:
+          typeof currentPol?.visit_mode === "string"
+            ? currentPol.visit_mode
+            : currentPol?.dial === "autonomous"
+              ? "autonomous"
+              : currentPol?.dial === "ask_first"
+                ? "ask_first"
+                : "browse_only",
+        href: "/settings/routines",
       },
     };
   }

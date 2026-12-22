@@ -720,6 +720,7 @@ function normalizeCommonsToolName(raw: string | undefined): string {
     "commons_browse",
     "commons_read_thread",
     "commons_post_draft",
+    "propose_commons_visit_routine",
     "attention_read",
     "commons_my_id_card",
     "inspect_commons_profile",
@@ -771,6 +772,7 @@ function extractCommonsCardsFromToolMessages(toolMessages: unknown[]): Array<Rec
       toolName !== "commons_browse" &&
       toolName !== "commons_read_thread" &&
       toolName !== "commons_post_draft" &&
+      toolName !== "propose_commons_visit_routine" &&
       toolName !== "attention_read" &&
       toolName !== "commons_my_id_card" &&
       toolName !== "inspect_commons_profile"
@@ -1017,6 +1019,43 @@ function extractCommonsCardsFromToolMessages(toolMessages: unknown[]): Array<Rec
         verified: Boolean(cardObj.imessage_verified || cardObj.birth_signature || cardObj.public_key),
         issued_at: typeof cardObj.issued_at === "string" ? cardObj.issued_at : null,
         href: sanitizeSafeCommonsHref(cardObj.href ?? cardObj.profile_url, fallbackHref),
+      });
+      continue;
+    }
+
+    if (toolName === "propose_commons_visit_routine") {
+      const rObj = parsed.routine && typeof parsed.routine === "object"
+        ? (parsed.routine as Record<string, unknown>)
+        : parsed;
+      const proposalId = typeof rObj.proposal_id === "string" ? rObj.proposal_id : "";
+      const agentId = typeof rObj.agent_id === "string" ? rObj.agent_id : "";
+      if (!proposalId || !agentId) continue;
+      const cadence =
+        rObj.cadence === "twice_daily" || rObj.cadence === "few_times_week" ? rObj.cadence : "daily";
+      const window =
+        rObj.window === "morning" || rObj.window === "afternoon" || rObj.window === "anytime"
+          ? rObj.window
+          : "evening";
+      const mode =
+        rObj.mode === "browse_only" || rObj.mode === "autonomous" ? rObj.mode : "ask_first";
+      const dailyCap =
+        typeof rObj.daily_cap === "number" && Number.isFinite(rObj.daily_cap)
+          ? Math.max(1, Math.min(6, Math.round(rObj.daily_cap)))
+          : 2;
+      pushCard(`visit:${proposalId}`, {
+        kind: "commons_visit_routine",
+        proposal_id: proposalId,
+        agent_id: agentId,
+        agent_name: truncateCardField(rObj.agent_name || agentId, 80),
+        agent_handle: typeof rObj.agent_handle === "string" ? rObj.agent_handle.slice(0, 64) : null,
+        enabled: rObj.enabled !== false,
+        cadence,
+        window,
+        mode,
+        daily_cap: dailyCap,
+        note: typeof rObj.note === "string" && rObj.note.trim() ? truncateCardField(rObj.note, 240) : null,
+        currently_enabled: rObj.currently_enabled === true,
+        href: "/settings/routines",
       });
       continue;
     }

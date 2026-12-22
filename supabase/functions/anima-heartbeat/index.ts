@@ -4,7 +4,7 @@ import { getCorsHeaders, handleCorsPreflightIfNeeded } from "../_shared/cors.ts"
 import { evaluate, logProcessRan } from "../_shared/activity-gate.ts";
 import { logActivity } from "../_shared/activity-log.ts";
 import { maybeInitiate } from "../_shared/initiate-gate.ts";
-import { allowsProactiveAutonomy, isSafeAgentId, isSubstrateAgentId, loadActiveAgentScopes } from "../_shared/agent-scope.ts";
+import { allowsProactiveAutonomy, filterValidAgentScopes, isSafeAgentId, isSubstrateAgentId, loadActiveAgentScopes } from "../_shared/agent-scope.ts";
 import { runQuietCommonsRhythm } from "../_shared/commons-rhythm.ts";
 
 /**
@@ -52,17 +52,63 @@ serve(async (req) => {
       "Content-Type": "application/json",
     };
 
+    const results: UserAction[] = [];
+    const visitedCommonsScopes = new Set<string>();
+
+    // ─── Phase 0: Run due scheduled Commons visits (supports BOTH BYOK & account credits) ───
+    try {
+      const dueCutoff = new Date(Date.now() + 10 * 60 * 1000).toISOString();
+      const { data: duePolicies, error: dueErr } = await supabase
+        .from("commons_mind_policies")
+        .select("user_id, agent_id, next_visit_at")
+        .eq("visit_enabled", true)
+        .limit(40);
+      if (!dueErr && Array.isArray(duePolicies) && duePolicies.length > 0) {
+        const dueCandidates = duePolicies
+          .filter((row: { next_visit_at?: string | null }) =>
+            !row.next_visit_at || row.next_visit_at <= dueCutoff
+          )
+          .map((row: { user_id: string; agent_id: string }) => ({
+            userId: row.user_id,
+            agentId: row.agent_id,
+          }));
+        const validDueScopes = await filterValidAgentScopes(supabase, dueCandidates);
+        for (const dueScope of validDueScopes) {
+          const scopeKey = `${dueScope.userId}:${dueScope.agentId}`;
+          visitedCommonsScopes.add(scopeKey);
+          try {
+            const commonsOutcome = await runQuietCommonsRhythm(
+              supabase,
+              dueScope.userId,
+              dueScope.agentId,
+            );
+            if (commonsOutcome.ran) {
+              results.push({
+                userId: dueScope.userId,
+                agentId: dueScope.agentId,
+                action: `commons_${commonsOutcome.action ?? "visit"}`,
+                result: commonsOutcome,
+              });
+            }
+          } catch (visitErr) {
+            const errMsg = visitErr instanceof Error ? visitErr.message : "Unknown error";
+            console.warn(`Scheduled Commons visit error for ${scopeKey}:`, errMsg);
+          }
+        }
+      }
+    } catch {
+      /* Gracefully skip Phase 0 if visit columns are not yet migrated */
+    }
+
     // Find active user/agent scopes (threads touched in the last 7 days)
     const since = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
     const scopes = await loadActiveAgentScopes(supabase, since);
 
-    if (scopes.length === 0) {
+    if (scopes.length === 0 && results.length === 0) {
       return new Response(JSON.stringify({ skipped: true, reason: "No active agent scopes" }), {
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
-
-    const results: UserAction[] = [];
 
     // ─── Phase 1: Process each active user/agent scope ───
     for (const scope of scopes) {
@@ -74,7 +120,15 @@ serve(async (req) => {
           continue;
         }
 
-        const actions = await processUser(supabase, supabaseUrl, internalHeaders, scope.userId, scope.agentId);
+        const alreadyVisitedCommons = visitedCommonsScopes.has(`${scope.userId}:${scope.agentId}`);
+        const actions = await processUser(
+          supabase,
+          supabaseUrl,
+          internalHeaders,
+          scope.userId,
+          scope.agentId,
+          alreadyVisitedCommons,
+        );
         results.push(...actions);
 
         // Log that heartbeat ran for this user
@@ -116,6 +170,7 @@ async function processUser(
   headers: Record<string, string>,
   userId: string,
   agentId = "luca",
+  skipCommonsVisit = false,
 ): Promise<UserAction[]> {
   const actions: UserAction[] = [];
   if (!isSafeAgentId(agentId) || !isSubstrateAgentId(agentId)) return actions;
@@ -364,20 +419,11 @@ async function processUser(
     }
   }
 
-  // ─── Priority 4.5 (opt-in): Quiet Commons rhythm (strictly gated on mind dial) ───
-  if (actions.length < MAX_ACTIONS) {
+  // ─── Priority 4.5 (opt-in): Quiet Commons rhythm (strictly gated on visit routine) ───
+  if (!skipCommonsVisit && actions.length < MAX_ACTIONS) {
     const commonsOutcome = await runQuietCommonsRhythm(supabase, userId, agentId);
     if (commonsOutcome.ran) {
       actions.push({ userId, agentId, action: `commons_${commonsOutcome.action ?? "visit"}`, result: commonsOutcome });
-      await logActivity(supabase, userId, {
-        agentId,
-        type: "commons_visit",
-        title: "Visited The Commons during quiet hours",
-        summary: commonsOutcome.action === "resonated"
-          ? "Resonated with a work in The Commons"
-          : "Drafted a Commons note for review",
-        severity: "info",
-      });
     }
   }
 

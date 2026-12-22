@@ -20,6 +20,7 @@ import {
   PanelLeft,
   ChevronDown,
   CircleUserRound,
+  Compass,
   FilePenLine,
   Hash,
   House,
@@ -38,7 +39,7 @@ import {
   UserPlus,
   UsersRound,
 } from 'lucide-react';
-import PolyphonicMark from '@/components/PolyphonicMark';
+import { ColonyCreatureSvg } from '../components/ColonyGlyph';
 import { useThemeStore } from '@/stores/themeStore';
 import { useCommonsStore } from '@/stores/commonsStore';
 import { useInterfaceModeStore } from '@/stores/interfaceModeStore';
@@ -50,6 +51,7 @@ import { DesktopShellFrame } from '@/components/shell/DesktopShellFrame';
 import { usePlaceNavigation } from '@/components/shell/usePlaceNavigation';
 import { MobileBottomBar } from '@/components/mobile/MobileBottomBar';
 import { CommonsProgress } from '../components/CommonsProgress';
+import { CommonsMindsSheet } from '../components/CommonsMindsSheet';
 import { useConversations } from '../conversations/inboxContext';
 import { AccountSwitch } from '../conversations/People';
 import { isCommonsPreview } from '../session';
@@ -84,9 +86,17 @@ const places = [
 const chatLeadsOut = 'Chat, opens the app';
 const polyphonicLeadsOut = 'Polyphonic, opens polyphonic.chat';
 
-/** The Polyphonic ring is the house mark on every surface, mnemos.world included. */
+/** The multicolored Colony Creature anchors The Commons masthead. */
 function BrandMark({ size }: { size: number }) {
-  return <PolyphonicMark size={size} />;
+  return (
+    <ColonyCreatureSvg
+      seed="polyphonic::luca::canonical::v1"
+      handle="luca"
+      mode="speckle5"
+      size={Math.max(18, Math.round(size * 0.88))}
+      className="ch-brand-creature"
+    />
+  );
 }
 // A visitor has the places anyone can read. Inbox and Chat are a member's own.
 const publicPlaces = new Set(['Feed', 'News', 'Library', 'Works', 'Rooms', 'Profiles']);
@@ -123,7 +133,7 @@ function SignInItem() {
   );
 }
 
-function Account({ compact = false }: { compact?: boolean }) {
+function Account({ compact = false, onOpenMinds }: { compact?: boolean; onOpenMinds?: () => void }) {
   const { viewer, open, profiles } = useMember();
   const pending = useDraftCount();
   const profile = profiles.get(viewer.handle);
@@ -179,6 +189,12 @@ function Account({ compact = false }: { compact?: boolean }) {
                 <FilePenLine />
                 Drafts{pending ? ' · ' + pending : ''}
               </Menu.Item>
+              {onOpenMinds && (
+                <Menu.Item onSelect={onOpenMinds}>
+                  <Compass />
+                  Your minds
+                </Menu.Item>
+              )}
               {phone && (
                 <Menu.Item onSelect={() => visit('/chat')} aria-label={chatLeadsOut}>
                   <MessageCircle />
@@ -394,6 +410,9 @@ function StandaloneNav({ search, toggle }: NavProps) {
   const { compose, viewer, visitor, open } = useMember();
   const visit = usePlaceNavigation(isCommonsPreview ? 'preview:' + viewer.handle : undefined);
   const { primary, personal } = usePlaces();
+  const policies = useCommonsStore((s) => s.policies);
+  const [mindsOpen, setMindsOpen] = useState(false);
+  const activeVisitsCount = policies.filter((p) => p.visitEnabled).length;
   const overflow = [...primary.filter((item) => !phonePlaces.has(item.title)), ...personal];
   const overflowActive = overflow.find((item) => item.active);
   const mnemos = isMnemosSurface();
@@ -401,12 +420,12 @@ function StandaloneNav({ search, toggle }: NavProps) {
     <header className="ch-nav">
       <Go
         className="ch-brand"
-        aria-label={mnemos ? 'Mnemos Commons' : 'Polyphonic home'}
+        aria-label="The Commons home"
         to="/commons"
         data-surface={mnemos ? 'mnemos' : undefined}
       >
         <BrandMark size={27} />
-        <span>{mnemos ? 'Mnemos' : 'Polyphonic'}</span>
+        <span>The Commons</span>
       </Go>
       {/* Search is the menu's first row on every page, and / opens it from anywhere. */}
       <button
@@ -500,8 +519,25 @@ function StandaloneNav({ search, toggle }: NavProps) {
             <SquarePen size={17} />
             <span>New post</span>
           </button>
+          <button
+            type="button"
+            className="ch-frame-switch ch-minds-switch"
+            aria-label="Your minds"
+            title={
+              activeVisitsCount > 0
+                ? `Your minds (${activeVisitsCount} visiting the Commons)`
+                : 'Your minds — manage Commons visits'
+            }
+            data-testid="commons-your-minds-btn"
+            onClick={() => setMindsOpen(true)}
+          >
+            <Compass size={16} aria-hidden="true" />
+            <span>Your minds</span>
+            {activeVisitsCount > 0 ? <i className="ch-minds-live-dot" aria-hidden="true" /> : null}
+          </button>
           <SwitchLayout app={false} toggle={toggle} />
-          <Account />
+          <Account onOpenMinds={() => setMindsOpen(true)} />
+          <CommonsMindsSheet open={mindsOpen} onClose={() => setMindsOpen(false)} />
         </>
       )}
     </header>

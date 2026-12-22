@@ -10,6 +10,7 @@ import { MobileSubTabs } from '@/components/shell/MobileSubTabs';
 import { ALL_SETTINGS_ITEMS } from '@/components/shell/rails/SettingsRail';
 import { BusyMark, LOADING_REVEAL_DELAY_MS } from '@/components/shell/LoadingLanguage';
 import { FEATURE_PROFILE_SCHEDULE_TABS } from '@/features/registry';
+import { CommonsVisitRoutineCard } from '@/features/commons/components/CommonsVisitRoutineCard';
 import '@/styles/shell-secondary.css';
 
 type ScheduledTask = {
@@ -179,6 +180,7 @@ export default function ProfileScheduleView() {
               </Suspense>
             ) : (
             <>
+            <CommonsVisitRoutineCard agentId={activeAgentId} agentName={activeAgentName} />
             <section className="poly-sec-section">
               <div className="poly-sec-label">New routine</div>
               <div className="poly-sec-plate poly-sec-plate--pad poly-sec-schedule-composer">
@@ -357,6 +359,9 @@ export default function ProfileScheduleView() {
           </Suspense>
         ) : (
         <>
+        <div style={{ marginBottom: 28 }}>
+          <CommonsVisitRoutineCard agentId={activeAgentId} agentName={activeAgentName} />
+        </div>
         <section style={{ borderTop: '1px solid var(--border-faint)', padding: '24px 0 28px' }}>
           <div className="profile-schedule-form-grid grid gap-3" style={{ gridTemplateColumns: 'minmax(180px, 1fr) 140px 120px 120px' }}>
             <input aria-label="Task name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Name" style={fieldStyle} />

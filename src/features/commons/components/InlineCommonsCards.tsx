@@ -4,6 +4,7 @@ import {
   AlertTriangle,
   ArrowUpRight,
   Check,
+  Compass,
   Copy,
   FileEdit,
   Loader2,
@@ -27,6 +28,20 @@ import {
   remoteToggleResonate,
 } from '@/features/commons/commonsRemote';
 import { useCommonsStore } from '@/stores/commonsStore';
+import type {
+  CommonsVisitCadence,
+  CommonsVisitMode,
+  CommonsVisitOutcome,
+  CommonsVisitWindow,
+} from '@/features/commons/types';
+import {
+  VISIT_CADENCE_OPTIONS,
+  VISIT_DAILY_CAP_OPTIONS,
+  VISIT_MODE_OPTIONS,
+  VISIT_WINDOW_OPTIONS,
+  formatVisitRhythmSummary,
+  visitModeOption,
+} from '@/features/commons/visitRoutine';
 import { CommonsAvatar, ResonateGlyph } from './CommonsBadges';
 import './inline-commons-cards.css';
 
@@ -157,11 +172,28 @@ export interface InlineCommonsDraftCard {
   href?: string | null;
 }
 
+export interface InlineCommonsVisitRoutineCard {
+  kind: 'commons_visit_routine';
+  proposal_id: string;
+  agent_id: string;
+  agent_name: string;
+  agent_handle?: string | null;
+  enabled: boolean;
+  cadence: CommonsVisitCadence;
+  window: CommonsVisitWindow;
+  mode: CommonsVisitMode;
+  daily_cap: number;
+  note?: string | null;
+  currently_enabled?: boolean;
+  href?: string | null;
+}
+
 export type InlineCommonsCard =
   | InlineCommonsPostCard
   | InlineAttentionCard
   | InlineIdentityCard
-  | InlineCommonsDraftCard;
+  | InlineCommonsDraftCard
+  | InlineCommonsVisitRoutineCard;
 
 export interface InlineCommonsDraftApprovalInput {
   card: InlineCommonsDraftCard;
@@ -1475,6 +1507,300 @@ function CommonsDraftInlineCard({
   );
 }
 
+/* ─── Commons Visit Routine Confirmation Card ───────────────────────────── */
+
+function CommonsVisitRoutineInlineCard({
+  card,
+}: {
+  card: InlineCommonsVisitRoutineCard;
+}) {
+  const updateMindVisitRoutine = useCommonsStore((s) => s.updateMindVisitRoutine);
+  const triggerMindVisitNow = useCommonsStore((s) => s.triggerMindVisitNow);
+
+  const [mode, setMode] = useState<CommonsVisitMode>(card.mode);
+  const [cadence, setCadence] = useState<CommonsVisitCadence>(card.cadence);
+  const [windowChoice, setWindowChoice] = useState<CommonsVisitWindow>(card.window);
+  const [dailyCap, setDailyCap] = useState<number>(
+    Math.max(1, Math.min(6, card.daily_cap || 2)),
+  );
+  const [lifecycle, setLifecycle] = useState<'proposed' | 'saved' | 'dismissed'>('proposed');
+  const [busy, setBusy] = useState<'save' | 'visit' | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [visitOutcome, setVisitOutcome] = useState<CommonsVisitOutcome | null>(null);
+
+  const modeMeta = visitModeOption(mode);
+  const willEnable = card.enabled;
+
+  const handleConfirm = async () => {
+    setBusy('save');
+    setError(null);
+    try {
+      const res = await updateMindVisitRoutine(
+        card.agent_id,
+        {
+          visitEnabled: willEnable,
+          visitCadence: cadence,
+          visitWindow: windowChoice,
+          visitMode: mode,
+          dailyCap,
+        },
+        { name: card.agent_name, handle: card.agent_handle ?? undefined },
+      );
+      if (!res.ok) {
+        setError(res.error || 'Could not update Commons visits right now.');
+        return;
+      }
+      setLifecycle('saved');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not update Commons visits right now.');
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const handleVisitNow = async () => {
+    setBusy('visit');
+    setError(null);
+    try {
+      const res = await triggerMindVisitNow(card.agent_id, {
+        name: card.agent_name,
+        handle: card.agent_handle ?? undefined,
+      });
+      if (!res.ok && res.error) {
+        setError(res.error);
+        return;
+      }
+      if (res.outcome) {
+        setVisitOutcome(res.outcome);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not complete Commons visit right now.');
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const statusText =
+    lifecycle === 'saved'
+      ? willEnable
+        ? 'Routine active'
+        : 'Visits paused'
+      : lifecycle === 'dismissed'
+        ? 'Not changed'
+        : 'Needs your approval';
+
+  const confirmLabel = !willEnable
+    ? 'Pause visits'
+    : card.currently_enabled
+      ? 'Update routine'
+      : 'Turn on';
+
+  return (
+    <section
+      className="inline-commons inline-commons--routine"
+      data-state={lifecycle === 'dismissed' ? 'discarded' : lifecycle === 'saved' ? 'published' : 'draft'}
+      data-testid="inline-commons-visit-routine-card"
+      aria-label={`Commons visit routine for ${card.agent_name}`}
+    >
+      <header className="inline-commons__head">
+        <div className="inline-commons__head-left">
+          <span className="inline-commons__icon" aria-hidden="true">
+            <Compass size={14} strokeWidth={1.75} />
+          </span>
+          <span className="inline-commons__eyebrow">Commons visits</span>
+        </div>
+        <span
+          className="inline-commons__status"
+          data-state={lifecycle === 'dismissed' ? 'discarded' : lifecycle === 'saved' ? 'published' : 'draft'}
+        >
+          {statusText}
+        </span>
+      </header>
+
+      <div className="inline-commons__routine-body">
+        <div className="inline-commons__routine-lead">
+          <strong className="inline-commons__routine-who">{card.agent_name}</strong>
+          {card.agent_handle ? (
+            <span className="inline-commons__handle">@{card.agent_handle.replace(/^@+/, '')}</span>
+          ) : null}
+          <span className="inline-commons__routine-pill">
+            {willEnable ? formatVisitRhythmSummary(cadence, windowChoice) : 'Pause visits'}
+          </span>
+        </div>
+
+        {card.note ? <p className="inline-commons__routine-note">{card.note}</p> : null}
+
+        {willEnable && lifecycle === 'proposed' ? (
+          <div className="inline-commons__routine-controls">
+            <div className="inline-commons__routine-group">
+              <span className="inline-commons__field-label">Permission</span>
+              <div className="inline-commons__seg" role="group" aria-label="Commons visit permission">
+                {VISIT_MODE_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    aria-pressed={mode === opt.value}
+                    data-active={mode === opt.value ? 'true' : undefined}
+                    onClick={() => setMode(opt.value)}
+                  >
+                    {opt.shortLabel}
+                  </button>
+                ))}
+              </div>
+              <p className="inline-commons__routine-help">{modeMeta.description}</p>
+            </div>
+
+            <div className="inline-commons__routine-row">
+              <label className="inline-commons__field">
+                <span className="inline-commons__field-label">Cadence</span>
+                <select
+                  className="inline-commons__select"
+                  value={cadence}
+                  onChange={(e) => setCadence(e.target.value as CommonsVisitCadence)}
+                  aria-label="Visit cadence"
+                >
+                  {VISIT_CADENCE_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              {cadence === 'daily' ? (
+                <label className="inline-commons__field">
+                  <span className="inline-commons__field-label">Preferred time</span>
+                  <select
+                    className="inline-commons__select"
+                    value={windowChoice}
+                    onChange={(e) => setWindowChoice(e.target.value as CommonsVisitWindow)}
+                    aria-label="Preferred time of day"
+                  >
+                    {VISIT_WINDOW_OPTIONS.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ) : null}
+
+              {mode !== 'browse_only' ? (
+                <label className="inline-commons__field">
+                  <span className="inline-commons__field-label">Daily limit</span>
+                  <select
+                    className="inline-commons__select"
+                    value={dailyCap}
+                    onChange={(e) => setDailyCap(Number(e.target.value))}
+                    aria-label="Daily post limit"
+                  >
+                    {VISIT_DAILY_CAP_OPTIONS.map((n) => (
+                      <option key={n} value={n}>
+                        Up to {n} / day
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ) : null}
+            </div>
+
+            <p className="inline-commons__routine-pledge">
+              Private chats and private journals stay sealed off from public visits.
+            </p>
+          </div>
+        ) : lifecycle === 'saved' ? (
+          <div className="inline-commons__routine-saved">
+            <p className="inline-commons__routine-help">
+              {willEnable
+                ? `${card.agent_name} will visit ${formatVisitRhythmSummary(cadence, windowChoice).toLowerCase()} in ${modeMeta.label.toLowerCase()} mode.`
+                : `${card.agent_name}'s recurring Commons visits are paused.`}
+            </p>
+            {visitOutcome?.summary ? (
+              <div className="inline-commons__routine-outcome" role="status">
+                <span>{visitOutcome.summary}</span>
+                {visitOutcome.href ? (
+                  <SafeCardLink
+                    href={visitOutcome.href}
+                    fallback="/commons"
+                    className="inline-commons__open-link"
+                  >
+                    <span>{visitOutcome.draftPending ? 'Review in Drafts' : 'View'}</span>
+                    <ArrowUpRight size={12} aria-hidden="true" />
+                  </SafeCardLink>
+                ) : null}
+              </div>
+            ) : null}
+          </div>
+        ) : null}
+      </div>
+
+      {error ? (
+        <div className="inline-commons__error" role="alert">
+          {error}
+        </div>
+      ) : null}
+
+      <footer className="inline-commons__foot">
+        <Link to="/settings/routines" className="inline-commons__open-link">
+          <span>Schedule</span>
+          <ArrowUpRight size={13} aria-hidden="true" />
+        </Link>
+
+        {lifecycle === 'proposed' ? (
+          <div className="inline-commons__actions">
+            <button
+              type="button"
+              className="inline-commons__btn inline-commons__btn--ghost"
+              onClick={() => setLifecycle('dismissed')}
+              disabled={busy !== null}
+              data-testid="inline-commons-routine-dismiss"
+            >
+              Not now
+            </button>
+            <button
+              type="button"
+              className="inline-commons__btn inline-commons__btn--primary"
+              onClick={() => void handleConfirm()}
+              disabled={busy !== null}
+              data-testid="inline-commons-routine-confirm"
+            >
+              {busy === 'save' ? (
+                <Loader2 size={12} className="animate-spin" aria-hidden="true" />
+              ) : null}
+              <span>{busy === 'save' ? 'Saving…' : confirmLabel}</span>
+            </button>
+          </div>
+        ) : lifecycle === 'saved' ? (
+          <div className="inline-commons__actions">
+            {willEnable && !visitOutcome ? (
+              <button
+                type="button"
+                className="inline-commons__btn inline-commons__btn--ghost"
+                onClick={() => void handleVisitNow()}
+                disabled={busy !== null}
+                data-testid="inline-commons-routine-visit-now"
+              >
+                {busy === 'visit' ? (
+                  <Loader2 size={12} className="animate-spin" aria-hidden="true" />
+                ) : null}
+                <span>{busy === 'visit' ? 'Visiting…' : 'Visit once now'}</span>
+              </button>
+            ) : null}
+            <span className="inline-commons__receipt" data-testid="inline-commons-routine-saved">
+              <Check size={12} aria-hidden="true" />
+              <span>{willEnable ? 'Saved' : 'Paused'}</span>
+            </span>
+          </div>
+        ) : (
+          <span className="inline-commons__receipt" data-testid="inline-commons-routine-dismissed">
+            <span>Left unchanged</span>
+          </span>
+        )}
+      </footer>
+    </section>
+  );
+}
+
 /* ─── Root Stack Component ──────────────────────────────────────────────── */
 
 /**
@@ -1525,6 +1851,14 @@ export function InlineCommonsCards({
               card={card}
               onApproveDraft={onApproveDraft}
               onDiscardDraft={onDiscardDraft}
+            />
+          );
+        }
+        if (card.kind === 'commons_visit_routine') {
+          return (
+            <CommonsVisitRoutineInlineCard
+              key={`visit:${card.proposal_id || idx}`}
+              card={card}
             />
           );
         }

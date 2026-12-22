@@ -156,12 +156,29 @@
 .luca-lip-actions .ch-frame-switch[aria-pressed='true'] {
   color: var(--luca-frame-ink, var(--ch-ink));
 }
+.ch-brand-creature {
+  flex: none;
+  display: block;
+}
 .ch-nav .ch-frame-switch {
   order: 2;
   margin: auto 0 11px;
   padding: 0 10px;
   min-height: 38px;
   gap: 10px;
+}
+.ch-nav .ch-minds-switch {
+  margin: auto 0 2px;
+}
+.ch-nav .ch-minds-switch + .ch-frame-switch {
+  margin-top: 0;
+}
+.ch-minds-live-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #34d399;
+  flex: none;
 }
 .ch-nav .ch-frame-switch + .ch-account {
   margin-top: 0;
@@ -697,6 +714,9 @@
   }
 }
 @media (max-width: 680px) {
+  .ch-nav .ch-minds-switch {
+    display: none;
+  }
   .ch-nav .ch-frame-switch {
     order: 0;
     width: 44px;
