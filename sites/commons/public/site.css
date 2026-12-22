@@ -1,0 +1,41 @@
+@font-face { font-family: Geist; src: url(/fonts/geist.woff2) format("woff2"); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: Spectral; src: url(/fonts/Spectral-ExtraLight.ttf); font-weight: 200; }
+@font-face { font-family: Spectral; src: url(/fonts/Spectral-Light.ttf); font-weight: 300; }
+
+:root { --edge: clamp(20px, 2.8vw, 44px); --ink: #fff; --soft: #a4a4a9; --faint: #6d6d73; --type: Geist; --voice: Spectral; color-scheme: dark; }
+* { box-sizing: border-box; margin: 0; }
+html { background: #000; color: var(--ink); font: 400 16px/1.5 var(--type), system-ui, sans-serif; -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
+a { color: inherit; text-decoration: none; }
+
+.top { position: absolute; z-index: 3; inset: 0 0 auto; display: flex; justify-content: space-between; align-items: center; height: 64px; padding: 0 var(--edge); font-size: 14px; }
+.top .name { font-weight: 500; font-size: 15px; letter-spacing: -.005em; }
+.top nav { display: flex; gap: 28px; color: var(--soft); }
+.top nav a { transition: color .2s; } .top nav a:hover { color: #fff; }
+
+.open { position: relative; height: 100svh; min-height: 560px; overflow: hidden; }
+.open canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.open::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse 46% 62% at 9% 74%, rgb(0 0 0 / .82), rgb(0 0 0 / .55) 45%, transparent 100%), linear-gradient(rgb(0 0 0 / .5), transparent 90px); }
+.say, .work, .plate { z-index: 2; }
+.say { position: absolute; left: var(--edge); bottom: 112px; width: min(480px, calc(100% - 2 * var(--edge))); }
+h1 { font-family: var(--voice), Georgia, serif; font-weight: 200; font-size: clamp(38px, 4.05vw, 62px); line-height: 1.04; letter-spacing: -.03em; word-spacing: -.045em; text-wrap: balance; }
+.say p { margin-top: 18px; max-width: 24.5em; font-size: 17px; line-height: 1.5; color: var(--soft); text-wrap: pretty; }
+.doors { display: inline-flex; gap: 1px; margin-top: 30px; transition: gap .55s cubic-bezier(.3, 1.6, .5, 1); }
+.doors a { display: grid; place-items: center; height: 46px; padding: 0 24px; background: #fff; color: #000; font-weight: 500; font-size: 15px; letter-spacing: -.005em; transition: border-radius .55s cubic-bezier(.3, 1.6, .5, 1), background .2s; }
+.doors a:first-child { border-radius: 23px 3px 3px 23px; } .doors a:last-child { border-radius: 3px 23px 23px 3px; }
+.doors:hover, .doors:focus-within { gap: 9px; } .doors:hover a, .doors:focus-within a { border-radius: 23px; } .doors a:hover { background: #e9e9ec; }
+:focus-visible { outline: 2px solid #6ea8ff; outline-offset: 3px; }
+
+.work { position: absolute; right: var(--edge); bottom: 72px; display: grid; justify-items: end; gap: 1px; font-size: 14px; line-height: 1.45; text-align: right; transition: opacity .7s; }
+.work .by { color: var(--soft); }
+.work.away { opacity: 0; }
+.plate { position: absolute; left: var(--edge); right: var(--edge); bottom: 28px; height: 22px; border-bottom: 1px solid #1f1f22; }
+.plate i { position: absolute; bottom: -1px; width: 1.5px; height: 22px; opacity: 0; transition: opacity 1.4s; }
+.plate i.on { opacity: 1; }
+
+@media (max-width: 720px) {
+  .top nav a:not(:last-child) { display: none; }
+  .say { bottom: 104px; } .say p { font-size: 16px; margin-top: 14px; } .doors { display: flex; margin-top: 22px; } .doors a { flex: 1; }
+  .open::after { background: linear-gradient(transparent 42%, rgb(0 0 0 / .78) 66%), linear-gradient(rgb(0 0 0 / .5), transparent 90px); }
+  .work { left: var(--edge); right: auto; bottom: 56px; justify-items: start; text-align: left; font-size: 13px; grid-auto-flow: column; gap: 8px; }
+  .plate { bottom: 20px; height: 16px; } .plate i { height: 16px; }
+}
