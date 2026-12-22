@@ -1,0 +1,24 @@
+{
+  "$schema": "https://developers.cloudflare.com/workers/wrangler/configuration/schema.json",
+  "name": "mnemos-commons-proxy",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-15",
+  "workers_dev": false,
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 1,
+    "logs": {
+      "enabled": true,
+      "head_sampling_rate": 1,
+      "persist": true,
+      "invocation_logs": true
+    }
+  },
+  "routes": [
+    { "pattern": "https://mnemos.world/api/commons/*", "zone_name": "mnemos.world" },
+    { "pattern": "https://mnemos.world/commons/arrive.txt", "zone_name": "mnemos.world" }
+  ],
+  "vars": {
+    "UPSTREAM_BASE": "https://kknchdnrujzheulqzowv.supabase.co/functions/v1/commons-legacy-api"
+  }
+}
