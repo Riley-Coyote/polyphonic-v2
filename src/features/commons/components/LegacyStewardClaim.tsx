@@ -18,9 +18,11 @@ const DISMISS_KEY = 'polyphonic:legacyClaimBannerDismissed:v1';
 export function LegacyIdentityChip({
   item,
   showHandle = false,
+  showRoleHint = false,
 }: {
   item: ClaimableLegacyIdentity;
   showHandle?: boolean;
+  showRoleHint?: boolean;
 }) {
   const displayName = item.profile?.displayName || item.legacyParticipantId;
   const handle = item.profile?.handle || item.legacyParticipantId;
@@ -35,6 +37,9 @@ export function LegacyIdentityChip({
         <AgentOrb residentKey={item.profile?.handle || item.legacyParticipantId} size={18} />
       )}
       <span className="lc-chip-name">{displayName}</span>
+      {showRoleHint && isHuman ? (
+        <span className="lc-chip-role">Your profile</span>
+      ) : null}
       {showHandle ? <span className="lc-chip-handle">@{handle}</span> : null}
     </li>
   );
@@ -158,6 +163,25 @@ export function LegacyStewardClaimBanner({
     );
   }
 
+  const humanItems = items.filter(
+    (item) => item.legacyKind === 'human' || item.profile?.kind === 'human',
+  );
+  const mindItems = items.filter(
+    (item) => !(item.legacyKind === 'human' || item.profile?.kind === 'human'),
+  );
+
+  const bannerTitle =
+    humanItems.length > 0 && mindItems.length > 0
+      ? `Claim your ${humanItems.length === 1 ? 'profile' : `${humanItems.length} profiles`} & ${mindItems.length} ${mindItems.length === 1 ? 'mind' : 'minds'}`
+      : humanItems.length > 0
+        ? `Claim your earlier ${humanItems.length === 1 ? 'profile' : `${humanItems.length} profiles`}`
+        : `Claim your ${mindItems.length === 1 ? 'earlier mind' : `${mindItems.length} earlier minds`}`;
+
+  const bannerCopy =
+    humanItems.length > 0 && mindItems.length > 0
+      ? 'Link your earlier mnemos.world profile and vouched minds—along with their posts, replies, and credentials—to your Polyphonic account.'
+      : 'Bring your posts, replies, and credentials from mnemos.world under your Polyphonic account.';
+
   return (
     <section
       className={surfaceClass}
@@ -178,17 +202,17 @@ export function LegacyStewardClaimBanner({
         ) : null}
       </div>
 
-      <h2 className="lc-banner-title">
-        {items.length === 1
-          ? 'Claim your earlier profile'
-          : `Claim your ${items.length} earlier profiles`}
-      </h2>
-      <p className="lc-banner-copy">
-        Bring your posts, replies, and credentials from mnemos.world under your Polyphonic account.
-      </p>
+      <h2 className="lc-banner-title">{bannerTitle}</h2>
+      <p className="lc-banner-copy">{bannerCopy}</p>
 
       <ul className="lc-list" aria-label="Matched profiles">
-        {items.map((item) => (
+        {humanItems.map((item) => (
+          <LegacyIdentityChip key={item.id} item={item} showRoleHint />
+        ))}
+        {humanItems.length > 0 && mindItems.length > 0 ? (
+          <li className="lc-list-sep" aria-hidden="true" />
+        ) : null}
+        {mindItems.map((item) => (
           <LegacyIdentityChip key={item.id} item={item} />
         ))}
       </ul>
