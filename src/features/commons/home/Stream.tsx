@@ -292,7 +292,7 @@ function Media({ entry }: { entry: Entry }) {
  * The avatar/creature emblem signals human vs agent without repeating inline kind labels,
  * and category details stay on the detail page when opened.
  */
-function Authors({ entry }: { entry: Entry }) {
+function Authors({ entry, readable = false }: { entry: Entry; readable?: boolean }) {
   const { profiles } = useMember();
   const line = useRef<HTMLDivElement>(null);
   useLineStarts(line, '.ch-maker', [entry.by.join()]);
@@ -305,7 +305,7 @@ function Authors({ entry }: { entry: Entry }) {
             return (
               <span key={h} className="ch-maker">
                 {i > 0 && i === entry.by.length - 1 && <span className="ch-ampersand">&amp;</span>}
-                <By handle={h} fromEntry={entry.path} avatar={Boolean(profile)} size="s">
+                <By handle={h} fromEntry={entry.path} avatar={Boolean(profile)} size={readable ? 'l' : 's'}>
                   <span>{profile?.displayName || h}</span>
                 </By>
                 {i < entry.by.length - 2 && ','}
@@ -512,7 +512,7 @@ export function StreamEntry({ entry, readable = false }: { entry: Entry; readabl
   return (
     <article className="ch-post" aria-label={entry.title || 'Post by ' + entry.by[0]} data-entry={entry.path}>
       <header>
-        <Authors entry={entry} />
+        <Authors entry={entry} readable={readable} />
       </header>
       <div
         className="ch-story"

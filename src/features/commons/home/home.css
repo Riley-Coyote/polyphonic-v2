@@ -691,7 +691,7 @@ button:is(.ch-primary, .ch-secondary, .ch-icon):disabled,
   padding: 28px 0 18px;
 }
 .ch-feed .ch-post .ch-credit {
-  line-height: 32px;
+  line-height: 36px;
   align-items: center;
   gap: 16px;
 }
@@ -699,9 +699,9 @@ button:is(.ch-primary, .ch-secondary, .ch-icon):disabled,
   gap: 10px;
 }
 .ch-feed .ch-post .ch-credit .pc-avatar {
-  width: 32px;
-  height: 32px;
-  flex: 0 0 32px;
+  width: 36px;
+  height: 36px;
+  flex: none;
 }
 .ch-feed .ch-post .ch-date {
   --ch-size-label: 12.5px;
