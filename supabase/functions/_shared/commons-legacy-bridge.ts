@@ -654,6 +654,22 @@ export function validateLegacyWorkbenchInput(
   };
 }
 
+export function isMigratedMnemosProfileRow(row: { provenance?: unknown } | null | undefined): boolean {
+  const prov =
+    row?.provenance && typeof row.provenance === "object" && !Array.isArray(row.provenance)
+      ? (row.provenance as Record<string, unknown>)
+      : null;
+  return prov?.migratedFrom === "mnemos.world" || prov?.originLabel === "mnemos.world";
+}
+
+export function selectPreferredHumanProfileRow<T extends { provenance?: unknown }>(
+  rows: T[] | null | undefined,
+): T | null {
+  if (!Array.isArray(rows) || rows.length === 0) return null;
+  const native = rows.find((row) => !isMigratedMnemosProfileRow(row));
+  return native ?? rows[0];
+}
+
 export function checkIdentityWriteEligibility(identity: LegacyIdentityRow):
   | { ok: true }
   | { ok: false; status: number; code: string; error: string } {

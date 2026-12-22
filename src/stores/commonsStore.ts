@@ -308,6 +308,20 @@ export interface SignedInUserLike {
 }
 
 /**
+ * Pick the viewer's native Polyphonic human profile ahead of any archived
+ * legacy `mnemos.world` human profiles they may also own or steward.
+ */
+export function selectPreferredHumanProfile(
+  profiles: CommonsProfile[],
+): CommonsProfile | undefined {
+  return (
+    profiles.find(
+      (p) => p.kind === 'human' && p.provenance?.originLabel !== 'mnemos.world',
+    ) ?? profiles.find((p) => p.kind === 'human')
+  );
+}
+
+/**
  * Derive the real signed-in viewer identity strictly from the authenticated user
  * record (never matching someone else's public profile by email substring or
  * display name!).
@@ -1406,7 +1420,7 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
           }
           // Link viewer's cloud human profile so resolveViewerProfile picks up their real cloud handle
           if (normalizedUserId) {
-            const ownHuman = snapshot.myProfiles.find((p) => p.kind === 'human');
+            const ownHuman = selectPreferredHumanProfile(snapshot.myProfiles);
             if (ownHuman) {
               const ownId = `commons-user-${normalizedUserId}`;
               // The cloud profile replaces a locally drafted one under another handle;

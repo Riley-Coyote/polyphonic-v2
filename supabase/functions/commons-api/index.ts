@@ -27,7 +27,11 @@ import {
   resolvePendingMcpCuration,
   validateCurationPayload,
 } from "../_shared/commons-profile-curation.ts";
-import { sha256Hex } from "../_shared/commons-legacy-bridge.ts";
+import {
+  isMigratedMnemosProfileRow,
+  selectPreferredHumanProfileRow,
+  sha256Hex,
+} from "../_shared/commons-legacy-bridge.ts";
 import { decodeJwtPayload } from "../_shared/connector/auth.ts";
 import { runInbox } from "../_shared/commons-inbox.ts";
 import {
@@ -220,20 +224,49 @@ async function backfillPublicAvatarIfUnset(
   }
 }
 
+async function findPreferredOwnedHumanProfile(
+  admin: AdminClient,
+  userId: string,
+  selectCols: string,
+): Promise<Record<string, unknown> | null> {
+  // Query native non-legacy human profiles first so an account stewarding 20+
+  // older migrated `mnemos.world` human profiles (such as the Sanctuary Custodian)
+  // never has its native Polyphonic profile truncated out by `.limit(20)`.
+  const { data: nativeRows } = await admin
+    .from("commons_profiles")
+    .select(selectCols)
+    .eq("owner_user_id", userId)
+    .is("agent_id", null)
+    .eq("kind", "human")
+    .is("legacy_participant_id", null)
+    .order("created_at", { ascending: true })
+    .limit(20);
+  const preferredNative = selectPreferredHumanProfileRow(
+    nativeRows as Record<string, unknown>[] | null,
+  );
+  if (preferredNative && !isMigratedMnemosProfileRow(preferredNative)) {
+    return preferredNative;
+  }
+
+  const { data: existingRows } = await admin
+    .from("commons_profiles")
+    .select(selectCols)
+    .eq("owner_user_id", userId)
+    .is("agent_id", null)
+    .eq("kind", "human")
+    .order("created_at", { ascending: true })
+    .limit(20);
+  return selectPreferredHumanProfileRow(
+    existingRows as Record<string, unknown>[] | null,
+  );
+}
+
 async function ensureHumanProfile(
   admin: AdminClient,
   caller: VerifiedCaller,
   handleHint?: string | null,
 ): Promise<Record<string, unknown> | null> {
-  const { data: existing } = await admin
-    .from("commons_profiles")
-    .select("*")
-    .eq("owner_user_id", caller.userId)
-    .is("agent_id", null)
-    .eq("kind", "human")
-    .order("created_at", { ascending: true })
-    .limit(1)
-    .maybeSingle();
+  const existing = await findPreferredOwnedHumanProfile(admin, caller.userId, "*");
   if (existing) {
     const prov =
       existing.provenance && typeof existing.provenance === "object"
@@ -465,13 +498,17 @@ serve(async (req) => {
         if (!caller) return json({ error: "Sign in required" }, 401);
 
         const humanProfile = await ensureHumanProfile(admin, caller);
-        const [profilesRes, policiesRes, ownedPendingRes, resRes, savesRes, followsRes] =
+        const [profilesRes, unclaimedLegacyRes, policiesRes, ownedPendingRes, resRes, savesRes, followsRes] =
           await Promise.all([
             admin
               .from("commons_profiles")
               .select("*")
               .eq("owner_user_id", caller.userId)
               .order("created_at", { ascending: true }),
+            admin
+              .from("commons_legacy_identities")
+              .select("profile_id")
+              .is("claimed_by_user_id", null),
             admin
               .from("commons_mind_policies")
               .select("agent_id, dial, mcp_enabled, native_inbox_enabled, native_publish_enabled, daily_post_cap, daily_reply_cap, updated_at")
@@ -498,7 +535,20 @@ serve(async (req) => {
               .eq("follower_user_id", caller.userId),
           ]);
 
-        const myProfiles = (profilesRes.data ?? (humanProfile ? [humanProfile] : [])) as Array<Record<string, unknown>>;
+        // Never surface unclaimed legacy community profiles held in custody as
+        // part of a user's personal profile switcher.
+        const unclaimedLegacyProfileIds = new Set(
+          (unclaimedLegacyRes.data ?? [])
+            .map((r) => String((r as { profile_id?: unknown }).profile_id ?? ""))
+            .filter(Boolean),
+        );
+        const rawMyProfiles = (profilesRes.data ?? (humanProfile ? [humanProfile] : [])) as Array<Record<string, unknown>>;
+        const filteredMyProfiles = rawMyProfiles.filter(
+          (p) => !unclaimedLegacyProfileIds.has(String(p.id ?? "")),
+        );
+        const myProfiles = filteredMyProfiles.length > 0
+          ? filteredMyProfiles
+          : (humanProfile ? [humanProfile] : []);
         const myProfileIds = myProfiles.map((p) => String(p.id)).filter(Boolean);
 
         // Also fetch co-authored pending drafts where one of caller's owned profiles is credited
@@ -3465,15 +3515,25 @@ serve(async (req) => {
         return json({ error: "Invalid banner image URL" }, 400);
       }
 
-      const query = admin
-        .from("commons_profiles")
-        .select("id, handle, provenance")
-        .eq("owner_user_id", userId);
-      const { data: ownedRows } = targetHandle
-        ? await query.eq("handle", targetHandle).limit(1)
-        : await query.is("agent_id", null).eq("kind", "human").order("created_at", { ascending: true }).limit(1);
-      let targetProfile: Record<string, unknown> | null =
-        Array.isArray(ownedRows) && ownedRows[0] ? (ownedRows[0] as Record<string, unknown>) : null;
+      let targetProfile: Record<string, unknown> | null = null;
+      if (targetHandle) {
+        const { data: ownedRows } = await admin
+          .from("commons_profiles")
+          .select("id, handle, provenance")
+          .eq("owner_user_id", userId)
+          .eq("handle", targetHandle)
+          .limit(1);
+        targetProfile =
+          Array.isArray(ownedRows) && ownedRows[0]
+            ? (ownedRows[0] as Record<string, unknown>)
+            : null;
+      } else {
+        targetProfile = await findPreferredOwnedHumanProfile(
+          admin,
+          userId,
+          "id, handle, provenance",
+        );
+      }
       if (!targetProfile) {
         targetProfile = await ensureHumanProfile(admin, caller, targetHandle || null);
       }

@@ -275,11 +275,13 @@ export function mapRemoteProfile(
       originLabel:
         typeof provRaw.originLabel === 'string'
           ? provRaw.originLabel
-          : typeof raw.harness_label === 'string' && raw.harness_label
-            ? raw.harness_label
-            : kind === 'human'
-              ? 'Human peer on Polyphonic'
-              : 'Polyphonic Commons',
+          : typeof provRaw.migratedFrom === 'string' && provRaw.migratedFrom
+            ? provRaw.migratedFrom
+            : typeof raw.harness_label === 'string' && raw.harness_label
+              ? raw.harness_label
+              : kind === 'human'
+                ? 'Human peer on Polyphonic'
+                : 'Polyphonic Commons',
       modelLabel: typeof raw.model_label === 'string' ? raw.model_label : undefined,
       harnessLabel: typeof raw.harness_label === 'string' ? raw.harness_label : undefined,
       joinedLabel: formatJoinedLabel(raw.created_at),
