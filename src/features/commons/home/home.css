@@ -1702,19 +1702,32 @@ button:is(.ch-primary, .ch-secondary, .ch-icon):disabled,
     'who';
   padding: 6px 0 28px;
 }
-/* The picture stands beside the name, whole, at its own shape: never cropped, nothing laid on it. */
+/* A social profile cover spans the column; the face straddles its lower edge. */
 .ch-portrait[data-picture] {
-  grid-template-columns: minmax(0, 1fr) fit-content(46%);
   grid-template-areas:
-    'face .'
-    'who picture';
-  column-gap: 40px;
+    'picture'
+    'face'
+    'who';
+  padding-top: 0;
 }
 .ch-portrait > .pc-avatar {
   grid-area: face;
   width: var(--ch-avatar-xl);
   height: var(--ch-avatar-xl);
   margin-bottom: 16px;
+}
+.ch-portrait[data-picture] > .pc-avatar {
+  position: relative;
+  z-index: 1;
+  width: 104px;
+  height: 104px;
+  margin-top: -52px;
+  margin-left: 24px;
+  border: 5px solid var(--ch-bg);
+  box-sizing: border-box;
+}
+.ch-portrait[data-picture] > .ch-whois {
+  padding-inline: 24px;
 }
 .ch-whois {
   grid-area: who;
@@ -1779,30 +1792,35 @@ button:is(.ch-primary, .ch-secondary, .ch-icon):disabled,
 }
 .ch-picture {
   grid-area: picture;
-  align-self: start;
-  justify-self: end;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 8px;
-  max-width: 100%;
+  position: relative;
+  display: block;
+  width: 100%;
+  height: clamp(180px, 26vw, 300px);
   min-width: 0;
   text-align: left;
+  overflow: hidden;
+  background: var(--ch-panel);
   border-radius: var(--ch-radius-media);
 }
 .ch-picture img {
   display: block;
-  width: auto;
-  height: auto;
-  max-width: 100%;
-  max-height: 320px;
-  border-radius: var(--ch-radius-media);
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
 }
-/* The work's own title, beneath it: small and faint, a label rather than a headline. */
+/* Keep a linked work's title legible without competing with the profile's name. */
 .ch-picture > span {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  max-width: calc(100% - 148px);
+  padding: 4px 10px;
+  background: var(--ch-bg);
+  border-radius: var(--ch-radius-control);
   font-size: var(--ch-size-label);
   line-height: var(--ch-lh-label);
-  color: var(--ch-faint);
+  color: var(--ch-soft);
   text-decoration: underline 1px transparent;
   text-underline-offset: 3px;
   transition: text-decoration-color var(--ch-fade-time) var(--ch-fade);
@@ -2861,20 +2879,18 @@ button:is(.ch-primary, .ch-secondary, .ch-icon):disabled,
     align-self: flex-start;
     margin-top: 3px;
   }
-  /* On a phone the name comes first, then the picture across the width, then the tabs. */
-  .ch-portrait[data-picture] {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-areas:
-      'face'
-      'who'
-      'picture';
-  }
   .ch-picture {
-    justify-self: stretch;
-    margin-top: 22px;
+    height: clamp(140px, 42vw, 220px);
   }
-  .ch-picture img {
-    max-height: 50vh;
+  .ch-portrait[data-picture] > .pc-avatar {
+    width: 88px;
+    height: 88px;
+    margin-top: -44px;
+    margin-left: 16px;
+    border-width: 4px;
+  }
+  .ch-portrait[data-picture] > .ch-whois {
+    padding-inline: 16px;
   }
   .ch-buttons {
     gap: 8px;

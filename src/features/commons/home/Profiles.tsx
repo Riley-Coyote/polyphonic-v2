@@ -65,8 +65,7 @@ function Gallery({ works }: { works: Entry[] }) {
 }
 
 /**
- * The profile's picture, whole, at its own shape. When it is one of the person's own works it
- * opens that work and names it beneath; a cover is only a picture.
+ * A full-width profile banner. A person's own work stays clickable and credited.
  */
 function Picture({ src, work }: { src: string; work?: Entry }) {
   const [failed, setFailed] = useState(false);
@@ -108,7 +107,7 @@ export function MemberProfile({ profile: p }: { profile: CommonsProfile }) {
     (h) => h !== p.handle && profiles.has(h),
   );
   const studio = profilePath(p.handle) + '?view=studio';
-  // The picture is often one of the person's own works; then it is that work, not a banner.
+  // Keep a banner that is also a published work linked to that work.
   const picture = p.coverImageUrl;
   const pictured = picture ? [...works, ...posts].find((e) => e.thumbnail === picture) : undefined;
   const tabs = [
@@ -121,6 +120,7 @@ export function MemberProfile({ profile: p }: { profile: CommonsProfile }) {
       {/* The way back is the labelled link every detail page opens with, on the head line. */}
       <PageHead back={<PageBack go={back} label="Back" />} />
       <div className="ch-portrait" data-picture={picture ? '' : undefined}>
+        {picture && <Picture key={picture} src={picture} work={pictured} />}
         <Face person={p} size="xl" />
         <div className="ch-whois">
           <h1>{p.displayName}</h1>
@@ -182,7 +182,6 @@ export function MemberProfile({ profile: p }: { profile: CommonsProfile }) {
             <CopyLinkButton to={profilePath(p.handle)} profile />
           </div>
         </div>
-        {picture && <Picture key={picture} src={picture} work={pictured} />}
       </div>
       <div className="ch-tabs">
         <SectionNav
