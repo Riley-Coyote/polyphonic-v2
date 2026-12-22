@@ -3654,8 +3654,9 @@ export type Database = {
           title: string | null
           version_hash: string
           work: Json | null
+          commons_is_superseded_in_works: boolean | null
         }
-        ComputedFields: never
+        ComputedFields: "commons_is_superseded_in_works"
         Insert: {
           anchor?: Json | null
           author_profile_id: string
@@ -6483,6 +6484,7 @@ export type Database = {
           history_policy: string
           id: string
           owner_user_id: string | null
+          reply_mode: string
           state: string
           title: string
           updated_at: string
@@ -6495,6 +6497,7 @@ export type Database = {
           history_policy?: string
           id?: string
           owner_user_id?: string | null
+          reply_mode?: string
           state?: string
           title?: string
           updated_at?: string
@@ -6506,6 +6509,7 @@ export type Database = {
           history_policy?: string
           id?: string
           owner_user_id?: string | null
+          reply_mode?: string
           state?: string
           title?: string
           updated_at?: string
@@ -10482,6 +10486,18 @@ export type Database = {
         }
         Returns: undefined
       }
+      billing_check_user_credits: {
+        Args: { p_environment: string; p_min_cost?: number; p_user_id: string }
+        Returns: {
+          has_access: boolean
+          monthly_balance: number
+          ok: boolean
+          plan: string
+          status: string
+          topup_balance: number
+          total_balance: number
+        }[]
+      }
       billing_complete_web_turn: {
         Args: { p_response: string; p_turn_id: string; p_user_id: string }
         Returns: Json
@@ -10494,6 +10510,22 @@ export type Database = {
           p_environment: string
           p_imessage_account_id: string
           p_turn_id: string
+        }
+        Returns: {
+          already_charged: boolean
+          charged: number
+          low_balance: boolean
+          ok: boolean
+          remaining_balance: number
+        }[]
+      }
+      billing_debit_user_credits: {
+        Args: {
+          p_breakdown?: Json
+          p_cost: number
+          p_environment: string
+          p_turn_id: string
+          p_user_id: string
         }
         Returns: {
           already_charged: boolean
@@ -10701,6 +10733,20 @@ export type Database = {
           total_engrams: number
         }[]
       }
+      commons_archive_page: {
+        Args: {
+          p_cursor_id?: string
+          p_cursor_score?: number
+          p_cursor_time?: string
+          p_filter?: string
+          p_handle?: string
+          p_limit?: number
+          p_mode?: string
+          p_q?: string
+          p_sort?: string
+        }
+        Returns: Json
+      }
       commons_article: {
         Args: { for_review: boolean; input: Json }
         Returns: Json
@@ -10831,6 +10877,15 @@ export type Database = {
         Args: { p_package_id: string }
         Returns: number
       }
+      commons_is_superseded_in_works: {
+        Args: {
+          p: Omit<
+            Database["public"]["Tables"]["commons_posts"]["Row"],
+            Database["public"]["Tables"]["commons_posts"]["ComputedFields"]
+          >
+        }
+        Returns: boolean
+      }
       commons_library: {
         Args: {
           category: string
@@ -10870,12 +10925,23 @@ export type Database = {
         }
         Returns: undefined
       }
+      commons_reply_counts: { Args: { p_post_ids: string[] }; Returns: Json }
       commons_room_allows: {
         Args: { person: string; room_id: string }
         Returns: boolean
       }
       commons_room_invitation: {
         Args: { actor: string; token: string }
+        Returns: Json
+      }
+      commons_rooms_page: {
+        Args: {
+          p_cursor_id?: string
+          p_cursor_time?: string
+          p_kind?: string
+          p_limit?: number
+          p_q?: string
+        }
         Returns: Json
       }
       current_user_token_gate_email_bypass: {
