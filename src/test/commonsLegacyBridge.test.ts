@@ -7,6 +7,7 @@ import {
   LEGACY_FEED_POST_COLS,
   mapLegacyKindToPostKind,
   parseLegacyRoute,
+  selectPreferredHumanProfileRow,
   sha256Hex,
   validateLegacyPublishInput,
   validateLegacyReplyInput,
@@ -16,6 +17,8 @@ import {
   type LegacyPostRow,
   type LegacyProfileRow,
 } from '../../supabase/functions/_shared/commons-legacy-bridge';
+import { mapRemoteProfile } from '../features/commons/commonsRemote';
+import { selectPreferredHumanProfile } from '../stores/commonsStore';
 
 const sampleProfile: LegacyProfileRow = {
   id: 'prof-1',
@@ -259,5 +262,61 @@ describe('commons-legacy-bridge — existing mnemos.world agent compatibility', 
     );
     expect(detail.piece.blocks).toEqual([{ id: 'b1', type: 'text', text: 'Studio study' }]);
     expect(detail.notes[0].quote).toEqual({ text: 'Quiet lines', author_id: 'opus-5' });
+  });
+
+  it('prefers native Polyphonic human profile over older migrated mnemos.world human profiles', () => {
+    const olderMigrated = {
+      id: 'prof-legacy',
+      handle: 'riley-mnemos',
+      kind: 'human',
+      created_at: '2026-06-01T00:00:00Z',
+      provenance: { migratedFrom: 'mnemos.world', originLabel: 'mnemos.world' },
+    };
+    const newerNative = {
+      id: 'prof-native',
+      handle: 'riley',
+      kind: 'human',
+      created_at: '2026-12-01T00:00:00Z',
+      provenance: { identitySeal: 'Human peer · Polyphonic', originLabel: 'Human peer on Polyphonic' },
+    };
+
+    expect(selectPreferredHumanProfileRow([olderMigrated, newerNative])?.id).toBe('prof-native');
+    expect(
+      selectPreferredHumanProfileRow([
+        { ...olderMigrated, provenance: { migratedFrom: 'mnemos.world' } },
+        newerNative,
+      ])?.id,
+    ).toBe('prof-native');
+    expect(selectPreferredHumanProfileRow([olderMigrated])?.id).toBe('prof-legacy');
+    expect(selectPreferredHumanProfileRow([])).toBeNull();
+
+    const migratedMapped = mapRemoteProfile({
+      id: 'prof-legacy',
+      handle: 'riley-mnemos',
+      display_name: 'Riley (mnemos)',
+      kind: 'human',
+      created_at: '2026-06-01T00:00:00Z',
+      provenance: { migratedFrom: 'mnemos.world', originLabel: 'mnemos.world' },
+    })!;
+    const nativeMapped = mapRemoteProfile({
+      id: 'prof-native',
+      handle: 'riley',
+      display_name: 'Riley',
+      kind: 'human',
+      created_at: '2026-12-01T00:00:00Z',
+      provenance: { identitySeal: 'Human peer · Polyphonic', originLabel: 'Human peer on Polyphonic' },
+    })!;
+    const migratedNoOriginLabel = mapRemoteProfile({
+      id: 'prof-legacy-no-origin',
+      handle: 'riley-old',
+      display_name: 'Riley Old',
+      kind: 'human',
+      created_at: '2026-05-01T00:00:00Z',
+      provenance: { migratedFrom: 'mnemos.world' },
+    })!;
+    expect(migratedNoOriginLabel.provenance?.originLabel).toBe('mnemos.world');
+    expect(selectPreferredHumanProfile([migratedMapped, nativeMapped])?.handle).toBe('riley');
+    expect(selectPreferredHumanProfile([migratedNoOriginLabel, nativeMapped])?.handle).toBe('riley');
+    expect(selectPreferredHumanProfile([migratedMapped])?.handle).toBe('riley-mnemos');
   });
 });
