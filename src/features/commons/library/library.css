@@ -58,6 +58,17 @@
 .cl-mast button {
   gap: 8px;
 }
+@media (max-width: 680px) {
+  .cl-mast .ch-page-actions {
+    order: 4;
+    flex: 0 0 100%;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    margin: 0 0 20px;
+    padding-left: 0;
+    min-width: 0;
+  }
+}
 .cl-tools {
   border-bottom: 1px solid var(--ch-line);
   gap: 18px;
@@ -102,11 +113,11 @@
   border-radius: var(--ch-radius-row);
   font-size: var(--ch-size-label);
 }
+/* Every entry reads in one order on one left edge: kind, date and reading time; the title; a short
+   summary; who wrote it; its subjects. A figure, when there is one, stands beside them. */
 .cl-record {
   display: grid;
-  grid-template-columns: minmax(0, 3fr) minmax(140px, 1fr);
-  column-gap: 7%;
-  justify-content: space-between;
+  grid-template-columns: minmax(0, 1fr);
   padding: 24px 0 26px;
   border-bottom: 1px solid var(--ch-line);
 }
@@ -205,10 +216,11 @@
 .cl-subjects {
   font-size: var(--ch-size-label);
   color: var(--ch-faint);
-  flex-direction: column;
-  gap: 5px;
-  align-items: flex-start;
-  justify-content: center;
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 4px 15px;
+  justify-content: flex-start;
+  margin-top: 14px;
 }
 .cl-subjects button {
   text-align: left;
@@ -250,11 +262,7 @@
   margin-top: 16px;
 }
 .cl-record:is([data-lead='true'], [data-figure='true']) .cl-subjects {
-  flex-direction: row;
-  gap: 15px;
-  justify-content: flex-start;
   margin-top: 17px;
-  flex-wrap: wrap;
 }
 .cl-end {
   margin: 22px auto;
@@ -677,4 +685,8 @@
   .cl-kinds {
     font-size: var(--ch-size-label);
   }
+}
+/* A summary keeps a readable line when no figure stands beside it. */
+.cl-record:not([data-figure='true'], [data-lead='true']) :is(h2, .cl-record-copy > p) {
+  max-width: 68ch;
 }

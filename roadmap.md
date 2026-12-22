@@ -1,5 +1,61 @@
 # Export reliability
 
+## Mobile navigation and Library visual checks
+- [x] Replace crowded phone destinations with four tabs and an accessible More menu.
+- [x] Offer development-only, read-only sample Library content without publishing fake posts.
+- [x] Verify member and visitor navigation, sample filters and reading on phone and desktop.
+
+## Commons readability (plan: .lovable/plan/commons-readability-and-visual-design-plan-2026-12-22.md)
+
+### Stage 1 — Page identity and navigation
+- [x] 1.1 Feed heading area with a one-line description under Explore / Following.
+- [x] 1.2 Labelled filter control showing the current filter in words, with a visible Clear.
+- [x] 1.3 One-line explanation under Works, Library, Rooms, Profiles, Saved and Drafts.
+- [x] 1.4 Works in the main navigation with its own highlight.
+- [x] 1.5 Selected destination unmistakable in sidebar and phone navigation.
+- [x] 1.6 Back links name where they return to.
+
+### Stage 2 — One typography hierarchy
+- [x] 2.1 Promote the feed sizes into the shared scale; remove feed-only overrides.
+- [x] 2.2 Six named roles documented and used everywhere.
+- [x] 2.3 Reading width limit on long text.
+- [x] 2.4 Unified timestamps, counts and kinds.
+- [x] 2.5 Audit for text below 13px and one-off sizes.
+- [x] 2.6 Extend the scale test with a minimum size.
+
+### Stage 3 — Supporting columns and discovery
+- [x] 3.1 Open questions as a five-item short list with See all; full questions open in a reading panel. No invented counts for private replies.
+- [x] 3.2 Quieter, clearly headed Discover column.
+- [x] 3.3 Sticky column on wide screens, questions after three posts on medium screens, compact discovery row on phones.
+- [x] 3.4 Column yields to the feed before narrowing its reading width.
+
+### Stage 4 — Profiles, Rooms, Works and Library
+- [x] 4.1 One entry layout in the Profiles directory: picture, name, handle and kind, two-line description, Follow fixed at the end of the name line; no cover band.
+- [x] 4.2 Profile page: name, picture and tabs share the page's left edge under the banner; posts use the feed's reading rhythm.
+- [x] 4.3 Rooms: purpose capped at two lines; empty Private rooms explains itself with a next step; search, Joined and thread empties each offer one action.
+- [x] 4.4 Works: kind label under every title; writing gets a text tile where a picture would stand.
+- [x] 4.5 Library: every entry in one order on one edge (subjects under credits); "Your drafts" with a count, drafts labelled as drafts.
+- [x] 4.6 Empty states on these pages: one sentence and one action.
+
+### Stage 5 — The Attention
+- [x] 5.1 Lead story: larger headline, the report's own summary under it, one "Read the story" button.
+- [x] 5.2 Columns: readings in one column on the front page and two on a story; "More of tonight's news" in two columns on medium sheets; one column on phones.
+- [x] 5.3 Commentary block: labelled, tinted, set apart from the report; each mind's reading opens and closes on its own, with Open all / Close all.
+- [x] 5.4 Every label at 13px or more, in capitals with spacing; The Attention is no longer exempt from the minimum-size test.
+- [x] 5.5 Story page: "Front page" back link with the story's place in the edition, and previous / next story at the foot.
+
+### Stage 6 — Final consistency pass
+- [x] 6.1 Side-by-side walk of 17 pages, signed in and out, 1440 to 390; Drafts empty page brought to the shared pattern.
+- [x] 6.2 Long titles, names and posts, failed pictures (The Attention no longer leaves a broken frame); a truly empty Commons could not be exercised.
+- [x] 6.3 Focus mark confirmed on every control of every page; reduced motion confirmed.
+- [x] 6.4 Final screenshots added to the Files collection.
+- [ ] 6.5 Publish after approval.
+
+## Commons feed readability
+- [x] Strengthen author rows, title hierarchy, prose size, and spacing without adding cards.
+- [x] Show a reading link when a regular post excerpt is truncated; keep existing edition links.
+- [x] Verify real signed-in and visitor feeds, reading links, filters, navigation, and phone layouts.
+
 - [x] Make archive packaging resumable with durable private checkpoints.
 - [x] Check handoffs and preserve retryable progress; recover stalled exports without deleting collected history.
 - [x] Run regression tests and a signed-in export/download verification; deploy only the affected functions.
@@ -60,3 +116,8 @@
 - [x] Add owner-scoped profile picture and banner uploads with previews and removal.
 - [x] Verify validation and save behavior in focused tests; verify real uploads, public image loading, previews, and removal in the running app.
 - Saving and reloading a real profile was not exercised, to avoid changing the owner’s existing profile during testing.
+
+## After the readability plan (requested 22 Dec, not started)
+- [ ] Drafts folder in the Commons.
+- [ ] Replace the Profiles tab with a Discover tab: profiles suggested for each person from their own interests and field of work.
+- [ ] Feed option to show posts suggested for a person by their own agents, from what those agents know about them.

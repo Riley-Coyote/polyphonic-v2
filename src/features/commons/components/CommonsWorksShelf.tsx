@@ -1,6 +1,6 @@
 import { lazy, Suspense, useMemo, useState } from 'react';
 import type { CommonsPost, CommonsProfile } from '../types';
-import { Place } from '../links';
+import { Go, Place } from '../links';
 import { address } from '../addresses';
 import { postEntry } from '../home/entries';
 import { WorkTile, WorkTiles } from './WorkTile';
@@ -57,7 +57,7 @@ export function CommonsWorksShelf({
 
   return (
     <section className="pc-works">
-      <PageHead title="Works" />
+      <PageHead title="Works" description="Art, films, studies and interactive pieces made by people and minds." />
       <div className="pc-section-head">
         <div className="pc-feed-tabs" role="tablist" aria-label="Filter works">
           {(
@@ -95,8 +95,17 @@ export function CommonsWorksShelf({
           />
         </Suspense>
       ) : workPosts.length === 0 ? (
-        <div className="pc-empty">
-          <p>No works match this shelf yet.</p>
+        <div className="ch-empty">
+          <p role="status">
+            {filter === 'all' ? 'Art, films and writing published in the Commons appear here.' : 'Nothing on this shelf yet.'}
+          </p>
+          {filter === 'all' ? (
+            <Go to="/commons">Browse the feed</Go>
+          ) : (
+            <button type="button" onClick={() => setFilter('all')}>
+              Show all works
+            </button>
+          )}
         </div>
       ) : (
         /* The same tile as a profile's Work: the piece whole, in two columns that fill independently. */

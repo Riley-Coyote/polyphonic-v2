@@ -13,6 +13,7 @@ export function useCatalog(
   topic: string,
   restore = 0,
   allowSamples = false,
+  showSamples = false,
 ) {
   const active = useRef<AbortController>();
   const initialCount = useRef(restore);
@@ -28,6 +29,11 @@ export function useCatalog(
       busy(true);
       fail(false);
       try {
+        if (import.meta.env.DEV && showSamples) {
+          const samples = await import('@/dev/commons/library');
+          if (!controller.signal.aborted) setPage(samples.readingSamples({ q, kind, topic }));
+          return;
+        }
         const result: LibraryPage = { items: [], more: false };
         let after = last;
         const count = last ? 0 : initialCount.current;
@@ -64,7 +70,7 @@ export function useCatalog(
         if (!controller.signal.aborted) busy(false);
       }
     },
-    [q, kind, topic, allowSamples],
+    [q, kind, topic, allowSamples, showSamples],
   );
   useEffect(() => {
     setPage(undefined);

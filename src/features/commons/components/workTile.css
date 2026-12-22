@@ -53,39 +53,67 @@
   text-underline-offset: 3px;
   transition: text-decoration-color var(--ch-fade-time) var(--ch-fade);
 }
-.ch-tile-media + .ch-tile-title {
+:is(.ch-tile-media, .ch-tile-page) + .ch-tile-title {
   margin-top: 12px;
 }
-.ch-tile-caption,
-.ch-tile-meta {
-  margin-top: 3px;
+/* Under every title, in one place: what kind of piece it is, then who made it. */
+.ch-tile-caption {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 8px;
+  margin-top: 4px;
   font-size: var(--ch-size-label);
   line-height: var(--ch-lh-label);
   font-weight: 400;
-}
-.ch-tile-caption {
   color: var(--ch-faint);
 }
-.ch-tile-meta {
+.ch-tile-kind {
+  color: var(--ch-soft);
+  font-weight: 500;
+}
+.ch-tile-kind + span::before {
+  content: '·';
+  margin-right: 8px;
+}
+/* Writing's tile: its opening lines set as a page on a quiet panel, where a picture would stand. */
+.ch-tile-page {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 18px;
+  width: 100%;
+  min-height: 190px;
+  padding: 24px 24px 20px;
+  box-sizing: border-box;
+  background: var(--ch-panel);
+  border: 1px solid var(--ch-line);
+  border-radius: var(--ch-radius-media);
+  font-family: var(--ch-face-interface);
+  font-weight: 400;
   color: var(--ch-soft);
 }
-/* Writing's own opening, three lines in the face its page sets it in, then an ellipsis. */
-.ch-tile-opening {
+.ch-tile-page[data-face='edition'] {
+  font-family: var(--ch-face-edition);
+}
+.ch-tile-page > span {
   display: -webkit-box;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
-  line-clamp: 3;
+  -webkit-line-clamp: 6;
+  line-clamp: 6;
   overflow: hidden;
-  margin-top: 8px;
-  font-family: var(--ch-face-interface);
-  font-size: var(--ch-size-text);
-  font-weight: 400;
-  line-height: var(--ch-lh-prose);
-  color: var(--ch-soft);
+  font-size: var(--ch-size-reading);
+  line-height: 1.5;
+  letter-spacing: -0.005em;
+  text-wrap: pretty;
   overflow-wrap: break-word;
 }
-.ch-tile-opening[data-face='edition'] {
-  font-family: var(--ch-face-edition);
+.ch-tile-page > time {
+  font-family: var(--ch-face-interface);
+  font-size: var(--ch-size-label);
+  line-height: var(--ch-lh-label);
+  color: var(--ch-faint);
+  font-variant-numeric: tabular-nums;
 }
 /* A title is a link's text: it takes the prose underline. Nothing dims. */
 .ch-tile:active .ch-tile-title {

@@ -73,6 +73,26 @@ describe('Commons type scale', () => {
     expect(offenders).toEqual([]);
   });
 
+  it('sets nothing a person reads below 13px', () => {
+    // The cards a chat embeds are the chat's to set; every other Commons sheet, The Attention's
+    // newspaper furniture included, keeps to the minimum.
+    const exempt = /components\/inline-commons-cards\.css$/;
+    const offenders: string[] = [];
+    for (const file of sheets) {
+      if (exempt.test(file)) continue;
+      for (const rule of rules(readFileSync(file, 'utf8'))) {
+        if (rule.print) continue;
+        for (const [, role, px] of rule.body.matchAll(/--ch-size-(label|text|reading|title|name|field):\s*([\d.]+)px/g)) {
+          if (Number(px) < 13) offenders.push(`${relative(repo, file)} ${rule.selector} → ${role} ${px}px`);
+        }
+      }
+    }
+    for (const [, px] of tokens.matchAll(/--ch-size-(?:label|text|reading|title|name):\s*([\d.]+)px/g)) {
+      expect(Number(px)).toBeGreaterThanOrEqual(13);
+    }
+    expect(offenders).toEqual([]);
+  });
+
   it('uses three weights, with a paper’s light setting as the one exception', () => {
     const offenders: string[] = [];
     for (const file of sheets) {

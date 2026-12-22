@@ -221,6 +221,10 @@
   gap: 0;
   border-radius: var(--r-control);
 }
+/* The lit row carries weight as well as ink, so where you are never rests on shade alone. */
+:root[data-luca-shell] .ch-sidebar .luca-rail-row[aria-current='page'] {
+  font-weight: 500;
+}
 :root[data-luca-shell] .ch-sidebar .luca-rail-section-head {
   color: hsl(var(--mn-ink-faint));
   margin-bottom: 0;
@@ -383,7 +387,7 @@
 .ch-home[data-layout='app'] .ch-discover {
   max-height: calc(100dvh - var(--luca-frame-lip) - var(--luca-frame-edge));
 }
-@container commons-stage (max-width: 852px) {
+@container commons-stage (max-width: 1000px) {
   .ch-home[data-layout='app'] .ch-feed {
     display: block;
     max-width: var(--stream);
@@ -392,6 +396,14 @@
   .ch-home[data-layout='app'] .ch-discover {
     display: none;
   }
+  .ch-home[data-layout='app'] .ch-feed-questions {
+    display: block;
+  }
+  .ch-home[data-layout='app'] .ch-feed-welcome {
+    display: block;
+  }
+}
+@container commons-stage (max-width: 852px) {
   .ch-home[data-layout='app'] .ch-tablet-search {
     display: inline-flex;
   }
@@ -486,7 +498,7 @@
     display: none;
   }
   .ch-home[data-layout='app'] .ch-catalog {
-    grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr));
+    grid-template-columns: minmax(0, 1fr);
   }
   .ch-home[data-layout='app'] .ch-feed-head nav {
     gap: clamp(12px, 3.75cqi, 21px);
@@ -950,6 +962,29 @@
 /* The page scrolls beneath both bars, seen through the glass. Their hairlines
    come only once something is under them: the top bar's once the page has scrolled, the tab bar's
    until the page reaches its end. The tab bar's top edge always catches the light. */
+/* More is phone-only; desktop retains the full list. */
+.ch-nav nav .ch-nav-more {
+  display: none;
+}
+@media (max-width: 680px) {
+  .ch-nav nav .ch-phone-overflow {
+    display: none;
+  }
+  .ch-nav nav .ch-nav-more {
+    display: flex;
+  }
+  .ch-nav nav > :is(a, button) {
+    flex: 1 1 0;
+    min-width: 0;
+    padding-inline: 2px;
+  }
+  .ch-nav nav > :is(a, button) span {
+    max-width: 100%;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
 @media (max-width: 680px) {
   .ch-home[data-layout='standalone'] {
     timeline-scope: --ch-page;
@@ -1104,6 +1139,14 @@
 }
 
 /* Where the page passes under a header that sticks inside it, it fades over 24px instead of being cut. */
+@container commons-stage (max-width: 680px) {
+  .ch-home[data-layout='app'] .ch-feed-questions {
+    display: none;
+  }
+  .ch-home[data-layout='app'] .ch-discovery-pick {
+    display: flex;
+  }
+}
 .ch-feed-head::after {
   content: '';
   position: absolute;

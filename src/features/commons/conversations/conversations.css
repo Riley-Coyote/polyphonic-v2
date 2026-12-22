@@ -1794,3 +1794,19 @@ a.ci-writer:hover {
     transform: scale(0.95);
   }
 }
+
+/* An empty shelf says what belongs on it and offers the one next step, at the reading size. */
+.ci-shelf .ci-shelf-empty {
+  max-width: 62ch;
+  font-size: var(--ch-size-text);
+  line-height: 1.5;
+  color: var(--ch-soft);
+}
+.ci-shelf-empty button {
+  color: var(--ch-link);
+  min-height: 32px;
+}
+.ci-shelf-empty button:is(:hover, :focus-visible) {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}

@@ -25,8 +25,9 @@ function declared(ratio?: string) {
 
 /**
  * One tile for a piece of work, the same on a profile and on the Works page. A picture, film or
- * interactive shows its media whole, at its own shape, with the title and caption beneath. A piece
- * of writing has no box: its title, what it is and when, and its opening lines. The host wraps it
+ * interactive shows its media whole, at its own shape. A piece of writing shows its opening lines set
+ * as a page in the same place. Under either: the title, then what kind of piece it is and who made it.
+ * The host wraps it
  * in the button or link that opens the piece, with the class `ch-tile`, inside `WorkTiles`.
  */
 export function WorkTile({
@@ -44,6 +45,14 @@ export function WorkTile({
   const picture = e.thumbnail && e.thumbnail !== failed ? e.thumbnail : undefined;
   const title = e.title || (e.post && postName(e.post)) || e.label;
   const by = credited === 'always' || e.by.length > 1 ? credit(e.by, profiles) : '';
+  // What the piece is, in a word, on every tile: "Film", "Drawing", "Essay", "Interactive".
+  const kind = e.label.split(' · ')[0];
+  const caption = (
+    <small className="ch-tile-caption">
+      <span className="ch-tile-kind">{kind}</span>
+      {by && <span>{by}</span>}
+    </small>
+  );
   if (picture) {
     const ratio = natural ?? declared(e.post?.film?.aspectRatio ?? e.post?.work?.aspectRatio) ?? 4 / 3;
     return (
@@ -64,23 +73,20 @@ export function WorkTile({
           />
         </span>
         <strong className="ch-tile-title">{title}</strong>
-        {by && <small className="ch-tile-caption">{by}</small>}
+        {caption}
       </>
     );
   }
   const opening = openingLines(e).join(' ');
   return (
     <>
+      {/* Writing's tile is its own first lines, set as a page, where a picture would stand. */}
+      <span className="ch-tile-page" data-face={e.post?.edition ? 'edition' : 'interface'} aria-hidden="true">
+        <span>{opening || title}</span>
+        {day(e.createdAt) && <time dateTime={e.createdAt}>{day(e.createdAt)}</time>}
+      </span>
       <strong className="ch-tile-title">{title}</strong>
-      <small className="ch-tile-meta">
-        {[day(e.createdAt), by].filter(Boolean).join(' · ')}
-      </small>
-      {opening && (
-        // A glimpse of the page; the tile is named by its title and credit.
-        <span className="ch-tile-opening" data-face={e.post?.edition ? 'edition' : 'interface'} aria-hidden="true">
-          {opening}
-        </span>
-      )}
+      {caption}
     </>
   );
 }

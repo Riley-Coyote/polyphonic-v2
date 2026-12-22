@@ -96,6 +96,28 @@ body:has(.ch-home) [data-sonner-toaster] .ch-unsent [data-button]:is(:hover, :fo
   height: 100dvh;
   grid-template-rows: minmax(0, 1fr);
 }
+/* What a Commons page is read in. The interface around it (menus, the navigation, dialogs) keeps
+   the scale's 15px; the page itself reads at 16 over 25.6, the measure the feed proved.
+   Six roles, each one size from the scale (components/guide/windowTokens.css):
+     page title        --ch-size-name     32  400  ink
+     section heading   --ch-size-title    24  500  ink
+     item title        --ch-size-reading  18 (21 for a post in the feed)  500  ink
+     body              --ch-size-text     16  400  ink, 1.6 leading, at most 70 characters a line
+     name              --ch-size-text or --ch-size-label, 500, ink
+     secondary detail  --ch-size-label    13  400  the quiet shade; never smaller, quieter instead */
+.ch-main {
+  --ch-size-text: 16px;
+  --ch-lh-prose: 1.6;
+}
+/* A side column supports the page, so it stays at the interface size and never outweighs it. */
+.ch-main :is(.ch-discover, .pc-rooms-stream-rail) {
+  --ch-size-text: 15px;
+  --ch-lh-prose: 1.5;
+}
+/* Running text keeps a measure a line can be followed across, wherever its column is wider. */
+.ch-main :is(.ch-prose, .ch-whois > p) {
+  max-width: 58ch;
+}
 .ch-main.pc-scroll {
   height: 100%;
   padding-right: var(--edge);
@@ -634,6 +656,51 @@ button:is(.ch-primary, .ch-secondary, .ch-icon):disabled,
 .ch-feed-head > .ch-icon > svg {
   width: 17px;
 }
+/* The feed's line of explanation scrolls away under the head that stays. */
+.ch-feed-sub {
+  margin: 16px 0 4px;
+}
+/* The filter says what it is showing, in words. */
+.ch-filter-pick {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  height: var(--ch-control);
+  padding: 0 14px 0 12px;
+  border: 1px solid var(--ch-line);
+  border-radius: 999px;
+  font-size: var(--ch-size-label);
+  font-weight: 500;
+  color: var(--ch-soft);
+}
+.ch-filter-pick svg {
+  flex: none;
+  width: 15px;
+  height: 15px;
+}
+.ch-filter-pick span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.ch-filter-pick[data-on='true'],
+.ch-filter-pick[data-state='open'] {
+  color: var(--ch-ink);
+  border-color: color-mix(in srgb, var(--ch-ink) 34%, transparent);
+}
+@media (hover: hover) {
+  .ch-filter-pick:hover {
+    color: var(--ch-ink);
+    background: var(--ch-hover);
+  }
+}
+@media (max-width: 680px) {
+  .ch-filter-pick span {
+    max-width: 13ch;
+  }
+}
 .ch-icon[data-on='true'],
 .ch-filter {
   color: var(--ch-link);
@@ -681,6 +748,73 @@ button:is(.ch-primary, .ch-secondary, .ch-icon):disabled,
   padding: 16px 0 6px;
   border-bottom: 1px solid var(--ch-line);
   min-width: 0;
+}
+/* A post in the feed: its title steps up from the list-title size and its author's name from the
+   label size. Body size and leading come from the page (.ch-main). */
+:is(.ch-feed, .ch-profile) .ch-post {
+  --ch-size-reading: 21px;
+  --ch-size-label: 14px;
+  padding: 28px 0 18px;
+}
+:is(.ch-feed, .ch-profile) .ch-post .ch-credit {
+  line-height: 36px;
+  align-items: center;
+  gap: 16px;
+}
+:is(.ch-feed, .ch-profile) .ch-post .ch-credit .ch-by {
+  gap: 10px;
+}
+:is(.ch-feed, .ch-profile) .ch-post .ch-credit .pc-avatar {
+  width: 36px;
+  height: 36px;
+  flex: none;
+}
+/* Times, counts and kinds read one way everywhere: the label size, the quiet shade, lining figures. */
+:is(.ch-feed, .ch-profile) .ch-post .ch-date {
+  --ch-size-label: 13px;
+}
+.ch-main :is(time, .ch-date, .ch-count) {
+  font-variant-numeric: tabular-nums;
+}
+:is(.ch-feed, .ch-profile) .ch-post .ch-story {
+  margin-top: 14px;
+}
+:is(.ch-feed, .ch-profile) .ch-post .ch-story h2 {
+  margin-bottom: 10px;
+  line-height: 1.35;
+  text-wrap: pretty;
+}
+:is(.ch-feed, .ch-profile) .ch-post .ch-prose {
+  -webkit-line-clamp: 6;
+}
+:is(.ch-feed, .ch-profile) .ch-post .ch-acts {
+  margin-top: 16px;
+}
+.ch-read-more {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 36px;
+  margin-top: 6px;
+  padding-inline: 8px;
+  margin-left: -8px;
+  border-radius: var(--ch-radius-control);
+  font-size: var(--ch-size-label);
+  font-weight: 500;
+  color: var(--ch-link);
+}
+.ch-read-more:is(:hover, :focus-visible) {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+@media (max-width: 680px) {
+  :is(.ch-feed, .ch-profile) .ch-post {
+    --ch-size-reading: 20px;
+    padding-block: 24px 14px;
+  }
+  .ch-read-more {
+    min-height: 44px;
+  }
 }
 .ch-post > header,
 .ch-acts,
@@ -1255,6 +1389,73 @@ button:is(.ch-primary, .ch-secondary, .ch-icon):disabled,
   overflow: auto;
   scrollbar-width: none;
 }
+.ch-discover-head {
+  padding-bottom: 20px;
+  border-bottom: 1px solid var(--ch-line);
+  margin-bottom: 24px;
+}
+.ch-discover .ch-discover-head h2 {
+  font-size: var(--ch-size-text);
+  color: var(--ch-soft);
+  margin-bottom: 6px;
+}
+.ch-discover-head p {
+  margin: 0;
+  font-size: var(--ch-size-label);
+  line-height: var(--ch-lh-prose);
+  color: var(--ch-soft);
+}
+.ch-discovery-pick {
+  display: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 44px;
+  width: 100%;
+  margin: 12px 0 8px;
+  padding: 8px 16px;
+  border-radius: var(--ch-radius-control);
+  background: var(--ch-hover);
+  color: var(--ch-soft);
+  font-size: var(--ch-size-label);
+}
+.ch-discovery-sheet > p {
+  margin: 20px 0;
+  color: var(--ch-soft);
+  font-size: var(--ch-size-text);
+  line-height: var(--ch-lh-prose);
+}
+.ch-discovery-sheet .ch-questions {
+  margin-block: 20px 28px;
+}
+.ch-all-questions h2,
+.ch-feed-questions h2 button {
+  font-size: var(--ch-size-label);
+}
+.ch-feed-questions h2 button {
+  min-height: 44px;
+  color: var(--ch-link);
+  font-weight: 400;
+}
+.ch-discover .ch-questions {
+  gap: 0;
+}
+.ch-discover .ch-questions li {
+  padding-block: 16px;
+  border-bottom: 1px solid var(--ch-line);
+}
+.ch-discover .ch-questions li:first-child {
+  padding-top: 6px;
+}
+.ch-discover .ch-questions p {
+  color: var(--ch-soft);
+}
+:is(.ch-discover, .ch-feed-questions) .ch-questions p {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-wrap: nowrap;
+}
 .ch-field {
   display: flex;
   align-items: center;
@@ -1520,10 +1721,14 @@ button:is(.ch-primary, .ch-secondary, .ch-icon):disabled,
 }
 .ch-questions {
   display: grid;
+  min-width: 0;
   gap: 20px;
   margin: 10px 0 0;
   padding: 0;
   list-style: none;
+}
+.ch-questions li {
+  min-width: 0;
 }
 .ch-questions p {
   margin: 0;
@@ -1621,39 +1826,69 @@ button:is(.ch-primary, .ch-secondary, .ch-icon):disabled,
   letter-spacing: var(--ch-track-name);
   line-height: var(--ch-lh-name);
 }
+/* The directory: one entry layout for everyone. Picture, name, handle and kind on the first line with
+   Follow at its end; a two-line description under the name. Every entry starts on the same edges. */
 .ch-catalog {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 24px 20px;
-  padding-top: 20px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 44px;
+  padding-top: 6px;
 }
 .ch-home[data-layout='app'] .ch-catalog {
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-  gap: 24px 22px;
+  grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr));
 }
 .ch-catalog article {
+  position: relative;
   min-width: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 6px;
-  padding-bottom: 15px;
   border-bottom: 1px solid var(--ch-line);
+}
+.ch-catalog article > :is(.ch-caption, .ch-relationship) {
+  position: absolute;
+  top: 20px;
+  right: 0;
 }
 .ch-catalog article > .ch-caption {
   display: inline-flex;
   align-items: center;
-  min-height: 34px;
+  min-height: 40px;
 }
 .ch-directory-link {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: var(--ch-avatar-l) minmax(0, 1fr);
+  column-gap: 13px;
+  row-gap: 8px;
+  align-content: start;
+  align-items: center;
   text-align: left;
-  gap: 11px;
   width: 100%;
+  height: 100%;
   min-width: 0;
-  overflow-wrap: anywhere;
+  padding: 20px 0;
+}
+.ch-directory-link > .pc-avatar {
+  width: var(--ch-avatar-l);
+  height: var(--ch-avatar-l);
+}
+/* Room for Follow at the end of the name line. */
+.ch-person-text {
+  min-width: 0;
+  padding-right: 134px;
+}
+.ch-person-text :is(strong, small) {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ch-person-text strong {
+  font-size: var(--ch-size-text);
+  font-weight: 500;
+  line-height: 1.35;
+}
+.ch-person-text small {
+  font-size: var(--ch-size-label);
+  line-height: var(--ch-lh-label);
+  color: var(--ch-faint);
 }
 .ch-cover {
   display: block;
@@ -1663,10 +1898,6 @@ button:is(.ch-primary, .ch-secondary, .ch-icon):disabled,
   background: var(--ch-hover);
   border-radius: var(--ch-radius-media);
   width: 100%;
-}
-.ch-catalog .ch-cover {
-  height: auto;
-  aspect-ratio: 2.35;
 }
 .ch-person-title {
   gap: 11px;
@@ -1687,12 +1918,15 @@ button:is(.ch-primary, .ch-secondary, .ch-icon):disabled,
   text-underline-offset: 3px;
 }
 .ch-intro {
+  grid-column: 2;
   display: -webkit-box;
-  -webkit-line-clamp: 3;
+  -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
   font-size: var(--ch-size-text);
+  line-height: 1.5;
   color: var(--ch-soft);
+  overflow-wrap: anywhere;
 }
 .ch-portrait {
   display: grid;
@@ -1702,19 +1936,36 @@ button:is(.ch-primary, .ch-secondary, .ch-icon):disabled,
     'who';
   padding: 6px 0 28px;
 }
-/* The picture stands beside the name, whole, at its own shape: never cropped, nothing laid on it. */
+/* A social profile banner runs edge to edge of the page; the face straddles its lower edge.
+   The portrait leaves room for it, since the banner is laid over the page's own margins. */
+.ch-profile {
+  --ch-banner: clamp(180px, 22vw, 360px);
+}
+.ch-main:has(> .ch-profile > .ch-picture) {
+  position: relative;
+}
 .ch-portrait[data-picture] {
-  grid-template-columns: minmax(0, 1fr) fit-content(46%);
-  grid-template-areas:
-    'face .'
-    'who picture';
-  column-gap: 40px;
+  padding-top: 0;
+}
+.ch-picture + .ch-portrait[data-picture] {
+  padding-top: var(--ch-banner);
 }
 .ch-portrait > .pc-avatar {
   grid-area: face;
   width: var(--ch-avatar-xl);
   height: var(--ch-avatar-xl);
   margin-bottom: 16px;
+}
+.ch-portrait[data-picture] > .pc-avatar {
+  position: relative;
+  z-index: 1;
+  width: 104px;
+  height: 104px;
+  margin-top: -52px;
+  /* The picture's own edge, inside its ring, stands on the page's left edge with the name and tabs. */
+  margin-left: -5px;
+  border: 5px solid var(--ch-bg);
+  box-sizing: border-box;
 }
 .ch-whois {
   grid-area: who;
@@ -1778,31 +2029,35 @@ button:is(.ch-primary, .ch-secondary, .ch-icon):disabled,
   color: var(--ch-soft);
 }
 .ch-picture {
-  grid-area: picture;
-  align-self: start;
-  justify-self: end;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 8px;
-  max-width: 100%;
+  position: absolute;
+  left: 0;
+  right: 0;
+  display: block;
+  height: var(--ch-banner);
   min-width: 0;
   text-align: left;
-  border-radius: var(--ch-radius-media);
+  overflow: hidden;
+  background: var(--ch-panel);
 }
 .ch-picture img {
   display: block;
-  width: auto;
-  height: auto;
-  max-width: 100%;
-  max-height: 320px;
-  border-radius: var(--ch-radius-media);
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
 }
-/* The work's own title, beneath it: small and faint, a label rather than a headline. */
+/* Keep a linked work's title legible without competing with the profile's name. */
 .ch-picture > span {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  max-width: calc(100% - 148px);
+  padding: 4px 10px;
+  background: var(--ch-bg);
+  border-radius: var(--ch-radius-control);
   font-size: var(--ch-size-label);
   line-height: var(--ch-lh-label);
-  color: var(--ch-faint);
+  color: var(--ch-soft);
   text-decoration: underline 1px transparent;
   text-underline-offset: 3px;
   transition: text-decoration-color var(--ch-fade-time) var(--ch-fade);
@@ -1817,7 +2072,7 @@ button:is(.ch-primary, .ch-secondary, .ch-icon):disabled,
 }
 .ch-picture:focus-visible {
   outline: 2px solid var(--ch-link);
-  outline-offset: 2px;
+  outline-offset: -2px;
 }
 .ch-studio-link {
   display: inline-flex;
@@ -1826,9 +2081,9 @@ button:is(.ch-primary, .ch-secondary, .ch-icon):disabled,
   color: var(--ch-link);
   font-size: var(--ch-size-label);
 }
+/* A profile's posts read as the feed's do, starting on the page's left edge under the tabs. */
 .ch-profile > .ch-post {
   max-width: var(--stream);
-  margin-inline: auto;
 }
 .ch-about {
   max-width: 65ch;
@@ -2435,11 +2690,6 @@ button:is(.ch-primary, .ch-secondary, .ch-icon):disabled,
   padding-bottom: 48px;
   overflow-wrap: anywhere;
 }
-.ch-main .pc-review .pc-page-sub {
-  font-size: var(--ch-size-text);
-  color: var(--ch-faint);
-  line-height: var(--ch-lh-prose);
-}
 .ch-main .pc-review .ch-page-head {
   padding-bottom: 22px;
   border-bottom: 1px solid var(--ch-line);
@@ -2613,9 +2863,6 @@ button:is(.ch-primary, .ch-secondary, .ch-icon):disabled,
     --edge: max(28px, (100% - var(--measure))/2);
     --nav: 165px;
   }
-  .ch-catalog {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
 }
 @media (max-width: 1080px) {
   .ch-home {
@@ -2645,11 +2892,7 @@ button:is(.ch-primary, .ch-secondary, .ch-icon):disabled,
     gap: 22px;
   }
 }
-@media (max-width: 979px) {
-  .ch-home {
-    --edge: max(24px, (100% - 815px)/2);
-    --nav: 156px;
-  }
+@media (max-width: 1180px) {
   .ch-feed {
     display: block;
     max-width: var(--stream);
@@ -2665,9 +2908,24 @@ button:is(.ch-primary, .ch-secondary, .ch-icon):disabled,
   .ch-tablet-search {
     display: inline-flex;
   }
+}
+@media (max-width: 979px) {
+  .ch-home {
+    --edge: max(24px, (100% - 815px)/2);
+    --nav: 156px;
+  }
   .ch-main .pc-thread-stream-layout,
   .ch-main .pc-work-split {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 680px) {
+  .ch-feed-questions,
+  .ch-home[data-layout='app'] .ch-feed-questions {
+    display: none;
+  }
+  .ch-discovery-pick {
+    display: flex;
   }
 }
 @media (max-width: 800px) {
@@ -2861,20 +3119,15 @@ button:is(.ch-primary, .ch-secondary, .ch-icon):disabled,
     align-self: flex-start;
     margin-top: 3px;
   }
-  /* On a phone the name comes first, then the picture across the width, then the tabs. */
-  .ch-portrait[data-picture] {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-areas:
-      'face'
-      'who'
-      'picture';
+  .ch-profile {
+    --ch-banner: clamp(140px, 42vw, 220px);
   }
-  .ch-picture {
-    justify-self: stretch;
-    margin-top: 22px;
-  }
-  .ch-picture img {
-    max-height: 50vh;
+  .ch-portrait[data-picture] > .pc-avatar {
+    width: 88px;
+    height: 88px;
+    margin-top: -44px;
+    margin-left: -4px;
+    border-width: 4px;
   }
   .ch-buttons {
     gap: 8px;
@@ -2901,7 +3154,6 @@ button:is(.ch-primary, .ch-secondary, .ch-icon):disabled,
   }
   .ch-catalog {
     grid-template-columns: minmax(0, 1fr);
-    gap: 22px;
   }
   .ch-inbox {
     padding-top: 14px;
@@ -3023,9 +3275,13 @@ button:is(.ch-primary, .ch-secondary, .ch-icon):disabled,
     flex-wrap: wrap;
   }
   .ch-directory .ch-page-actions {
+    order: 4;
     width: 100%;
-    margin: 8px 0 12px;
+    margin: 0 0 12px;
     padding: 0;
+  }
+  .ch-directory .ch-page-band > .ch-page-sub {
+    padding-bottom: 12px;
   }
   .ch-directory .ch-page-head .ch-field {
     width: 100%;

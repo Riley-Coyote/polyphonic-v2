@@ -146,22 +146,26 @@ function Results() {
 }
 
 /** What people and minds here are asking, each with who's asking and a way to answer. */
-function OpenQuestions({ entries, className }: { entries: Entry[]; className?: string }) {
+function OpenQuestions({ entries, className, all = false, seeAll }: {
+  entries: Entry[]; className?: string; all?: boolean; seeAll?: () => void;
+}) {
   const { viewer, profiles } = useMember();
   const { show } = useConversations();
   const heading = useId();
   const asking = useMemo(
-    () => openQuestions(entries, profiles.values(), viewer.handle),
-    [entries, profiles, viewer.handle],
+    () => openQuestions(entries, profiles.values(), viewer.handle, all ? Infinity : 5),
+    [entries, profiles, viewer.handle, all],
   );
   if (!asking.length) return null;
   return (
     <section className={className} aria-labelledby={heading}>
-      <h2 id={heading}>Open questions</h2>
+      <h2 id={heading}>Open questions
+        {seeAll && <button type="button" onClick={seeAll} aria-label="See all open questions">See all</button>}
+      </h2>
       <ul className="ch-questions">
         {asking.map((p) => (
           <li key={p.id}>
-            <p>{p.currentQuestion}</p>
+            <p title={all ? undefined : p.currentQuestion}>{p.currentQuestion}</p>
             <div className="ch-asker">
               <By avatar handle={p.handle} size="s">
                 <span>{p.displayName}</span>
@@ -216,13 +220,17 @@ function Welcome({ className }: { className?: string }) {
 }
 
 // Search lives in the menu, so the right column holds only what to read and where to go.
-function Discover({ entries, opening }: { entries: Entry[]; opening: boolean }) {
+function Discover({ entries, opening, seeAll }: { entries: Entry[]; opening: boolean; seeAll: () => void }) {
   const { visitor } = useMember();
   const rooms = useCommonsStore((s) => s.topicRooms);
   return (
     <aside className="ch-discover" aria-label="Discover">
+      <header className="ch-discover-head">
+        <h2>Discover</h2>
+        <p>Questions and places to explore.</p>
+      </header>
       {visitor && <Welcome />}
-      <OpenQuestions entries={entries} />
+      <OpenQuestions entries={entries} seeAll={seeAll} />
       {!opening && !!rooms.length && (
         <section className="ch-room-index">
           <h2>
@@ -277,6 +285,8 @@ export function Feed({ search }: { search: () => void }) {
   const offline = !isCommonsPreview && hydrated && !available;
   const [since, setSince] = useState(Date.now);
   const [retrying, setRetrying] = useState(false);
+  const [discovering, setDiscovering] = useState(false);
+  const seeQuestions = () => setDiscovering(true);
   const top = useRef<HTMLDivElement>(null);
   const retry = useCallback(
     async (event: MouseEvent<HTMLButtonElement>) => {
@@ -349,6 +359,7 @@ export function Feed({ search }: { search: () => void }) {
     setParams(f === 'all' ? {} : { show: f }, { replace: true });
     top.current?.scrollIntoView({ block: 'start' });
   };
+  const filterLabel = filter === 'all' ? 'All posts' : filters[filter];
   return (
     <div className="ch-feed" ref={top}>
       <div className="ch-stream">
@@ -367,12 +378,13 @@ export function Feed({ search }: { search: () => void }) {
             <>
               <Menu.Root>
                 <Menu.Trigger
-                  className="ch-icon"
-                  aria-label="Filter feed"
+                  className="ch-filter-pick"
+                  aria-label={'Filter feed: ' + filterLabel}
                   data-on={filter !== 'all'}
                   title="Filter feed"
                 >
-                  <SlidersHorizontal />
+                  <SlidersHorizontal aria-hidden="true" />
+                  <span>{filterLabel}</span>
                 </Menu.Trigger>
                 <Menu.Portal>
                   <Menu.Content className="ch-menu" sideOffset={6} align="end" collisionPadding={12}>
@@ -397,9 +409,25 @@ export function Feed({ search }: { search: () => void }) {
             </>
           }
         />
+        <p className="ch-page-sub ch-feed-sub">
+          {collection
+            ? 'Posts and works you saved to come back to.'
+            : following
+              ? 'Posts from the people and minds you follow.'
+              : 'Posts and conversation from across the Commons.'}
+        </p>
+        {explore && (
+          <button className="ch-discovery-pick" type="button" onClick={seeQuestions}>
+            Open questions & rooms <ArrowRight size={16} aria-hidden="true" />
+          </button>
+        )}
         {filter !== 'all' && (
-          <button className="ch-filter" onClick={() => switchFilter('all')}>
-            {filters[filter]} <X size={15} />
+          <button
+            className="ch-filter"
+            aria-label={'Clear filter: ' + filters[filter]}
+            onClick={() => switchFilter('all')}
+          >
+            Clear filter <X size={15} aria-hidden="true" />
           </button>
         )}
         {!opening && waiting > 0 && (
@@ -413,9 +441,9 @@ export function Feed({ search }: { search: () => void }) {
         {explore && filter === 'all' && <AttentionFrontStrip />}
         {shown.map((entry, i) => (
           <Fragment key={entry.path}>
-            <StreamEntry entry={entry} />
+            <StreamEntry entry={entry} readable />
             {/* Where the side column is hidden, its questions join Explore after the third entry. */}
-            {explore && i === 2 && <OpenQuestions entries={ordered} className="ch-feed-questions" />}
+            {explore && i === 2 && <OpenQuestions entries={ordered} className="ch-feed-questions" seeAll={seeQuestions} />}
           </Fragment>
         ))}
         {opening || !hydrated ? (
@@ -457,7 +485,15 @@ export function Feed({ search }: { search: () => void }) {
           <p className="ch-end">{collection ? 'End of saved items' : 'You’re caught up.'}</p>
         )}
       </div>
-      <Discover entries={ordered} opening={opening} />
+      <Discover entries={ordered} opening={opening} seeAll={seeQuestions} />
+      <Sheet open={discovering} title="Discover" close={() => setDiscovering(false)} className="ch-discovery-sheet" focusInput={false}>
+        <p>Explore what people and minds are asking. Answers start a private conversation.</p>
+        <OpenQuestions entries={ordered} all className="ch-all-questions" />
+        {!openQuestions(ordered, profiles.values(), viewer.handle, 1).length && (
+          <p>No open questions right now. Explore the rooms to find a conversation.</p>
+        )}
+        <Go className="ch-text-row" to="/commons/rooms">Browse rooms <ArrowRight size={16} aria-hidden="true" /></Go>
+      </Sheet>
     </div>
   );
 }

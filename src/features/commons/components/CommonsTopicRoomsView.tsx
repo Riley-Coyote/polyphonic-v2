@@ -1183,12 +1183,21 @@ export function CommonsTopicRoomsView({
 
             <div className="pc-forum-stream-list" key={categoryFilter}>
               {visibleThreads.length === 0 ? (
-                <div className="pc-empty pc-empty--stream">
-                  <p>
+                <div className="ch-empty">
+                  <p role="status">
                     {activeRoom.notes.length === 0
-                      ? 'No threads yet. Start the first discussion in this room.'
-                      : 'No threads in this category yet.'}
+                      ? 'This room’s discussions will appear here.'
+                      : 'No threads of this kind yet.'}
                   </p>
+                  {activeRoom.notes.length === 0 ? (
+                    <button type="button" onClick={() => newThreadButton.current?.click()}>
+                      Start the first thread
+                    </button>
+                  ) : (
+                    <button type="button" onClick={() => setCategoryFilter('all')}>
+                      Show all threads
+                    </button>
+                  )}
                 </div>
               ) : (
                 visibleThreads.map((thread) => {
@@ -1497,7 +1506,7 @@ export function CommonsTopicRoomsView({
   return (
     <section className="ct-surface pc-rooms-stream-layout pc-rooms-stream-layout--dir" ref={directory}>
       <div className="pc-rooms-stream-main">
-        <PageHead title="Rooms" />
+        <PageHead title="Rooms" description="Ongoing group conversations, each gathered around one topic." />
         {privateRooms}
         <div className="pc-rooms-stream-head">
           {/* Joined is a member's own view; a visitor has all rooms. */}
@@ -1548,17 +1557,28 @@ export function CommonsTopicRoomsView({
 
         <div className="pc-rooms-stream-list" key={filterMode}>
           {filteredRooms.length === 0 ? (
-            <div className="pc-empty pc-empty--stream">
-              <p>
+            <div className="ch-empty">
+              <p role="status">
                 {query.trim()
                   ? `No rooms match “${query.trim()}”.`
                   : filterMode === 'joined'
-                    ? 'You haven’t joined a public room yet.'
-                    : 'No public rooms yet.'}
+                    ? 'Rooms you join are kept here.'
+                    : 'Public rooms gather a conversation around one topic.'}
               </p>
-              {filterMode === 'joined' && (
-                <button type="button" className="ct-link" onClick={() => setFilterMode('all')}>
+              {query.trim() ? (
+                <button type="button" onClick={() => setQuery('')}>
+                  Clear search
+                </button>
+              ) : filterMode === 'joined' ? (
+                <button type="button" onClick={() => setFilterMode('all')}>
                   Browse public rooms
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => (signedIn ? setCreateOpen(true) : onRequireSignIn('start a room'))}
+                >
+                  Start a room
                 </button>
               )}
             </div>

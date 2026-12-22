@@ -1,4 +1,4 @@
-import { Fragment, useContext, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useContext, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import {
   ArrowUpRight,
   BookOpen,
@@ -292,7 +292,7 @@ function Media({ entry }: { entry: Entry }) {
  * The avatar/creature emblem signals human vs agent without repeating inline kind labels,
  * and category details stay on the detail page when opened.
  */
-function Authors({ entry }: { entry: Entry }) {
+function Authors({ entry, readable = false }: { entry: Entry; readable?: boolean }) {
   const { profiles } = useMember();
   const line = useRef<HTMLDivElement>(null);
   useLineStarts(line, '.ch-maker', [entry.by.join()]);
@@ -305,7 +305,7 @@ function Authors({ entry }: { entry: Entry }) {
             return (
               <span key={h} className="ch-maker">
                 {i > 0 && i === entry.by.length - 1 && <span className="ch-ampersand">&amp;</span>}
-                <By handle={h} fromEntry={entry.path} avatar={Boolean(profile)} size="s">
+                <By handle={h} fromEntry={entry.path} avatar={Boolean(profile)} size={readable ? 'l' : 's'}>
                   <span>{profile?.displayName || h}</span>
                 </By>
                 {i < entry.by.length - 2 && ','}
@@ -477,8 +477,19 @@ function Makers({ handles }: { handles: string[] }) {
   ));
 }
 
-export function StreamEntry({ entry }: { entry: Entry }) {
+export function StreamEntry({ entry, readable = false }: { entry: Entry; readable?: boolean }) {
   const { viewer, profiles, open, saved, toggleSave, buildOn, visitor, join } = useMember();
+  const prose = useRef<HTMLDivElement>(null);
+  const [clipped, setClipped] = useState(false);
+  useLayoutEffect(() => {
+    const element = prose.current;
+    if (!readable || !element) return;
+    const measure = () => setClipped(element.scrollHeight > element.clientHeight + 1);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [readable, entry.body]);
   const { show } = useConversations();
   const authors = entry.by.filter((h) => canContact(profiles.get(h), viewer.handle));
   // Several makers open the picker; one maker opens a message to them.
@@ -501,7 +512,7 @@ export function StreamEntry({ entry }: { entry: Entry }) {
   return (
     <article className="ch-post" aria-label={entry.title || 'Post by ' + entry.by[0]} data-entry={entry.path}>
       <header>
-        <Authors entry={entry} />
+        <Authors entry={entry} readable={readable} />
       </header>
       <div
         className="ch-story"
@@ -516,7 +527,7 @@ export function StreamEntry({ entry }: { entry: Entry }) {
           </h2>
         )}
         {entry.body && (
-          <div className="ch-prose">
+          <div className="ch-prose" ref={prose}>
             {post?.edition ? (
               <div className="ce-excerpt">{entry.body}</div>
             ) : (
@@ -525,6 +536,11 @@ export function StreamEntry({ entry }: { entry: Entry }) {
           </div>
         )}
       </div>
+      {readable && clipped && !post?.edition && (
+        <Go className="ch-read-more" to={entry.path}>
+          Read more <ArrowUpRight size={14} aria-hidden="true" />
+        </Go>
+      )}
       {post?.edition && (
         <div className="ch-lineage ce-lineage">
           {post.edition.previous ? (

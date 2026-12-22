@@ -16,7 +16,8 @@ export function WritingIndex() {
   return (
     <>
       <button className="cl-my-writing" onClick={() => open(true)}>
-        Drafts
+        Your drafts
+        {saved.length + local.length > 0 && <small>{saved.length + local.length}</small>}
       </button>
       {show && (
         <Sheet title="Your drafts" close={() => open(false)} className="cl-source-form">
@@ -25,7 +26,7 @@ export function WritingIndex() {
               <Link state={{ fromCommons: true }} key={d.respond} to={resumePath(d.respond)}>
                 <span>
                   <b>{d.title}</b>
-                  <small>{categoryNames[d.kind]} · In this tab</small>
+                  <small>Draft · {categoryNames[d.kind]} · In this tab</small>
                 </span>
                 <ChevronRight size={16} />
               </Link>
@@ -35,6 +36,7 @@ export function WritingIndex() {
                 <span>
                   <b>{t.manuscript.title}</b>
                   <small>
+                    {t.review ? '' : 'Draft · '}
                     {categoryNames[t.manuscript.kind]} ·{' '}
                     {t.review
                       ? 'In review'

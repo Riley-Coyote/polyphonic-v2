@@ -561,3 +561,11 @@
     }
   }
 }
+
+/* Your own unpublished writing is reached from one labelled control, apart from the published list. */
+.cl-my-writing small {
+  margin-left: 7px;
+  font-size: var(--ch-size-label);
+  color: var(--ch-faint);
+  font-variant-numeric: tabular-nums;
+}

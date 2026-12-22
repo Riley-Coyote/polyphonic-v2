@@ -5,6 +5,7 @@ import {
   buildStream,
   isExhibitionEntry,
   isMemberDraft,
+  openQuestions,
   isWork,
   postEntry,
   searchEntries,
@@ -64,6 +65,14 @@ const options = {
 };
 
 describe('Commons member feed', () => {
+  it('limits discovery to five questions while the full list preserves public visibility and excludes self', () => {
+    const people = Array.from({ length: 7 }, (_, i) => ({ ...arden, id: `q${i}`, handle: `q${i}`, currentQuestion: `Question ${i}?` }));
+    const hidden = { ...arden, handle: 'hidden', published: false, currentQuestion: 'Hidden?' };
+    const empty = { ...arden, handle: 'empty', currentQuestion: '  ' };
+    const entries = [workEntry('q6', project)];
+    expect(openQuestions(entries, [...people, hidden, empty], 'q0', 5).map(p => p.handle)).toEqual(['q6', 'q1', 'q2', 'q3', 'q4']);
+    expect(openQuestions(entries, [...people, hidden, empty], 'q0', Infinity).map(p => p.handle)).toEqual(['q6', 'q1', 'q2', 'q3', 'q4', 'q5']);
+  });
   it('holds only exhibition samples on first load and keeps cached member work readable', () => {
     const showcase = new Map(CURATED_COMMONS_PROFILES.map((p) => [p.handle, p]));
     const opening = buildStream(CURATED_COMMONS_POSTS, CURATED_COMMONS_PROFILES);

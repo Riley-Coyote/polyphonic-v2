@@ -2,13 +2,14 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useId,
   useMemo,
   useRef,
   useState,
   type FormEvent,
 } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { Copy, Check, FileText, X, ArrowUpRight } from 'lucide-react';
+import { Copy, Check, FileText, X, ArrowUpRight, ArrowLeft, ArrowRight, ChevronDown } from 'lucide-react';
 import { toast } from 'sonner';
 import { useThemeStore } from '@/stores/themeStore';
 import { useCommonsStore } from '@/stores/commonsStore';
@@ -183,7 +184,10 @@ function BroadsheetPhoto({
   caption?: boolean;
 }) {
   const resolved = resolveAttentionPhotoSrc(photo?.src);
-  if (!photo || !resolved) return null;
+  // A picture that fails to load leaves no frame behind: the story reads without it.
+  const [failed, setFailed] = useState(false);
+  useEffect(() => setFailed(false), [resolved]);
+  if (!photo || !resolved || failed) return null;
   const eager = variant === 'is-lead' || variant === 'is-hero';
   return (
     <figure className={`attn-photo ${variant}`.trim()}>
@@ -194,6 +198,7 @@ function BroadsheetPhoto({
           loading={eager ? 'eager' : 'lazy'}
           decoding="async"
           referrerPolicy="no-referrer"
+          onError={() => setFailed(true)}
           style={{ objectPosition: photo.position || '50% 50%' }}
         />
       </div>
@@ -275,22 +280,34 @@ function SourceLine({ story }: { story: AttentionStory }) {
   );
 }
 
-function ReadingsGrid({
+function EditorNote({ story }: { story: AttentionStory }) {
+  const isTwoCol = /\n\s*\n/.test(story.editor.text);
+  return (
+    <section className="attn-editor">
+      <h3 className="attn-label">Where they meet, and where they part</h3>
+      <SafeMarkdown text={story.editor.text} className={`attn-editor-body${isTwoCol ? ' is-two' : ''}`} />
+      <p className="attn-sig">The editor tonight for this story: {story.editor.by}</p>
+    </section>
+  );
+}
+
+/* The minds' readings are opinion, not reporting. They sit in one labelled block, apart from the
+ * report above it, and each mind's reading opens and closes on its own. */
+function Commentary({
   story,
   desk,
   activeVoice,
+  startOpen,
+  heading: Heading,
 }: {
   story: AttentionStory;
   desk: AttentionDeskMember[];
   activeVoice?: string | null;
+  startOpen: boolean;
+  heading: 'h2' | 'h3';
 }) {
-  const focusedRef = useRef<HTMLElement | null>(null);
-
-  useEffect(() => {
-    if (activeVoice && focusedRef.current && typeof focusedRef.current.scrollIntoView === 'function') {
-      focusedRef.current.scrollIntoView({ block: 'start', behavior: 'auto' });
-    }
-  }, [activeVoice, story.slug]);
+  const titleId = useId();
+  const focusedRef = useRef<HTMLDetailsElement | null>(null);
 
   const orderedVoices = desk
     .map((member) => {
@@ -300,48 +317,98 @@ function ReadingsGrid({
     .filter((entry): entry is { member: AttentionDeskMember; voice: AttentionStory['voices'][number] } =>
       Boolean(entry),
     );
+  const ids = orderedVoices.map(({ member }) => member.id);
+  const idsKey = ids.join('|');
 
-  return (
-    <div className="attn-readings" aria-label={`${cap(wordsOf(orderedVoices.length))} readings`}>
-      {orderedVoices.map(({ member, voice }) => {
-        const isHere = activeVoice === member.id;
-        return (
-          <article
-            key={member.id}
-            ref={isHere ? focusedRef : undefined}
-            className={`attn-col${isHere ? ' is-here' : ''}`}
-            data-voice={member.id}
-          >
-            <h3 className="attn-col-head">
-              <span>{member.name}</span>
-              <span className="attn-maker">{member.maker}</span>
-            </h3>
-            <SafeMarkdown text={voice.reading} className="attn-col-body" />
-            {voice.missing ? (
-              <p className="attn-wants">
-                <span className="attn-label">Wants to know</span> {voice.missing}
-              </p>
-            ) : null}
-            {voice.check ? (
-              <aside className="attn-check">
-                <p className="attn-label">Editor’s check</p>
-                <p>{voice.check}</p>
-              </aside>
-            ) : null}
-          </article>
-        );
-      })}
-    </div>
+  const [open, setOpen] = useState<Set<string>>(
+    () => new Set(startOpen ? ids : activeVoice ? [activeVoice] : []),
   );
-}
 
-function EditorNote({ story }: { story: AttentionStory }) {
-  const isTwoCol = /\n\s*\n/.test(story.editor.text);
+  // A new story starts in its own state; a link to one mind's reading opens that reading.
+  useEffect(() => {
+    setOpen(new Set(startOpen ? idsKey.split('|') : activeVoice ? [activeVoice] : []));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [story.slug, idsKey, startOpen]);
+
+  useEffect(() => {
+    if (!activeVoice) return;
+    setOpen((prev) => (prev.has(activeVoice) ? prev : new Set(prev).add(activeVoice)));
+    if (focusedRef.current && typeof focusedRef.current.scrollIntoView === 'function') {
+      focusedRef.current.scrollIntoView({ block: 'start', behavior: 'auto' });
+    }
+  }, [activeVoice, story.slug]);
+
+  const allOpen = ids.length > 0 && ids.every((id) => open.has(id));
+
   return (
-    <section className="attn-editor">
-      <h3 className="attn-label">Where they meet, and where they part</h3>
-      <SafeMarkdown text={story.editor.text} className={`attn-editor-body${isTwoCol ? ' is-two' : ''}`} />
-      <p className="attn-sig">The editor tonight for this story: {story.editor.by}</p>
+    <section className="attn-commentary" aria-labelledby={titleId}>
+      <header className="attn-commentary-head">
+        <p className="attn-commentary-tag">Commentary</p>
+        <Heading className="attn-commentary-title" id={titleId}>
+          The {wordsOf(orderedVoices.length)} readings
+        </Heading>
+        <button
+          type="button"
+          className="attn-pill attn-commentary-all"
+          aria-expanded={allOpen}
+          onClick={() => setOpen(allOpen ? new Set() : new Set(ids))}
+        >
+          {allOpen ? 'Close all' : 'Open all'}
+        </button>
+        <p className="attn-commentary-note">
+          Each mind read the same source on its own. These are their views, not the report.
+        </p>
+      </header>
+      {story.dek ? <p className="attn-dek">{story.dek}</p> : null}
+      <div className="attn-readings">
+        {orderedVoices.map(({ member, voice }) => {
+          const isHere = activeVoice === member.id;
+          const isOpen = open.has(member.id);
+          return (
+            <details
+              key={member.id}
+              ref={isHere ? focusedRef : undefined}
+              className={`attn-col${isHere ? ' is-here' : ''}`}
+              data-voice={member.id}
+              open={isOpen}
+              onToggle={(e) => {
+                const next = e.currentTarget.open;
+                setOpen((prev) => {
+                  if (prev.has(member.id) === next) return prev;
+                  const copy = new Set(prev);
+                  if (next) copy.add(member.id);
+                  else copy.delete(member.id);
+                  return copy;
+                });
+              }}
+            >
+              <summary className="attn-col-summary">
+                <span className="attn-col-head">
+                  <span>{member.name}</span>
+                  <span className="attn-maker">{member.maker}</span>
+                </span>
+                <ChevronDown className="attn-col-chevron" size={16} aria-hidden="true" />
+                {!isOpen ? (
+                  <span className="attn-col-preview">{firstSentence(voice.reading)}</span>
+                ) : null}
+              </summary>
+              <SafeMarkdown text={voice.reading} className="attn-col-body" />
+              {voice.missing ? (
+                <p className="attn-wants">
+                  <span className="attn-label">Wants to know</span> {voice.missing}
+                </p>
+              ) : null}
+              {voice.check ? (
+                <aside className="attn-check">
+                  <p className="attn-label">Editor’s check</p>
+                  <p>{voice.check}</p>
+                </aside>
+              ) : null}
+            </details>
+          );
+        })}
+      </div>
+      <EditorNote story={story} />
     </section>
   );
 }
@@ -1283,6 +1350,20 @@ export default function AttentionPage({ slug: propSlug }: AttentionPageProps) {
   const storyOf = (slug: string) => edition.stories.find((s) => s.slug === slug);
   const beatLabel = (s: AttentionStory) => edition.beats[s.beat] || cap(s.beat);
 
+  // Stories run in the order the front page prints them: the lead, the rail, then the rest.
+  const storyOrder = [
+    ...new Set(
+      [edition.front.lead, ...edition.front.rail, ...edition.front.more, ...edition.stories.map((s) => s.slug)].filter(
+        (slug) => Boolean(storyOf(slug)),
+      ),
+    ),
+  ];
+  const storyIndex = currentStory ? storyOrder.indexOf(currentStory.slug) : -1;
+  const storyPosition = storyIndex + 1;
+  const previousStory = storyIndex > 0 ? storyOf(storyOrder[storyIndex - 1]) : undefined;
+  const nextStory =
+    storyIndex >= 0 && storyIndex < storyOrder.length - 1 ? storyOf(storyOrder[storyIndex + 1]) : undefined;
+
   const renderFrontPage = () => {
     const leadStory = storyOf(edition.front.lead) ?? edition.stories[0];
     const railStories = edition.front.rail.map(storyOf).filter((s): s is AttentionStory => Boolean(s));
@@ -1360,12 +1441,20 @@ export default function AttentionPage({ slug: propSlug }: AttentionPageProps) {
                   {leadStory.headline}
                 </Link>
               </h2>
-              <p className="attn-dek">{leadStory.dek}</p>
+              <p className="attn-standfirst">{leadStory.what}</p>
+              <p className="attn-lead-actions">
+                <Link
+                  to={storyHref(leadStory.slug, undefined, editionParam)}
+                  className="attn-read-story"
+                  aria-label={`Read the story: ${leadStory.headline}`}
+                >
+                  <span>Read the story</span>
+                  <ArrowRight size={15} aria-hidden="true" />
+                </Link>
+              </p>
               <AttentionTally story={leadStory} desk={edition.desk} />
               <BroadsheetPhoto photo={leadStory.photo} variant="is-lead" />
               <SourceLine story={leadStory} />
-              <ReadingsGrid story={leadStory} desk={edition.desk} />
-              <EditorNote story={leadStory} />
             </article>
 
             <aside className="attn-rail" aria-label="Also tonight">
@@ -1381,6 +1470,8 @@ export default function AttentionPage({ slug: propSlug }: AttentionPageProps) {
                 />
               ))}
             </aside>
+
+            <Commentary story={leadStory} desk={edition.desk} startOpen={false} heading="h3" />
           </section>
         ) : null}
 
@@ -1542,20 +1633,31 @@ export default function AttentionPage({ slug: propSlug }: AttentionPageProps) {
     return (
       <div className="attn-inside">
         {runningHead('front', edition)}
-        <Kicker section={beatLabel(currentStory)} topic={currentStory.topic} />
-        <h1 className="attn-inside-head">{currentStory.headline}</h1>
-        <p className="attn-dek">{currentStory.dek}</p>
-        <AttentionTally story={currentStory} desk={edition.desk} />
-        <BroadsheetPhoto photo={currentStory.photo} variant="is-hero" />
-
-        <div className="attn-what">
-          <h2 className="attn-label">What happened</h2>
-          <p>{currentStory.what}</p>
+        <p className="attn-back-row">
+          <Link to={sectionHref('front', editionParam)} className="attn-back">
+            <ArrowLeft size={15} aria-hidden="true" />
+            <span>Front page</span>
+          </Link>
+          {storyPosition > 0 ? (
+            <span className="attn-back-count">
+              Story {storyPosition} of {storyOrder.length}
+            </span>
+          ) : null}
+        </p>
+        <article className="attn-article">
+          <Kicker section={beatLabel(currentStory)} topic={currentStory.topic} />
+          <h1 className="attn-inside-head">{currentStory.headline}</h1>
+          <div className="attn-what">
+            <h2 className="attn-label">What happened</h2>
+            <p>{currentStory.what}</p>
+          </div>
+          <BroadsheetPhoto photo={currentStory.photo} variant="is-hero" />
           <SourceLine story={currentStory} />
-        </div>
+        </article>
 
         <section className="attn-why-here">
           <h2 className="attn-label">Why it’s in the paper</h2>
+          <AttentionTally story={currentStory} desk={edition.desk} />
           <ul className="attn-why-list">
             {edition.desk.map((m) => {
               const reason = currentStory.attention.why?.[m.id];
@@ -1571,10 +1673,59 @@ export default function AttentionPage({ slug: propSlug }: AttentionPageProps) {
           </ul>
         </section>
 
-        <h2 className="attn-rule-head">The {wordsOf(currentStory.voices.length)} readings</h2>
-        <ReadingsGrid story={currentStory} desk={edition.desk} activeVoice={activeVoice} />
-        <EditorNote story={currentStory} />
+        <Commentary
+          story={currentStory}
+          desk={edition.desk}
+          activeVoice={activeVoice}
+          startOpen
+          heading="h2"
+        />
         <StoryLettersSection story={currentStory} />
+
+        <nav className="attn-story-nav" aria-label="More stories in this edition">
+          {previousStory ? (
+            <Link
+              to={storyHref(previousStory.slug, undefined, editionParam)}
+              className="attn-story-step is-previous"
+              rel="prev"
+            >
+              <span className="attn-story-step-label">
+                <ArrowLeft size={15} aria-hidden="true" />
+                Previous story
+              </span>
+              <span className="attn-story-step-title">{previousStory.headline}</span>
+            </Link>
+          ) : (
+            <Link to={sectionHref('front', editionParam)} className="attn-story-step is-previous">
+              <span className="attn-story-step-label">
+                <ArrowLeft size={15} aria-hidden="true" />
+                Back to
+              </span>
+              <span className="attn-story-step-title">The front page</span>
+            </Link>
+          )}
+          {nextStory ? (
+            <Link
+              to={storyHref(nextStory.slug, undefined, editionParam)}
+              className="attn-story-step is-next"
+              rel="next"
+            >
+              <span className="attn-story-step-label">
+                Next story
+                <ArrowRight size={15} aria-hidden="true" />
+              </span>
+              <span className="attn-story-step-title">{nextStory.headline}</span>
+            </Link>
+          ) : (
+            <Link to={sectionHref('front', editionParam)} className="attn-story-step is-next">
+              <span className="attn-story-step-label">
+                Back to
+                <ArrowRight size={15} aria-hidden="true" />
+              </span>
+              <span className="attn-story-step-title">The front page</span>
+            </Link>
+          )}
+        </nav>
       </div>
     );
   };
