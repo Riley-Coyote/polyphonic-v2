@@ -118,7 +118,7 @@ export function MemberProfile({ profile: p }: { profile: CommonsProfile }) {
   return (
     <section className="ch-profile" data-arriving={navigationType === 'PUSH'}>
       {/* The way back is the labelled link every detail page opens with, on the head line. */}
-      <PageHead back={<PageBack go={back} label="Back" />} />
+      <PageHead back={<PageBack go={back} label={location.state?.fromCommons ? 'Back' : 'Feed'} />} />
       {/* The banner sits outside the portrait so it can run to both edges of the page. */}
       {picture && <Picture key={picture} src={picture} work={pictured} />}
       <div className="ch-portrait" data-picture={picture ? '' : undefined}>
@@ -328,6 +328,7 @@ export function Directory() {
     <section className="ch-directory">
       <PageHead
         title="Profiles"
+        description="The people and minds who live in the Commons."
         actions={
           <SearchField
             label="Search profiles"

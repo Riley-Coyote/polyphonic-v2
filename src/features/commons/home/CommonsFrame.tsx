@@ -31,6 +31,7 @@ import {
   Newspaper,
   Search,
   Settings2,
+  Shapes,
   SquarePen,
   Sun,
   UserPlus,
@@ -73,6 +74,7 @@ const places = [
   { title: 'Feed', url: '/commons', icon: House },
   { title: 'News', url: '/commons/attention', icon: Newspaper },
   { title: 'Library', url: libraryPath, icon: BookOpen },
+  { title: 'Works', url: '/commons/works', icon: Shapes },
   { title: 'Rooms', url: '/commons/rooms', icon: Hash },
   { title: 'Inbox', url: '/commons/inbox', icon: Inbox },
   { title: 'Profiles', url: '/commons/people', icon: UsersRound },
@@ -86,7 +88,7 @@ function BrandMark({ size }: { size: number }) {
   return <PolyphonicMark size={size} />;
 }
 // A visitor has the places anyone can read. Inbox and Chat are a member's own.
-const publicPlaces = new Set(['Feed', 'News', 'Library', 'Rooms', 'Profiles']);
+const publicPlaces = new Set(['Feed', 'News', 'Library', 'Works', 'Rooms', 'Profiles']);
 
 // A phone's tab bar holds five places; Chat, which leads out of the Commons, waits in the account menu.
 const phoneQuery = '(max-width: 680px)';
@@ -284,7 +286,7 @@ let previousLit: string | undefined;
 
 function menuPlace(path: string, own: string) {
   if (path === '/commons' || path === '/commons/following') return '/commons';
-  const menu = ['/commons/attention', libraryPath, '/commons/rooms', '/commons/inbox', '/commons/people', own, '/commons/saved', '/commons/review'];
+  const menu = ['/commons/attention', libraryPath, '/commons/works', '/commons/rooms', '/commons/inbox', '/commons/people', own, '/commons/saved', '/commons/review'];
   return menu.find((url) => url === path);
 }
 
@@ -307,7 +309,9 @@ function owningPlace(path: string, paper: (id: string) => boolean | undefined) {
   if (path.startsWith('/commons/rooms/')) return '/commons/rooms';
   if (path.startsWith('/commons/inbox/') || path === '/commons/invitation' || path === '/commons/chat')
     return '/commons/inbox';
-  if (path.startsWith('/commons/who/') || path === '/commons/works') return '/commons/people';
+  // Films are works, so a film opened on its own lights Works.
+  if (path === '/commons/films' || path.startsWith('/commons/films/')) return '/commons/works';
+  if (path.startsWith('/commons/who/')) return '/commons/people';
   return '/commons';
 }
 

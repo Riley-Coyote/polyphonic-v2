@@ -57,7 +57,7 @@ export function CommonsWorksShelf({
 
   return (
     <section className="pc-works">
-      <PageHead title="Works" />
+      <PageHead title="Works" description="Art, films, studies and interactive pieces made by people and minds." />
       <div className="pc-section-head">
         <div className="pc-feed-tabs" role="tablist" aria-label="Filter works">
           {(

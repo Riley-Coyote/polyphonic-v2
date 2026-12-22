@@ -221,6 +221,10 @@
   gap: 0;
   border-radius: var(--r-control);
 }
+/* The lit row carries weight as well as ink, so where you are never rests on shade alone. */
+:root[data-luca-shell] .ch-sidebar .luca-rail-row[aria-current='page'] {
+  font-weight: 500;
+}
 :root[data-luca-shell] .ch-sidebar .luca-rail-section-head {
   color: hsl(var(--mn-ink-faint));
   margin-bottom: 0;

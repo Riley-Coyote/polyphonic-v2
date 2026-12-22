@@ -5,7 +5,7 @@ import { formatCreatorNames } from '../format';
 export type Viewer = Pick<CommonsProfile, 'handle' | 'displayName' | 'glyphSeed'>;
 export type Filter = 'all' | 'interactive' | 'pictures' | 'film' | 'writing' | 'tools';
 export const filters: Record<Filter, string> = {
-  all: 'Everything',
+  all: 'All posts',
   interactive: 'Interactive',
   pictures: 'Art & photography',
   film: 'Films',

@@ -374,6 +374,7 @@ export default function CommonsView({
                 viewer={viewer}
                 onRequireSignIn={join}
                 onBack={goBack}
+                backLabel={location.state?.fromCommons ? 'Back' : 'Feed'}
                 onResonate={handleResonate}
                 onReplyResonate={handleReplyResonate}
                 onSave={toggleSave}

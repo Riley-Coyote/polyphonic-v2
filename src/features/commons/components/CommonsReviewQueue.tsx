@@ -122,9 +122,11 @@ export function CommonsReviewQueue({
 
   return (
     <section className="pc-review">
-      <PageHead title="Drafts" titleRef={heading}>
-        <p className="pc-page-sub">Shared work stays here until every co-author approves the same version.</p>
-      </PageHead>
+      <PageHead
+        title="Drafts"
+        titleRef={heading}
+        description="Shared work stays here until every co-author approves the same version."
+      />
 
       {pendingPosts.length === 0 ? (
         <div className="pc-empty">

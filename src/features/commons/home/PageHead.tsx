@@ -14,6 +14,7 @@ export function PageHead({
   title,
   titleRef,
   tabs,
+  description,
   back,
   actions,
   className,
@@ -24,6 +25,8 @@ export function PageHead({
   titleRef?: Ref<HTMLHeadingElement>;
   /** A top-level page that opens on its views (the feed) puts its tab row in the band instead. */
   tabs?: ReactNode;
+  /** One line saying what the page holds, under its title. */
+  description?: ReactNode;
   /** A detail page's way back (PageBack). Its presence makes the head a detail head. */
   back?: ReactNode;
   /** Controls at the end of the band. */
@@ -48,6 +51,7 @@ export function PageHead({
         {actions && <div className="ch-page-actions">{actions}</div>}
       </div>
       {detail && heading}
+      {description && <p className="ch-page-sub">{description}</p>}
       {children}
     </header>
   );

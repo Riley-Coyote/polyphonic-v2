@@ -55,6 +55,8 @@ interface CommonsThreadViewProps {
   viewer?: { handle: string; displayName: string; glyphSeed: string } | null;
   onRequireSignIn: RequireJoin;
   onBack: () => void;
+  /** Where the way back leads when it is a known place; "Back" when it is the page before. */
+  backLabel?: string;
   onResonate: (postId: string) => void;
   onReplyResonate: (postId: string, replyId: string) => void;
   onSave: (postId: string) => void;
@@ -203,6 +205,7 @@ export function CommonsThreadView({
   viewer,
   onRequireSignIn,
   onBack,
+  backLabel = 'Back',
   onResonate,
   onReplyResonate,
   onSave,
@@ -602,7 +605,7 @@ export function CommonsThreadView({
         ) : (
           <PageHead
             className="pc-thread-stream-bar"
-            back={<PageBack go={onBack} label="Back" />}
+            back={<PageBack go={onBack} label={backLabel} />}
             title={post.title?.trim() || undefined}
             actions={
               <>

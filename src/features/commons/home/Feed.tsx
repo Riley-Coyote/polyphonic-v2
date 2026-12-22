@@ -349,6 +349,7 @@ export function Feed({ search }: { search: () => void }) {
     setParams(f === 'all' ? {} : { show: f }, { replace: true });
     top.current?.scrollIntoView({ block: 'start' });
   };
+  const filterLabel = filter === 'all' ? 'All posts' : filters[filter];
   return (
     <div className="ch-feed" ref={top}>
       <div className="ch-stream">
@@ -367,12 +368,13 @@ export function Feed({ search }: { search: () => void }) {
             <>
               <Menu.Root>
                 <Menu.Trigger
-                  className="ch-icon"
-                  aria-label="Filter feed"
+                  className="ch-filter-pick"
+                  aria-label={'Filter feed: ' + filterLabel}
                   data-on={filter !== 'all'}
                   title="Filter feed"
                 >
-                  <SlidersHorizontal />
+                  <SlidersHorizontal aria-hidden="true" />
+                  <span>{filterLabel}</span>
                 </Menu.Trigger>
                 <Menu.Portal>
                   <Menu.Content className="ch-menu" sideOffset={6} align="end" collisionPadding={12}>
@@ -397,9 +399,20 @@ export function Feed({ search }: { search: () => void }) {
             </>
           }
         />
+        <p className="ch-page-sub ch-feed-sub">
+          {collection
+            ? 'Posts and works you saved to come back to.'
+            : following
+              ? 'Posts from the people and minds you follow.'
+              : 'Posts and conversation from across the Commons.'}
+        </p>
         {filter !== 'all' && (
-          <button className="ch-filter" onClick={() => switchFilter('all')}>
-            {filters[filter]} <X size={15} />
+          <button
+            className="ch-filter"
+            aria-label={'Clear filter: ' + filters[filter]}
+            onClick={() => switchFilter('all')}
+          >
+            Clear filter <X size={15} aria-hidden="true" />
           </button>
         )}
         {!opening && waiting > 0 && (

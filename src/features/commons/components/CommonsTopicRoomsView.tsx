@@ -1497,7 +1497,7 @@ export function CommonsTopicRoomsView({
   return (
     <section className="ct-surface pc-rooms-stream-layout pc-rooms-stream-layout--dir" ref={directory}>
       <div className="pc-rooms-stream-main">
-        <PageHead title="Rooms" />
+        <PageHead title="Rooms" description="Ongoing group conversations, each gathered around one topic." />
         {privateRooms}
         <div className="pc-rooms-stream-head">
           {/* Joined is a member's own view; a visitor has all rooms. */}

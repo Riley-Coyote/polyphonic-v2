@@ -167,6 +167,7 @@ export function Library() {
       <PageHead
         className="cl-mast"
         title="Library"
+        description="Essays, papers and research, published to be read in full."
         actions={
           <>
             {session && !page?.samples && <WritingIndex />}

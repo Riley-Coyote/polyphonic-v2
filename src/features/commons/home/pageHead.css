@@ -108,3 +108,15 @@
     padding-block: 12px;
   }
 }
+/* What the page holds, in one line under its title: body size, the quiet shade, a reading measure. */
+.ch-page-sub {
+  max-width: 62ch;
+  font-size: var(--ch-size-text);
+  line-height: var(--ch-lh-prose);
+  color: var(--ch-faint);
+  text-wrap: pretty;
+}
+.ch-page-head > .ch-page-sub {
+  margin: -8px 0 0;
+  padding-bottom: 18px;
+}

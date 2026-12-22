@@ -634,6 +634,51 @@ button:is(.ch-primary, .ch-secondary, .ch-icon):disabled,
 .ch-feed-head > .ch-icon > svg {
   width: 17px;
 }
+/* The feed's line of explanation scrolls away under the head that stays. */
+.ch-feed-sub {
+  margin: 16px 0 4px;
+}
+/* The filter says what it is showing, in words. */
+.ch-filter-pick {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  height: var(--ch-control);
+  padding: 0 14px 0 12px;
+  border: 1px solid var(--ch-line);
+  border-radius: 999px;
+  font-size: var(--ch-size-label);
+  font-weight: 500;
+  color: var(--ch-soft);
+}
+.ch-filter-pick svg {
+  flex: none;
+  width: 15px;
+  height: 15px;
+}
+.ch-filter-pick span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.ch-filter-pick[data-on='true'],
+.ch-filter-pick[data-state='open'] {
+  color: var(--ch-ink);
+  border-color: color-mix(in srgb, var(--ch-ink) 34%, transparent);
+}
+@media (hover: hover) {
+  .ch-filter-pick:hover {
+    color: var(--ch-ink);
+    background: var(--ch-hover);
+  }
+}
+@media (max-width: 680px) {
+  .ch-filter-pick span {
+    max-width: 13ch;
+  }
+}
 .ch-icon[data-on='true'],
 .ch-filter {
   color: var(--ch-link);
@@ -2521,11 +2566,6 @@ button:is(.ch-primary, .ch-secondary, .ch-icon):disabled,
 .ch-main .pc-review {
   padding-bottom: 48px;
   overflow-wrap: anywhere;
-}
-.ch-main .pc-review .pc-page-sub {
-  font-size: var(--ch-size-text);
-  color: var(--ch-faint);
-  line-height: var(--ch-lh-prose);
 }
 .ch-main .pc-review .ch-page-head {
   padding-bottom: 22px;

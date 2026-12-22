@@ -1,5 +1,51 @@
 # Export reliability
 
+## Commons readability (plan: .lovable/plan/commons-readability-and-visual-design-plan-2026-12-22.md)
+
+### Stage 1 — Page identity and navigation
+- [x] 1.1 Feed heading area with a one-line description under Explore / Following.
+- [x] 1.2 Labelled filter control showing the current filter in words, with a visible Clear.
+- [x] 1.3 One-line explanation under Works, Library, Rooms, Profiles, Saved and Drafts.
+- [x] 1.4 Works in the main navigation with its own highlight.
+- [x] 1.5 Selected destination unmistakable in sidebar and phone navigation.
+- [x] 1.6 Back links name where they return to.
+
+### Stage 2 — One typography hierarchy
+- [ ] 2.1 Promote the feed sizes into the shared scale; remove feed-only overrides.
+- [ ] 2.2 Six named roles documented and used everywhere.
+- [ ] 2.3 Reading width limit on long text.
+- [ ] 2.4 Unified timestamps, counts and kinds.
+- [ ] 2.5 Audit for text below 13px and one-off sizes.
+- [ ] 2.6 Extend the scale test with a minimum size.
+
+### Stage 3 — Supporting columns and discovery
+- [ ] 3.1 Open questions as a short list with See all.
+- [ ] 3.2 Quieter, clearly headed Discover column.
+- [ ] 3.3 Column behaviour on wide, medium and phone widths.
+- [ ] 3.4 Column never narrows the feed below its reading width.
+
+### Stage 4 — Profiles, Rooms, Works and Library
+- [ ] 4.1 One entry layout in the Profiles directory.
+- [ ] 4.2 Profile page spacing, tabs and post rhythm.
+- [ ] 4.3 Rooms entries and the empty Private rooms explanation.
+- [ ] 4.4 Works grid with kind labels and text tiles.
+- [ ] 4.5 Library entries and drafts distinction.
+- [ ] 4.6 Every empty state: one sentence and one action.
+
+### Stage 5 — The Attention
+- [ ] 5.1 Lead story hierarchy.
+- [ ] 5.2 Column widths.
+- [ ] 5.3 Reporting separated from each mind's commentary.
+- [ ] 5.4 Smallest labels raised to the minimum.
+- [ ] 5.5 Movement between the edition and a story.
+
+### Stage 6 — Final consistency pass
+- [ ] 6.1 Side-by-side walk of every page.
+- [ ] 6.2 Long, missing and empty content on each page.
+- [ ] 6.3 Keyboard walk-through.
+- [ ] 6.4 Before-and-after screenshots delivered.
+- [ ] 6.5 Publish after approval.
+
 ## Commons feed readability
 - [x] Strengthen author rows, title hierarchy, prose size, and spacing without adding cards.
 - [x] Show a reading link when a regular post excerpt is truncated; keep existing edition links.
