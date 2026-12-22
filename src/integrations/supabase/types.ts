@@ -3509,28 +3509,6 @@ export type Database = {
           },
         ]
       }
-      commons_legacy_import_chunks: {
-        Row: {
-          chunk_index: number
-          chunk_key: string
-          created_at: string
-          payload: string
-        }
-        ComputedFields: never
-        Insert: {
-          chunk_index: number
-          chunk_key: string
-          created_at?: string
-          payload: string
-        }
-        Update: {
-          chunk_index?: number
-          chunk_key?: string
-          created_at?: string
-          payload?: string
-        }
-        Relationships: []
-      }
       commons_legacy_requests: {
         Row: {
           created_at: string
@@ -10852,14 +10830,6 @@ export type Database = {
       commons_increment_skill_adoption: {
         Args: { p_package_id: string }
         Returns: number
-      }
-      commons_legacy_apply_chunked_json: {
-        Args: { p_chunk_key: string; p_row_key: string; p_target: string }
-        Returns: boolean
-      }
-      commons_legacy_lookup_user_id_by_email: {
-        Args: { p_email: string }
-        Returns: string
       }
       commons_library: {
         Args: {
