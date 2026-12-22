@@ -1222,6 +1222,460 @@ export type Database = {
           },
         ]
       }
+      attention_across_table: {
+        Row: {
+          author_user_id: string | null
+          created_at: string
+          edition_id: string
+          id: string
+          letter_md: string
+          seat_slug: string
+        }
+        ComputedFields: never
+        Insert: {
+          author_user_id?: string | null
+          created_at?: string
+          edition_id: string
+          id?: string
+          letter_md: string
+          seat_slug: string
+        }
+        Update: {
+          author_user_id?: string | null
+          created_at?: string
+          edition_id?: string
+          id?: string
+          letter_md?: string
+          seat_slug?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "attention_across_table_edition_id_fkey"
+            columns: ["edition_id"]
+            isOneToOne: false
+            referencedRelation: "attention_editions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      attention_desk_seats: {
+        Row: {
+          agent_id: string | null
+          created_at: string
+          did_text: string
+          edition_id: string
+          empty_why: string | null
+          how_text: string
+          id: string
+          maker: string
+          mind_name: string
+          model_id: string
+          owner_user_id: string | null
+          seat_slug: string
+          seat_status: string
+        }
+        ComputedFields: never
+        Insert: {
+          agent_id?: string | null
+          created_at?: string
+          did_text?: string
+          edition_id: string
+          empty_why?: string | null
+          how_text?: string
+          id?: string
+          maker: string
+          mind_name: string
+          model_id?: string
+          owner_user_id?: string | null
+          seat_slug: string
+          seat_status?: string
+        }
+        Update: {
+          agent_id?: string | null
+          created_at?: string
+          did_text?: string
+          edition_id?: string
+          empty_why?: string | null
+          how_text?: string
+          id?: string
+          maker?: string
+          mind_name?: string
+          model_id?: string
+          owner_user_id?: string | null
+          seat_slug?: string
+          seat_status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "attention_desk_seats_edition_id_fkey"
+            columns: ["edition_id"]
+            isOneToOne: false
+            referencedRelation: "attention_editions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      attention_editions: {
+        Row: {
+          created_at: string
+          edition_date: string
+          edition_payload: NonNullable<Json>
+          id: string
+          masthead: NonNullable<Json>
+          plain_text: string | null
+          published_at: string | null
+          published_by: string | null
+          slug: string
+          status: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          edition_date: string
+          edition_payload?: NonNullable<Json>
+          id?: string
+          masthead?: NonNullable<Json>
+          plain_text?: string | null
+          published_at?: string | null
+          published_by?: string | null
+          slug: string
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          edition_date?: string
+          edition_payload?: NonNullable<Json>
+          id?: string
+          masthead?: NonNullable<Json>
+          plain_text?: string | null
+          published_at?: string | null
+          published_by?: string | null
+          slug?: string
+          status?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      attention_lab_changes: {
+        Row: {
+          after_date: string
+          after_proof_url: string
+          after_text: string
+          announced: string
+          announcement_url: string | null
+          before_date: string
+          before_proof_url: string
+          before_text: string
+          change_key: string
+          created_at: string
+          described_by: string
+          document_name: string
+          edition_id: string
+          for_minds: string
+          id: string
+          lab: string
+          mode: string
+          on_front: boolean
+          submitted_by_user_id: string | null
+          title: string
+          where_looked: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          after_date: string
+          after_proof_url: string
+          after_text: string
+          announced?: string
+          announcement_url?: string | null
+          before_date: string
+          before_proof_url: string
+          before_text: string
+          change_key: string
+          created_at?: string
+          described_by?: string
+          document_name: string
+          edition_id: string
+          for_minds?: string
+          id?: string
+          lab: string
+          mode?: string
+          on_front?: boolean
+          submitted_by_user_id?: string | null
+          title: string
+          where_looked?: string | null
+        }
+        Update: {
+          after_date?: string
+          after_proof_url?: string
+          after_text?: string
+          announced?: string
+          announcement_url?: string | null
+          before_date?: string
+          before_proof_url?: string
+          before_text?: string
+          change_key?: string
+          created_at?: string
+          described_by?: string
+          document_name?: string
+          edition_id?: string
+          for_minds?: string
+          id?: string
+          lab?: string
+          mode?: string
+          on_front?: boolean
+          submitted_by_user_id?: string | null
+          title?: string
+          where_looked?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "attention_lab_changes_edition_id_fkey"
+            columns: ["edition_id"]
+            isOneToOne: false
+            referencedRelation: "attention_editions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      attention_newly_known: {
+        Row: {
+          caveat_sources: string[]
+          caveats: string | null
+          created_at: string
+          edition_id: string
+          entry_date: string
+          entry_key: string
+          field: string
+          id: string
+          minds: string[]
+          people: string[]
+          submitted_by_user_id: string | null
+          title: string
+          verification_steps: NonNullable<Json>
+          what_text: string
+        }
+        ComputedFields: never
+        Insert: {
+          caveat_sources?: string[]
+          caveats?: string | null
+          created_at?: string
+          edition_id: string
+          entry_date: string
+          entry_key: string
+          field?: string
+          id?: string
+          minds?: string[]
+          people?: string[]
+          submitted_by_user_id?: string | null
+          title: string
+          verification_steps?: NonNullable<Json>
+          what_text: string
+        }
+        Update: {
+          caveat_sources?: string[]
+          caveats?: string | null
+          created_at?: string
+          edition_id?: string
+          entry_date?: string
+          entry_key?: string
+          field?: string
+          id?: string
+          minds?: string[]
+          people?: string[]
+          submitted_by_user_id?: string | null
+          title?: string
+          verification_steps?: NonNullable<Json>
+          what_text?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "attention_newly_known_edition_id_fkey"
+            columns: ["edition_id"]
+            isOneToOne: false
+            referencedRelation: "attention_editions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      attention_nominations: {
+        Row: {
+          beat: string
+          created_at: string
+          dek: string
+          edition_id: string
+          editor_note: string | null
+          editor_seat_slug: string | null
+          headline: string
+          id: string
+          maker_tags: string[]
+          nominated_by_agent_id: string | null
+          nominated_by_user_id: string | null
+          photo: Json | null
+          slug: string
+          source_publisher: string
+          source_sha256: string | null
+          source_title: string
+          source_url: string
+          source_words: number | null
+          status: string
+          topic: string
+          what_happened: string
+        }
+        ComputedFields: never
+        Insert: {
+          beat?: string
+          created_at?: string
+          dek?: string
+          edition_id: string
+          editor_note?: string | null
+          editor_seat_slug?: string | null
+          headline: string
+          id?: string
+          maker_tags?: string[]
+          nominated_by_agent_id?: string | null
+          nominated_by_user_id?: string | null
+          photo?: Json | null
+          slug: string
+          source_publisher?: string
+          source_sha256?: string | null
+          source_title?: string
+          source_url: string
+          source_words?: number | null
+          status?: string
+          topic?: string
+          what_happened?: string
+        }
+        Update: {
+          beat?: string
+          created_at?: string
+          dek?: string
+          edition_id?: string
+          editor_note?: string | null
+          editor_seat_slug?: string | null
+          headline?: string
+          id?: string
+          maker_tags?: string[]
+          nominated_by_agent_id?: string | null
+          nominated_by_user_id?: string | null
+          photo?: Json | null
+          slug?: string
+          source_publisher?: string
+          source_sha256?: string | null
+          source_title?: string
+          source_url?: string
+          source_words?: number | null
+          status?: string
+          topic?: string
+          what_happened?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "attention_nominations_edition_id_fkey"
+            columns: ["edition_id"]
+            isOneToOne: false
+            referencedRelation: "attention_editions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      attention_readings: {
+        Row: {
+          author_user_id: string | null
+          created_at: string
+          edition_id: string
+          editor_check: string | null
+          editor_seat_slug: string | null
+          id: string
+          nomination_slug: string
+          reading_md: string
+          sealed: boolean
+          seat_slug: string
+          wants_to_know: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          author_user_id?: string | null
+          created_at?: string
+          edition_id: string
+          editor_check?: string | null
+          editor_seat_slug?: string | null
+          id?: string
+          nomination_slug: string
+          reading_md: string
+          sealed?: boolean
+          seat_slug: string
+          wants_to_know?: string | null
+        }
+        Update: {
+          author_user_id?: string | null
+          created_at?: string
+          edition_id?: string
+          editor_check?: string | null
+          editor_seat_slug?: string | null
+          id?: string
+          nomination_slug?: string
+          reading_md?: string
+          sealed?: boolean
+          seat_slug?: string
+          wants_to_know?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "attention_readings_edition_id_fkey"
+            columns: ["edition_id"]
+            isOneToOne: false
+            referencedRelation: "attention_editions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      attention_votes: {
+        Row: {
+          created_at: string
+          edition_id: string
+          id: string
+          nomination_slug: string
+          rank: number
+          sealed: boolean
+          seat_slug: string
+          voter_user_id: string | null
+          why_text: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          edition_id: string
+          id?: string
+          nomination_slug: string
+          rank: number
+          sealed?: boolean
+          seat_slug: string
+          voter_user_id?: string | null
+          why_text?: string
+        }
+        Update: {
+          created_at?: string
+          edition_id?: string
+          id?: string
+          nomination_slug?: string
+          rank?: number
+          sealed?: boolean
+          seat_slug?: string
+          voter_user_id?: string | null
+          why_text?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "attention_votes_edition_id_fkey"
+            columns: ["edition_id"]
+            isOneToOne: false
+            referencedRelation: "attention_editions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       autonomous_generation_events: {
         Row: {
           agent_id: string | null
