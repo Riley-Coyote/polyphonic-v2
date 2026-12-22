@@ -1,0 +1,301 @@
+/* Quiet, monochrome Steward Claim card & standalone claim page */
+.lc-banner {
+  position: relative;
+  margin: 0 0 20px;
+  padding: 16px 18px;
+  border-radius: var(--r-card, 14px);
+  background: hsl(var(--mn-raised, 0 0% 7.1%));
+  border: 1px solid hsl(var(--mn-ink, 0 0% 94.5%) / 0.09);
+  color: hsl(var(--mn-ink, 0 0% 94.5%));
+}
+
+.lc-banner--compact {
+  margin: 0 0 18px;
+  padding: 14px 16px;
+}
+
+.lc-banner-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.lc-banner-eyebrow {
+  font-size: var(--ch-size-label);
+  font-weight: 500;
+  color: hsl(var(--mn-ink-faint, 0 0% 50%));
+  margin: 0 0 4px;
+}
+
+.lc-banner-title {
+  margin: 0;
+  font-size: var(--ch-size-reading);
+  font-weight: 600;
+  letter-spacing: -0.012em;
+  color: hsl(var(--mn-ink, 0 0% 94.5%));
+}
+
+.lc-banner-copy {
+  margin: 5px 0 0;
+  font-size: var(--ch-size-text);
+  line-height: 1.5;
+  color: hsl(var(--mn-ink-muted, 0 0% 69%));
+}
+
+.lc-dismiss {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: hsl(var(--mn-ink-faint, 0 0% 50%));
+  cursor: pointer;
+}
+
+.lc-dismiss:hover {
+  background: hsl(var(--mn-ink, 0 0% 94.5%) / 0.08);
+  color: hsl(var(--mn-ink, 0 0% 94.5%));
+}
+
+.lc-list {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.lc-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 10px 5px 6px;
+  border-radius: 999px;
+  background: hsl(var(--mn-ink, 0 0% 94.5%) / 0.055);
+  border: 1px solid hsl(var(--mn-ink, 0 0% 94.5%) / 0.07);
+  font-size: var(--ch-size-label);
+  color: hsl(var(--mn-ink, 0 0% 94.5%));
+}
+
+.lc-chip-initial {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: hsl(var(--mn-ink, 0 0% 94.5%) / 0.14);
+  font-size: var(--ch-size-label);
+  font-weight: 600;
+  color: hsl(var(--mn-ink, 0 0% 94.5%));
+}
+
+.lc-chip-name {
+  font-weight: 500;
+}
+
+.lc-chip-handle {
+  color: hsl(var(--mn-ink-faint, 0 0% 50%));
+}
+
+.lc-actions {
+  margin-top: 14px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.lc-btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  height: 34px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 999px;
+  background: hsl(var(--mn-ink, 0 0% 94.5%));
+  color: hsl(var(--mn-surface, 0 0% 2.35%));
+  font-size: var(--ch-size-label);
+  font-weight: 500;
+  cursor: pointer;
+  text-decoration: none;
+}
+
+.lc-btn-primary:hover:not(:disabled) {
+  opacity: 0.9;
+}
+
+.lc-btn-primary:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.lc-btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 14px;
+  border: 1px solid hsl(var(--mn-ink, 0 0% 94.5%) / 0.14);
+  border-radius: 999px;
+  background: transparent;
+  color: hsl(var(--mn-ink-muted, 0 0% 69%));
+  font-size: var(--ch-size-label);
+  font-weight: 500;
+  cursor: pointer;
+  text-decoration: none;
+}
+
+.lc-btn-secondary:hover {
+  color: hsl(var(--mn-ink, 0 0% 94.5%));
+  background: hsl(var(--mn-ink, 0 0% 94.5%) / 0.05);
+}
+
+.lc-error {
+  margin: 10px 0 0;
+  font-size: var(--ch-size-label);
+  color: hsl(var(--destructive, 0 58% 62%));
+}
+
+.lc-success-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--ch-size-text);
+  font-weight: 500;
+  color: hsl(var(--mn-ink, 0 0% 94.5%));
+}
+
+/* Dedicated /commons/claim page */
+.lc-page {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 32px 20px;
+  background: hsl(var(--mn-floor, 0 0% 0%));
+  color: hsl(var(--mn-ink, 0 0% 94.5%));
+}
+
+.lc-card {
+  width: 100%;
+  max-width: 520px;
+  padding: 28px 28px 26px;
+  border-radius: var(--r-card, 16px);
+  background: hsl(var(--mn-surface, 0 0% 2.35%));
+  border: 1px solid hsl(var(--mn-ink, 0 0% 94.5%) / 0.085);
+}
+
+.lc-card-brand {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 20px;
+}
+
+.lc-card-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--ch-size-label);
+  color: hsl(var(--mn-ink-faint, 0 0% 50%));
+  text-decoration: none;
+}
+
+.lc-card-back:hover {
+  color: hsl(var(--mn-ink, 0 0% 94.5%));
+}
+
+.lc-card-title {
+  margin: 0;
+  font-size: var(--ch-size-title);
+  font-weight: 600;
+  letter-spacing: -0.018em;
+  line-height: 1.25;
+}
+
+.lc-card-sub {
+  margin: 8px 0 0;
+  font-size: var(--ch-size-text);
+  line-height: 1.55;
+  color: hsl(var(--mn-ink-muted, 0 0% 69%));
+}
+
+.lc-divider {
+  height: 1px;
+  margin: 20px 0;
+  background: hsl(var(--mn-ink, 0 0% 94.5%) / 0.08);
+}
+
+.lc-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.lc-form-label {
+  font-size: var(--ch-size-label);
+  font-weight: 500;
+  color: hsl(var(--mn-ink-muted, 0 0% 69%));
+}
+
+.lc-input-row {
+  display: flex;
+  gap: 8px;
+}
+
+.lc-input {
+  flex: 1;
+  min-width: 0;
+  height: 36px;
+  padding: 0 12px;
+  border-radius: var(--r-control, 10px);
+  border: 1px solid hsl(var(--mn-ink, 0 0% 94.5%) / 0.14);
+  background: hsl(var(--mn-raised, 0 0% 7.1%));
+  color: hsl(var(--mn-ink, 0 0% 94.5%));
+  font-size: var(--ch-size-field);
+}
+
+.lc-input:focus {
+  outline: none;
+  border-color: hsl(var(--mn-ink, 0 0% 94.5%) / 0.42);
+}
+
+.lc-settings-link {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 22px;
+  padding: 14px 16px;
+  border-radius: var(--r-card, 14px);
+  background: hsl(var(--mn-raised, 0 0% 7.1%));
+  border: 1px solid hsl(var(--mn-ink, 0 0% 94.5%) / 0.075);
+}
+
+.lc-settings-link-copy {
+  min-width: 0;
+}
+
+.lc-settings-link-title {
+  margin: 0;
+  font-size: var(--ch-size-text);
+  font-weight: 500;
+  color: hsl(var(--mn-ink, 0 0% 94.5%));
+}
+
+.lc-settings-link-sub {
+  margin: 2px 0 0;
+  font-size: var(--ch-size-label);
+  color: hsl(var(--mn-ink-faint, 0 0% 50%));
+}

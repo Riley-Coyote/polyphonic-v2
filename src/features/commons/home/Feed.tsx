@@ -35,6 +35,7 @@ import { Go } from '../links';
 import { CompactEntry, StreamEntry } from './Stream';
 import { PageHead } from './PageHead';
 import { AttentionFrontStrip } from '../attention/AttentionFrontStrip';
+import { LegacyStewardClaimBanner } from '../components/LegacyStewardClaim';
 import type { CommonsProfile } from '../types';
 
 export function PersonRow({ p }: { p: CommonsProfile }) {
@@ -408,6 +409,7 @@ export function Feed({ search }: { search: () => void }) {
         )}
         {/* Where the side column is hidden, a visitor's first lines open Explore instead. */}
         {visitor && explore && <Welcome className="ch-feed-welcome" />}
+        {!visitor && explore && filter === 'all' && <LegacyStewardClaimBanner compact />}
         {explore && filter === 'all' && <AttentionFrontStrip />}
         {shown.map((entry, i) => (
           <Fragment key={entry.path}>

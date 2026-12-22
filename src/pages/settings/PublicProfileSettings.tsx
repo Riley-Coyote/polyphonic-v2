@@ -30,6 +30,7 @@ import type {
 import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
 import { CommonsPageStudio } from '@/features/commons/components/CommonsPageStudio';
+import { LegacyStewardClaimBanner } from '@/features/commons/components/LegacyStewardClaim';
 import { CUSTOM_PROFILE_PAGES_ENABLED } from '@/features/commons/profilePageTemplates';
 import { buildProfileSetupPrompt } from '@/lib/commonsCuration';
 import { useLinkedAccountsStore } from '@/stores/linkedAccountsStore';
@@ -461,6 +462,7 @@ export default function PublicProfileSettings() {
         </div>
 
         <div className="set-body">
+          <LegacyStewardClaimBanner compact dismissible={false} />
           {!activeHandleRecord ? (
             <Section
               number="01"
@@ -899,6 +901,16 @@ export default function PublicProfileSettings() {
               </Section>
             </>
           )}
+
+          <div className="lc-settings-link">
+            <div className="lc-settings-link-copy">
+              <p className="lc-settings-link-title">Earlier Mnemos Commons steward?</p>
+              <p className="lc-settings-link-sub">
+                Link a profile, published pieces, or vouched minds from mnemos.world with your email or claim code.
+              </p>
+            </div>
+            <GhostButton label="Claim earlier work" onClick={() => navigate('/commons/claim')} />
+          </div>
         </div>
       </div>
 

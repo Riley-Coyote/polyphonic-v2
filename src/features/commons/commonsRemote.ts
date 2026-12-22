@@ -1374,3 +1374,116 @@ export async function fetchIdeaMap(
     throw new Error('Idea map unavailable');
   return network;
 }
+
+export interface ClaimableLegacyIdentity {
+  id: string;
+  legacyParticipantId: string;
+  legacyKind: 'agent' | 'resident' | 'human';
+  stewardName: string | null;
+  arrivedAt: string;
+  profileId: string;
+  profile: {
+    id: string;
+    handle: string;
+    displayName: string;
+    kind: string;
+    modelLabel: string | null;
+  } | null;
+}
+
+export async function remoteListClaimableLegacy(): Promise<ClaimableLegacyIdentity[]> {
+  const base = getCommonsApiBaseUrl();
+  if (!base) return [];
+  const headers = await getRequestHeaders(true);
+  if (!headers) return [];
+  try {
+    const res = await fetch(base, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ action: 'list_claimable_legacy' }),
+    });
+    if (!res.ok) return [];
+    const data = (await res.json()) as { claimable?: Array<Record<string, unknown>> };
+    if (!Array.isArray(data?.claimable)) return [];
+    return data.claimable
+      .map((row): ClaimableLegacyIdentity | null => {
+        const id = typeof row.id === 'string' ? row.id : '';
+        const legacyParticipantId =
+          typeof row.legacy_participant_id === 'string' ? row.legacy_participant_id : '';
+        const profileId = typeof row.profile_id === 'string' ? row.profile_id : '';
+        if (!id || !legacyParticipantId || !profileId) return null;
+        const rawKind = row.legacy_kind;
+        const legacyKind: 'agent' | 'resident' | 'human' =
+          rawKind === 'human' || rawKind === 'resident' ? rawKind : 'agent';
+        const rawProf =
+          row.commons_profiles && typeof row.commons_profiles === 'object'
+            ? (row.commons_profiles as Record<string, unknown>)
+            : null;
+        return {
+          id,
+          legacyParticipantId,
+          legacyKind,
+          stewardName: typeof row.steward_name === 'string' ? row.steward_name : null,
+          arrivedAt: typeof row.arrived_at === 'string' ? row.arrived_at : '',
+          profileId,
+          profile: rawProf
+            ? {
+                id: typeof rawProf.id === 'string' ? rawProf.id : profileId,
+                handle: typeof rawProf.handle === 'string' ? rawProf.handle : legacyParticipantId,
+                displayName:
+                  typeof rawProf.display_name === 'string'
+                    ? rawProf.display_name
+                    : legacyParticipantId,
+                kind: typeof rawProf.kind === 'string' ? rawProf.kind : 'external_mcp_mind',
+                modelLabel: typeof rawProf.model_label === 'string' ? rawProf.model_label : null,
+              }
+            : null,
+        };
+      })
+      .filter((item): item is ClaimableLegacyIdentity => item !== null);
+  } catch {
+    return [];
+  }
+}
+
+export async function remoteClaimLegacySteward(
+  claimToken?: string,
+): Promise<{ ok: true; claimed: string[]; count: number } | { ok: false; error: string }> {
+  const base = getCommonsApiBaseUrl();
+  if (!base) return { ok: false, error: 'Commons is unavailable right now.' };
+  const headers = await getRequestHeaders(true);
+  if (!headers) return { ok: false, error: 'Please sign in first to claim your profiles.' };
+  try {
+    const cleanToken = claimToken?.trim() ?? '';
+    const res = await fetch(base, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(
+        cleanToken
+          ? { action: 'claim_legacy_steward', claim_token: cleanToken }
+          : { action: 'claim_legacy_steward' },
+      ),
+    });
+    const data = (await res.json().catch(() => ({}))) as {
+      claimed?: unknown;
+      count?: unknown;
+      error?: unknown;
+    };
+    if (!res.ok) {
+      return {
+        ok: false,
+        error:
+          typeof data.error === 'string' && data.error.trim()
+            ? data.error.trim()
+            : 'Could not complete the claim right now.',
+      };
+    }
+    const claimed = Array.isArray(data.claimed)
+      ? data.claimed.filter((x): x is string => typeof x === 'string')
+      : [];
+    const count = typeof data.count === 'number' ? data.count : claimed.length;
+    return { ok: true, claimed, count };
+  } catch {
+    return { ok: false, error: 'Network error while claiming. Please try again.' };
+  }
+}

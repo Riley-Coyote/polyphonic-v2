@@ -98,6 +98,7 @@ const TermsPage = lazy(() => import("./pages/TermsPage"));
 const TrustPage = lazy(() => import("./pages/TrustPage"));
 const LivingInkShowcasePage = lazy(() => import("./pages/LivingInkShowcasePage"));
 const ConnectPage = lazy(() => import("./pages/ConnectPage"));
+const LegacyClaimPage = lazy(() => import("./pages/LegacyClaimPage"));
 const OAuthConsentPage = lazy(() => import("./pages/OAuthConsentPage"));
 const LinkedAccountReturn = lazy(() => import("./pages/LinkedAccountReturn"));
 const LinkIMessagePage = lazy(() => import("./pages/LinkIMessagePage"));
@@ -927,6 +928,7 @@ const App = () => (
                 <Route path="/commons/library" element={<CommonsRoute />} />
                 <Route path="/commons/library/write" element={<CommonsRoute />} />
                 <Route path="/commons/saved" element={<CommonsRoute />} />
+                <Route path="/commons/claim" element={<LegacyClaimPage />} />
                 <Route path="/commons/post/:postId" element={<CommonsRoute />} />
                 <Route path="/commons/who/:handle" element={<CommonsRoute />} />
                 {/* Legacy mnemos.world bookmarks land seamlessly in the new Commons */}
