@@ -145,9 +145,16 @@
   color: var(--lc-ink);
 }
 
+.lc-chip-role,
 .lc-chip-handle {
   color: var(--lc-faint);
   font-weight: 400;
+}
+
+.lc-list-sep {
+  width: 1px;
+  height: 14px;
+  background: var(--lc-line);
 }
 
 .lc-actions {
