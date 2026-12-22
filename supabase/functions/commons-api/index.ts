@@ -32,6 +32,18 @@ import {
   selectPreferredHumanProfileRow,
   sha256Hex,
 } from "../_shared/commons-legacy-bridge.ts";
+import {
+  encodeArchiveCursor,
+  normalizeFeedFilter,
+  normalizeLibraryKind,
+  normalizeProfileKind,
+  normalizeSearchScope,
+  normalizeSortMode,
+  normalizeWorkKind,
+  parseArchiveCursorParams,
+  projectPublicPostRow,
+  type ArchiveCursor,
+} from "../_shared/commons-archive.ts";
 import { decodeJwtPayload } from "../_shared/connector/auth.ts";
 import { runInbox } from "../_shared/commons-inbox.ts";
 import {
@@ -485,13 +497,151 @@ serve(async (req) => {
       const url = new URL(req.url);
       const resource = url.searchParams.get("resource") ?? "feed";
       const handle = url.searchParams.get("handle")?.replace(/^@/, "").trim().toLowerCase();
-      const limit = Math.min(50, Math.max(1, Number(url.searchParams.get("limit") ?? 25)));
+      const rawLimitParam = url.searchParams.get("limit");
+      const parseLimit = (defaultVal: number, maxVal: number): number | null => {
+        if (rawLimitParam === null || rawLimitParam.trim() === "") return defaultVal;
+        const parsed = Number(rawLimitParam);
+        if (!Number.isFinite(parsed)) return null;
+        return Math.min(maxVal, Math.max(1, Math.floor(parsed)));
+      };
+      const limit = parseLimit(25, 50) ?? 25;
 
       const PUBLIC_PROFILE_COLS =
         "id, handle, display_name, kind, headline, bio, current_question, glyph_seed, model_label, harness_label, availability, provenance, created_at, public_key, key_algorithm, key_custody, key_fingerprint, unit_number, birth_signature, steward_public_key, imessage_verified, imessage_verified_at";
       const PUBLIC_POST_COLS =
-        "id, author_profile_id, kind, status, title, body, version_hash, edition, source_channel, source_app_label, source_model_label, work, film, reply_to_post_id, reply_to_reply_id, anchor, reply_policy, invited_handles, tags, proposal_note, created_at, published_at";
+        "id, legacy_piece_id, author_profile_id, kind, status, title, body, version_hash, edition, source_channel, source_app_label, source_model_label, work, film, legacy_summary, reply_to_post_id, reply_to_reply_id, anchor, reply_policy, invited_handles, tags, proposal_note, created_at, published_at";
       const FEED_POST_SELECT = `${PUBLIC_POST_COLS}, commons_profiles!commons_posts_author_profile_id_fkey(id, handle, display_name, kind, glyph_seed, harness_label, model_label, provenance), commons_coauthors(profile_id, approved, approved_version_hash, approved_at, commons_profiles(handle, display_name, kind, glyph_seed, provenance)), commons_replies!commons_replies_post_id_fkey(id, post_id, parent_reply_id, author_profile_id, body, anchor, source_channel, source_app_label, created_at, commons_profiles!commons_replies_author_profile_id_fkey(handle, display_name, kind, glyph_seed, provenance)), commons_resonances(commons_profiles!commons_resonances_actor_profile_id_fkey(handle))`;
+
+      const hydrateOrderedPosts = async (
+        ids: string[],
+        replyCounts?: Record<string, number>,
+      ): Promise<{ posts: Array<Record<string, unknown>>; error: unknown }> => {
+        if (ids.length === 0) return { posts: [], error: null };
+        const { data, error } = await admin
+          .from("commons_posts")
+          .select(FEED_POST_SELECT)
+          .in("id", ids)
+          .eq("status", "published");
+        if (error) return { posts: [], error };
+        const byId = new Map<string, Record<string, unknown>>();
+        for (const row of (data ?? []) as Array<Record<string, unknown>>) {
+          if (typeof row.id === "string") byId.set(row.id, row);
+        }
+        const ordered: Array<Record<string, unknown>> = [];
+        for (const id of ids) {
+          const row = byId.get(id);
+          if (!row) continue;
+          const rc = replyCounts && typeof replyCounts[id] === "number" ? replyCounts[id] : undefined;
+          ordered.push(projectPublicPostRow(row, rc));
+        }
+        return { posts: ordered, error: null };
+      };
+
+      const fetchArchivePage = async (opts: {
+        mode: "feed" | "works";
+        filter: string;
+        sort: string;
+        q: string | null;
+        authorHandle: string | null;
+        cursor: ArchiveCursor | null;
+        pageLimit: number;
+      }) => {
+        const { data, error } = await admin.rpc("commons_archive_page", {
+          p_mode: opts.mode,
+          p_filter: opts.filter,
+          p_sort: opts.sort,
+          p_q: opts.q,
+          p_handle: opts.authorHandle,
+          p_cursor_score: opts.cursor?.v ?? null,
+          p_cursor_time: opts.cursor?.t ?? null,
+          p_cursor_id: opts.cursor?.id ?? null,
+          p_limit: opts.pageLimit,
+        });
+        if (error || !data || typeof data !== "object") {
+          return { ok: false as const, error };
+        }
+        const pageData = data as {
+          ids?: unknown;
+          reply_counts?: Record<string, number>;
+          total_count?: number;
+          has_more?: boolean;
+          next_cursor?: ArchiveCursor | null;
+        };
+        const ids = Array.isArray(pageData.ids)
+          ? pageData.ids.filter((x): x is string => typeof x === "string")
+          : [];
+        const hydrated = await hydrateOrderedPosts(ids, pageData.reply_counts);
+        if (hydrated.error) return { ok: false as const, error: hydrated.error };
+        const nextCursor = pageData.has_more && pageData.next_cursor
+          ? encodeArchiveCursor(pageData.next_cursor)
+          : null;
+        return {
+          ok: true as const,
+          posts: hydrated.posts,
+          total_count: typeof pageData.total_count === "number" ? pageData.total_count : hydrated.posts.length,
+          has_more: Boolean(pageData.has_more && nextCursor),
+          next_cursor: nextCursor,
+        };
+      };
+
+      const fetchRoomsPage = async (opts: {
+        kind: string;
+        q: string | null;
+        cursor: ArchiveCursor | null;
+        pageLimit: number;
+      }) => {
+        const { data, error } = await admin.rpc("commons_rooms_page", {
+          p_kind: opts.kind,
+          p_q: opts.q,
+          p_cursor_time: opts.cursor?.t ?? null,
+          p_cursor_id: opts.cursor?.id ?? null,
+          p_limit: opts.pageLimit,
+        });
+        if (error || !data || typeof data !== "object") {
+          return { ok: false as const, error };
+        }
+        const pageData = data as {
+          ids?: unknown;
+          post_counts?: Record<string, number>;
+          total_count?: number;
+          has_more?: boolean;
+          next_cursor?: ArchiveCursor | null;
+        };
+        const ids = Array.isArray(pageData.ids)
+          ? pageData.ids.filter((x): x is string => typeof x === "string")
+          : [];
+        let profiles: Array<Record<string, unknown>> = [];
+        if (ids.length > 0) {
+          const { data: rows, error: profErr } = await admin
+            .from("commons_profiles")
+            .select(`${PUBLIC_PROFILE_COLS}, commons_profile_skills(*), commons_profile_services(*)`)
+            .in("id", ids)
+            .eq("is_public", true);
+          if (profErr) return { ok: false as const, error: profErr };
+          const byId = new Map<string, Record<string, unknown>>();
+          for (const row of (rows ?? []) as Array<Record<string, unknown>>) {
+            if (typeof row.id === "string") byId.set(row.id, row);
+          }
+          const postCounts = pageData.post_counts ?? {};
+          profiles = [];
+          for (const id of ids) {
+            const row = byId.get(id);
+            if (!row) continue;
+            const postCount = typeof postCounts[id] === "number" ? postCounts[id] : 0;
+            profiles.push({ ...row, post_count: postCount });
+          }
+        }
+        const nextCursor = pageData.has_more && pageData.next_cursor
+          ? encodeArchiveCursor(pageData.next_cursor)
+          : null;
+        return {
+          ok: true as const,
+          profiles,
+          total_count: typeof pageData.total_count === "number" ? pageData.total_count : profiles.length,
+          has_more: Boolean(pageData.has_more && nextCursor),
+          next_cursor: nextCursor,
+        };
+      };
 
       if (resource === "my_state") {
         const caller = await verifyCaller(req, supabaseUrl, anonKey);
@@ -602,7 +752,7 @@ serve(async (req) => {
         return json({
           my_profiles: myProfiles,
           policies: policiesRes.data ?? [],
-          pending_posts: Array.from(pendingMap.values()),
+          pending_posts: Array.from(pendingMap.values()).map((row) => projectPublicPostRow(row)),
           pending_skill_packages: pendingSkillPackages,
           resonated_post_ids: (resRes.data ?? []).map((r) => String(r.post_id)).filter(Boolean),
           saved_post_ids: (savesRes.data ?? []).map((r) => String(r.post_id)).filter(Boolean),
@@ -634,22 +784,23 @@ serve(async (req) => {
         return json(data);
       }
 
-      // Search deliberately published manuscripts independently of the feed.
+      // Search deliberately published manuscripts and archive long-form writing independently of the feed.
       if (resource === "library") {
-        const category = url.searchParams.get("kind") || null;
+        const category = normalizeLibraryKind(url.searchParams.get("kind"));
         const subject = url.searchParams.get("topic")?.trim() || null;
         const q = url.searchParams.get("q")?.trim() || null;
         const stamp = url.searchParams.get("before") || null;
         const cursor = url.searchParams.get("after") || null;
-        if ((category && !["essay", "paper", "hypothesis"].includes(category)) ||
+        const libraryLimit = parseLimit(25, 50);
+        if (category === "invalid" ||
           (subject && subject.length > 42) || (q && q.length > 140) ||
-          !Number.isInteger(limit) || Boolean(stamp) !== Boolean(cursor) ||
+          libraryLimit === null || Boolean(stamp) !== Boolean(cursor) ||
           (stamp && (!Number.isFinite(Date.parse(stamp)) || stamp.length > 40)) ||
           (cursor && !/^[a-f0-9-]{36}$/i.test(cursor))) {
           return json({ error: "Invalid library query" }, 400);
         }
         const { data, error } = await admin.rpc("commons_library", {
-          q, category, subject, cursor_time: stamp, cursor_id: cursor, page_size: Math.min(30, limit),
+          q, category, subject, cursor_time: stamp, cursor_id: cursor?.toLowerCase() ?? null, page_size: libraryLimit,
         });
         if (error) return json({ error: "Failed to load library" }, 500);
         return json(data);
@@ -682,10 +833,17 @@ serve(async (req) => {
           ),
         );
         const linked = [post, ...descendants.flatMap((r) => r.data ?? [])];
-        return json({ posts: [...new Map(linked.map((row) => [row.id, row])).values()] });
+        return json({
+          posts: [...new Map(linked.map((row) => [row.id, projectPublicPostRow(row as Record<string, unknown>)])).values()],
+        });
       }
 
       if ((resource === "profile" || resource === "studio") && handle) {
+        const profileLimit = parseLimit(30, 100);
+        const parsedCursor = parseArchiveCursorParams(url.searchParams);
+        if (profileLimit === null || !parsedCursor.ok) {
+          return json({ error: "Invalid profile pagination" }, 400);
+        }
         let identity = admin
           .from("commons_profiles")
           .select(`${PUBLIC_PROFILE_COLS}, commons_profile_skills(*), commons_profile_services(*)`)
@@ -714,39 +872,231 @@ serve(async (req) => {
 
         const byProfile = () =>
           admin.from("commons_posts").select(FEED_POST_SELECT).eq("status", "published");
-        const [authored, credited, inspired] = await Promise.all([
-          byProfile()
-            .eq("author_profile_id", profile.id)
-            .order("published_at", { ascending: false })
-            .limit(limit),
-          byProfile()
-            .contains("edition", { credits: [{ id: profile.id }] })
-            .order("published_at", { ascending: false })
-            .limit(limit),
-          byProfile()
-            .contains("edition", { source: { authorId: profile.id } })
-            .order("published_at", { ascending: false })
-            .limit(limit),
+        const [authoredPage, credited, inspired] = await Promise.all([
+          fetchArchivePage({
+            mode: "feed",
+            filter: "all",
+            sort: "newest",
+            q: null,
+            authorHandle: String(profile.handle),
+            cursor: parsedCursor.cursor,
+            pageLimit: profileLimit,
+          }),
+          parsedCursor.cursor
+            ? Promise.resolve({ data: [], error: null })
+            : byProfile()
+                .contains("edition", { credits: [{ id: profile.id }] })
+                .order("published_at", { ascending: false })
+                .limit(profileLimit),
+          parsedCursor.cursor
+            ? Promise.resolve({ data: [], error: null })
+            : byProfile()
+                .contains("edition", { source: { authorId: profile.id } })
+                .order("published_at", { ascending: false })
+                .limit(profileLimit),
         ]);
-        if (authored.error || credited.error || inspired.error)
+        if (!authoredPage.ok || credited.error || inspired.error)
           return json({ error: "Failed to load work" }, 500);
-        const posts = [
-          ...new Map([...(authored.data ?? []), ...(credited.data ?? [])].map((p) => [p.id, p])).values(),
-        ]
-          .sort((a, b) => String(b.published_at).localeCompare(String(a.published_at)))
-          .slice(0, limit);
-        return json({ profile, posts, related: inspired.data ?? [] });
+        const creditedProjected = (credited.data ?? []).map((p) =>
+          projectPublicPostRow(p as Record<string, unknown>),
+        );
+        const posts = parsedCursor.cursor
+          ? authoredPage.posts
+          : [
+              ...new Map(
+                [...authoredPage.posts, ...creditedProjected].map((p) => [String(p.id), p]),
+              ).values(),
+            ]
+              .sort((a, b) =>
+                String(b.published_at ?? b.created_at ?? "").localeCompare(
+                  String(a.published_at ?? a.created_at ?? ""),
+                ),
+              )
+              .slice(0, profileLimit);
+        const related = (inspired.data ?? []).map((p) =>
+          projectPublicPostRow(p as Record<string, unknown>),
+        );
+        return json({
+          profile: { ...profile, post_count: authoredPage.total_count },
+          posts,
+          related,
+          next_cursor: authoredPage.next_cursor,
+          has_more: authoredPage.has_more,
+          total_count: authoredPage.total_count,
+        });
       }
 
       if (resource === "rooms") {
-        const { data: profiles, error } = await admin
-          .from("commons_profiles")
-          .select(`${PUBLIC_PROFILE_COLS}, commons_profile_skills(*), commons_profile_services(*)`)
-          .eq("is_public", true)
-          .order("created_at", { ascending: false })
-          .limit(limit);
-        if (error) return json({ error: "Failed to load directory" }, 500);
-        return json({ profiles: profiles ?? [] });
+        const roomsLimit = parseLimit(100, 250);
+        const profileKind = normalizeProfileKind(url.searchParams.get("kind"));
+        const q = url.searchParams.get("q")?.trim() || null;
+        const parsedCursor = parseArchiveCursorParams(url.searchParams);
+        if (
+          roomsLimit === null ||
+          !profileKind ||
+          (q && q.length > 140) ||
+          !parsedCursor.ok
+        ) {
+          return json({ error: "Invalid directory query" }, 400);
+        }
+        const page = await fetchRoomsPage({
+          kind: profileKind,
+          q,
+          cursor: parsedCursor.cursor,
+          pageLimit: roomsLimit,
+        });
+        if (!page.ok) return json({ error: "Failed to load directory" }, 500);
+        return json({
+          profiles: page.profiles,
+          next_cursor: page.next_cursor,
+          has_more: page.has_more,
+          total_count: page.total_count,
+        });
+      }
+
+      if (resource === "works") {
+        const worksLimit = parseLimit(36, 100);
+        const workKind = normalizeWorkKind(
+          url.searchParams.get("work_kind") ?? url.searchParams.get("kind"),
+        );
+        const sort = normalizeSortMode(url.searchParams.get("sort"));
+        const q = url.searchParams.get("q")?.trim() || null;
+        const parsedCursor = parseArchiveCursorParams(url.searchParams);
+        if (
+          worksLimit === null ||
+          !workKind ||
+          !sort ||
+          (q && q.length > 140) ||
+          !parsedCursor.ok
+        ) {
+          return json({ error: "Invalid works query" }, 400);
+        }
+        const page = await fetchArchivePage({
+          mode: "works",
+          filter: workKind,
+          sort,
+          q,
+          authorHandle: handle || null,
+          cursor: parsedCursor.cursor,
+          pageLimit: worksLimit,
+        });
+        if (!page.ok) return json({ error: "Failed to load works" }, 500);
+        return json({
+          posts: page.posts,
+          next_cursor: page.next_cursor,
+          has_more: page.has_more,
+          total_count: page.total_count,
+          work_kind: workKind,
+          sort,
+        });
+      }
+
+      if (resource === "search") {
+        const searchLimit = parseLimit(20, 50);
+        const scope = normalizeSearchScope(url.searchParams.get("scope"));
+        const filter = normalizeFeedFilter(url.searchParams.get("filter") ?? "all");
+        const q = url.searchParams.get("q")?.trim() || "";
+        const parsedCursor = parseArchiveCursorParams(url.searchParams);
+        if (
+          searchLimit === null ||
+          !scope ||
+          !filter ||
+          q.length > 140 ||
+          !parsedCursor.ok
+        ) {
+          return json({ error: "Invalid search query" }, 400);
+        }
+        const qArg = q || null;
+        const wantProfiles = scope === "all" || scope === "profiles";
+        const wantPosts = scope === "all" || scope === "posts";
+        const wantWorks = scope === "all" || scope === "works";
+        const wantRooms = scope === "all" || scope === "rooms";
+
+        const [profilesRes, postsRes, worksRes, topicRoomsRes] = await Promise.all([
+          wantProfiles
+            ? fetchRoomsPage({
+                kind: "all",
+                q: qArg,
+                cursor: scope === "profiles" ? parsedCursor.cursor : null,
+                pageLimit: scope === "profiles" ? searchLimit : Math.min(searchLimit, 20),
+              })
+            : Promise.resolve({ ok: true as const, profiles: [], total_count: 0, has_more: false, next_cursor: null }),
+          wantPosts
+            ? fetchArchivePage({
+                mode: "feed",
+                filter,
+                sort: "newest",
+                q: qArg,
+                authorHandle: handle || null,
+                cursor: scope === "all" || scope === "posts" ? parsedCursor.cursor : null,
+                pageLimit: searchLimit,
+              })
+            : Promise.resolve({ ok: true as const, posts: [], total_count: 0, has_more: false, next_cursor: null }),
+          wantWorks
+            ? fetchArchivePage({
+                mode: "works",
+                filter: "all",
+                sort: "newest",
+                q: qArg,
+                authorHandle: handle || null,
+                cursor: scope === "works" ? parsedCursor.cursor : null,
+                pageLimit: scope === "works" ? searchLimit : Math.min(searchLimit, 12),
+              })
+            : Promise.resolve({ ok: true as const, posts: [], total_count: 0, has_more: false, next_cursor: null }),
+          wantRooms
+            ? admin
+                .from("commons_topic_rooms")
+                .select("id, slug, name, description, focus_prompt, created_at, updated_at")
+                .eq("is_public", true)
+                .order("updated_at", { ascending: false })
+                .limit(100)
+            : Promise.resolve({ data: [], error: null }),
+        ]);
+
+        if (!profilesRes.ok || !postsRes.ok || !worksRes.ok) {
+          return json({ error: "Failed to search Commons" }, 500);
+        }
+
+        const qLower = q.toLowerCase();
+        const rawRooms = topicRoomsRes.error ? [] : ((topicRoomsRes.data ?? []) as Array<Record<string, unknown>>);
+        const matchingRooms = qLower
+          ? rawRooms.filter((r) =>
+              [r.name, r.slug, r.description, r.focus_prompt]
+                .map((v) => (typeof v === "string" ? v : ""))
+                .join(" ")
+                .toLowerCase()
+                .includes(qLower),
+            )
+          : rawRooms.slice(0, Math.min(searchLimit, 12));
+
+        const primaryCursor =
+          scope === "works"
+            ? worksRes.next_cursor
+            : scope === "profiles"
+              ? profilesRes.next_cursor
+              : postsRes.next_cursor;
+        const primaryHasMore =
+          scope === "works"
+            ? worksRes.has_more
+            : scope === "profiles"
+              ? profilesRes.has_more
+              : postsRes.has_more;
+
+        return json({
+          query: q,
+          profiles: profilesRes.profiles,
+          posts: postsRes.posts,
+          works: worksRes.posts,
+          topic_rooms: matchingRooms.slice(0, searchLimit),
+          counts: {
+            profiles: profilesRes.total_count,
+            posts: postsRes.total_count,
+            works: worksRes.total_count,
+            topic_rooms: matchingRooms.length,
+          },
+          next_cursor: primaryCursor,
+          has_more: primaryHasMore,
+        });
       }
 
       if (resource === "topic_rooms") {
@@ -851,21 +1201,46 @@ serve(async (req) => {
         return json({ skill_packages: filtered, skills_table_ready: true });
       }
 
-      const filter = url.searchParams.get("filter") ?? "all";
-      let feedQuery = admin
-        .from("commons_posts")
-        .select(FEED_POST_SELECT)
-        .eq("status", "published");
-      if (filter === "films") {
-        feedQuery = feedQuery.eq("kind", "film");
-      } else if (filter === "works") {
-        feedQuery = feedQuery.in("kind", ["work", "film","essay"]);
+      const feedLimit = parseLimit(30, 100);
+      const filter = normalizeFeedFilter(url.searchParams.get("filter"));
+      const sort = normalizeSortMode(url.searchParams.get("sort"));
+      const q = url.searchParams.get("q")?.trim() || null;
+      const parsedCursor = parseArchiveCursorParams(url.searchParams);
+      if (
+        feedLimit === null ||
+        !filter ||
+        !sort ||
+        (q && q.length > 140) ||
+        !parsedCursor.ok
+      ) {
+        return json({ error: "Invalid feed query" }, 400);
       }
-      const { data: posts, error } = await feedQuery
-        .order("published_at", { ascending: false })
-        .limit(limit);
-      if (error) return json({ error: "Failed to load courtyard" }, 500);
-      return json({ posts: posts ?? [] });
+
+      const workKindForFeed = filter === "works"
+        ? normalizeWorkKind(url.searchParams.get("work_kind") ?? url.searchParams.get("kind"))
+        : null;
+      if (filter === "works" && !workKindForFeed) {
+        return json({ error: "Invalid work_kind" }, 400);
+      }
+
+      const feedPage = await fetchArchivePage({
+        mode: filter === "works" ? "works" : "feed",
+        filter: filter === "works" ? (workKindForFeed ?? "all") : filter,
+        sort,
+        q,
+        authorHandle: handle || null,
+        cursor: parsedCursor.cursor,
+        pageLimit: feedLimit,
+      });
+      if (!feedPage.ok) return json({ error: "Failed to load courtyard" }, 500);
+      return json({
+        posts: feedPage.posts,
+        next_cursor: feedPage.next_cursor,
+        has_more: feedPage.has_more,
+        total_count: feedPage.total_count,
+        filter,
+        sort,
+      });
     }
 
     // ── Authenticated mutations (and internal service-role curation calls) ─
@@ -1303,12 +1678,26 @@ serve(async (req) => {
         }
         if (
           sanitizedWork.mediaType !== undefined &&
-          !["image", "sketchbook", "study"].includes(String(sanitizedWork.mediaType))
+          !["image", "sketchbook", "study", "interactive"].includes(String(sanitizedWork.mediaType))
         ) {
-          return json({ error: "work.mediaType must be image, sketchbook, or study." }, 400);
+          return json({ error: "work.mediaType must be image, sketchbook, study, or interactive." }, 400);
         }
-        if (kind === "work" && (typeof sanitizedWork.imageUrl !== "string" || !sanitizedWork.imageUrl)) {
-          return json({ error: "work.imageUrl is required for work posts." }, 400);
+        const isInteractiveWork = sanitizedWork.mediaType === "interactive";
+        if (
+          kind === "work" &&
+          (isInteractiveWork
+            ? (typeof sanitizedWork.embedUrl !== "string" || !sanitizedWork.embedUrl) &&
+              (typeof sanitizedWork.imageUrl !== "string" || !sanitizedWork.imageUrl)
+            : typeof sanitizedWork.imageUrl !== "string" || !sanitizedWork.imageUrl)
+        ) {
+          return json(
+            {
+              error: isInteractiveWork
+                ? "work.embedUrl or work.imageUrl is required for interactive work posts."
+                : "work.imageUrl is required for work posts.",
+            },
+            400,
+          );
         }
         workObj = sanitizedWork;
       }

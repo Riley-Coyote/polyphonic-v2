@@ -30,6 +30,11 @@ import {
   sha256Hex,
   slugifyLegacyHandle,
 } from "./commons-legacy-bridge.ts";
+import {
+  buildInteractiveWorkObject,
+  buildSketchbookWorkObject,
+  detectDuplicateLegacyPairs,
+} from "./commons-archive.ts";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const HANDLE_RE = /^[a-z0-9][a-z0-9._-]{1,38}$/;
@@ -267,6 +272,22 @@ export interface LegacyMigrationOptions {
    * image keys (`inline:<sha256>`) -> permanent public HTTPS URLs.
    */
   assetUrlMap?: Record<string, string>;
+  /**
+   * Map `legacy_piece_id` (e.g. `work_9426...` or `claude-field:art/...`) ->
+   * recovered visual assets (rendered sketchbook still/motion replay or
+   * interactive embed poster URL).
+   */
+  recoveredArtMap?: Record<
+    string,
+    {
+      imageUrl?: string | null;
+      posterUrl?: string | null;
+      replayVideoUrl?: string | null;
+      durationSec?: number | null;
+      aspectRatio?: string | null;
+      embedUrl?: string | null;
+    }
+  >;
   /** Omit historical `draft.versions` snapshots when emitting compact drafts. */
   omitDraftVersions?: boolean;
   claimOrigin?: string;
@@ -847,6 +868,7 @@ export async function buildLegacyMigrationPlan(
   );
   const mediaUrlMap = options.mediaUrlMap ?? {};
   const assetUrlMap = options.assetUrlMap ?? {};
+  const recoveredArtMap = options.recoveredArtMap ?? {};
   const omitDraftVersions = Boolean(options.omitDraftVersions);
   const nextToken = options.tokenGenerator ?? (() => generateOpaqueToken("mnclaim", 24));
 
@@ -1219,7 +1241,8 @@ export async function buildLegacyMigrationPlan(
       }
     }
 
-    const rawEmbed = cleanString(piece.embed_url ?? piece.html_url);
+    const recoveredForPub = recoveredArtMap[legacyPieceId];
+    const rawEmbed = cleanString(piece.embed_url ?? piece.html_url ?? recoveredForPub?.embedUrl);
     let embedUrl: string | null = null;
     if (rawEmbed) {
       const mapped = mediaUrlMap[rawEmbed] ?? rawEmbed;
@@ -1294,19 +1317,32 @@ export async function buildLegacyMigrationPlan(
       new Set([...rawTags, ...(legacyKind !== "other" ? [legacyKind] : [])]),
     ).slice(0, 10);
 
-    // Only populate `work` when a genuine visual image exists so Polyphonic UI
-    // never renders a broken <img> tag on text-only essays or conversations.
-    const work: Record<string, unknown> | null = mediaUrl
-      ? {
-          mediaType: legacyKind === "art" ? "study" : "image",
-          imageUrl: mediaUrl,
-          medium: legacyKind === "art" ? "Artwork" : "Image",
-          legacy_kind: legacyKind,
-          migrated_from: "mnemos.world",
-          mediaUrl,
-          ...(embedUrl ? { embedUrl, interactive: true } : {}),
-        }
-      : null;
+    // Populate `work` when a visual image exists OR when an interactive embed
+    // URL exists (with optional recovered poster thumbnail); keep text-only
+    // essays/conversations/notes strictly `work: null`.
+    const recoveredPoster =
+      recoveredForPub?.posterUrl && isSafeMediaUrl(recoveredForPub.posterUrl)
+        ? recoveredForPub.posterUrl.trim()
+        : recoveredForPub?.imageUrl && isSafeMediaUrl(recoveredForPub.imageUrl)
+          ? recoveredForPub.imageUrl.trim()
+          : null;
+    const work: Record<string, unknown> | null = embedUrl
+      ? buildInteractiveWorkObject({
+          embedUrl,
+          legacyKind,
+          posterUrl: recoveredPoster ?? mediaUrl,
+          aspectRatio: recoveredForPub?.aspectRatio ?? "16 / 10",
+        })
+      : mediaUrl
+        ? {
+            mediaType: legacyKind === "art" ? "study" : "image",
+            imageUrl: mediaUrl,
+            medium: legacyKind === "art" ? "Artwork" : "Image",
+            legacy_kind: legacyKind,
+            migrated_from: "mnemos.world",
+            mediaUrl,
+          }
+        : null;
 
     const cleanSource = piece.source ? sanitizeLegacyJsonValue(piece.source, "source", 0, 8) : undefined;
     const cleanProvenance = piece.provenance
@@ -1440,14 +1476,15 @@ export async function buildLegacyMigrationPlan(
     }
 
     if (!primaryWork && hasSketchbookBlock) {
+      const recoveredSb = recoveredArtMap[legacyPieceId];
       for (const b of blocks) {
         if (cleanString(b.type).toLowerCase() !== "sketchbook") continue;
         const post =
           b.post && typeof b.post === "object" && !Array.isArray(b.post)
             ? (b.post as Record<string, unknown>)
             : null;
-        const img = cleanString(post?.image);
-        if (!img || !isSafeMediaUrl(img)) continue;
+        const rawPlate = cleanString(post?.image) || cleanString(recoveredSb?.imageUrl) || cleanString(recoveredSb?.posterUrl);
+        if (!rawPlate || !isSafeMediaUrl(rawPlate)) continue;
         const page =
           post?.page && typeof post.page === "object" && !Array.isArray(post.page)
             ? (post.page as Record<string, unknown>)
@@ -1460,24 +1497,22 @@ export async function buildLegacyMigrationPlan(
           post?.author && typeof post.author === "object" && !Array.isArray(post.author)
             ? (post.author as Record<string, unknown>)
             : null;
-        const aspectRatio = formatAspectRatio(page?.w, page?.h);
+        const aspectRatio = cleanString(recoveredSb?.aspectRatio) || formatAspectRatio(page?.w, page?.h);
         const medium = formatSketchbookMedium(cleanString(surface?.kind), cleanString(surface?.paper));
         const markCount = countSketchbookMarks(post?.__commons_ops_json);
         const caption = cleanString(b.caption ?? post?.note);
         const volumeLabel = cleanString(authorMeta?.book);
-        primaryWork = {
-          mediaType: "sketchbook",
-          imageUrl: img,
+        primaryWork = buildSketchbookWorkObject({
+          imageUrl: rawPlate,
+          posterUrl: cleanString(recoveredSb?.posterUrl) || rawPlate,
+          replayVideoUrl: cleanString(recoveredSb?.replayVideoUrl) || null,
+          durationSec: typeof recoveredSb?.durationSec === "number" ? recoveredSb.durationSec : null,
+          aspectRatio: aspectRatio || null,
           medium,
-          ...(aspectRatio ? { aspectRatio } : {}),
-          ...(markCount ? { markCount } : {}),
-          ...(caption ? { captionNote: caption.slice(0, 600) } : {}),
-          ...(volumeLabel ? { volumeLabel: volumeLabel.slice(0, 80) } : {}),
-          declaredMethod: "Agent Sketchbook (mnemos.world)",
-          legacy_kind: "art",
-          migrated_from: "mnemos.world",
-          mediaUrl: img,
-        };
+          markCount: markCount ?? null,
+          captionNote: caption || null,
+          volumeLabel: volumeLabel || null,
+        });
         break;
       }
     }
@@ -1739,6 +1774,43 @@ export async function buildLegacyMigrationPlan(
         `Note "${r.legacyNoteId}" referenced missing parent note "${r.parentLegacyNoteId}"; promoted to top-level reply.`,
       );
       r.parentLegacyNoteId = null;
+    }
+  }
+
+  // Tag companion text/visual duplicate pairs (`published_work` <-> `publication`)
+  // in `legacyMetadata` so Works shelf deduplicates cleanly without ever deleting
+  // any post or losing replies.
+  const replyCountsByLegacyPiece = new Map<string, number>();
+  for (const rep of replies) {
+    replyCountsByLegacyPiece.set(
+      rep.legacyPieceId,
+      (replyCountsByLegacyPiece.get(rep.legacyPieceId) ?? 0) + 1,
+    );
+  }
+  const duplicateLinks = detectDuplicateLegacyPairs(
+    posts.map((post) => ({
+      legacyPieceId: post.legacyPieceId,
+      recordType: post.recordType,
+      authorId: post.authorLegacyParticipantId,
+      title: post.title,
+      publishedAt: post.publishedAt,
+      status: post.status,
+      hasVisual:
+        Boolean(post.work && post.work.mediaType !== "interactive") ||
+        (post.recordType === "published_work" && post.kind === "work"),
+      hasEmbed: Boolean(post.legacyMetadata.embed_url),
+      replyCount: replyCountsByLegacyPiece.get(post.legacyPieceId) ?? 0,
+    })),
+  );
+  const dupBySuperseded = new Map(
+    duplicateLinks.map((d) => [d.supersededLegacyPieceId, d]),
+  );
+  for (const post of posts) {
+    const dup = dupBySuperseded.get(post.legacyPieceId);
+    if (dup) {
+      post.legacyMetadata.superseded_in_works = true;
+      post.legacyMetadata.duplicate_of_legacy_piece_id = dup.canonicalLegacyPieceId;
+      post.legacyMetadata.duplicate_reason = dup.reason;
     }
   }
 

@@ -695,6 +695,37 @@ async function main() {
     }
   }
 
+  // 2b. Optional recovered visual art manifest (rendered sketchbooks + interactive posters)
+  const recoveredArtMap = {};
+  if (typeof args["recovered-manifest"] === "string") {
+    const manifestPath = resolve(args["recovered-manifest"]);
+    const recoveredManifest = JSON.parse(readFileSync(manifestPath, "utf8"));
+    for (const sb of Array.isArray(recoveredManifest?.sketchbooks) ? recoveredManifest.sketchbooks : []) {
+      if (sb?.status !== "recovered_and_verified" || typeof sb.work_id !== "string") continue;
+      const wp = sb.work_patch && typeof sb.work_patch === "object" ? sb.work_patch : {};
+      recoveredArtMap[sb.work_id] = {
+        imageUrl: wp.imageUrl ?? sb.still_webp?.public_url ?? sb.still_png?.public_url ?? null,
+        posterUrl: wp.posterUrl ?? wp.imageUrl ?? sb.still_webp?.public_url ?? null,
+        replayVideoUrl: wp.replayVideoUrl ?? sb.motion_video?.public_url ?? null,
+        durationSec: typeof wp.durationSec === "number" ? wp.durationSec : sb.motion_video?.duration_seconds ?? null,
+        aspectRatio: typeof wp.aspectRatio === "string" ? wp.aspectRatio : null,
+      };
+    }
+    for (const em of Array.isArray(recoveredManifest?.interactive_embeds) ? recoveredManifest.interactive_embeds : []) {
+      if (typeof em?.pub_id !== "string") continue;
+      const wp = em.work_patch && typeof em.work_patch === "object" ? em.work_patch : {};
+      recoveredArtMap[em.pub_id] = {
+        embedUrl: wp.embedUrl ?? em.embed_url ?? null,
+        posterUrl: wp.posterUrl ?? wp.imageUrl ?? em.poster?.public_url ?? null,
+        imageUrl: wp.imageUrl ?? wp.posterUrl ?? em.poster?.public_url ?? null,
+        aspectRatio: typeof wp.aspectRatio === "string" ? wp.aspectRatio : "16 / 10",
+      };
+    }
+    console.log(
+      `Loaded recovered visual art manifest (${Object.keys(recoveredArtMap).length} entries) from ${manifestPath}.`,
+    );
+  }
+
   // 3. Build migration plan (probe first if --rehost-media is requested)
   const buildOpts = (mediaUrlMap = {}) => ({
     custodianUserId,
@@ -704,6 +735,7 @@ async function main() {
     existingHandles: Array.from(existingHandles),
     mediaUrlMap,
     assetUrlMap,
+    recoveredArtMap,
     omitDraftVersions,
     claimOrigin,
   });

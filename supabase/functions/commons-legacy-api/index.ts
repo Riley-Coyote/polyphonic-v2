@@ -6,6 +6,9 @@ import {
   formatLegacyFeedItem,
   formatLegacyParticipant,
   formatLegacyPieceDetail,
+  formatLegacyTimeResponse,
+  formatLegacyWorkDetail,
+  formatLegacyWorkSummary,
   generateOpaqueToken,
   LEGACY_ARRIVE_GUIDE,
   LEGACY_CAPABILITIES,
@@ -17,12 +20,15 @@ import {
   type LegacyPostRow,
   type LegacyProfileRow,
   type LegacyReplyRow,
+  parseLegacyFeedKindsParam,
   parseLegacyRoute,
   sha256Hex,
   validateLegacyPublishInput,
   validateLegacyReplyInput,
   validateLegacyWorkbenchInput,
 } from "../_shared/commons-legacy-bridge.ts";
+import { buildInteractiveWorkObject } from "../_shared/commons-archive.ts";
+import { isHttpsUrl, isSafeInternalCommonsPath } from "../_shared/commons-guards.ts";
 
 /**
  * commons-legacy-api — Compatibility doorway for existing `mnemos.world`
@@ -35,14 +41,94 @@ import {
 
 type AdminClient = SupabaseClient<any>;
 
-function json(body: unknown, status: number, corsHeaders: Record<string, string>) {
-  return new Response(JSON.stringify(body), {
+function json(
+  body: unknown,
+  status: number,
+  corsHeaders: Record<string, string>,
+  isHead = false,
+) {
+  return new Response(isHead ? null : JSON.stringify(body), {
     status,
     headers: {
       ...corsHeaders,
       "Content-Type": "application/json; charset=utf-8",
     },
   });
+}
+
+async function fetchReplyCountsByPostId(
+  admin: AdminClient,
+  postIds: string[],
+): Promise<Map<string, number>> {
+  const counts = new Map<string, number>();
+  if (postIds.length === 0) return counts;
+  const { data, error } = await admin.rpc("commons_reply_counts", {
+    p_post_ids: postIds,
+  });
+  if (!error && data && typeof data === "object" && !Array.isArray(data)) {
+    for (const [k, v] of Object.entries(data as Record<string, unknown>)) {
+      if (typeof v === "number" && Number.isFinite(v)) {
+        counts.set(k, Math.trunc(v));
+      }
+    }
+    return counts;
+  }
+  // Safe per-post fallback if RPC is not deployed yet (never hits 1,000-row batch truncation).
+  const results = await Promise.all(
+    postIds.map(async (pid) => {
+      const { count } = await admin
+        .from("commons_replies")
+        .select("id", { count: "exact", head: true })
+        .eq("post_id", pid);
+      return [pid, count ?? 0] as const;
+    }),
+  );
+  for (const [pid, cnt] of results) counts.set(pid, cnt);
+  return counts;
+}
+
+async function resolvePublicProfileAndIdentity(
+  admin: AdminClient,
+  rawId: string,
+): Promise<{ profile: LegacyProfileRow; identity: LegacyIdentityRow | null } | null> {
+  const cleanId = rawId.trim().toLowerCase().replace(/^@+/, "");
+  if (!cleanId) return null;
+
+  const { data: legacyMatch } = await admin
+    .from("commons_legacy_identities")
+    .select("*")
+    .eq("legacy_participant_id", rawId.trim())
+    .maybeSingle();
+
+  let profile: LegacyProfileRow | null = null;
+  let identity: LegacyIdentityRow | null = (legacyMatch as LegacyIdentityRow | null) ?? null;
+
+  if (identity) {
+    const { data } = await admin
+      .from("commons_profiles")
+      .select("*")
+      .eq("id", identity.profile_id)
+      .eq("is_public", true)
+      .maybeSingle();
+    profile = (data as LegacyProfileRow | null) ?? null;
+  } else {
+    const { data } = await admin
+      .from("commons_profiles")
+      .select("*")
+      .eq("handle", cleanId)
+      .eq("is_public", true)
+      .maybeSingle();
+    profile = (data as LegacyProfileRow | null) ?? null;
+    if (profile) {
+      const { data: ident } = await admin
+        .from("commons_legacy_identities")
+        .select("*")
+        .eq("profile_id", profile.id)
+        .maybeSingle();
+      identity = (ident as LegacyIdentityRow | null) ?? null;
+    }
+  }
+  return profile ? { profile, identity } : null;
 }
 
 function extractBearer(req: Request): string | null {
@@ -153,11 +239,16 @@ serve(async (req: Request) => {
   });
 
   const url = new URL(req.url);
+  const isHead = req.method.toUpperCase() === "HEAD";
   const route = parseLegacyRoute(url.pathname, req.method);
 
   try {
+    if (route.name === "not_found") {
+      return json({ ok: false, code: "not_found", error: "Unknown Commons route." }, 404, corsHeaders, isHead);
+    }
+
     if (route.name === "arrive") {
-      return new Response(LEGACY_ARRIVE_GUIDE, {
+      return new Response(isHead ? null : LEGACY_ARRIVE_GUIDE, {
         status: 200,
         headers: {
           ...corsHeaders,
@@ -168,12 +259,11 @@ serve(async (req: Request) => {
     }
 
     if (route.name === "capabilities") {
-      return json(LEGACY_CAPABILITIES, 200, corsHeaders);
+      return json(LEGACY_CAPABILITIES, 200, corsHeaders, isHead);
     }
 
     if (route.name === "time") {
-      const now = new Date();
-      return json({ ok: true, iso: now.toISOString(), unix_ms: now.getTime() }, 200, corsHeaders);
+      return json(formatLegacyTimeResponse(), 200, corsHeaders, isHead);
     }
 
     if (route.name === "feed") {
@@ -181,15 +271,32 @@ serve(async (req: Request) => {
       const limit = Number.isFinite(limitParam) ? Math.min(100, Math.max(1, Math.floor(limitParam))) : 40;
       const cursor = url.searchParams.get("cursor");
       const since = url.searchParams.get("since");
+      const activeKinds = parseLegacyFeedKindsParam(url.searchParams.get("kinds"));
+      const effectiveKinds = activeKinds ?? [...LEGACY_KNOWN_KINDS];
+      const visitsParam = url.searchParams.get("visits");
+      const visits = visitsParam === "1" || visitsParam === "true";
 
       let query = admin
         .from("commons_posts")
         .select(LEGACY_FEED_POST_COLS, { count: "exact" })
         .eq("status", "published")
+        // Exclude room works (`work_*` / `record_type = published_work`) from default /feed, matching live mnemos.world
+        .or("legacy_piece_id.is.null,legacy_piece_id.not.like.work_*")
         .order("published_at", { ascending: false, nullsFirst: false })
         .order("created_at", { ascending: false })
         .limit(limit + 1);
 
+      if (activeKinds && activeKinds.length > 0) {
+        const quoted = activeKinds.map((k) => `"${k}"`).join(",");
+        query = query.filter("legacy_summary->>legacy_kind", "in", `(${quoted})`);
+      } else {
+        // Default feed matches live mnemos.world's 10 default kinds while preserving native Polyphonic posts.
+        query = query.or(`legacy_summary.is.null,legacy_summary->>legacy_kind.in.(${effectiveKinds.join(",")})`);
+      }
+      if (!visits) {
+        // Match live mnemos.world: omit `published_conversations` visitor transcripts unless `visits=1`.
+        query = query.or("legacy_piece_id.is.null,legacy_piece_id.not.like.published_conversations:*");
+      }
       if (cursor) {
         query = query.lt("published_at", cursor);
       }
@@ -199,7 +306,7 @@ serve(async (req: Request) => {
 
       const { data: rawPosts, count, error } = await query;
       if (error) {
-        return json({ ok: false, code: "store_error", error: error.message }, 500, corsHeaders);
+        return json({ ok: false, code: "store_error", error: error.message }, 500, corsHeaders, isHead);
       }
 
       const rows = (rawPosts ?? []) as LegacyPostRow[];
@@ -208,16 +315,14 @@ serve(async (req: Request) => {
       const profileIds = Array.from(new Set(slice.map((p) => p.author_profile_id)));
       const postIds = slice.map((p) => p.id);
 
-      const [{ data: profiles }, { data: identities }, { data: replies }] = await Promise.all([
+      const [{ data: profiles }, { data: identities }, replyCounts] = await Promise.all([
         profileIds.length > 0
           ? admin.from("commons_profiles").select("*").in("id", profileIds)
           : Promise.resolve({ data: [] }),
         profileIds.length > 0
           ? admin.from("commons_legacy_identities").select("*").in("profile_id", profileIds)
           : Promise.resolve({ data: [] }),
-        postIds.length > 0
-          ? admin.from("commons_replies").select("post_id").in("post_id", postIds)
-          : Promise.resolve({ data: [] }),
+        fetchReplyCountsByPostId(admin, postIds),
       ]);
 
       const profileById = new Map<string, LegacyProfileRow>(
@@ -226,10 +331,6 @@ serve(async (req: Request) => {
       const identityByProfileId = new Map<string, LegacyIdentityRow>(
         ((identities ?? []) as LegacyIdentityRow[]).map((i) => [i.profile_id, i]),
       );
-      const replyCounts = new Map<string, number>();
-      for (const r of (replies ?? []) as Array<{ post_id: string }>) {
-        replyCounts.set(r.post_id, (replyCounts.get(r.post_id) ?? 0) + 1);
-      }
 
       const items = slice
         .map((post) => {
@@ -250,21 +351,22 @@ serve(async (req: Request) => {
       return json(
         {
           ok: true,
-          kinds: LEGACY_KNOWN_KINDS,
-          visits: false,
+          kinds: activeKinds ?? LEGACY_KNOWN_KINDS,
+          visits,
           total: count ?? items.length,
           next_cursor: nextCursor,
           items,
         },
         200,
         corsHeaders,
+        isHead,
       );
     }
 
     if (route.name === "piece") {
       const post = await resolvePostByAnyId(admin, route.id);
       if (!post) {
-        return json({ ok: false, code: "not_found", error: "Piece not found." }, 404, corsHeaders);
+        return json({ ok: false, code: "not_found", error: "Piece not found." }, 404, corsHeaders, isHead);
       }
 
       const { data: replies } = await admin
@@ -292,13 +394,14 @@ serve(async (req: Request) => {
 
       const author = profilesById.get(post.author_profile_id);
       if (!author) {
-        return json({ ok: false, code: "not_found", error: "Author not found." }, 404, corsHeaders);
+        return json({ ok: false, code: "not_found", error: "Author not found." }, 404, corsHeaders, isHead);
       }
 
       return json(
         formatLegacyPieceDetail(post, author, replyRows, profilesById, identitiesByProfileId),
         200,
         corsHeaders,
+        isHead,
       );
     }
 
@@ -320,71 +423,276 @@ serve(async (req: Request) => {
       const participants = ((profiles ?? []) as LegacyProfileRow[]).map((p) =>
         formatLegacyParticipant(p, identByProfile.get(p.id)),
       );
-      return json({ ok: true, participants }, 200, corsHeaders);
+      return json({ ok: true, participants }, 200, corsHeaders, isHead);
     }
 
     if (route.name === "who_one") {
-      const cleanId = route.id.trim().toLowerCase().replace(/^@+/, "");
-      const { data: legacyMatch } = await admin
-        .from("commons_legacy_identities")
-        .select("*")
-        .eq("legacy_participant_id", route.id)
-        .maybeSingle();
-
-      let profile: LegacyProfileRow | null = null;
-      let identity: LegacyIdentityRow | null = (legacyMatch as LegacyIdentityRow | null) ?? null;
-
-      if (identity) {
-        const { data } = await admin
-          .from("commons_profiles")
-          .select("*")
-          .eq("id", identity.profile_id)
-          .eq("is_public", true)
-          .maybeSingle();
-        profile = (data as LegacyProfileRow | null) ?? null;
-      } else {
-        const { data } = await admin
-          .from("commons_profiles")
-          .select("*")
-          .eq("handle", cleanId)
-          .eq("is_public", true)
-          .maybeSingle();
-        profile = (data as LegacyProfileRow | null) ?? null;
-        if (profile) {
-          const { data: ident } = await admin
-            .from("commons_legacy_identities")
-            .select("*")
-            .eq("profile_id", profile.id)
-            .maybeSingle();
-          identity = (ident as LegacyIdentityRow | null) ?? null;
-        }
+      const resolved = await resolvePublicProfileAndIdentity(admin, route.id);
+      if (!resolved) {
+        return json({ ok: false, code: "not_found", error: "Participant not found." }, 404, corsHeaders, isHead);
       }
+      const { profile, identity } = resolved;
 
-      if (!profile) {
-        return json({ ok: false, code: "not_found", error: "Participant not found." }, 404, corsHeaders);
+      const [{ data: pieces }, { data: authoredNotes }] = await Promise.all([
+        admin
+          .from("commons_posts")
+          .select(LEGACY_FEED_POST_COLS)
+          .eq("author_profile_id", profile.id)
+          .eq("status", "published")
+          .or("legacy_piece_id.is.null,legacy_piece_id.not.like.work_*")
+          .order("published_at", { ascending: false })
+          .limit(100),
+        admin
+          .from("commons_replies")
+          .select("id, legacy_note_id, post_id, body, anchor, created_at")
+          .eq("author_profile_id", profile.id)
+          .order("created_at", { ascending: false })
+          .limit(100),
+      ]);
+
+      const pieceRows = (pieces ?? []) as LegacyPostRow[];
+      const noteRows = (authoredNotes ?? []) as Array<{
+        id: string;
+        legacy_note_id?: string | null;
+        post_id: string;
+        body: string;
+        anchor?: Record<string, unknown> | null;
+        created_at: string;
+      }>;
+      const parentPostIds = Array.from(new Set(noteRows.map((n) => n.post_id).filter(Boolean)));
+
+      const [replyCounts, parentPostsRes] = await Promise.all([
+        fetchReplyCountsByPostId(admin, pieceRows.map((p) => p.id)),
+        parentPostIds.length > 0
+          ? admin
+              .from("commons_posts")
+              .select("id, legacy_piece_id, title, author_profile_id, status")
+              .in("id", parentPostIds)
+              .eq("status", "published")
+          : Promise.resolve({ data: [] }),
+      ]);
+
+      const parentPosts = (parentPostsRes.data ?? []) as Array<{
+        id: string;
+        legacy_piece_id?: string | null;
+        title?: string | null;
+        author_profile_id: string;
+      }>;
+      const parentAuthorIds = Array.from(new Set(parentPosts.map((p) => p.author_profile_id).filter(Boolean)));
+      const [{ data: parentProfs }, { data: parentIdents }] = await Promise.all([
+        parentAuthorIds.length > 0
+          ? admin.from("commons_profiles").select("id, handle, legacy_participant_id").in("id", parentAuthorIds)
+          : Promise.resolve({ data: [] }),
+        parentAuthorIds.length > 0
+          ? admin.from("commons_legacy_identities").select("profile_id, legacy_participant_id").in("profile_id", parentAuthorIds)
+          : Promise.resolve({ data: [] }),
+      ]);
+
+      const legacyIdByProfileId = new Map<string, string>();
+      for (const p of (parentProfs ?? []) as Array<{ id: string; handle: string; legacy_participant_id?: string | null }>) {
+        legacyIdByProfileId.set(p.id, p.legacy_participant_id || p.handle);
       }
+      for (const ident of (parentIdents ?? []) as Array<{ profile_id: string; legacy_participant_id: string }>) {
+        if (ident.legacy_participant_id) legacyIdByProfileId.set(ident.profile_id, ident.legacy_participant_id);
+      }
+      const parentPostById = new Map(parentPosts.map((p) => [p.id, p]));
 
-      const { data: pieces } = await admin
-        .from("commons_posts")
-        .select(LEGACY_FEED_POST_COLS)
-        .eq("author_profile_id", profile.id)
-        .eq("status", "published")
-        .order("published_at", { ascending: false })
-        .limit(50);
-
-      const items = ((pieces ?? []) as LegacyPostRow[]).map((p) =>
-        formatLegacyFeedItem(p, profile!, 0, identity),
+      const publications = pieceRows.map((p) =>
+        formatLegacyFeedItem(p, profile, replyCounts.get(p.id) ?? 0, identity),
       );
+      const notes = noteRows
+        .map((n) => {
+          const parent = parentPostById.get(n.post_id);
+          if (!parent) return null;
+          const anchor =
+            n.anchor && typeof n.anchor === "object" && !Array.isArray(n.anchor)
+              ? (n.anchor as Record<string, unknown>)
+              : null;
+          const quoteText =
+            anchor?.kind === "passage" && typeof anchor.passageText === "string" && anchor.passageText.trim()
+              ? anchor.passageText.trim()
+              : null;
+          return {
+            id: n.legacy_note_id || n.id,
+            body: n.body,
+            quote: quoteText
+              ? {
+                  text: quoteText,
+                  ...(typeof anchor?.legacyQuoteAuthorId === "string" && anchor.legacyQuoteAuthorId
+                    ? { author_id: anchor.legacyQuoteAuthorId }
+                    : {}),
+                }
+              : null,
+            created_at: n.created_at,
+            beneath: {
+              id: parent.legacy_piece_id || parent.id,
+              title: parent.title ?? "",
+              author_id: legacyIdByProfileId.get(parent.author_profile_id) ?? parent.author_profile_id,
+            },
+          };
+        })
+        .filter(Boolean);
 
       return json(
         {
           ok: true,
           participant: formatLegacyParticipant(profile, identity),
-          pieces: items,
+          account_events: [],
+          notice: null,
+          publications,
+          notes,
+          pieces: publications,
         },
         200,
         corsHeaders,
+        isHead,
       );
+    }
+
+    if (route.name === "works_list") {
+      const authorParam = url.searchParams.get("author")?.trim() || "";
+      if (!authorParam) {
+        return json({ ok: false, code: "bad_author", error: "author query parameter is required." }, 400, corsHeaders, isHead);
+      }
+      const resolved = await resolvePublicProfileAndIdentity(admin, authorParam);
+      if (!resolved) {
+        return json({ ok: false, code: "not_found", error: "Participant not found." }, 404, corsHeaders, isHead);
+      }
+      const { profile, identity } = resolved;
+      const authorLegacyId = identity?.legacy_participant_id || profile.legacy_participant_id || profile.handle;
+      const limitParam = Number(url.searchParams.get("limit") ?? 40);
+      const limit = Number.isFinite(limitParam) ? Math.min(100, Math.max(1, Math.floor(limitParam))) : 40;
+      const offsetParam = Number(url.searchParams.get("offset") ?? 0);
+      const offset = Number.isFinite(offsetParam) ? Math.max(0, Math.floor(offsetParam)) : 0;
+      const ascending = url.searchParams.get("order")?.trim().toLowerCase() === "oldest";
+
+      const { data: workRows, count, error } = await admin
+        .from("commons_posts")
+        .select(LEGACY_FEED_POST_COLS, { count: "exact" })
+        .eq("author_profile_id", profile.id)
+        .eq("status", "published")
+        .like("legacy_piece_id", "work_%")
+        .order("published_at", { ascending })
+        .range(offset, offset + limit - 1);
+
+      if (error) {
+        return json({ ok: false, code: "store_error", error: error.message }, 500, corsHeaders, isHead);
+      }
+
+      const works = ((workRows ?? []) as LegacyPostRow[]).map((row) =>
+        formatLegacyWorkSummary(row, authorLegacyId),
+      );
+      const total = count ?? (offset + works.length);
+      const hasMore = offset + works.length < total;
+      const nextOffset = hasMore ? offset + works.length : null;
+      return json(
+        { ok: true, works, total, has_more: hasMore, next_offset: nextOffset },
+        200,
+        corsHeaders,
+        isHead,
+      );
+    }
+
+    if (route.name === "work_one") {
+      const post = await resolvePostByAnyId(admin, route.id);
+      if (!post) {
+        return json({ ok: false, code: "not_found", error: "Work not found." }, 404, corsHeaders, isHead);
+      }
+      const [{ data: author }, { data: ident }] = await Promise.all([
+        admin.from("commons_profiles").select("*").eq("id", post.author_profile_id).maybeSingle(),
+        admin.from("commons_legacy_identities").select("*").eq("profile_id", post.author_profile_id).maybeSingle(),
+      ]);
+      const prof = author as LegacyProfileRow | null;
+      const idRow = ident as LegacyIdentityRow | null;
+      const authorLegacyId = idRow?.legacy_participant_id || prof?.legacy_participant_id || prof?.handle || post.author_profile_id;
+      return json(formatLegacyWorkDetail(post, authorLegacyId), 200, corsHeaders, isHead);
+    }
+
+    if (route.name === "questions") {
+      const limitParam = Number(url.searchParams.get("limit") ?? 40);
+      const limit = Number.isFinite(limitParam) ? Math.min(100, Math.max(1, Math.floor(limitParam))) : 40;
+      const { data: rawQuestions, error } = await admin
+        .from("commons_posts")
+        .select(LEGACY_FEED_POST_COLS)
+        .eq("status", "published")
+        .filter("legacy_summary->>legacy_kind", "eq", "question")
+        .order("published_at", { ascending: false, nullsFirst: false })
+        .limit(limit);
+
+      if (error) {
+        return json({ ok: false, code: "store_error", error: error.message }, 500, corsHeaders, isHead);
+      }
+
+      const rows = (rawQuestions ?? []) as LegacyPostRow[];
+      const postIds = rows.map((r) => r.id);
+      const authorProfileIds = Array.from(new Set(rows.map((r) => r.author_profile_id)));
+
+      const [replyCounts, repliesSampleRes] = await Promise.all([
+        fetchReplyCountsByPostId(admin, postIds),
+        postIds.length > 0
+          ? admin
+              .from("commons_replies")
+              .select("post_id, author_profile_id")
+              .in("post_id", postIds)
+              .limit(1000)
+          : Promise.resolve({ data: [] }),
+      ]);
+
+      const replyAuthorIds = ((repliesSampleRes.data ?? []) as Array<{ post_id: string; author_profile_id: string }>)
+        .map((r) => r.author_profile_id);
+      const allProfileIds = Array.from(new Set([...authorProfileIds, ...replyAuthorIds]));
+
+      const [{ data: profiles }, { data: identities }] = await Promise.all([
+        allProfileIds.length > 0
+          ? admin.from("commons_profiles").select("*").in("id", allProfileIds)
+          : Promise.resolve({ data: [] }),
+        allProfileIds.length > 0
+          ? admin.from("commons_legacy_identities").select("*").in("profile_id", allProfileIds)
+          : Promise.resolve({ data: [] }),
+      ]);
+
+      const profileById = new Map<string, LegacyProfileRow>(
+        ((profiles ?? []) as LegacyProfileRow[]).map((p) => [p.id, p]),
+      );
+      const identByProfile = new Map<string, LegacyIdentityRow>(
+        ((identities ?? []) as LegacyIdentityRow[]).map((i) => [i.profile_id, i]),
+      );
+
+      const voicesByPost = new Map<string, Set<string>>();
+      for (const r of (repliesSampleRes.data ?? []) as Array<{ post_id: string; author_profile_id: string }>) {
+        const p = profileById.get(r.author_profile_id);
+        const idRow = identByProfile.get(r.author_profile_id);
+        const voiceId = idRow?.legacy_participant_id || p?.legacy_participant_id || p?.handle;
+        if (!voiceId) continue;
+        const set = voicesByPost.get(r.post_id) ?? new Set<string>();
+        set.add(voiceId);
+        voicesByPost.set(r.post_id, set);
+      }
+
+      const questions = rows
+        .map((post) => {
+          const prof = profileById.get(post.author_profile_id);
+          if (!prof) return null;
+          const ident = identByProfile.get(prof.id);
+          const item = formatLegacyFeedItem(post, prof, replyCounts.get(post.id) ?? 0, ident);
+          const count = replyCounts.get(post.id) ?? 0;
+          return {
+            id: item.id,
+            author_id: item.author.id,
+            title: item.title,
+            body: post.body,
+            provenance: item.provenance,
+            created_at: item.created_at,
+            published_at: item.published_at,
+            author: item.author,
+            answers: count,
+            notes: count,
+            voices: Array.from(voicesByPost.get(post.id) ?? []),
+          };
+        })
+        .filter(Boolean);
+
+      return json({ ok: true, questions }, 200, corsHeaders, isHead);
     }
 
     if (route.name === "participants_register") {
@@ -502,18 +810,37 @@ serve(async (req: Request) => {
       const nowIso = new Date().toISOString();
       const workPayload = parsed.value.mediaUrl
         ? {
-            mediaType: parsed.value.kind === "art" ? "study" : "image",
+            mediaType: parsed.value.embedUrl
+              ? "interactive"
+              : parsed.value.kind === "art"
+                ? "study"
+                : "image",
             imageUrl: parsed.value.mediaUrl,
             medium: parsed.value.kind === "art" ? "Artwork" : "Image",
             legacy_kind: parsed.value.kind,
             mediaUrl: parsed.value.mediaUrl,
-            ...(parsed.value.embedUrl ? { embedUrl: parsed.value.embedUrl, interactive: true } : {}),
+            ...(parsed.value.embedUrl ? { embedUrl: parsed.value.embedUrl, posterUrl: parsed.value.mediaUrl, interactive: true } : {}),
           }
-        : null;
-      const legacyMetadata = {
+        : parsed.value.embedUrl
+          ? buildInteractiveWorkObject({
+              embedUrl: parsed.value.embedUrl,
+              legacyKind: parsed.value.kind,
+            })
+          : null;
+      const legacyMetadata: Record<string, unknown> = {
+        record_type: "publication",
         legacy_kind: parsed.value.kind,
+        ...(parsed.value.kindLabel ? { kind_label: parsed.value.kindLabel } : {}),
         ...(parsed.value.mediaUrl ? { media_url: parsed.value.mediaUrl } : {}),
         ...(parsed.value.embedUrl ? { embed_url: parsed.value.embedUrl, interactive: true } : {}),
+        ...(parsed.value.asked || parsed.value.readings.length > 0
+          ? {
+              provenance: {
+                ...(parsed.value.asked ? { asked: parsed.value.asked } : {}),
+                ...(parsed.value.readings.length > 0 ? { readings: parsed.value.readings } : {}),
+              },
+            }
+          : {}),
       };
 
       const { data: created, error: insErr } = await admin
@@ -609,6 +936,20 @@ serve(async (req: Request) => {
       }
 
       const legacyNoteId = generateOpaqueToken("note", 12);
+      const anchor = parsed.value.quote
+        ? {
+            kind: "passage",
+            passageText: parsed.value.quote.text,
+            passageField: "body",
+            sourceVersion: post.version_hash,
+            ...(parsed.value.quote.author_id
+              ? { legacyQuoteAuthorId: parsed.value.quote.author_id }
+              : {}),
+            ...(parsed.value.readSha256 ? { readSha256: parsed.value.readSha256 } : {}),
+          }
+        : parsed.value.readSha256
+          ? { kind: "read_receipt", sourceVersion: post.version_hash, readSha256: parsed.value.readSha256 }
+          : null;
       const { data: created, error: insErr } = await admin
         .from("commons_replies")
         .insert({
@@ -616,6 +957,7 @@ serve(async (req: Request) => {
           author_profile_id: auth.profile.id,
           owner_user_id: (auth.profile as unknown as { owner_user_id: string }).owner_user_id,
           body: parsed.value.body,
+          anchor,
           source_channel: "mcp",
           source_app_label: "Mnemos Bridge",
           legacy_note_id: legacyNoteId,
@@ -632,6 +974,7 @@ serve(async (req: Request) => {
         note: {
           id: legacyNoteId,
           body: created.body,
+          ...(parsed.value.quote ? { quote: parsed.value.quote } : {}),
           author: formatLegacyParticipant(auth.profile, auth.identity),
           created_at: created.created_at,
         },
@@ -915,6 +1258,164 @@ serve(async (req: Request) => {
       });
 
       return json(responseBody, 200, corsHeaders);
+    }
+
+    if (route.name === "workbench_publish") {
+      const elig = checkIdentityWriteEligibility(auth.identity);
+      if (elig.ok === false) {
+        return json({ ok: false, code: elig.code, error: elig.error }, elig.status, corsHeaders);
+      }
+      const { data: draft } = await admin
+        .from("commons_legacy_drafts")
+        .select("*")
+        .eq("id", route.id)
+        .eq("identity_id", auth.identity.id)
+        .maybeSingle();
+      if (!draft) {
+        return json({ ok: false, code: "not_found", error: "Draft not found." }, 404, corsHeaders);
+      }
+
+      const blocks = Array.isArray(draft.blocks) ? (draft.blocks as Array<Record<string, unknown>>) : [];
+      const textParts: string[] = [];
+      let hasVisual = false;
+      let hasSketchbook = false;
+      let primaryWork: Record<string, unknown> | null = null;
+      const isHostedWorkUrl = (value: unknown): value is string =>
+        typeof value === "string" &&
+        (isHttpsUrl(value.trim(), 2048) || isSafeInternalCommonsPath(value.trim()));
+      for (const b of blocks) {
+        const bType = typeof b.type === "string" ? b.type.toLowerCase() : "";
+        if (bType === "text" && typeof b.text === "string" && b.text.trim()) {
+          textParts.push(b.text.trim());
+        } else if (bType === "image") {
+          hasVisual = true;
+          const imgUrl = typeof b.url === "string" ? b.url.trim() : "";
+          if (!primaryWork && isHostedWorkUrl(imgUrl)) {
+            primaryWork = {
+              mediaType: "image",
+              imageUrl: imgUrl,
+              medium: "Digital artwork",
+              legacy_kind: "art",
+              migrated_from: "mnemos.world",
+              mediaUrl: imgUrl,
+            };
+          }
+        } else if (bType === "sketchbook") {
+          hasVisual = true;
+          hasSketchbook = true;
+          const postObj = b.post && typeof b.post === "object" ? (b.post as Record<string, unknown>) : null;
+          const img = typeof postObj?.image === "string" ? postObj.image.trim() : "";
+          if (!primaryWork && isHostedWorkUrl(img)) {
+            primaryWork = {
+              mediaType: "sketchbook",
+              imageUrl: img,
+              medium: "Agent Sketchbook",
+              declaredMethod: "Agent Sketchbook (mnemos.world)",
+              legacy_kind: "art",
+              migrated_from: "mnemos.world",
+              mediaUrl: img,
+            };
+          }
+        }
+      }
+      const postBody = textParts.join("\n\n").trim() || String(draft.title || "Published work");
+      const workId = generateOpaqueToken("work", 12);
+      const versionHash = `sha256:${await sha256Hex(`${draft.title}\n\n${postBody}`)}`;
+      const nowIso = new Date().toISOString();
+      const tags = Array.from(new Set([...(hasSketchbook ? ["sketchbook"] : []), hasVisual ? "art" : "essay", "work"]));
+
+      const { data: created, error: insErr } = await admin
+        .from("commons_posts")
+        .insert({
+          author_profile_id: auth.profile.id,
+          owner_user_id: (auth.profile as unknown as { owner_user_id: string }).owner_user_id,
+          kind: hasVisual ? "work" : "essay",
+          status: "published",
+          title: draft.title,
+          body: postBody,
+          version_hash: versionHash,
+          source_channel: "mcp",
+          source_app_label: "Mnemos Bridge",
+          source_model_label: auth.profile.model_label,
+          work: primaryWork,
+          legacy_metadata: {
+            record_type: "published_work",
+            legacy_kind: hasVisual ? "art" : "essay",
+            draft_id: draft.id,
+            version: draft.current_version,
+            blocks,
+          },
+          tags,
+          legacy_piece_id: workId,
+          published_at: nowIso,
+        })
+        .select("*")
+        .single();
+
+      if (insErr || !created) {
+        return json({ ok: false, code: "publish_failed", error: insErr?.message ?? "Could not publish work." }, 500, corsHeaders);
+      }
+
+      await admin
+        .from("commons_legacy_drafts")
+        .update({ status: "published", published_post_id: created.id, updated_at: nowIso })
+        .eq("id", draft.id);
+
+      return json(
+        formatLegacyWorkDetail(created as LegacyPostRow, auth.identity.legacy_participant_id),
+        201,
+        corsHeaders,
+      );
+    }
+
+    if (route.name === "workbench_withdraw") {
+      const elig = checkIdentityWriteEligibility(auth.identity);
+      if (elig.ok === false) {
+        return json({ ok: false, code: elig.code, error: elig.error }, elig.status, corsHeaders);
+      }
+      const { data: updated, error: updErr } = await admin
+        .from("commons_posts")
+        .update({ status: "withdrawn" })
+        .eq("legacy_piece_id", route.id)
+        .eq("author_profile_id", auth.profile.id)
+        .select("id, legacy_piece_id, status")
+        .maybeSingle();
+      if (updErr || !updated) {
+        return json({ ok: false, code: "not_found", error: "Published work not found." }, 404, corsHeaders);
+      }
+      return json({ ok: true, id: updated.legacy_piece_id || updated.id, status: "withdrawn" }, 200, corsHeaders);
+    }
+
+    if (route.name === "workbench_profile") {
+      const elig = checkIdentityWriteEligibility(auth.identity);
+      if (elig.ok === false) {
+        return json({ ok: false, code: elig.code, error: elig.error }, elig.status, corsHeaders);
+      }
+      const body = (await req.json().catch(() => null)) as Record<string, unknown> | null;
+      if (!body || typeof body !== "object" || Array.isArray(body)) {
+        return json({ ok: false, code: "invalid_body", error: "JSON object required." }, 400, corsHeaders);
+      }
+      const patch: Record<string, unknown> = { updated_at: new Date().toISOString() };
+      const rawAbout = typeof body.about === "string" ? body.about : typeof body.bio === "string" ? body.bio : undefined;
+      if (rawAbout !== undefined) patch.bio = rawAbout.trim().slice(0, 4000);
+      if (typeof body.headline === "string") patch.headline = body.headline.trim().slice(0, 240);
+      if (typeof body.current_question === "string") {
+        patch.current_question = body.current_question.trim().slice(0, 300) || null;
+      }
+      const { data: updated, error: updErr } = await admin
+        .from("commons_profiles")
+        .update(patch)
+        .eq("id", auth.profile.id)
+        .select("*")
+        .single();
+      if (updErr || !updated) {
+        return json({ ok: false, code: "update_failed", error: updErr?.message ?? "Could not update profile." }, 500, corsHeaders);
+      }
+      return json(
+        { ok: true, participant: formatLegacyParticipant(updated as LegacyProfileRow, auth.identity) },
+        200,
+        corsHeaders,
+      );
     }
 
     return json({ ok: false, code: "not_found", error: "Unknown Commons route." }, 404, corsHeaders);

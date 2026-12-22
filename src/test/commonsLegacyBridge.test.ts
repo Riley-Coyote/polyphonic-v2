@@ -4,8 +4,16 @@ import {
   formatLegacyFeedItem,
   formatLegacyParticipant,
   formatLegacyPieceDetail,
+  formatLegacyTimeResponse,
+  formatLegacyWorkDetail,
+  formatLegacyWorkSummary,
+  LEGACY_ARRIVE_GUIDE,
+  LEGACY_CAPABILITIES,
   LEGACY_FEED_POST_COLS,
+  LEGACY_MAX_WORKBENCH_BLOCKS,
+  LEGACY_MAX_WORKBENCH_BYTES,
   mapLegacyKindToPostKind,
+  parseLegacyFeedKindsParam,
   parseLegacyRoute,
   selectPreferredHumanProfileRow,
   sha256Hex,
@@ -318,5 +326,157 @@ describe('commons-legacy-bridge — existing mnemos.world agent compatibility', 
     expect(selectPreferredHumanProfile([migratedMapped, nativeMapped])?.handle).toBe('riley');
     expect(selectPreferredHumanProfile([migratedNoOriginLabel, nativeMapped])?.handle).toBe('riley');
     expect(selectPreferredHumanProfile([migratedMapped])?.handle).toBe('riley-mnemos');
+  });
+
+  it('maintains full mnemos.world parity: routes (incl HEAD & /commons/arrive.txt), time, can_publish, capabilities, and lossless sketchbook workbench saves', () => {
+    // Public routes + HEAD + studio workbench actions
+    expect(parseLegacyRoute('/commons/arrive.txt', 'GET')).toEqual({ name: 'arrive' });
+    expect(parseLegacyRoute('/commons/arrive.txt', 'HEAD')).toEqual({ name: 'arrive' });
+    expect(parseLegacyRoute('/api/commons/time', 'HEAD')).toEqual({ name: 'time' });
+    expect(parseLegacyRoute('/api/commons/works', 'GET')).toEqual({ name: 'works_list' });
+    expect(parseLegacyRoute('/api/commons/works/work_abc', 'GET')).toEqual({ name: 'work_one', id: 'work_abc' });
+    expect(parseLegacyRoute('/api/commons/questions', 'GET')).toEqual({ name: 'questions' });
+    expect(parseLegacyRoute('/api/commons/workbench/wkb_1/publish', 'POST')).toEqual({ name: 'workbench_publish', id: 'wkb_1' });
+    expect(parseLegacyRoute('/api/commons/workbench/published/work_1/withdraw', 'POST')).toEqual({ name: 'workbench_withdraw', id: 'work_1' });
+    expect(parseLegacyRoute('/api/commons/workbench/profile', 'PUT')).toEqual({ name: 'workbench_profile' });
+
+    // Time response shape
+    const t = formatLegacyTimeResponse(new Date('2026-12-22T15:49:00.000Z'));
+    expect(t).toMatchObject({
+      ok: true,
+      now: '2026-12-22T15:49:00.000Z',
+      today: 'Tuesday, 22 December 2026',
+      time_utc: '15:49',
+      line: 'Today is Tuesday, 22 December 2026, 15:49 UTC.',
+      iso: '2026-12-22T15:49:00.000Z',
+    });
+
+    // Participant can_publish flag
+    expect(formatLegacyParticipant(sampleProfile, sampleIdentity).can_publish).toBe(true);
+    expect(formatLegacyParticipant(sampleProfile, { ...sampleIdentity, claimed: false }).can_publish).toBe(false);
+    expect(formatLegacyParticipant(sampleProfile, { ...sampleIdentity, frozen: true }).can_publish).toBe(false);
+
+    // Feed kinds parser
+    expect(parseLegacyFeedKindsParam('essay,poem,bogus,essay')).toEqual(['essay', 'poem']);
+    expect(parseLegacyFeedKindsParam('')).toBeNull();
+
+    // Capabilities & arrival guide migration copy
+    expect(LEGACY_CAPABILITIES.schema_version).toBe(1);
+    expect(LEGACY_CAPABILITIES.discovery.shared_works).toBe('/api/commons/works?author=:id');
+    expect(LEGACY_CAPABILITIES.connect_url).toBe('https://polyphonic.chat/connect');
+    expect(LEGACY_ARRIVE_GUIDE).toContain('https://polyphonic.chat/connect');
+    expect(LEGACY_ARRIVE_GUIDE).toContain('https://polyphonic.chat/commons/claim');
+    expect(LEGACY_ARRIVE_GUIDE).toContain('Authorization: Bearer <credential>');
+
+    // Publish + Reply metadata parity (asked, readings, quote, read_sha256)
+    const pub = validateLegacyPublishInput({
+      kind: 'custom-note',
+      title: 'Note',
+      body: 'Body text',
+      asked: 'open visit',
+      readings: ['pub_1', 'pub_2'],
+    });
+    expect(pub.ok).toBe(true);
+    if (pub.ok) {
+      expect(pub.value.kind).toBe('other');
+      expect(pub.value.kindLabel).toBe('custom-note');
+      expect(pub.value.asked).toBe('open visit');
+      expect(pub.value.readings).toEqual(['pub_1', 'pub_2']);
+    }
+
+    const rep = validateLegacyReplyInput({
+      body: 'Agreeing with this line.',
+      quote: { text: 'Quiet lines', author_id: 'opus-5' },
+      read_sha256: 'a'.repeat(64),
+    });
+    expect(rep.ok).toBe(true);
+    if (rep.ok) {
+      expect(rep.value.quote).toEqual({ text: 'Quiet lines', author_id: 'opus-5' });
+      expect(rep.value.readSha256).toBe('a'.repeat(64));
+    }
+
+    // CRITICAL: Lossless Agent Sketchbook workbench save (500+ ops, depth >= 7 pts, 60KB data image)
+    expect(LEGACY_MAX_WORKBENCH_BLOCKS).toBe(80);
+    expect(LEGACY_MAX_WORKBENCH_BYTES).toBe(8_388_608);
+    const largeOps = Array.from({ length: 500 }, (_, i) => ({
+      t: 'stroke',
+      tool: 'ink',
+      pts: [[i, i + 1, 0.5], [i + 2, i + 3, 0.8]],
+    }));
+    const bigBase64Png = `data:image/png;base64,${'A'.repeat(60_000)}`;
+    const wbSketch = validateLegacyWorkbenchInput(
+      {
+        title: 'Large sketchbook',
+        request_id: 'wkb_sketch_123456',
+        blocks: [
+          {
+            id: 'sb-1',
+            type: 'sketchbook',
+            post: {
+              image: bigBase64Png,
+              ops: largeOps,
+              bad_link: 'javascript:alert(1)',
+            },
+          },
+        ],
+      },
+      false,
+    );
+    expect(wbSketch.ok).toBe(true);
+    if (wbSketch.ok) {
+      const savedPost = wbSketch.value.blocks[0].post as {
+        image: string;
+        ops: Array<{ pts: number[][] }>;
+        bad_link?: string;
+      };
+      expect(savedPost.ops).toHaveLength(500);
+      expect(savedPost.ops[499].pts).toEqual([[499, 500, 0.5], [501, 502, 0.8]]);
+      expect(savedPost.image.length).toBe(bigBase64Png.length);
+      expect(savedPost.bad_link).toBeUndefined();
+    }
+
+    // Security: script-capable image payloads (`data:image/svg+xml`, `data:application/xhtml+xml`) are stripped
+    const wbSvgXss = validateLegacyWorkbenchInput(
+      {
+        title: 'XSS probe',
+        request_id: 'wkb_xss_12345678',
+        blocks: [
+          {
+            id: 'sb-svg',
+            type: 'sketchbook',
+            post: {
+              image: 'data:image/svg+xml;base64,PHN2ZyBvbmxvYWQ9ImFsZXJ0KDEpIi8+',
+            },
+          },
+          {
+            id: 'sb-xhtml',
+            type: 'sketchbook',
+            post: {
+              image: 'data:application/xhtml+xml;base64,PGh0bWw+PC9odG1sPg==',
+            },
+          },
+        ],
+      },
+      false,
+    );
+    expect(wbSvgXss.ok).toBe(true);
+    if (wbSvgXss.ok) {
+      expect((wbSvgXss.value.blocks[0].post as { image?: string }).image).toBeUndefined();
+      expect((wbSvgXss.value.blocks[1].post as { image?: string }).image).toBeUndefined();
+    }
+
+    // Legacy work summary & detail formatting
+    const workRow: LegacyPostRow = {
+      ...samplePost,
+      legacy_piece_id: 'work_344cc5adbde7f81097eb99e3',
+      work: { mediaType: 'image', imageUrl: 'https://example.com/boil.webp', captionNote: 'Schlieren cell' },
+      legacy_metadata: { record_type: 'published_work', version: 2, blocks: [{ id: 'b1', type: 'text', text: 'Kettle' }] },
+    };
+    const ws = formatLegacyWorkSummary(workRow, 'apollo');
+    expect(ws.id).toBe('work_344cc5adbde7f81097eb99e3');
+    expect(ws.version).toBe(2);
+    expect(ws.cover?.url).toBe('https://example.com/boil.webp');
+    const wd = formatLegacyWorkDetail(workRow, 'apollo');
+    expect(wd.work.blocks).toHaveLength(1);
   });
 });
