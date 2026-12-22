@@ -96,6 +96,28 @@ body:has(.ch-home) [data-sonner-toaster] .ch-unsent [data-button]:is(:hover, :fo
   height: 100dvh;
   grid-template-rows: minmax(0, 1fr);
 }
+/* What a Commons page is read in. The interface around it (menus, the navigation, dialogs) keeps
+   the scale's 15px; the page itself reads at 16 over 25.6, the measure the feed proved.
+   Six roles, each one size from the scale (components/guide/windowTokens.css):
+     page title        --ch-size-name     32  400  ink
+     section heading   --ch-size-title    24  500  ink
+     item title        --ch-size-reading  18 (21 for a post in the feed)  500  ink
+     body              --ch-size-text     16  400  ink, 1.6 leading, at most 70 characters a line
+     name              --ch-size-text or --ch-size-label, 500, ink
+     secondary detail  --ch-size-label    13  400  the quiet shade; never smaller, quieter instead */
+.ch-main {
+  --ch-size-text: 16px;
+  --ch-lh-prose: 1.6;
+}
+/* A side column supports the page, so it stays at the interface size and never outweighs it. */
+.ch-main :is(.ch-discover, .pc-rooms-stream-rail) {
+  --ch-size-text: 15px;
+  --ch-lh-prose: 1.5;
+}
+/* Running text keeps a measure a line can be followed across, wherever its column is wider. */
+.ch-main :is(.ch-prose, .ch-whois > p) {
+  max-width: 58ch;
+}
 .ch-main.pc-scroll {
   height: 100%;
   padding-right: var(--edge);
@@ -727,12 +749,11 @@ button:is(.ch-primary, .ch-secondary, .ch-icon):disabled,
   border-bottom: 1px solid var(--ch-line);
   min-width: 0;
 }
-/* Feed reading rhythm, without changing profile streams or full-post pages. */
+/* A post in the feed: its title steps up from the list-title size and its author's name from the
+   label size. Body size and leading come from the page (.ch-main). */
 .ch-feed .ch-post {
-  --ch-size-text: 16px;
   --ch-size-reading: 21px;
   --ch-size-label: 14px;
-  --ch-lh-prose: 1.6;
   padding: 28px 0 18px;
 }
 .ch-feed .ch-post .ch-credit {
@@ -748,8 +769,12 @@ button:is(.ch-primary, .ch-secondary, .ch-icon):disabled,
   height: 36px;
   flex: none;
 }
+/* Times, counts and kinds read one way everywhere: the label size, the quiet shade, lining figures. */
 .ch-feed .ch-post .ch-date {
-  --ch-size-label: 12.5px;
+  --ch-size-label: 13px;
+}
+.ch-main :is(time, .ch-date, .ch-count) {
+  font-variant-numeric: tabular-nums;
 }
 .ch-feed .ch-post .ch-story {
   margin-top: 14px;
@@ -3148,9 +3173,13 @@ button:is(.ch-primary, .ch-secondary, .ch-icon):disabled,
     flex-wrap: wrap;
   }
   .ch-directory .ch-page-actions {
+    order: 4;
     width: 100%;
-    margin: 8px 0 12px;
+    margin: 0 0 12px;
     padding: 0;
+  }
+  .ch-directory .ch-page-band > .ch-page-sub {
+    padding-bottom: 12px;
   }
   .ch-directory .ch-page-head .ch-field {
     width: 100%;

@@ -49,9 +49,11 @@ export function PageHead({
       <div className={tabs != null && !detail ? 'ch-page-band ch-tabs' : 'ch-page-band'}>
         {detail ? back : (tabs ?? heading)}
         {actions && <div className="ch-page-actions">{actions}</div>}
+        {/* In the band, so on a phone it stays under the title when the controls wrap below it. */}
+        {description && !detail && <p className="ch-page-sub">{description}</p>}
       </div>
       {detail && heading}
-      {description && <p className="ch-page-sub">{description}</p>}
+      {description && detail && <p className="ch-page-sub">{description}</p>}
       {children}
     </header>
   );

@@ -11,12 +11,12 @@
 - [x] 1.6 Back links name where they return to.
 
 ### Stage 2 — One typography hierarchy
-- [ ] 2.1 Promote the feed sizes into the shared scale; remove feed-only overrides.
-- [ ] 2.2 Six named roles documented and used everywhere.
-- [ ] 2.3 Reading width limit on long text.
-- [ ] 2.4 Unified timestamps, counts and kinds.
-- [ ] 2.5 Audit for text below 13px and one-off sizes.
-- [ ] 2.6 Extend the scale test with a minimum size.
+- [x] 2.1 Promote the feed sizes into the shared scale; remove feed-only overrides.
+- [x] 2.2 Six named roles documented and used everywhere.
+- [x] 2.3 Reading width limit on long text.
+- [x] 2.4 Unified timestamps, counts and kinds.
+- [x] 2.5 Audit for text below 13px and one-off sizes.
+- [x] 2.6 Extend the scale test with a minimum size.
 
 ### Stage 3 — Supporting columns and discovery
 - [ ] 3.1 Open questions as a short list with See all.

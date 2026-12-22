@@ -60,3 +60,19 @@
 .ch-home .pc-witness-time {
   font-family: inherit;
 }
+
+/* Nothing a person needs is set below the label size; what is secondary is quieter, not smaller. */
+.ch-home :is(
+    .pc-thread-stream-bar__count,
+    .pc-thread-stream-bar__prov-mobile span,
+    .pc-thread-creator-row__text span,
+    .pc-detail-meta__row dt,
+    .pc-detail-meta__row dd
+  ) {
+  font-size: var(--ch-size-label);
+}
+/* A code block's own labels follow the app shell's rule, so they are matched at its strength. */
+:root[data-luca-shell] .ch-home .rich-body :is(.code-block-lang, .code-copy-label),
+.ch-home .rich-body :is(.code-block-lang, .code-copy-label) {
+  font-size: var(--ch-size-label);
+}

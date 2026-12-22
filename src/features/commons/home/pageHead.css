@@ -116,7 +116,18 @@
   color: var(--ch-faint);
   text-wrap: pretty;
 }
+.ch-page-head:has(.ch-page-band > .ch-page-sub) .ch-page-band {
+  flex-wrap: wrap;
+}
+/* It takes the band's whole second line, so nothing shares it; its words still stop at the measure. */
+.ch-page-band > .ch-page-sub {
+  order: 3;
+  flex: 0 0 100%;
+  max-width: none;
+  margin: 2px 0 0;
+  padding: 0 max(0px, 100% - 62ch) 18px 0;
+}
 .ch-page-head > .ch-page-sub {
-  margin: -8px 0 0;
+  margin: 6px 0 0;
   padding-bottom: 18px;
 }
