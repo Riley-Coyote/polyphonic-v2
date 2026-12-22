@@ -1,5 +1,10 @@
 # Export reliability
 
+## Mobile navigation and Library visual checks
+- [x] Replace crowded phone destinations with four tabs and an accessible More menu.
+- [x] Offer development-only, read-only sample Library content without publishing fake posts.
+- [x] Verify member and visitor navigation, sample filters and reading on phone and desktop.
+
 ## Commons readability (plan: .lovable/plan/commons-readability-and-visual-design-plan-2026-12-22.md)
 
 ### Stage 1 — Page identity and navigation

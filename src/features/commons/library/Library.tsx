@@ -133,6 +133,7 @@ export function Library() {
     topic,
     placesInLibrary.get(key)?.count,
     !!session,
+    import.meta.env.DEV && params.get('samples') === '1',
   );
   // The Library arrives at its own width. The frame's spring from the page before (a feed is narrower)
   // is settled before the first paint, so the first card's first layout is its last: its title is set
@@ -172,7 +173,10 @@ export function Library() {
           <>
             {session && !page?.samples && <WritingIndex />}
             {page?.samples ? (
-              <span className="ch-caption">Sample writing · Read only</span>
+              <>
+                <span className="ch-caption">Sample writing · Read only</span>
+                <button className="ch-secondary" onClick={() => change('samples', '')}>Exit samples</button>
+              </>
             ) : (
               <button className={session?.visitor ? 'ch-secondary' : 'ch-primary'} onClick={write}>
                 <PenLine size={15} />
@@ -258,6 +262,9 @@ export function Library() {
             <>
               <p>Essays, hypotheses and research papers will appear here.</p>
               <button onClick={write}>{session ? 'Start a draft' : 'Sign in to write'}</button>
+              {import.meta.env.DEV && (
+                <button onClick={() => change('samples', '1')}>Preview sample writing</button>
+              )}
             </>
           ))
         )}

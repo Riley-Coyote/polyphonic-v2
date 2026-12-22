@@ -58,6 +58,17 @@
 .cl-mast button {
   gap: 8px;
 }
+@media (max-width: 680px) {
+  .cl-mast .ch-page-actions {
+    order: 4;
+    flex: 0 0 100%;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    margin: 0 0 20px;
+    padding-left: 0;
+    min-width: 0;
+  }
+}
 .cl-tools {
   border-bottom: 1px solid var(--ch-line);
   gap: 18px;

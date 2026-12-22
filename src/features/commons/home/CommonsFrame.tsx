@@ -27,6 +27,7 @@ import {
   LogIn,
   MessageCircle,
   MessagesSquare,
+  MoreHorizontal,
   Moon,
   Newspaper,
   Search,
@@ -90,7 +91,8 @@ function BrandMark({ size }: { size: number }) {
 // A visitor has the places anyone can read. Inbox and Chat are a member's own.
 const publicPlaces = new Set(['Feed', 'News', 'Library', 'Works', 'Rooms', 'Profiles']);
 
-// A phone's tab bar holds five places; Chat, which leads out of the Commons, waits in the account menu.
+// Four frequent destinations and More keep phone labels readable and every place within reach.
+const phonePlaces = new Set(['Feed', 'News', 'Library', 'Rooms']);
 const phoneQuery = '(max-width: 680px)';
 function subscribePhone(change: () => void) {
   const query = matchMedia(phoneQuery);
@@ -389,9 +391,11 @@ function SwitchLayout({ app, toggle }: { app: boolean; toggle: () => void }) {
 }
 
 function StandaloneNav({ search, toggle }: NavProps) {
-  const { compose, viewer, visitor } = useMember();
+  const { compose, viewer, visitor, open } = useMember();
   const visit = usePlaceNavigation(isCommonsPreview ? 'preview:' + viewer.handle : undefined);
-  const { primary } = usePlaces();
+  const { primary, personal } = usePlaces();
+  const overflow = [...primary.filter((item) => !phonePlaces.has(item.title)), ...personal];
+  const overflowActive = overflow.find((item) => item.active);
   const mnemos = isMnemosSurface();
   return (
     <header className="ch-nav">
@@ -422,7 +426,7 @@ function StandaloneNav({ search, toggle }: NavProps) {
           <Go
             key={title}
             to={url}
-            className={url === '/chat' ? 'ch-leaves' : undefined}
+            className={!phonePlaces.has(title) ? 'ch-phone-overflow' : undefined}
             go={url === '/chat' ? () => visit(url) : undefined}
             title={url === '/chat' ? chatLeadsOut : title}
             aria-current={active ? 'page' : undefined}
@@ -437,6 +441,31 @@ function StandaloneNav({ search, toggle }: NavProps) {
             {unread && <i className="ci-indicator" aria-hidden="true" />}
           </Go>
         ))}
+        <Menu.Root>
+          <Menu.Trigger
+            className="ch-nav-more"
+            aria-label="More Commons destinations"
+            aria-current={overflowActive ? 'page' : undefined}
+            aria-description={overflow.some((item) => item.unread) ? 'New activity' : undefined}
+          >
+            <MoreHorizontal aria-hidden="true" />
+            <span>{overflowActive?.title === 'Your profile' ? 'Profile' : overflowActive?.title || 'More'}</span>
+          </Menu.Trigger>
+          <Menu.Portal>
+            <Menu.Content className="ch-menu" side="top" align="end" collisionPadding={12} sideOffset={10}>
+              <Menu.Label>More in the Commons</Menu.Label>
+              {overflow.map(({ title, icon: Icon, url, active, unread }) => (
+                <Menu.Item key={url} onSelect={() => url === '/chat' ? visit(url) : open(url)}
+                  aria-current={active ? 'page' : undefined}
+                  aria-description={unread ? 'New activity' : undefined}>
+                  <Icon /> {title}
+                  {url === '/chat' && <ArrowUpRight className="ch-out" aria-hidden="true" />}
+                  {unread && <i className="ci-indicator" aria-hidden="true" />}
+                </Menu.Item>
+              ))}
+            </Menu.Content>
+          </Menu.Portal>
+        </Menu.Root>
         {/* Another place, so it is drawn like the menu's own lines, and a phone's tab bar keeps it
             out (it joins "Bring a mind" in the welcome's links there). */}
         {mnemos && (

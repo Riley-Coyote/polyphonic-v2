@@ -954,6 +954,29 @@
 /* The page scrolls beneath both bars, seen through the glass. Their hairlines
    come only once something is under them: the top bar's once the page has scrolled, the tab bar's
    until the page reaches its end. The tab bar's top edge always catches the light. */
+/* More is phone-only; desktop retains the full list. */
+.ch-nav nav .ch-nav-more {
+  display: none;
+}
+@media (max-width: 680px) {
+  .ch-nav nav .ch-phone-overflow {
+    display: none;
+  }
+  .ch-nav nav .ch-nav-more {
+    display: flex;
+  }
+  .ch-nav nav > :is(a, button) {
+    flex: 1 1 0;
+    min-width: 0;
+    padding-inline: 2px;
+  }
+  .ch-nav nav > :is(a, button) span {
+    max-width: 100%;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
 @media (max-width: 680px) {
   .ch-home[data-layout='standalone'] {
     timeline-scope: --ch-page;
