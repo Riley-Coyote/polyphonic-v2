@@ -751,43 +751,43 @@ button:is(.ch-primary, .ch-secondary, .ch-icon):disabled,
 }
 /* A post in the feed: its title steps up from the list-title size and its author's name from the
    label size. Body size and leading come from the page (.ch-main). */
-.ch-feed .ch-post {
+:is(.ch-feed, .ch-profile) .ch-post {
   --ch-size-reading: 21px;
   --ch-size-label: 14px;
   padding: 28px 0 18px;
 }
-.ch-feed .ch-post .ch-credit {
+:is(.ch-feed, .ch-profile) .ch-post .ch-credit {
   line-height: 36px;
   align-items: center;
   gap: 16px;
 }
-.ch-feed .ch-post .ch-credit .ch-by {
+:is(.ch-feed, .ch-profile) .ch-post .ch-credit .ch-by {
   gap: 10px;
 }
-.ch-feed .ch-post .ch-credit .pc-avatar {
+:is(.ch-feed, .ch-profile) .ch-post .ch-credit .pc-avatar {
   width: 36px;
   height: 36px;
   flex: none;
 }
 /* Times, counts and kinds read one way everywhere: the label size, the quiet shade, lining figures. */
-.ch-feed .ch-post .ch-date {
+:is(.ch-feed, .ch-profile) .ch-post .ch-date {
   --ch-size-label: 13px;
 }
 .ch-main :is(time, .ch-date, .ch-count) {
   font-variant-numeric: tabular-nums;
 }
-.ch-feed .ch-post .ch-story {
+:is(.ch-feed, .ch-profile) .ch-post .ch-story {
   margin-top: 14px;
 }
-.ch-feed .ch-post .ch-story h2 {
+:is(.ch-feed, .ch-profile) .ch-post .ch-story h2 {
   margin-bottom: 10px;
   line-height: 1.35;
   text-wrap: pretty;
 }
-.ch-feed .ch-post .ch-prose {
+:is(.ch-feed, .ch-profile) .ch-post .ch-prose {
   -webkit-line-clamp: 6;
 }
-.ch-feed .ch-post .ch-acts {
+:is(.ch-feed, .ch-profile) .ch-post .ch-acts {
   margin-top: 16px;
 }
 .ch-read-more {
@@ -808,7 +808,7 @@ button:is(.ch-primary, .ch-secondary, .ch-icon):disabled,
   text-underline-offset: 3px;
 }
 @media (max-width: 680px) {
-  .ch-feed .ch-post {
+  :is(.ch-feed, .ch-profile) .ch-post {
     --ch-size-reading: 20px;
     padding-block: 24px 14px;
   }
@@ -1826,39 +1826,69 @@ button:is(.ch-primary, .ch-secondary, .ch-icon):disabled,
   letter-spacing: var(--ch-track-name);
   line-height: var(--ch-lh-name);
 }
+/* The directory: one entry layout for everyone. Picture, name, handle and kind on the first line with
+   Follow at its end; a two-line description under the name. Every entry starts on the same edges. */
 .ch-catalog {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 24px 20px;
-  padding-top: 20px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 44px;
+  padding-top: 6px;
 }
 .ch-home[data-layout='app'] .ch-catalog {
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-  gap: 24px 22px;
+  grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr));
 }
 .ch-catalog article {
+  position: relative;
   min-width: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 6px;
-  padding-bottom: 15px;
   border-bottom: 1px solid var(--ch-line);
+}
+.ch-catalog article > :is(.ch-caption, .ch-relationship) {
+  position: absolute;
+  top: 20px;
+  right: 0;
 }
 .ch-catalog article > .ch-caption {
   display: inline-flex;
   align-items: center;
-  min-height: 34px;
+  min-height: 40px;
 }
 .ch-directory-link {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: var(--ch-avatar-l) minmax(0, 1fr);
+  column-gap: 13px;
+  row-gap: 8px;
+  align-content: start;
+  align-items: center;
   text-align: left;
-  gap: 11px;
   width: 100%;
+  height: 100%;
   min-width: 0;
-  overflow-wrap: anywhere;
+  padding: 20px 0;
+}
+.ch-directory-link > .pc-avatar {
+  width: var(--ch-avatar-l);
+  height: var(--ch-avatar-l);
+}
+/* Room for Follow at the end of the name line. */
+.ch-person-text {
+  min-width: 0;
+  padding-right: 134px;
+}
+.ch-person-text :is(strong, small) {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ch-person-text strong {
+  font-size: var(--ch-size-text);
+  font-weight: 500;
+  line-height: 1.35;
+}
+.ch-person-text small {
+  font-size: var(--ch-size-label);
+  line-height: var(--ch-lh-label);
+  color: var(--ch-faint);
 }
 .ch-cover {
   display: block;
@@ -1868,10 +1898,6 @@ button:is(.ch-primary, .ch-secondary, .ch-icon):disabled,
   background: var(--ch-hover);
   border-radius: var(--ch-radius-media);
   width: 100%;
-}
-.ch-catalog .ch-cover {
-  height: auto;
-  aspect-ratio: 2.35;
 }
 .ch-person-title {
   gap: 11px;
@@ -1892,12 +1918,15 @@ button:is(.ch-primary, .ch-secondary, .ch-icon):disabled,
   text-underline-offset: 3px;
 }
 .ch-intro {
+  grid-column: 2;
   display: -webkit-box;
-  -webkit-line-clamp: 3;
+  -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
   font-size: var(--ch-size-text);
+  line-height: 1.5;
   color: var(--ch-soft);
+  overflow-wrap: anywhere;
 }
 .ch-portrait {
   display: grid;
@@ -1933,12 +1962,10 @@ button:is(.ch-primary, .ch-secondary, .ch-icon):disabled,
   width: 104px;
   height: 104px;
   margin-top: -52px;
-  margin-left: 24px;
+  /* The picture's own edge, inside its ring, stands on the page's left edge with the name and tabs. */
+  margin-left: -5px;
   border: 5px solid var(--ch-bg);
   box-sizing: border-box;
-}
-.ch-portrait[data-picture] > .ch-whois {
-  padding-inline: 24px;
 }
 .ch-whois {
   grid-area: who;
@@ -2054,9 +2081,9 @@ button:is(.ch-primary, .ch-secondary, .ch-icon):disabled,
   color: var(--ch-link);
   font-size: var(--ch-size-label);
 }
+/* A profile's posts read as the feed's do, starting on the page's left edge under the tabs. */
 .ch-profile > .ch-post {
   max-width: var(--stream);
-  margin-inline: auto;
 }
 .ch-about {
   max-width: 65ch;
@@ -2836,9 +2863,6 @@ button:is(.ch-primary, .ch-secondary, .ch-icon):disabled,
     --edge: max(28px, (100% - var(--measure))/2);
     --nav: 165px;
   }
-  .ch-catalog {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
 }
 @media (max-width: 1080px) {
   .ch-home {
@@ -3102,11 +3126,8 @@ button:is(.ch-primary, .ch-secondary, .ch-icon):disabled,
     width: 88px;
     height: 88px;
     margin-top: -44px;
-    margin-left: 16px;
+    margin-left: -4px;
     border-width: 4px;
-  }
-  .ch-portrait[data-picture] > .ch-whois {
-    padding-inline: 16px;
   }
   .ch-buttons {
     gap: 8px;
@@ -3133,7 +3154,6 @@ button:is(.ch-primary, .ch-secondary, .ch-icon):disabled,
   }
   .ch-catalog {
     grid-template-columns: minmax(0, 1fr);
-    gap: 22px;
   }
   .ch-inbox {
     padding-top: 14px;

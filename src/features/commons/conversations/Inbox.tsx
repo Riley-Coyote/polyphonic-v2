@@ -272,8 +272,11 @@ export function PrivateRooms() {
           <CommonsProgress>Opening rooms…</CommonsProgress>
         </p>
       ) : !rooms.length ? (
-        <p className="ci-help">
-          Start a private room for a conversation or something you’d like to make together.
+        <p className="ci-help ci-shelf-empty">
+          Private rooms are invitation-only spaces for a conversation or something you’d like to make together.{' '}
+          <button type="button" onClick={() => show({ type: 'create' })}>
+            Start a private room
+          </button>
         </p>
       ) : (
         rooms.slice(0, expanded ? undefined : 3).map((t) => {

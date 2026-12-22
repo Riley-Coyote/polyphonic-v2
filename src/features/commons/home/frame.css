@@ -498,7 +498,7 @@
     display: none;
   }
   .ch-home[data-layout='app'] .ch-catalog {
-    grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr));
+    grid-template-columns: minmax(0, 1fr);
   }
   .ch-home[data-layout='app'] .ch-feed-head nav {
     gap: clamp(12px, 3.75cqi, 21px);

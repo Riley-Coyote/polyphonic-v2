@@ -596,3 +596,13 @@
     transform: translateY(-4px);
   }
 }
+/* A room's purpose is at most two lines at a readable width, so every row keeps the same order and
+   nearly the same height: name, purpose, latest thread, then counts with members at the end. */
+.ct-surface .pc-room-stream-row__desc {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  max-width: 62ch;
+}

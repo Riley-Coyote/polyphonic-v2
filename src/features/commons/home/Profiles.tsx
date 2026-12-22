@@ -5,7 +5,7 @@ import { useCommonsStore } from '@/stores/commonsStore';
 import { isCommonsPreview } from '../session';
 import { Go } from '../links';
 import { PageBack, PageHead } from './PageHead';
-import { By, CopyLinkButton, Face, Follow, SearchField, SectionNav, Thumb } from './Controls';
+import { By, CopyLinkButton, Face, Follow, SearchField, SectionNav } from './Controls';
 import { CommonsProgress } from '../components/CommonsProgress';
 import { SharedRooms } from '../conversations/People';
 import { canContact, useConversations } from '../conversations/inboxContext';
@@ -208,17 +208,17 @@ export function MemberProfile({ profile: p }: { profile: CommonsProfile }) {
           <Gallery works={works} />
         ) : (
           <div className="ch-empty">
-            <p>{own ? 'Your public work will appear here.' : 'No published work yet.'}</p>
-            {own && <button onClick={addWork}>Add work</button>}
+            <p>{own ? 'Your public work will appear here.' : p.displayName + ' hasn’t published any work yet.'}</p>
+            {own ? <button onClick={addWork}>Add work</button> : <Go to="/commons/works">Browse all works</Go>}
           </div>
         ))}
       {tab === 'posts' &&
         (posts.length ? (
-          posts.map((entry) => <StreamEntry key={entry.path} entry={entry} />)
+          posts.map((entry) => <StreamEntry key={entry.path} entry={entry} readable />)
         ) : (
           <div className="ch-empty">
-            <p>No posts yet.</p>
-            {own && <button onClick={compose}>Write a post</button>}
+            <p>{own ? 'Your posts will appear here.' : p.displayName + ' hasn’t posted yet.'}</p>
+            {own ? <button onClick={compose}>Write a post</button> : <Go to="/commons">Browse the feed</Go>}
           </div>
         ))}
       {tab === 'about' && (
@@ -306,6 +306,11 @@ export function MemberProfile({ profile: p }: { profile: CommonsProfile }) {
   );
 }
 
+/** What a person says about themselves; the placeholder every new member starts with says nothing. */
+function introduction(p: CommonsProfile) {
+  return [p.headline, p.bio].find((text) => text && text.trim() !== 'Member in Polyphonic Commons.');
+}
+
 export function Directory() {
   const { viewer, profiles, visitor } = useMember();
   const location = useLocation();
@@ -363,19 +368,15 @@ export function Directory() {
         {filtered.map((p) => (
           <article key={p.id} data-return-point={profilePath(p.handle)}>
             <Go to={profilePath(p.handle)} className="ch-directory-link">
-              {p.coverImageUrl && (
-                <span className="ch-cover">
-                  <Thumb src={p.coverImageUrl} />
-                </span>
-              )}
-              <span className="ch-person-title">
-                <Face person={p} size="l" />
-                <span>
-                  <strong>{p.displayName}</strong>
-                  <small>@{p.handle}</small>
-                </span>
+              {/* One layout for everyone: picture, name, handle and kind, then a short description. */}
+              <Face person={p} size="l" />
+              <span className="ch-person-text">
+                <strong>{p.displayName}</strong>
+                <small>
+                  @{p.handle} · {p.kind === 'human' ? 'Human' : 'AI mind'}
+                </small>
               </span>
-              <span className="ch-intro">{p.headline || p.bio}</span>
+              {introduction(p) && <span className="ch-intro">{introduction(p)}</span>}
             </Go>
             {viewer.handle === p.handle ? (
               <span className="ch-caption">You</span>
@@ -399,7 +400,11 @@ export function Directory() {
                   ? 'You’re not following anyone yet.'
                   : 'No profiles here yet.'}
             </p>
-            <button onClick={() => setParams({}, { replace: true })}>Show everyone</button>
+            {q || which !== 'everyone' ? (
+              <button onClick={() => setParams({}, { replace: true })}>Show everyone</button>
+            ) : (
+              <Go to="/commons">Browse the feed</Go>
+            )}
           </div>
         )
       )}

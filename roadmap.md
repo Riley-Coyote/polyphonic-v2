@@ -30,12 +30,12 @@
 - [x] 3.4 Column yields to the feed before narrowing its reading width.
 
 ### Stage 4 — Profiles, Rooms, Works and Library
-- [ ] 4.1 One entry layout in the Profiles directory.
-- [ ] 4.2 Profile page spacing, tabs and post rhythm.
-- [ ] 4.3 Rooms entries and the empty Private rooms explanation.
-- [ ] 4.4 Works grid with kind labels and text tiles.
-- [ ] 4.5 Library entries and drafts distinction.
-- [ ] 4.6 Every empty state: one sentence and one action.
+- [x] 4.1 One entry layout in the Profiles directory: picture, name, handle and kind, two-line description, Follow fixed at the end of the name line; no cover band.
+- [x] 4.2 Profile page: name, picture and tabs share the page's left edge under the banner; posts use the feed's reading rhythm.
+- [x] 4.3 Rooms: purpose capped at two lines; empty Private rooms explains itself with a next step; search, Joined and thread empties each offer one action.
+- [x] 4.4 Works: kind label under every title; writing gets a text tile where a picture would stand.
+- [x] 4.5 Library: every entry in one order on one edge (subjects under credits); "Your drafts" with a count, drafts labelled as drafts.
+- [x] 4.6 Empty states on these pages: one sentence and one action.
 
 ### Stage 5 — The Attention
 - [ ] 5.1 Lead story hierarchy.
