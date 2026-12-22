@@ -1,0 +1,13 @@
+/* The printed edition still offers the works, research, film and guides. */
+#theme, #menu, .turn, .contact-sheet, .magnify, .show-tools, .modes,
+#run, #network, .method > :not(.limitations,.study-actions), #keep, #share-run,
+.echo, .sound-controls, #open-room, .room-tabs, .launch, .trace-controls, .moment,
+#replay-nest, .drawing-controls:has(#replay-nest), #your-turn, .lineage > svg:last-of-type,
+.select-wrap, .trace-foot p:last-child { display: none }
+.conversation-piece[hidden] { display: grid !important; margin-top: 48px }
+.trace { min-height: auto }
+.trace-text [hidden] { display: block !important; margin-top: 32px }
+.trace-text { margin-inline: auto }
+.guide .path + .path { margin-top: 42px }
+button { cursor: auto !important }
+#turning { display: none }

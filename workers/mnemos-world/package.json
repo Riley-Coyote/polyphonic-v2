@@ -1,0 +1,17 @@
+{
+  "name": "mnemos-world-entrance",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "esbuild demo.js --bundle --minify --outdir=public/saltglass/mini --target=es2022",
+    "dev": "npm run build && python3 -m http.server 4896 --bind 127.0.0.1 --directory public",
+    "verify": "node verify.mjs",
+    "check": "npm run build && node --check public/saltglass/site.js && node --check public/saltglass/murmuration.js && node --check public/saltglass/recall.js && node --check public/saltglass/nora.js && node --check public/saltglass/exhibit.js && node --check public/saltglass/flock.js && node --check public/saltglass/collection.js && node --check public/saltglass/study.js && node --check public/saltglass/seven-neighbors.mjs && cf deploy public --dry-run --mode production",
+    "deploy": "npm run build && cf deploy public --mode production"
+  },
+  "devDependencies": {
+    "cf": "1.0.0",
+    "esbuild": "0.25.12"
+  }
+}

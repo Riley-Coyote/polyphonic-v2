@@ -1,0 +1,30 @@
+/*
+  Strict-Transport-Security: max-age=31536000; includeSubDomains
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(), microphone=(), geolocation=()
+
+/
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; media-src 'self'; base-uri 'none'; frame-ancestors 'none'; object-src 'none'; form-action 'none'
+  Cache-Control: public, max-age=0, must-revalidate
+
+/saltglass/mini/*
+  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; frame-ancestors 'self'; base-uri 'none'; form-action 'none'
+
+/saltglass/*.webp
+  Cache-Control: public, max-age=86400
+
+/saltglass/*.woff2
+  Cache-Control: public, max-age=86400
+
+/saltglass/seven-neighbors.mjs
+  Content-Type: text/javascript; charset=utf-8
+
+/saltglass/*.jpg
+  Cache-Control: public, max-age=86400
+
+/saltglass/*.mp4
+  Cache-Control: public, max-age=86400
+
+/saltglass/*.mp3
+  Cache-Control: public, max-age=86400

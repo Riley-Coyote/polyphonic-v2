@@ -1,0 +1,147 @@
+/* Four views of Polyphonic. The watercolor is painted at 2.2:1. */
+.product { padding-block: clamp(38px, 5.7svh, 80px) calc(var(--space) * .8); border-bottom: 1px solid var(--line) }
+/* Leave the caption and its action in view under the 2.1:1 painting on laptops. */
+@media (min-width: 921px) {
+  .product { max-width: max(960px, calc((100svh - 298px) * 2.1)) }
+}
+.product-head, .legend { display: flex; justify-content: space-between; gap: 24px }
+.product-head { align-items: center; margin-bottom: clamp(22px, 3.2svh, 36px) }
+.product h2 { display: flex; gap: .28em; align-items: center }
+.product h2 img { width: .95em; height: .95em; margin-top: .06em }
+.modes { display: flex; align-items: center; gap: clamp(16px, 2.2vw, 36px) }
+.modes button { font-weight: 450; letter-spacing: -.013em; font-size: .94rem; color: var(--quiet); min-height: 44px; position: relative; white-space: nowrap }
+.modes button[aria-pressed=true], .modes button:hover { color: var(--ink) }
+.modes button::after { content: ''; height: 1.5px; background: currentColor; position: absolute; bottom: 5px; inset-inline: 0; transform: scaleX(0); transition: transform .24s ease }
+.modes button[aria-pressed=true]::after { transform: scaleX(1) }
+.legend { margin-top: 16px; align-items: baseline }
+.legend p { font-size: 1.04rem; max-width: 77ch; text-wrap: pretty }
+.legend a { flex: none; min-height: 36px }
+.showcase {
+  position: relative; overflow: hidden; isolation: isolate; container-type: inline-size;
+  border-radius: 9px; aspect-ratio: 2.1; background: #8396b2;
+}
+.inlet, .display { width: 100%; height: 100%; position: absolute; inset: 0 }
+.inlet { object-fit: cover; object-position: 87% 66%; z-index: -1 }
+.showcase button { display: block; position: absolute; line-height: 1 }
+.showcase button:focus-visible { outline: 3px solid white; outline-offset: 5px }
+.showcase button img, .showcase video { display: block; width: 100%; height: auto }
+[data-shot], .text-phone, .mini-preview { cursor: zoom-in }
+.desktop-window {
+  width: 62%; left: 10.5%; top: 8.6%; background: #030303; border-radius: 1.12cqw;
+  box-shadow: 0 1px 1px #16132538, 0 1.5cqw 3.8cqw #11132959, 0 .22cqw .7cqw #030a2244;
+  overflow: hidden; aspect-ratio: 1320/835;
+}
+.handset {
+  aspect-ratio: 440/956; width: 18%; background: #060606; overflow: hidden;
+  border-radius: 2.55cqw; box-shadow: 0 0 0 .32cqw #080808, 0 0 0 .42cqw #b2b0ad, 0 0 0 .51cqw #242327,
+  0 .15cqw .4cqw .55cqw #090c2338, 0 1.4cqw 2.4cqw #02011966;
+}
+[data-display=mobile] .handset { background: #060606 }
+[data-display=mobile] .handset img { position: absolute; top: 6.2%; bottom: 2.3%; height: 91.5%; object-fit: cover }
+[data-display=mobile] .handset::before {
+  content:''; background: black; position: absolute; width: 27%; height: 3.55%; top: 1.28%; left: 36.5%;
+  border-radius: 50px; box-shadow: inset 0 0 0 1px #101010;
+}
+[data-display=mobile] .handset::after { content:''; width: 31%; height: .67%; background: #ffffffb0; position: absolute; bottom: 1.3%; left: 34.5%; border-radius: 50px }
+.showcase .welcome, .showcase .collection { width: 16.1%; top: 14.25%; border-radius: 2.32cqw }
+.showcase .welcome { left: 19% }
+.showcase .collection { right: 19%; background: white }
+.showcase .collection::after { background: #333 }
+.showcase .conversation { left: 40.4%; top: 6.2%; width: 19.2%; border-radius: 2.88cqw }
+.showcase .text-phone { left: 69%; top: 12%; background: #000; transition: left .55s cubic-bezier(.2,.8,.15,1), scale .24s }
+.showcase[data-scene=messages] .text-phone { left: 24%; top: 10% }
+.showcase video { height: 100%; object-fit: contain }
+.showcase .print {
+  width: 29%; left: 47.6%; top: 10.8%; background: #fcfaf0; rotate: 3.5deg;
+  box-shadow: 0 .2cqw .42cqw #140f2944, 0 1cqw 2.4cqw #140f294a;
+}
+.mini-preview {
+  top: 8%; width: 44%; max-width: 528px; left: 28%;
+  border-radius: 1.7cqw; background: #141416; padding: 1.45cqw 1.5cqw 1.5cqw;
+  box-shadow: inset 0 0 0 1px #fff2, 0 1cqw 3cqw #110e2890;
+}
+.mini-question { display: block; font-size: 1.12cqw; line-height: 1.38; padding: .81cqw 1.18cqw; border-radius: 24px; margin: 0 0 1.4cqw auto; width: fit-content; background: #2c2c2e; color: #fff }
+.sample-frame { display: block; height: 33.7cqw; overflow: hidden; border-radius: .95cqw }
+.showcase .launch { display: inline-flex; justify-content: center; align-items: center; bottom: 11%; left: 50%; translate: -50%; font-size: .91rem; font-weight: 530; background: #fff; color: #111; padding: 0 20px; gap: 9px; min-height: 44px; border-radius: 40px; box-shadow: 0 4px 16px #00162c40; white-space: nowrap }
+.show-tools { position: absolute; right: 14px; bottom: 14px; display: flex; gap: 5px }
+.show-tools .icon-btn { position: static; background: #050a20ab; display: grid; color: #fff }
+.show-tools #sketch-toggle svg { width: 16px }
+@media (hover:hover) {
+  .show-tools .icon-btn:hover { background: #050a20da }
+  .showcase .launch:hover { background: #e8e8e8 }
+  .showcase [data-shot]:hover, .showcase .text-phone:hover { scale: 1.015 }
+  .showcase [data-shot] { transition: scale .35s cubic-bezier(.2,.8,.2,1) }
+}
+#paging { margin-inline: auto 1.2vw; display: flex; align-items: center; font-size: .84rem; font-variant-numeric: tabular-nums; gap: 5px }
+#paging span { color: #ccc; white-space: nowrap }
+#paging svg { width: 21px; height: 21px }
+.stage .sample { background: #000; height: 100%; width: min(690px,100%); border: 0; position: absolute }
+#viewer:has(.sample) .viewer-top { border-bottom: 1px solid #282828 }
+@media(max-width: 920px) {
+  .modes { gap: 16px }
+  .modes button { font-size: .875rem }
+  .legend p { font-size: 1rem }
+  .show-tools { bottom: 10px; right: 10px }
+  .show-tools .icon-btn { width: 37px; height: 37px }
+  .showcase { aspect-ratio: 1.8 }
+  .desktop-window { top: 13%; width: 66%; left: 9% }
+  .showcase .text-phone { top: 13%; width: 20%; border-radius: 2.85cqw }
+  .showcase[data-scene=messages] .text-phone { top: 11% }
+  .showcase .print { top: 13% }
+  .showcase .conversation { top: 11% }
+  .showcase .welcome, .showcase .collection { top: 18.5% }
+  .mini-preview { top: 12% }
+  .showcase .launch { font-size: .84rem; min-height: 38px; bottom: 16% }
+}
+@media(max-width: 740px) {
+  .product-head, .legend { display: block }
+  .product-head { margin-bottom: 16px }
+  .modes { margin-top: 18px; justify-content: start; gap: 5vw }
+  .legend a { margin-top: 10px }
+  .showcase { aspect-ratio: 1.25 }
+  .showcase .handset { box-shadow: 0 0 0 .56cqw #070707,0 0 0 .73cqw #ccc,0 0 0 .9cqw #252525,0 2cqw 4cqw #11142977 }
+  .showcase .welcome, .showcase .collection { width: 25%; top: 16%; border-radius: 3.56cqw }
+  .showcase .welcome { left: 5% }
+  .showcase .collection { right: 5% }
+  .showcase .conversation { width: 30%; left: 35%; top: 9.5%; border-radius: 4.23cqw }
+  .desktop-window { width: 83%; left: 6%; top: 13%; border-radius: 1.65cqw }
+  .showcase .text-phone { width: 24%; left: 69%; top: 26%; border-radius: 3.38cqw }
+  .showcase[data-scene=messages] .text-phone { width: 29%; left: 12%; top: 10%; border-radius: 4.15cqw }
+  .showcase .print { width: 42%; left: 46%; top: 15% }
+  .showcase .mini-preview { width: 66%; top: 10%; left: 17%; border-radius: 2.8cqw; padding: 2.2cqw }
+  .mini-question { font-size: 1.75cqw; padding: 1.5cqw 2cqw; margin-bottom: 1.8cqw }
+  .sample-frame { height: 53cqw; border-radius: 1.5cqw }
+  .showcase .launch { bottom: 13% }
+}
+@media(max-width: 540px) {
+  .showcase { aspect-ratio: .92 }
+  .showcase[data-scene=desktop] { aspect-ratio: .99 }
+  .showcase .welcome, .showcase .collection { width: 34%; top: 16%; border-radius: 4.8cqw }
+  .showcase .welcome { left: -12% }
+  .showcase .collection { right: -12% }
+  .showcase .conversation { width: 43%; left: 28.5%; top: 7.3%; border-radius: 6.15cqw }
+  .showcase .desktop-window { width: 91%; left: 4.5%; top: 10% }
+  .showcase .text-phone { width: 26.5%; left: 66%; top: 32%; border-radius: 3.75cqw }
+  .showcase[data-scene=messages] .text-phone { width: 38%; top: 13%; left: 7.5%; border-radius: 5.5cqw }
+  .showcase .print { width: 49%; left: 45%; top: 19% }
+  .showcase .mini-preview { width: 86%; left: 7%; top: 8%; border-radius: 4cqw; padding: 3.1cqw }
+  .mini-question { font-size: 2.76cqw; padding: 2cqw 3cqw; margin-bottom: 3cqw }
+  .sample-frame { height: 75cqw; border-radius: 2.1cqw }
+  .modes { justify-content: space-between; gap: 0 }
+  .modes button { font-size: clamp(.75rem, 3.6vw, .89rem) }
+  .legend p { font-size: .98rem }
+  .show-tools { bottom: 9px; right: 9px }
+  .showcase[data-scene=desktop] .show-tools { left: 10px; right: auto }
+  .show-tools .icon-btn { width: 40px; height: 40px }
+  #paging { gap: 0; margin-right: 0 }
+  #paging .icon-btn { width: 36px }
+  #view-title { line-height: 1.3 }
+}
+@media(prefers-reduced-motion:no-preference) {
+  .display:not([hidden]) { animation: position-view .52s cubic-bezier(.22,.75,.18,1) both }
+  .legend [data-legend]:not([hidden]) { animation: position-view .34s ease both }
+}
+@keyframes position-view {
+  from { transform: translateY(10px); opacity: 0 }
+  to { transform: translateY(0); opacity: 1 }
+}

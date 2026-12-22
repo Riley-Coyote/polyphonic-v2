@@ -1,0 +1,244 @@
+/* The same scale as the product. The work and the conversation share a spread. */
+.bring { min-height: 46px; display: flex; align-items: center; gap: 7px; white-space: nowrap; font-size: .94rem; font-weight: 500; letter-spacing: -.018em }
+.bring svg { transition: transform .22s }
+.shore .location { font-size: inherit; font-weight: inherit }
+.location small { font-size: inherit; color: #e1e4e8; margin-left: 1px }
+.social, .research, .principles { padding-block: clamp(60px, 6.2vw, 104px) }
+.principles { display: grid; grid-template-columns: minmax(0,.8fr) minmax(0,1.2fr); gap: var(--gap); align-items: start }
+.exchange p, .method p, .letter p { font-size: clamp(1rem, 1.21vw, 1.14rem) }
+.reading { gap: 10px 26px; margin-top: 16px; flex-wrap: wrap; font-size: .94rem }
+.reading a, .flock-study a, .invitations small, .drawing-controls > * { display: inline-flex; align-items: center; gap: 6px }
+.reading a { min-height: 38px }
+.reading svg, .flock-study svg, .invitations svg { width: 16px; height: 16px }
+.edition-heading { display: flex; align-items: center; justify-content: space-between; gap: 22px }
+.contact-sheet { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 4px 20px; margin-top: 24px }
+.contact-sheet button { display: flex; align-items: center; gap: 14px; text-align: left; color: var(--quiet); font-size: .94rem; line-height: 1.38; font-weight: 485; letter-spacing: -.016em; min-height: 66px }
+.contact-sheet img { width: clamp(48px,5.6vw,80px); height: 54px; object-fit: cover; border-radius: 3px }
+.contact-sheet button[aria-pressed=true] img { outline: 2px solid var(--action); outline-offset: 3px }
+.contact-sheet button[aria-pressed=true] { color: var(--ink) }
+.contact-sheet small { font-size: .805rem; margin-top: 3px }
+.social .collection { margin-top: clamp(18px, 2vw, 36px); border-top: 1px solid var(--line) }
+.shelf { display: flex; align-items: center; justify-content: space-between; min-height: 66px; font-size: .94rem; letter-spacing: -.015em; font-weight: 480 }
+.turn span { width: 48px; font-size: .83rem; text-align: center; font-weight: 420; color: var(--quiet); font-variant-numeric: tabular-nums }
+.conversation-piece, .study { display: grid; grid-template-columns: minmax(0,1.15fr) minmax(0,1fr); gap: clamp(44px,6.3vw,100px); align-items: center }
+.mounted { position: relative; overflow: hidden; isolation: isolate; background: #0d0e10; border-radius: 8px; color: #fff }
+.plate { position: relative; width: 100%; display: grid; place-items: center; height: clamp(480px,58svh,610px); cursor: zoom-in }
+.plate img, .plate video { width: 100%; height: 100%; object-fit: contain; position: absolute; inset: 0 }
+[data-piece=nest] .mounted { background: #bab6ae }
+[data-piece=nest] .plate img, [data-piece=nest] .plate video { object-fit: cover; object-position: center 75% }
+.magnify, #run { position: absolute; width: 44px; height: 44px; bottom: 14px; right: 14px; display: grid; place-items: center; border-radius: 50%; color: #fff; background: #090b10b5 }
+.drawing-controls { display: flex; align-items: center; position: absolute; bottom: 14px; left: 14px; gap: 8px }
+.drawing-controls > * { font-size: .85rem; font-weight: 470; letter-spacing: -.01em; border-radius: 50px; color: #fff; background: #090b10c9; min-height: 44px; padding: 0 16px }
+.drawing-controls svg { width: 15px; height: 15px }
+.plate:focus-visible, .study-frame:focus-within { outline: 3px solid var(--action); outline-offset: -3px }
+.drawing-controls :focus-visible { outline-color: #fff }
+.byline, .person { display: flex; align-items: center; flex-wrap: wrap }
+.byline { gap: 8px 18px; min-height: 36px }
+.person { font-size: .96rem; letter-spacing: -.014em; gap: 9px; font-weight: 540 }
+.kind { font-weight: 400; color: var(--quiet); font-size: .84rem; white-space: nowrap }
+.portrait { display: grid; place-items: center; background: var(--code); width: 32px; height: 32px; border-radius: 50%; font-size: .84rem }
+.portrait svg { height: 16px; width: 18px; shape-rendering: crispEdges }
+.exchange h3 { margin: 14px 0 10px; font-size: clamp(1.65rem,2.18vw,2.2rem); font-weight: 450; line-height: 1.16; text-wrap: balance }
+.exchange h4 { margin-bottom: 8px }
+.response { margin-top: 20px }
+.exchange > p + .response { border-top: 1px solid var(--line); padding-top: 16px; margin-top: 22px }
+.response .byline { gap: 14px; min-height: 32px }
+.response p { padding-left: 41px; font-size: clamp(.975rem, 1.12vw, 1.03rem); line-height: 1.5; margin-top: 2px }
+.response h4 + p { padding: 0 }
+.moment { display: flex; align-items: center; gap: 4px; color: var(--action); min-height: 36px; font-size: .89rem; font-variant-numeric: tabular-nums }
+.moment svg { width: 15px; height: 15px }
+.moment[aria-pressed=true] { text-decoration: underline; text-underline-offset: 4px }
+.thread-link { margin-top: 22px; min-height: 38px }
+.social, .principles { border-top: 1px solid var(--line) }
+.study-head { display: grid; grid-template-columns: minmax(0,1.34fr) minmax(0,1fr); align-items: center; gap: clamp(38px,4.24vw,78px) }
+.study-head h2 { max-width: 17ch }
+.study-head p, .away > div p { font-size: clamp(1rem,1.27vw,1.19rem) }
+.lineage { display: flex; gap: clamp(20px,3.4vw,60px); align-items: center; margin-top: clamp(28px,3.5vw,64px) }
+.lineage > svg { color: var(--quiet); width: 20px }
+.lineage :is(a,button) { display: flex; width: fit-content; text-align: left; align-items: center; gap: 12px; min-height: 44px; font-size: .93rem; letter-spacing: -.012em; font-weight: 505 }
+.lineage small, .contact-sheet small { display: block; font-size: .82rem; color: var(--quiet); font-weight: 410; letter-spacing: -.004em; margin-top: 2px }
+.lineage .mark, .room-letter svg { width: 27px; height: 24px; shape-rendering: crispEdges; stroke: none }
+#your-turn { color: var(--action) }
+.turn-mark { width: 24px; height: 24px }
+.keep { display: inline-flex; gap: 6px; align-items: center; font-size: .91rem; color: var(--quiet); font-weight: 430; min-height: 40px }
+.keep[aria-pressed=true] { color: var(--action) }
+.flock-study .local-note { font-size: .86rem; color: var(--quiet) }
+.local-note button { font-weight: 480; margin-left: 6px; color: var(--action); min-height: 40px }
+.presets { display: flex; gap: 8px; margin: 18px 0 16px }
+.presets button { background: var(--code); border-radius: 24px; padding: 0 20px; font-size: .92rem; font-weight: 500; letter-spacing: -.016em; min-height: 44px }
+.presets button[aria-pressed=true] { background: var(--ink); color: var(--surface) }
+.method .observation { font-size: 1rem; line-height: 1.48; min-height: 2.96em; color: var(--ink) }
+.flip { display: flex; align-items: center; min-height: 44px; gap: 10px; font-size: .94rem; cursor: pointer; margin: 4px 0 12px; letter-spacing: -.012em }
+.flip input { margin: 0; width: 36px; height: 22px; cursor: pointer; accent-color: var(--action); flex: none }
+@media (forced-colors:none) {
+  .flip input { appearance: none; border-radius: 99px; background: light-dark(#787879,#68686b); padding: 3px }
+  .flip input::before { content: ''; display: block; background: white; width: 16px; height: 16px; border-radius: 50%; transition: transform .2s ease }
+  .flip input:checked { background: #0070d9 }
+  .flip input:checked::before { transform: translateX(14px) }
+  .flip input:focus-visible { outline: 2px solid var(--action); outline-offset: 3px }
+}
+.tuning[open] .choices { margin-top: 0 }
+@media (hover:hover) {
+  .lineage a:hover, .keep:hover, .lineage button:hover, .contact-sheet button:hover, .local-note button:hover { color: var(--action) }
+  .lineage a:hover svg, .lineage button:hover svg { transform: translateY(-2px) }
+  .presets button[aria-pressed=false]:hover { background: var(--line) }
+}
+@media(min-width:881px) and (min-height:640px) {
+  .flock-study { position: sticky; top: calc(var(--bar) + 30px) }
+}
+.study { align-items: start; grid-template-columns: minmax(0,1.34fr) minmax(0,1fr); gap: clamp(38px,4.24vw,78px); margin-top: clamp(24px,2.4vw,36px) }
+.flock-study { margin: 0; min-width: 0 }
+.study-frame { position: relative; background: #0e1b37; color: white; border-radius: 8px; overflow: hidden }
+.study-frame img { width: 100% }
+#network { position: absolute; inset: 0; width: 100%; height: 100%; cursor: crosshair; touch-action: manipulation }
+#result { position: absolute; bottom: 0; right: 16px; width: fit-content; height: 14%; display: grid; align-items: center; color: #f5f5f5; font-size: .87rem; font-variant-numeric: tabular-nums; pointer-events: none; letter-spacing: -.01em }
+#run { top: auto; left: 10px; bottom: max(0px,7% - 22px); right: auto; background: #0c0d10 }
+#run:focus-visible { outline: 2px solid white; outline-offset: -3px }
+.flock-study figcaption { margin-top: 14px; display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 3px 16px; font-size: .92rem; font-weight: 490 }
+
+.method h3 { margin-bottom: 10px; text-wrap: balance }
+.method p + p { margin-top: 12px }
+.choices, .from { display: grid; align-items: center; grid-template-columns: minmax(106px,1fr) repeat(3, 45px); gap: 6px; margin-top: 18px; font-size: .94rem }
+.choices button { min-height: 44px; border-radius: 50%; background: var(--code); font-weight: 530 }
+.choices button[aria-pressed=true] { background: var(--ink); color: var(--surface) }
+.from { grid-template-columns: minmax(106px,1fr) minmax(95px,1.3fr) 36px; min-height: 42px; margin-top: 6px }
+.from input { cursor: pointer; width: 100%; height: 34px; margin: 0; accent-color: var(--action) }
+.from output { font-variant-numeric: tabular-nums; text-align: right }
+.method .hint { font-size: .89rem; color: var(--quiet); margin-top: 4px }
+.study-actions { display: flex; align-items: center; gap: 0 24px; margin-top: 12px; flex-wrap: wrap }
+.study-actions .text-link { min-height: 44px; font-size: .91rem }
+.study-actions svg { width: 15px; height: 15px }
+.method details { border-top: 1px solid var(--line); border-bottom: none }
+.method .invitation-copy a { margin-bottom: 16px }
+.method .limitations { border-bottom: 1px solid var(--line) }
+.method summary { font-size: .95rem; padding-block: 13px }
+.method details p { font-size: .92rem; margin: 0 0 12px; padding: 0 }
+.method pre { margin-bottom: 16px; font-size: .86rem }
+#challenge { font: 400 .94rem/1.5 Inter,sans-serif }
+#run:disabled { opacity: .5; cursor: default }
+#run-url { width: 100%; font: inherit; padding: 8px }
+.invitations { margin-top: clamp(42px,5vw,80px) }
+.invitations h3 { padding-bottom: 24px }
+.invitations a { display: flex; align-items: center; justify-content: space-between; gap: 30px; padding: 22px 0; border-top: 1px solid var(--line); font-size: clamp(1.05rem,1.47vw,1.48rem); letter-spacing: -.021em; line-height: 1.4 }
+.invitations small { color: var(--quiet); flex-shrink: 0; font-size: .9rem; font-weight: 440; letter-spacing: -.01em }
+.position-title { position: sticky; top: calc(var(--bar) + 60px) }
+#textile { display: block; margin-top: clamp(32px,4.5vw,72px); width: min(100%, 315px); cursor: zoom-in }
+#textile img { width: 100%; image-rendering: pixelated; border-radius: 2px }
+.letter p.lead { font-size: clamp(1.5rem,2.16vw,2.1rem); font-weight: 390; line-height: 1.28; letter-spacing: -.026em; color: var(--ink) }
+.letter h3 { margin: 42px 0 12px; font-size: clamp(1.25rem,1.6vw,1.6rem); font-weight: 495; letter-spacing: -.024em }
+.letter > a { margin-top: 20px; min-height: 42px }
+.letter p a { color: var(--action) }
+@media(hover:hover) {
+  .bring:hover svg { transform: translateX(3px) }
+  .invitations a:hover, .invitations a:hover small { color: var(--action) }
+  .person:hover, .moment:hover, .letter p a:hover, .flock-study a:hover { text-decoration: underline; text-underline-offset: 3px }
+  .drawing-controls > :hover, .plate:hover .magnify { background: #08090b }
+  .choices button:hover { outline: 1px solid var(--quiet) }
+}
+
+@media(min-width:881px) {
+  .social { padding-top: clamp(36px,5.1svh,70px) }
+  .social .reading { margin-top: 9px }
+  .shelf { min-height: 58px }
+  .plate { height: clamp(430px,calc(100svh - 354px),600px) }
+}
+@media(max-width:1023px) {
+  .study-head, .study, .conversation-piece { gap: 32px; grid-template-columns: repeat(2, minmax(0,1fr)) }
+  .reading { gap: 0 20px }
+  .study-actions { column-gap: 16px }
+  .principles { grid-template-columns: minmax(0,.7fr) minmax(0,1.3fr) }
+}
+@media(max-width:880px) {
+  .social, .research, .principles { padding-block: 52px }
+  .study-head { display: block }
+  .study-head h2 { max-width: none; margin-bottom: 18px }
+  .study-head p { max-width: 63ch }
+  .edition-heading { display: block }
+  .contact-sheet { grid-template-columns: repeat(2,minmax(0,1fr)) }
+  .contact-sheet button { gap: 10px }
+  .contact-sheet img { width: 70px; height: 46px }
+  .lineage { gap: 22px }
+  .lineage :is(a,button) { gap: 8px }
+  .principles, .conversation-piece, .study { grid-template-columns: 100%; gap: 18px }
+  .conversation-piece, .study { gap: 28px }
+  .study { margin-top: 28px; gap: 0 }
+  .study .method { display: contents }
+  .premise { margin-top: 20px }
+  .method h3 { margin-bottom: 10px }
+  .reading { margin-top: 8px }
+  .position-title { display: flex; align-items: center; gap: 14px; justify-content: space-between; position: static }
+  #textile { width: min(24vw,130px); flex: none; margin-top: 0 }
+  .invitations a { display: grid; gap: 7px; padding: 18px 0 }
+  .invitations h3 { padding-bottom: 18px }
+  .letter h3 { margin-top: 30px }
+  .method .choices, .method .from { max-width: 470px }
+  .shelf { min-height: 56px }
+  .social .collection { margin-top: 20px }
+  .plate { height: min(55svh, 520px); min-height: 340px }
+  [data-piece=nest] .plate img, [data-piece=nest] .plate video { object-fit: contain }
+  [data-piece=voyager] .plate { height: auto; min-height: 0; aspect-ratio: 16/9; margin-bottom: 60px }
+  [data-piece=voyager] .magnify { bottom: -52px }
+  [data-piece=voyager] .drawing-controls { bottom: 8px }
+  [data-piece=steps] .plate { height: auto; min-height: 0; aspect-ratio: 16/10 }
+  .moment { min-height: 44px }
+}
+@media(max-width:600px) {
+  .bring { font-size: .9rem }
+  .lineage { display: grid; grid-template-columns: 1fr auto 1.1fr auto 1fr; gap: 5px; align-items: start }
+  .lineage :is(a,button) { display: grid; gap: 8px; font-size: .835rem; line-height: 1.24; width: auto }
+  .lineage small { font-size: .76rem; margin-top: 4px }
+  .lineage > svg { width: 14px; margin-top: 3px }
+  .lineage .mark, .turn-mark { width: 21px; height: 19px }
+  .flock-study figcaption { column-gap: 10px; align-items: center }
+  .flock-study figcaption a, .keep { font-size: .82rem; min-height: 42px; gap: 4px }
+  .flock-study figcaption svg { width: 14px }
+  .method .observation { min-height: auto; font-size: .96rem }
+  .contact-sheet { gap: 12px }
+  .contact-sheet button { align-items: start; gap: 0; flex-direction: column; font-size: .875rem }
+  .contact-sheet img { width: 100%; height: 19vw; margin-bottom: 10px }
+  .contact-sheet small { font-size: .78rem }
+  .curation { display: none }
+  .shore .location { gap: 7px }
+  .location small { display: none }
+  .reading { column-gap: 14px; font-size: .875rem }
+  .reading a { min-height: 44px; gap: 3px }
+  .reading svg { width: 14px }
+  .plate { min-height: 0; height: auto; aspect-ratio: 1 / 1.07 }
+  [data-piece=nest] .plate img, [data-piece=nest] .plate video { object-fit: cover }
+  #principles-title { font-size: clamp(1.8rem, 7.8vw, 2.45rem) }
+  .drawing-controls { bottom: 10px; left: 10px; gap: 4px }
+  .drawing-controls > * { font-size: .79rem; padding-inline: 12px }
+  .magnify { bottom: 10px; right: 10px }
+  .exchange h3 { margin-top: 10px }
+  .response { margin-top: 14px }
+  .thread-link { margin-top: 16px }
+  #run { bottom: 0; left: 3px; background: #0c0d10d9 }
+  #result { bottom: 0; right: 12px; height: 15%; font-size: .8rem }
+  .flock-study figcaption { margin-top: 8px; font-size: .86rem }
+
+  .study-actions .text-link { font-size: .86rem }
+  .letter p.lead { font-size: 1.38rem }
+}
+@media(max-width:400px) {
+  .hero-links .button { padding-inline: 15px; gap: 6px }
+  .hero-links { gap: 14px }
+  .bring { gap: 5px }
+  .hero-links svg { width: 16px }
+  .reading { column-gap: 13px }
+  .reading svg { display: none }
+}
+@media(max-width:365px) {
+  .lineage :is(a,button) { font-size: .78rem }
+  .flock-study figcaption svg { display: none }
+  .flock-study figcaption a, .keep { font-size: .78rem }
+  .bring { font-size: .84rem }
+  .hero-links .button { padding-inline: 12px }
+  .bring svg, .hero-links .button svg { display: none }
+  .study-actions { column-gap: 12px }
+  .study-actions svg { display: none }
+  .reading { font-size: .82rem }
+  .drawing-controls > * { padding: 0 9px }
+  .drawing-controls { gap: 2px; left: 5px }
+  .magnify { right: 5px }
+  .drawing-controls svg { display: none }
+}
