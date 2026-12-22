@@ -387,7 +387,7 @@
 .ch-home[data-layout='app'] .ch-discover {
   max-height: calc(100dvh - var(--luca-frame-lip) - var(--luca-frame-edge));
 }
-@container commons-stage (max-width: 852px) {
+@container commons-stage (max-width: 1000px) {
   .ch-home[data-layout='app'] .ch-feed {
     display: block;
     max-width: var(--stream);
@@ -396,6 +396,14 @@
   .ch-home[data-layout='app'] .ch-discover {
     display: none;
   }
+  .ch-home[data-layout='app'] .ch-feed-questions {
+    display: block;
+  }
+  .ch-home[data-layout='app'] .ch-feed-welcome {
+    display: block;
+  }
+}
+@container commons-stage (max-width: 852px) {
   .ch-home[data-layout='app'] .ch-tablet-search {
     display: inline-flex;
   }
@@ -1131,6 +1139,14 @@
 }
 
 /* Where the page passes under a header that sticks inside it, it fades over 24px instead of being cut. */
+@container commons-stage (max-width: 680px) {
+  .ch-home[data-layout='app'] .ch-feed-questions {
+    display: none;
+  }
+  .ch-home[data-layout='app'] .ch-discovery-pick {
+    display: flex;
+  }
+}
 .ch-feed-head::after {
   content: '';
   position: absolute;

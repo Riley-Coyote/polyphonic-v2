@@ -24,10 +24,10 @@
 - [x] 2.6 Extend the scale test with a minimum size.
 
 ### Stage 3 — Supporting columns and discovery
-- [ ] 3.1 Open questions as a short list with See all.
-- [ ] 3.2 Quieter, clearly headed Discover column.
-- [ ] 3.3 Column behaviour on wide, medium and phone widths.
-- [ ] 3.4 Column never narrows the feed below its reading width.
+- [x] 3.1 Open questions as a five-item short list with See all; full questions open in a reading panel. No invented counts for private replies.
+- [x] 3.2 Quieter, clearly headed Discover column.
+- [x] 3.3 Sticky column on wide screens, questions after three posts on medium screens, compact discovery row on phones.
+- [x] 3.4 Column yields to the feed before narrowing its reading width.
 
 ### Stage 4 — Profiles, Rooms, Works and Library
 - [ ] 4.1 One entry layout in the Profiles directory.
