@@ -1,6 +1,7 @@
-import { Fragment, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Fragment, forwardRef, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentPropsWithoutRef, type ReactNode } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { arrivalRef, useGroupMessageArrivals, type ArrivalKind } from '@/hooks/useMessageArrival';
+import { useSlidingMark } from '@/hooks/useSlidingMark';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -205,17 +206,19 @@ function ActionTooltip({
   label,
   hint,
   side = 'top',
+  sideOffset = 6,
   children,
 }: {
   label: string;
   hint?: string;
   side?: 'top' | 'bottom' | 'left' | 'right';
+  sideOffset?: number;
   children: ReactNode;
 }) {
   return (
     <Tooltip>
       <TooltipTrigger asChild>{children}</TooltipTrigger>
-      <TooltipContent side={side} sideOffset={6} className="groups-tooltip">
+      <TooltipContent side={side} sideOffset={sideOffset} className="groups-tooltip">
         <span>{label}</span>
         {hint ? <span className="groups-tooltip__hint">{hint}</span> : null}
       </TooltipContent>
@@ -223,30 +226,64 @@ function ActionTooltip({
   );
 }
 
-function MenuTooltip({
-  label,
-  suppressed,
-  side = 'top',
-  children,
-}: {
-  label: string;
-  suppressed: boolean;
-  side?: 'top' | 'bottom' | 'left' | 'right';
-  children: ReactNode;
-}) {
+const MenuTooltip = forwardRef<
+  HTMLButtonElement,
+  {
+    label: string;
+    suppressed: boolean;
+    side?: 'top' | 'bottom' | 'left' | 'right';
+    sideOffset?: number;
+    children: ReactNode;
+  } & Omit<ComponentPropsWithoutRef<typeof TooltipTrigger>, 'children'>
+>(function MenuTooltip({ label, suppressed, side = 'top', sideOffset = 6, children, onPointerEnter, ...triggerProps }, ref) {
   const [open, setOpen] = useState(false);
+  const prevSuppressedRef = useRef(suppressed);
+  const blockUntilRef = useRef(0);
+
+  useLayoutEffect(() => {
+    if (suppressed) {
+      setOpen(false);
+    } else if (prevSuppressedRef.current) {
+      // Radix DropdownMenu restores focus to its trigger on close; ignore that
+      // programmatic focus-open briefly so dismissing a menu never ghost-pops
+      // the tooltip back open while the pointer has moved away.
+      setOpen(false);
+      blockUntilRef.current = Date.now() + 220;
+    }
+    prevSuppressedRef.current = suppressed;
+  }, [suppressed]);
+
   return (
     <Tooltip
       open={suppressed ? false : open}
-      onOpenChange={(next) => setOpen(suppressed ? false : next)}
+      onOpenChange={(next) => {
+        if (suppressed) {
+          setOpen(false);
+          return;
+        }
+        if (next && (prevSuppressedRef.current || Date.now() < blockUntilRef.current)) {
+          return;
+        }
+        setOpen(next);
+      }}
     >
-      <TooltipTrigger asChild>{children}</TooltipTrigger>
-      <TooltipContent side={side} sideOffset={6} className="groups-tooltip">
+      <TooltipTrigger
+        asChild
+        ref={ref}
+        {...triggerProps}
+        onPointerEnter={(event) => {
+          blockUntilRef.current = 0;
+          onPointerEnter?.(event);
+        }}
+      >
+        {children}
+      </TooltipTrigger>
+      <TooltipContent side={side} sideOffset={sideOffset} className="groups-tooltip">
         <span>{label}</span>
       </TooltipContent>
     </Tooltip>
   );
-}
+});
 
 const QUICK_ROOM_MODELS: ReadonlyArray<{ id: string; label: string }> = [
   { id: 'anthropic/claude-opus-5.5', label: 'Claude Opus 5.5' },
@@ -445,6 +482,9 @@ export default function GroupsView() {
   const [draggingFiles, setDraggingFiles] = useState(false);
   const [attachmentMenuOpen, setAttachmentMenuOpen] = useState(false);
   const [modeMenuOpen, setModeMenuOpen] = useState(false);
+  const [modeSwitchSeq, setModeSwitchSeq] = useState(0);
+  const [mentionPulse, setMentionPulse] = useState(false);
+  const mentionPulseTimerRef = useRef<number | null>(null);
   const [inviteHandle, setInviteHandle] = useState('');
   const [inviteCopied, setInviteCopied] = useState(false);
   const [selectedAgentId, setSelectedAgentId] = useState('');
@@ -455,7 +495,13 @@ export default function GroupsView() {
   const [mobilePanelOpen, setMobilePanelOpen] = useState(false);
   const [transcriptScrolled, setTranscriptScrolled] = useState(false);
   const [showCirclePresets, setShowCirclePresets] = useState(false);
+  const [hasOpenedCirclePresets, setHasOpenedCirclePresets] = useState(false);
   const [pendingDeleteMessage, setPendingDeleteMessage] = useState<{ id: string; excerpt: string } | null>(null);
+  const [deletingMessageIds, setDeletingMessageIds] = useState<Set<string>>(() => new Set());
+  const deleteTimersRef = useRef<Map<string, { timer: number; flush: () => void }>>(new Map());
+  const isMountedRef = useRef(true);
+  const sideTabsMark = useSlidingMark<HTMLDivElement>(':scope > button[role="tab"][aria-selected="true"]');
+  const studioSubTabsMark = useSlidingMark<HTMLDivElement>(':scope > button[role="tab"][aria-selected="true"]');
   const [onlineUserIds, setOnlineUserIds] = useState<Set<string>>(new Set());
   const [typingHumans, setTypingHumans] = useState<Record<string, { label: string; expiresAt: number }>>({});
   const presenceChannelRef = useRef<ReturnType<typeof supabase.channel> | null>(null);
@@ -546,7 +592,7 @@ export default function GroupsView() {
     const now = Date.now();
     if (!isTyping) {
       lastTypingBroadcastRef.current = 0;
-      void channel.send({
+      void channel.send?.({
         type: 'broadcast',
         event: 'typing',
         payload: { userId: user.id, label: selfMember ? groupMemberDisplayName(selfMember) : 'Someone', typing: false },
@@ -555,7 +601,7 @@ export default function GroupsView() {
     }
     if (now - lastTypingBroadcastRef.current >= 1800) {
       lastTypingBroadcastRef.current = now;
-      void channel.send({
+      void channel.send?.({
         type: 'broadcast',
         event: 'typing',
         payload: { userId: user.id, label: selfMember ? groupMemberDisplayName(selfMember) : 'Someone', typing: true },
@@ -578,6 +624,18 @@ export default function GroupsView() {
     setComposerMultiline(savedDraft.includes('\n'));
     setDraggingFiles(false);
     setInviteCopied(false);
+    setModeSwitchSeq(0);
+    setMentionPulse(false);
+    if (mentionPulseTimerRef.current !== null) {
+      window.clearTimeout(mentionPulseTimerRef.current);
+      mentionPulseTimerRef.current = null;
+    }
+    deleteTimersRef.current.forEach((entry) => {
+      window.clearTimeout(entry.timer);
+      entry.flush();
+    });
+    deleteTimersRef.current.clear();
+    setDeletingMessageIds(new Set());
     setUnseenWhileScrolled(0);
     setAtLiveBottom(true);
     setTranscriptScrolled(false);
@@ -605,6 +663,22 @@ export default function GroupsView() {
       }
     });
   }, [roomId]);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    const deleteTimers = deleteTimersRef.current;
+    return () => {
+      isMountedRef.current = false;
+      if (mentionPulseTimerRef.current !== null) {
+        window.clearTimeout(mentionPulseTimerRef.current);
+      }
+      deleteTimers.forEach((entry) => {
+        window.clearTimeout(entry.timer);
+        entry.flush();
+      });
+      deleteTimers.clear();
+    };
+  }, []);
 
   const resetDragState = useCallback(() => {
     dragDepthRef.current = 0;
@@ -1169,7 +1243,7 @@ export default function GroupsView() {
     const sentReplyTarget = replyTarget;
     if (presenceChannelRef.current && user?.id) {
       lastTypingBroadcastRef.current = 0;
-      void presenceChannelRef.current.send({
+      void presenceChannelRef.current.send?.({
         type: 'broadcast',
         event: 'typing',
         payload: { userId: user.id, label: selfMember ? groupMemberDisplayName(selfMember) : 'Someone', typing: false },
@@ -1257,6 +1331,14 @@ export default function GroupsView() {
     const nextValue = `${composer}${prefix}@${mentionText} `;
     updateComposerText(nextValue);
     setComposerCaret(nextValue.length);
+    if (mentionPulseTimerRef.current !== null) {
+      window.clearTimeout(mentionPulseTimerRef.current);
+    }
+    setMentionPulse(true);
+    mentionPulseTimerRef.current = window.setTimeout(() => {
+      setMentionPulse(false);
+      mentionPulseTimerRef.current = null;
+    }, 280);
     requestAnimationFrame(() => {
       if (ta) {
         ta.focus({ preventScroll: true });
@@ -1820,8 +1902,16 @@ export default function GroupsView() {
   const maxFacepileOrbs = isMobile ? 2 : 5;
   const visibleFacepileAgents = activeAgents.slice(0, maxFacepileOrbs);
   const overflowFacepileCount = Math.max(0, activeAgents.length - visibleFacepileAgents.length);
-  const handleSelectReplyMode = useCallback((nextMode: EffectiveGroupReplyMode) => {
+  const handleSelectReplyMode = useCallback((nextMode: GroupReplyMode) => {
     if (!roomId) return;
+    const nextEffective = resolveEffectiveReplyMode(
+      nextMode,
+      Math.max(1, activeMembers.length),
+      nextMode === 'roundtable',
+    );
+    if (nextEffective !== effectiveReplyMode) {
+      setModeSwitchSeq((seq) => seq + 1);
+    }
     if (setReplyMode) {
       void setReplyMode(roomId, nextMode);
     } else if (nextMode === 'roundtable') {
@@ -1829,10 +1919,53 @@ export default function GroupsView() {
     } else {
       setRoundtableEnabled?.(roomId, false);
     }
-  }, [roomId, setReplyMode, setRoundtableEnabled]);
+  }, [activeMembers.length, effectiveReplyMode, roomId, setReplyMode, setRoundtableEnabled]);
+
+  const handleConfirmDeleteMessage = useCallback(() => {
+    if (!roomId || !pendingDeleteMessage) {
+      setPendingDeleteMessage(null);
+      return;
+    }
+    const targetRoomId = roomId;
+    const targetId = pendingDeleteMessage.id;
+    setPendingDeleteMessage(null);
+
+    const hasMatchMedia = typeof window !== 'undefined' && typeof window.matchMedia === 'function';
+    const reducedMotion = hasMatchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (!hasMatchMedia || reducedMotion) {
+      void deleteMessage(targetRoomId, targetId);
+      return;
+    }
+
+    setDeletingMessageIds((prev) => {
+      const next = new Set(prev);
+      next.add(targetId);
+      return next;
+    });
+
+    const existing = deleteTimersRef.current.get(targetId);
+    if (existing) window.clearTimeout(existing.timer);
+    let flushed = false;
+    const flush = () => {
+      if (flushed) return;
+      flushed = true;
+      deleteTimersRef.current.delete(targetId);
+      void Promise.resolve(deleteMessage(targetRoomId, targetId)).finally(() => {
+        if (!isMountedRef.current) return;
+        setDeletingMessageIds((prev) => {
+          if (!prev.has(targetId)) return prev;
+          const next = new Set(prev);
+          next.delete(targetId);
+          return next;
+        });
+      });
+    };
+    const timer = window.setTimeout(flush, 180);
+    deleteTimersRef.current.set(targetId, { timer, flush });
+  }, [deleteMessage, pendingDeleteMessage, roomId]);
 
   return (
-    <TooltipProvider delayDuration={450} skipDelayDuration={280}>
+    <TooltipProvider delayDuration={450} skipDelayDuration={280} disableHoverableContent>
     <div className="groups-page">
       <section className="groups-list" aria-label="Group rooms">
         <div className="groups-list__header">
@@ -1852,17 +1985,18 @@ export default function GroupsView() {
               if (event.key === 'Enter') void handleCreateRoom();
             }}
           />
-          <button
-            type="button"
-            className="groups-icon-button groups-icon-button--primary"
-            onClick={() => void handleCreateRoom()}
-            aria-label="Create room"
-            aria-busy={creatingRoom}
-            disabled={creatingRoom}
-            title={creatingRoom ? 'Creating room' : 'Create room'}
-          >
-            <Plus size={15} />
-          </button>
+          <ActionTooltip label={creatingRoom ? 'Creating room' : 'Create room'} side="bottom">
+            <button
+              type="button"
+              className="groups-icon-button groups-icon-button--primary"
+              onClick={() => void handleCreateRoom()}
+              aria-label="Create room"
+              aria-busy={creatingRoom}
+              disabled={creatingRoom}
+            >
+              <Plus size={15} />
+            </button>
+          </ActionTooltip>
         </div>
         {error && !roomId && (
           <div className="groups-error groups-error--list" role="status">
@@ -1976,7 +2110,11 @@ export default function GroupsView() {
                         >
                           <AgentOrb residentKey={seatKey} size={15} />
                           <span>{seat.label}</span>
-                          {active && <Check size={11} className="groups-seat-chip__check" aria-hidden="true" />}
+                          {active && (
+                            <span className="poly-confirm-icon">
+                              <Check size={11} className="groups-seat-chip__check" aria-hidden="true" />
+                            </span>
+                          )}
                         </button>
                       );
                     })}
@@ -2037,7 +2175,10 @@ export default function GroupsView() {
                   type="button"
                   className="groups-blank__studio-toggle"
                   aria-expanded={showCirclePresets}
-                  onClick={() => setShowCirclePresets((open) => !open)}
+                  onClick={() => {
+                    setHasOpenedCirclePresets(true);
+                    setShowCirclePresets((open) => !open);
+                  }}
                 >
                   <span>Start from a studio preset</span>
                   <ChevronDown
@@ -2047,11 +2188,22 @@ export default function GroupsView() {
                     aria-hidden="true"
                   />
                 </button>
-                {showCirclePresets && (
-                  <Suspense fallback={null}>
-                    <CirclePresetPicker creating={creatingRoom} onCreateCircle={handleCreateCircle} />
-                  </Suspense>
-                )}
+                <div
+                  className="groups-disclosure-body"
+                  data-open={showCirclePresets ? 'true' : 'false'}
+                  aria-hidden={!showCirclePresets}
+                  ref={(el) => {
+                    if (el) el.inert = !showCirclePresets;
+                  }}
+                >
+                  <div className="groups-disclosure-body__inner">
+                    {hasOpenedCirclePresets && (
+                      <Suspense fallback={null}>
+                        <CirclePresetPicker creating={creatingRoom} onCreateCircle={handleCreateCircle} />
+                      </Suspense>
+                    )}
+                  </div>
+                </div>
               </div>
             </div>
           </div>
@@ -2138,6 +2290,9 @@ export default function GroupsView() {
                       )}
                     </div>
                   )}
+                  {visibleFacepileAgents.length > 0 && (
+                    <span className="groups-facepile__sep" aria-hidden="true" />
+                  )}
                   {activeAgents.length >= 2 && (
                     <ActionTooltip label="Mention @everyone" side="bottom">
                       <button
@@ -2165,27 +2320,34 @@ export default function GroupsView() {
 
               <div className="groups-header-actions">
                 <DropdownMenu open={modeMenuOpen} onOpenChange={setModeMenuOpen}>
-                  <MenuTooltip label="Reply mode" suppressed={modeMenuOpen} side="bottom">
-                    <DropdownMenuTrigger asChild>
+                  <DropdownMenuTrigger asChild>
+                    <MenuTooltip label="Reply mode" suppressed={modeMenuOpen} side="bottom">
                       <button
                         type="button"
                         className="groups-mode-trigger"
                         data-mode={effectiveReplyMode}
                         data-running={roundtable.running ? 'true' : undefined}
+                        data-menu-open={modeMenuOpen ? 'true' : undefined}
                         aria-label={`Reply mode: ${replyModeLabel}`}
                       >
-                        {effectiveReplyMode === 'roundtable' ? (
-                          <Repeat2 size={12.5} strokeWidth={1.8} aria-hidden="true" />
-                        ) : effectiveReplyMode === 'mentions' ? (
-                          <AtSign size={12.5} strokeWidth={1.8} aria-hidden="true" />
-                        ) : (
-                          <Sparkles size={12} strokeWidth={1.75} aria-hidden="true" />
-                        )}
-                        <span className="groups-mode-trigger__label">{replyModeLabel}</span>
+                        <span
+                          key={modeSwitchSeq}
+                          className="groups-mode-trigger__content"
+                          data-switched={modeSwitchSeq > 0 ? 'true' : undefined}
+                        >
+                          {effectiveReplyMode === 'roundtable' ? (
+                            <Repeat2 size={12.5} strokeWidth={1.8} aria-hidden="true" />
+                          ) : effectiveReplyMode === 'mentions' ? (
+                            <AtSign size={12.5} strokeWidth={1.8} aria-hidden="true" />
+                          ) : (
+                            <Sparkles size={12} strokeWidth={1.75} aria-hidden="true" />
+                          )}
+                          <span className="groups-mode-trigger__label">{replyModeLabel}</span>
+                        </span>
                         <ChevronDown size={12} strokeWidth={1.8} className="groups-mode-trigger__caret" aria-hidden="true" />
                       </button>
-                    </DropdownMenuTrigger>
-                  </MenuTooltip>
+                    </MenuTooltip>
+                  </DropdownMenuTrigger>
                   <DropdownMenuContent side="bottom" align="end" sideOffset={8} className="groups-mode-menu">
                     <DropdownMenuRadioGroup
                       value={effectiveReplyMode}
@@ -2420,6 +2582,7 @@ export default function GroupsView() {
                           isLatestOwn={isLatestOwn}
                           quotedReply={resolvedReply}
                           findActive={activeFindMessageId === message.id}
+                          deleting={deletingMessageIds.has(message.id)}
                           actionsOpen={openActionsMessageId === message.id}
                           onToggleActions={() =>
                             setOpenActionsMessageId((cur) => (cur === message.id ? null : message.id))
@@ -2496,29 +2659,31 @@ export default function GroupsView() {
               </div>
             )}
 
-            {showScrollDown && (
-              <ActionTooltip
-                label={unseenWhileScrolled > 0 ? `${unseenWhileScrolled} new ${unseenWhileScrolled === 1 ? 'message' : 'messages'}` : 'Jump to latest'}
-                side="top"
+            <MenuTooltip
+              label={unseenWhileScrolled > 0 ? `${unseenWhileScrolled} new ${unseenWhileScrolled === 1 ? 'message' : 'messages'}` : 'Jump to latest'}
+              suppressed={!showScrollDown}
+              side="top"
+            >
+              <button
+                type="button"
+                className="groups-scroll-bottom"
+                data-visible={showScrollDown ? 'true' : 'false'}
+                data-has-count={unseenWhileScrolled > 0 ? 'true' : undefined}
+                aria-hidden={!showScrollDown}
+                tabIndex={showScrollDown ? 0 : -1}
+                onClick={scrollTranscriptToBottom}
+                aria-label={unseenWhileScrolled > 0 ? `Scroll to ${unseenWhileScrolled} new ${unseenWhileScrolled === 1 ? 'message' : 'messages'}` : 'Scroll to latest'}
               >
-                <button
-                  type="button"
-                  className="groups-scroll-bottom"
-                  data-has-count={unseenWhileScrolled > 0 ? 'true' : undefined}
-                  onClick={scrollTranscriptToBottom}
-                  aria-label={unseenWhileScrolled > 0 ? `Scroll to ${unseenWhileScrolled} new ${unseenWhileScrolled === 1 ? 'message' : 'messages'}` : 'Scroll to latest'}
-                >
-                  {unseenWhileScrolled > 0 && (
-                    <span className="groups-scroll-bottom__count">
-                      {unseenWhileScrolled > 99 ? '99+' : unseenWhileScrolled} new
-                    </span>
-                  )}
-                  <svg width={14} height={14} viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                    <path d="M3 6l4 4 4-4" />
-                  </svg>
-                </button>
-              </ActionTooltip>
-            )}
+                {unseenWhileScrolled > 0 && (
+                  <span className="groups-scroll-bottom__count">
+                    {unseenWhileScrolled > 99 ? '99+' : unseenWhileScrolled} new
+                  </span>
+                )}
+                <svg width={14} height={14} viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M3 6l4 4 4-4" />
+                </svg>
+              </button>
+            </MenuTooltip>
 
             <footer
               className="groups-composer"
@@ -2613,22 +2778,28 @@ export default function GroupsView() {
                   {attachedTokens.length > 0 && (
                     <ComposerTokenTray tokens={attachedTokens} onRemove={handleRemoveToken} />
                   )}
-                  <div className="groups-cmp-pill" data-multiline={composerMultiline ? 'true' : undefined}>
+                  <div
+                    className="groups-cmp-pill"
+                    data-multiline={composerMultiline ? 'true' : undefined}
+                    data-mention-pulse={mentionPulse ? 'true' : undefined}
+                  >
                     <DropdownMenu open={attachmentMenuOpen} onOpenChange={setAttachmentMenuOpen}>
-                      <MenuTooltip label="Add files & options" suppressed={attachmentMenuOpen} side="top">
-                        <DropdownMenuTrigger asChild>
+                      <DropdownMenuTrigger asChild>
+                        <MenuTooltip label="Add files & options" suppressed={attachmentMenuOpen} side="top">
                           <button
                             type="button"
                             className="groups-cmp-add"
+                            data-menu-open={attachmentMenuOpen ? 'true' : undefined}
                             aria-label="Add files, commands, or mentions"
                           >
                             <Plus size={16} strokeWidth={1.65} aria-hidden="true" />
                           </button>
-                        </DropdownMenuTrigger>
-                      </MenuTooltip>
+                        </MenuTooltip>
+                      </DropdownMenuTrigger>
                       <DropdownMenuContent
                         side="top"
                         align="start"
+                        alignOffset={-7}
                         sideOffset={10}
                         className="groups-cmp-menu"
                         onCloseAutoFocus={(event) => {
@@ -2717,43 +2888,48 @@ export default function GroupsView() {
                   {pendingAttachments.length > 0 && (
                     <div className="groups-file-strip" aria-live="polite">
                       {pendingAttachments.map((attachment) => (
-                        <span
+                        <ActionTooltip
                           key={attachment.localId}
-                          className="groups-file-pill"
-                          data-status={attachment.status}
-                          title={attachment.error || attachment.file.name}
+                          label={attachment.error || attachment.file.name}
+                          side="top"
                         >
-                          <span className="groups-file-pill__copy">
-                            <strong>{attachment.file.name}</strong>
-                            <small>
-                              {attachment.status === 'ready'
-                                ? 'Ready'
-                                : attachment.status === 'failed' || attachment.status === 'rejected'
-                                  ? attachment.error || 'Processing failed'
-                                  : `${attachment.status} · ${Math.round(attachment.progress)}%`}
-                            </small>
-                          </span>
-                          {attachment.status === 'failed' && (
+                          <span
+                            className="groups-file-pill"
+                            data-status={attachment.status}
+                          >
+                            <span className="groups-file-pill__copy">
+                              <strong>{attachment.file.name}</strong>
+                              <small>
+                                {attachment.status === 'ready'
+                                  ? 'Ready'
+                                  : attachment.status === 'failed' || attachment.status === 'rejected'
+                                    ? attachment.error || 'Processing failed'
+                                    : `${attachment.status} · ${Math.round(attachment.progress)}%`}
+                              </small>
+                            </span>
+                            {attachment.status === 'failed' && (
+                              <ActionTooltip label="Retry" side="top">
+                                <button
+                                  type="button"
+                                  aria-label={`Retry ${attachment.file.name}`}
+                                  onClick={() => retryGroupAttachment(attachment)}
+                                >
+                                  <RotateCcw size={12} />
+                                </button>
+                              </ActionTooltip>
+                            )}
                             <button
                               type="button"
-                              aria-label={`Retry ${attachment.file.name}`}
-                              title="Retry"
-                              onClick={() => retryGroupAttachment(attachment)}
+                              aria-label={`Remove ${attachment.file.name}`}
+                              onClick={() => removeGroupAttachment(attachment)}
                             >
-                              <RotateCcw size={12} />
+                              <X size={12} />
                             </button>
-                          )}
-                          <button
-                            type="button"
-                            aria-label={`Remove ${attachment.file.name}`}
-                            onClick={() => removeGroupAttachment(attachment)}
-                          >
-                            <X size={12} />
-                          </button>
-                          {attachment.status !== 'ready' && attachment.status !== 'failed' && attachment.status !== 'rejected' && (
-                            <i aria-hidden="true" style={{ width: `${Math.max(3, attachment.progress)}%` }} />
-                          )}
-                        </span>
+                            {attachment.status !== 'ready' && attachment.status !== 'failed' && attachment.status !== 'rejected' && (
+                              <i aria-hidden="true" style={{ width: `${Math.max(3, attachment.progress)}%` }} />
+                            )}
+                          </span>
+                        </ActionTooltip>
                       ))}
                     </div>
                   )}
@@ -2819,6 +2995,7 @@ export default function GroupsView() {
         >
           <div className="groups-side__inner">
           <div
+            ref={sideTabsMark}
             className="groups-side__tabs"
             role="tablist"
             aria-label="Room panels"
@@ -2877,7 +3054,7 @@ export default function GroupsView() {
             </ActionTooltip>
           </div>
 
-          <div key={activePrimaryTab === 'studio' ? rightPanel : activePrimaryTab} className="groups-side__body">
+          <div key={activePrimaryTab} className="groups-side__body">
           {rightPanel === 'members' && (
             <MembersPanel
               members={members}
@@ -2909,33 +3086,61 @@ export default function GroupsView() {
 
           {(rightPanel === 'cast' || rightPanel === 'sessions' || rightPanel === 'board') && (
             <div className="groups-studio-wrap">
-              <div className="groups-studio-subtabs" role="tablist" aria-label="Studio views">
-                {STUDIO_SUB_TABS.map((sub) => (
-                  <button
-                    key={sub.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={rightPanel === sub.id}
-                    data-active={rightPanel === sub.id ? 'true' : undefined}
-                    onClick={() => {
-                      setStudioSubTab(sub.id);
-                      setRightPanel(sub.id);
-                    }}
-                  >
-                    {sub.label}
-                  </button>
-                ))}
+              <div
+                ref={studioSubTabsMark}
+                className="groups-studio-subtabs"
+                role="tablist"
+                aria-label="Studio views"
+                onKeyDown={(event) => {
+                  const tabs = Array.from(
+                    event.currentTarget.querySelectorAll<HTMLButtonElement>('button[role="tab"]'),
+                  );
+                  const idx = tabs.findIndex((t) => t === document.activeElement);
+                  if (idx < 0 || tabs.length <= 1) return;
+                  let next = -1;
+                  if (event.key === 'ArrowRight') next = (idx + 1) % tabs.length;
+                  else if (event.key === 'ArrowLeft') next = (idx - 1 + tabs.length) % tabs.length;
+                  else if (event.key === 'Home') next = 0;
+                  else if (event.key === 'End') next = tabs.length - 1;
+                  if (next >= 0) {
+                    event.preventDefault();
+                    tabs[next]?.focus({ preventScroll: true });
+                    tabs[next]?.click();
+                  }
+                }}
+              >
+                {STUDIO_SUB_TABS.map((sub) => {
+                  const selected = rightPanel === sub.id;
+                  return (
+                    <button
+                      key={sub.id}
+                      type="button"
+                      role="tab"
+                      tabIndex={selected ? 0 : -1}
+                      aria-selected={selected}
+                      data-active={selected ? 'true' : undefined}
+                      onClick={() => {
+                        setStudioSubTab(sub.id);
+                        setRightPanel(sub.id);
+                      }}
+                    >
+                      {sub.label}
+                    </button>
+                  );
+                })}
               </div>
-              <Suspense fallback={<div className="groups-loading" style={{ padding: 16 }}>Loading studio…</div>}>
-                <CirclePanels
-                  mode={rightPanel}
-                  roomId={roomId}
-                  isManager={isManager}
-                  selfUserId={user?.id ?? ''}
-                  roomAgents={roomAgents}
-                  messages={messages}
-                />
-              </Suspense>
+              <div key={rightPanel} className="groups-studio-pane">
+                <Suspense fallback={<div className="groups-loading" style={{ padding: 16 }}>Loading studio…</div>}>
+                  <CirclePanels
+                    mode={rightPanel}
+                    roomId={roomId}
+                    isManager={isManager}
+                    selfUserId={user?.id ?? ''}
+                    roomAgents={roomAgents}
+                    messages={messages}
+                  />
+                </Suspense>
+              </div>
             </div>
           )}
 
@@ -2952,7 +3157,7 @@ export default function GroupsView() {
               canRename={isManager}
               replyMode={storedReplyMode}
               effectiveReplyMode={effectiveReplyMode}
-              onReplyModeChange={(nextMode) => roomId && void setReplyMode?.(roomId, nextMode)}
+              onReplyModeChange={handleSelectReplyMode}
               onRename={async (nextTitle) => {
                 if (!roomId || !renameRoom) return false;
                 const updated = await renameRoom(roomId, nextTitle);
@@ -2997,12 +3202,7 @@ export default function GroupsView() {
             <AlertDialogCancel className="groups-delete-dialog__cancel">Cancel</AlertDialogCancel>
             <AlertDialogAction
               className="groups-delete-dialog__confirm"
-              onClick={() => {
-                if (roomId && pendingDeleteMessage) {
-                  void deleteMessage(roomId, pendingDeleteMessage.id);
-                }
-                setPendingDeleteMessage(null);
-              }}
+              onClick={handleConfirmDeleteMessage}
             >
               Delete
             </AlertDialogAction>
@@ -3028,6 +3228,7 @@ function MessageRow({
   isLatestOwn,
   quotedReply,
   findActive,
+  deleting,
   actionsOpen,
   onToggleActions,
   onCloseActions,
@@ -3057,6 +3258,7 @@ function MessageRow({
   isLatestOwn: boolean;
   quotedReply?: QuotedReplyRef | null;
   findActive?: boolean;
+  deleting?: boolean;
   actionsOpen: boolean;
   onToggleActions: () => void;
   onCloseActions: () => void;
@@ -3184,7 +3386,7 @@ function MessageRow({
       data-hidden-for-tapback={tapbackOpen ? 'true' : undefined}
       onKeyDown={handleToolbarKeyDown}
     >
-      <ActionTooltip label="React" side="top">
+      <ActionTooltip label="React" side="top" sideOffset={4}>
         <button
           type="button"
           className="groups-msg-action"
@@ -3203,7 +3405,7 @@ function MessageRow({
       </ActionTooltip>
 
       {onReply ? (
-        <ActionTooltip label="Reply" side="top">
+        <ActionTooltip label="Reply" side="top" sideOffset={4}>
           <button
             type="button"
             className="groups-msg-action"
@@ -3225,7 +3427,7 @@ function MessageRow({
       ) : null}
 
       {showEditInline && onEdit ? (
-        <ActionTooltip label="Edit" side="top">
+        <ActionTooltip label="Edit" side="top" sideOffset={4}>
           <button
             type="button"
             className="groups-msg-action"
@@ -3241,7 +3443,7 @@ function MessageRow({
           </button>
         </ActionTooltip>
       ) : showCopyInline ? (
-        <ActionTooltip label={copied ? 'Copied' : 'Copy'} side="top">
+        <ActionTooltip label={copied ? 'Copied' : 'Copy'} side="top" sideOffset={4}>
           <button
             type="button"
             className="groups-msg-action"
@@ -3259,8 +3461,8 @@ function MessageRow({
       ) : null}
 
       <DropdownMenu open={moreOpen} onOpenChange={setMoreOpen}>
-        <MenuTooltip label={savedScope ? 'Saved to memory' : 'More'} suppressed={moreOpen} side="top">
-          <DropdownMenuTrigger asChild>
+        <DropdownMenuTrigger asChild>
+          <MenuTooltip label={savedScope ? 'Saved to memory' : 'More'} suppressed={moreOpen} side="top" sideOffset={4}>
             <button
               type="button"
               className="groups-msg-action"
@@ -3277,8 +3479,8 @@ function MessageRow({
                 <MoreHorizontal size={15} strokeWidth={1.75} aria-hidden="true" />
               )}
             </button>
-          </DropdownMenuTrigger>
-        </MenuTooltip>
+          </MenuTooltip>
+        </DropdownMenuTrigger>
         <DropdownMenuContent
           side="bottom"
           align="end"
@@ -3354,6 +3556,7 @@ function MessageRow({
       data-actions-open={actionsOpen ? 'true' : undefined}
       data-menu-open={moreOpen ? 'true' : undefined}
       data-find-active={findActive ? 'true' : undefined}
+      data-deleting={deleting ? 'true' : undefined}
     >
       {!isSelf && toolbarButtons}
       {showMetaHeader && (
@@ -3371,14 +3574,20 @@ function MessageRow({
             )
           )}
           <span className="groups-message__author">{label}</span>
-          <time dateTime={message.created_at} title={formatFullDateTime(message.created_at)}>
-            {formatTime(message.created_at)}
-          </time>
-          {isEdited ? (
-            <span className="poly-msg-edited" title={`Edited ${formatFullDateTime(String(message.metadata?.edited_at))}`}>
-              edited
-            </span>
-          ) : null}
+          {(() => {
+            const fullTime = formatFullDateTime(message.created_at);
+            const timeEl = (
+              <time dateTime={message.created_at}>
+                {formatTime(message.created_at)}
+              </time>
+            );
+            return fullTime ? <ActionTooltip label={fullTime} side="top">{timeEl}</ActionTooltip> : timeEl;
+          })()}
+          {isEdited ? (() => {
+            const editedTime = formatFullDateTime(String(message.metadata?.edited_at));
+            const editedEl = <span className="poly-msg-edited">edited</span>;
+            return editedTime ? <ActionTooltip label={`Edited ${editedTime}`} side="top">{editedEl}</ActionTooltip> : editedEl;
+          })() : null}
         </div>
       )}
       <div
@@ -3386,18 +3595,23 @@ function MessageRow({
       >
         {isSelf && !isSystem && (isDesktopShell || isGroupedWithPrev) && (
           <span className="groups-self-gutter">
-            {isEdited && isDesktopShell ? (
-              <span className="poly-msg-edited" title={`Edited ${formatFullDateTime(String(message.metadata?.edited_at))}`}>
-                edited
-              </span>
-            ) : null}
-            <time
-              className="groups-grouped-time"
-              dateTime={message.created_at}
-              title={formatFullDateTime(message.created_at)}
-            >
-              {formatTime(message.created_at)}
-            </time>
+            {isEdited && isDesktopShell ? (() => {
+              const editedTime = formatFullDateTime(String(message.metadata?.edited_at));
+              const editedEl = <span className="poly-msg-edited">edited</span>;
+              return editedTime ? <ActionTooltip label={`Edited ${editedTime}`} side="top">{editedEl}</ActionTooltip> : editedEl;
+            })() : null}
+            {(() => {
+              const fullTime = formatFullDateTime(message.created_at);
+              const timeEl = (
+                <time
+                  className="groups-grouped-time"
+                  dateTime={message.created_at}
+                >
+                  {formatTime(message.created_at)}
+                </time>
+              );
+              return fullTime ? <ActionTooltip label={fullTime} side="top">{timeEl}</ActionTooltip> : timeEl;
+            })()}
           </span>
         )}
         <div
@@ -3422,7 +3636,6 @@ function MessageRow({
           <div
             className="groups-message__body"
             data-assistant={isAssistant ? 'true' : undefined}
-            title={isGroupedWithPrev || (isDesktopShell && isSelf) ? formatFullDateTime(message.created_at) : undefined}
             {...gestureHandlers}
             onClick={(event) => {
               if (isSystem || message.state !== 'visible') return;
@@ -3690,6 +3903,7 @@ function AgentsPanel({
 }) {
   const [addKind, setAddKind] = useState<'model' | 'companion'>('model');
   const [showAdvancedAdd, setShowAdvancedAdd] = useState(false);
+  const addKindMark = useSlidingMark<HTMLDivElement>(':scope > button[role="tab"][aria-selected="true"]');
   const activeRoomAgents = roomAgents.filter((agent) => agent.state === 'active');
   const seatedIds = new Set(activeRoomAgents.map((a) => a.agent_id.toLowerCase()));
   const duplicateAgentIds = new Set<string>();
@@ -3761,10 +3975,33 @@ function AgentsPanel({
           <span>Add a mind</span>
         </div>
 
-        <div className="groups-add-segmented" role="tablist" aria-label="Add participant type">
+        <div
+          ref={addKindMark}
+          className="groups-add-segmented"
+          role="tablist"
+          aria-label="Add participant type"
+          onKeyDown={(event) => {
+            const tabs = Array.from(
+              event.currentTarget.querySelectorAll<HTMLButtonElement>('button[role="tab"]'),
+            );
+            const idx = tabs.findIndex((t) => t === document.activeElement);
+            if (idx < 0 || tabs.length <= 1) return;
+            let next = -1;
+            if (event.key === 'ArrowRight') next = (idx + 1) % tabs.length;
+            else if (event.key === 'ArrowLeft') next = (idx - 1 + tabs.length) % tabs.length;
+            else if (event.key === 'Home') next = 0;
+            else if (event.key === 'End') next = tabs.length - 1;
+            if (next >= 0) {
+              event.preventDefault();
+              tabs[next]?.focus({ preventScroll: true });
+              tabs[next]?.click();
+            }
+          }}
+        >
           <button
             type="button"
             role="tab"
+            tabIndex={addKind === 'model' ? 0 : -1}
             aria-selected={addKind === 'model'}
             data-active={addKind === 'model' ? 'true' : undefined}
             onClick={() => setAddKind('model')}
@@ -3774,6 +4011,7 @@ function AgentsPanel({
           <button
             type="button"
             role="tab"
+            tabIndex={addKind === 'companion' ? 0 : -1}
             aria-selected={addKind === 'companion'}
             data-active={addKind === 'companion' ? 'true' : undefined}
             onClick={() => setAddKind('companion')}
@@ -3797,8 +4035,13 @@ function AgentsPanel({
                     disabled={seated}
                     onClick={() => onAddModel(model.id)}
                   >
-                    {seated ? <Check size={11} aria-hidden="true" /> : <AgentOrb residentKey={participantId} size={14} />}
+                    <AgentOrb residentKey={participantId} size={14} />
                     <span>{model.label}</span>
+                    {seated && (
+                      <span className="poly-confirm-icon" key="seated-check">
+                        <Check size={11} className="groups-seat-chip__check" aria-hidden="true" />
+                      </span>
+                    )}
                   </button>
                 );
               })}
@@ -3819,33 +4062,42 @@ function AgentsPanel({
               />
             </button>
 
-            {showAdvancedAdd && (
-              <div className="groups-agent-add">
-                <Select value={selectedModelId} onValueChange={onSelectModel}>
-                  <SelectTrigger className="groups-select-trigger" aria-label="All frontier models">
-                    <SelectValue placeholder="All frontier models…" />
-                  </SelectTrigger>
-                  <SelectContent className="groups-select-content">
-                    {CHAT_MODEL_OPTIONS.map((model) => (
-                      <SelectItem key={model.id} value={model.id}>{model.name}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                <Select value={mentionPolicy} onValueChange={(v) => onMentionPolicy(v as GroupRoomAgent['mention_policy'])}>
-                  <SelectTrigger className="groups-select-trigger" aria-label="Mention policy">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent className="groups-select-content">
-                    <SelectItem value="members">Members may mention</SelectItem>
-                    <SelectItem value="owner">Owner only</SelectItem>
-                    <SelectItem value="blocked">No summons</SelectItem>
-                  </SelectContent>
-                </Select>
-                <button type="button" className="groups-chip-button" onClick={() => onAddModel()} disabled={!selectedModelId}>
-                  <Plus size={13} /> Add model
-                </button>
+            <div
+              className="groups-disclosure-body"
+              data-open={showAdvancedAdd ? 'true' : 'false'}
+              aria-hidden={!showAdvancedAdd}
+              ref={(el) => {
+                if (el) el.inert = !showAdvancedAdd;
+              }}
+            >
+              <div className="groups-disclosure-body__inner">
+                <div className="groups-agent-add">
+                  <Select value={selectedModelId} onValueChange={onSelectModel}>
+                    <SelectTrigger className="groups-select-trigger" aria-label="All frontier models">
+                      <SelectValue placeholder="All frontier models…" />
+                    </SelectTrigger>
+                    <SelectContent sideOffset={4} className="groups-select-content">
+                      {CHAT_MODEL_OPTIONS.map((model) => (
+                        <SelectItem key={model.id} value={model.id}>{model.name}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <Select value={mentionPolicy} onValueChange={(v) => onMentionPolicy(v as GroupRoomAgent['mention_policy'])}>
+                    <SelectTrigger className="groups-select-trigger" aria-label="Mention policy">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent sideOffset={4} className="groups-select-content">
+                      <SelectItem value="members">Members may mention</SelectItem>
+                      <SelectItem value="owner">Owner only</SelectItem>
+                      <SelectItem value="blocked">No summons</SelectItem>
+                    </SelectContent>
+                  </Select>
+                  <button type="button" className="groups-chip-button" onClick={() => onAddModel()} disabled={!selectedModelId}>
+                    <Plus size={13} /> Add model
+                  </button>
+                </div>
               </div>
-            )}
+            </div>
           </>
         ) : (
           <div className="groups-agent-add">
@@ -3853,7 +4105,7 @@ function AgentsPanel({
               <SelectTrigger className="groups-select-trigger" aria-label="Companion">
                 <SelectValue placeholder="Select companion…" />
               </SelectTrigger>
-              <SelectContent className="groups-select-content">
+              <SelectContent sideOffset={4} className="groups-select-content">
                 {companionOptions.map((agent) => (
                   <SelectItem key={agent.id} value={agent.id}>{agent.name}</SelectItem>
                 ))}
@@ -3863,7 +4115,7 @@ function AgentsPanel({
               <SelectTrigger className="groups-select-trigger" aria-label="Mention policy">
                 <SelectValue />
               </SelectTrigger>
-              <SelectContent className="groups-select-content">
+              <SelectContent sideOffset={4} className="groups-select-content">
                 <SelectItem value="members">Members may mention</SelectItem>
                 <SelectItem value="owner">Owner only</SelectItem>
                 <SelectItem value="blocked">No summons</SelectItem>
@@ -4021,7 +4273,7 @@ function SettingsPanel({
             >
               <SelectValue />
             </SelectTrigger>
-            <SelectContent className="groups-select-content">
+            <SelectContent sideOffset={4} className="groups-select-content">
               <SelectItem value="auto">
                 Auto ({effectiveReplyMode === 'natural' ? 'Natural solo' : 'Mentions with friends'})
               </SelectItem>
@@ -4033,8 +4285,26 @@ function SettingsPanel({
         </div>
       )}
       <div className="groups-invite-box">
-        <input value={inviteHandle} onChange={(event) => onInviteHandle(event.target.value)} placeholder="@handle" aria-label="Invite handle" />
-        <button type="button" className="groups-chip-button" onClick={onInvite}><LinkIcon size={13} /> Invite</button>
+        <input
+          value={inviteHandle}
+          onChange={(event) => onInviteHandle(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter' && inviteHandle.trim()) {
+              event.preventDefault();
+              onInvite();
+            }
+          }}
+          placeholder="@handle"
+          aria-label="Invite handle"
+        />
+        <button
+          type="button"
+          className="groups-chip-button"
+          disabled={!inviteHandle.trim()}
+          onClick={onInvite}
+        >
+          <LinkIcon size={13} /> Invite
+        </button>
       </div>
       {inviteUrl && (
         <button

@@ -21,14 +21,14 @@ export function useSlidingMark<T extends HTMLElement>(selector: string) {
 
       let watched: HTMLElement | null = null;
       let frame = 0;
-      const sizes = new ResizeObserver(() => place());
+      const sizes = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => place()) : null;
 
       function place() {
         if (!node) return;
         const chosen = node.querySelector<HTMLElement>(selector);
         if (chosen !== watched) {
-          if (watched) sizes.unobserve(watched);
-          if (chosen) sizes.observe(chosen);
+          if (watched) sizes?.unobserve(watched);
+          if (chosen) sizes?.observe(chosen);
           watched = chosen;
         }
         if (!chosen) {
@@ -50,7 +50,7 @@ export function useSlidingMark<T extends HTMLElement>(selector: string) {
       }
 
       place();
-      sizes.observe(node);
+      sizes?.observe(node);
       const changes = new MutationObserver(place);
       changes.observe(node, {
         subtree: true,
@@ -62,7 +62,7 @@ export function useSlidingMark<T extends HTMLElement>(selector: string) {
       stop.current = () => {
         cancelAnimationFrame(frame);
         changes.disconnect();
-        sizes.disconnect();
+        sizes?.disconnect();
       };
     },
     [selector],

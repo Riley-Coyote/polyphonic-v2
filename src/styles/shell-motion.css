@@ -21,11 +21,13 @@
   .luca-rail-row, .luca-rail-session, .poly-trace-layer-trigger, .poly-health-toggle,
   .poly-mnemos-day-item, .poly-mnemos-rail-mind, .notif-card, .timeline-row,
   .groups-room-row, .groups-settings-row, .groups-blank__room-row,
+  .groups-panel-disclosure, .groups-blank__studio-toggle, .groups-copy-url, .groups-select-trigger,
   .luca-place, .luca-lip-button, .luca-rail-section-add, .luca-rail-row-add,
   .drawer-close-btn, .poly-drawer-back-btn, .cmp-ctl, .luca-shell-avatar, .poly-obs-note__pin,
   .poly-trace-copy-id, .poly-mobile-head-btn,
   .groups-icon-button, .groups-cmp-add, .groups-side__close, .groups-scroll-bottom,
   .groups-msg-action, .groups-facepile__orb, .groups-facepile__action, .groups-agent-row__remove,
+  .groups-mobile-back,
   .scroll-to-bottom-pill, .poly-cmp-token-chip__remove,
   .pill, .msg-trace-button, .msg-action-btn, .agent-pill, .poly-seg-btn, .poly-rationale-btn,
   .poly-inspector-more, .poly-mnemos-step, .poly-agent-room__see-all,
@@ -34,7 +36,8 @@
   .poly-cmp-effort-chip, .poly-mnemos-inline-link, .poly-cmp-target-trigger,
   .poly-target-menu__tab, .poly-target-menu__empty-reset,
   .groups-chip-button, .groups-mode-trigger, .groups-header-people, .groups-create__submit,
-  .groups-seat-chip, .groups-quick-model-chip,
+  .groups-seat-chip, .groups-quick-model-chip, .groups-facepile__more,
+  .groups-job-card__btn, .groups-delete-dialog__cancel, .groups-delete-dialog__confirm,
   .groups-side__tabs button[role="tab"], .groups-studio-subtabs button[role="tab"], .groups-add-segmented button,
   .groups-row-actions button,
   .poly-agents-roster__card, .poly-agent-room__work, .poly-palette-tile, .poly-idcard__stage
@@ -55,11 +58,13 @@
     .luca-rail-row, .luca-rail-session, .poly-trace-layer-trigger, .poly-health-toggle,
     .poly-mnemos-day-item, .poly-mnemos-rail-mind, .notif-card, .timeline-row,
     .groups-room-row, .groups-settings-row, .groups-blank__room-row,
+    .groups-panel-disclosure, .groups-blank__studio-toggle, .groups-copy-url, .groups-select-trigger,
     .luca-place, .luca-lip-button, .luca-rail-section-add, .luca-rail-row-add,
     .drawer-close-btn, .poly-drawer-back-btn, .cmp-ctl, .luca-shell-avatar, .poly-obs-note__pin,
     .poly-trace-copy-id, .poly-mobile-head-btn,
     .groups-icon-button, .groups-cmp-add, .groups-side__close, .groups-scroll-bottom,
     .groups-msg-action, .groups-facepile__orb, .groups-facepile__action, .groups-agent-row__remove,
+    .groups-mobile-back,
     .scroll-to-bottom-pill, .poly-cmp-token-chip__remove,
     .pill, .msg-trace-button, .msg-action-btn, .agent-pill, .poly-seg-btn, .poly-rationale-btn,
     .poly-inspector-more, .poly-mnemos-step, .poly-agent-room__see-all,
@@ -68,7 +73,8 @@
     .poly-cmp-effort-chip, .poly-mnemos-inline-link, .poly-cmp-target-trigger,
     .poly-target-menu__tab, .poly-target-menu__empty-reset,
     .groups-chip-button, .groups-mode-trigger, .groups-header-people, .groups-create__submit,
-    .groups-seat-chip, .groups-quick-model-chip,
+    .groups-seat-chip, .groups-quick-model-chip, .groups-facepile__more,
+    .groups-job-card__btn, .groups-delete-dialog__cancel, .groups-delete-dialog__confirm,
     .groups-side__tabs button[role="tab"], .groups-studio-subtabs button[role="tab"], .groups-add-segmented button,
     .groups-row-actions button,
     .poly-agents-roster__card, .poly-agent-room__work, .poly-palette-tile, .poly-idcard__stage
@@ -84,11 +90,13 @@
   .luca-rail-row, .luca-rail-session, .poly-trace-layer-trigger, .poly-health-toggle,
   .poly-mnemos-day-item, .poly-mnemos-rail-mind, .notif-card, .timeline-row,
   .groups-room-row, .groups-settings-row, .groups-blank__room-row,
+  .groups-panel-disclosure, .groups-blank__studio-toggle, .groups-copy-url, .groups-select-trigger,
   .luca-place, .luca-lip-button, .luca-rail-section-add, .luca-rail-row-add,
   .drawer-close-btn, .poly-drawer-back-btn, .cmp-ctl, .luca-shell-avatar, .poly-obs-note__pin,
   .poly-trace-copy-id, .poly-mobile-head-btn,
   .groups-icon-button, .groups-cmp-add, .groups-side__close, .groups-scroll-bottom,
   .groups-msg-action, .groups-facepile__orb, .groups-facepile__action, .groups-agent-row__remove,
+  .groups-mobile-back,
   .scroll-to-bottom-pill, .poly-cmp-token-chip__remove,
   .pill, .msg-trace-button, .msg-action-btn, .agent-pill, .poly-seg-btn, .poly-rationale-btn,
   .poly-inspector-more, .poly-mnemos-step, .poly-agent-room__see-all,
@@ -97,7 +105,8 @@
   .poly-cmp-effort-chip, .poly-mnemos-inline-link, .poly-cmp-target-trigger,
   .poly-target-menu__tab, .poly-target-menu__empty-reset,
   .groups-chip-button, .groups-mode-trigger, .groups-header-people, .groups-create__submit,
-  .groups-seat-chip, .groups-quick-model-chip,
+  .groups-seat-chip, .groups-quick-model-chip, .groups-facepile__more,
+  .groups-job-card__btn, .groups-delete-dialog__cancel, .groups-delete-dialog__confirm,
   .groups-side__tabs button[role="tab"], .groups-studio-subtabs button[role="tab"], .groups-add-segmented button,
   .groups-row-actions button,
   .poly-agents-roster__card, .poly-agent-room__work, .poly-palette-tile, .poly-idcard__stage
@@ -112,7 +121,8 @@
 :root[data-luca-shell] :is(
   .luca-rail-row, .luca-rail-session, .poly-trace-layer-trigger, .poly-health-toggle,
   .poly-mnemos-day-item, .poly-mnemos-rail-mind, .notif-card, .timeline-row,
-  .groups-room-row, .groups-settings-row, .groups-blank__room-row
+  .groups-room-row, .groups-settings-row, .groups-blank__room-row,
+  .groups-panel-disclosure, .groups-blank__studio-toggle, .groups-copy-url, .groups-select-trigger
 ):not(:disabled, [aria-disabled="true"]):active {
   background-color: var(--press-fill);
 }
@@ -124,6 +134,7 @@
   .poly-trace-copy-id, .poly-mobile-head-btn,
   .groups-icon-button, .groups-cmp-add, .groups-side__close, .groups-scroll-bottom,
   .groups-msg-action, .groups-facepile__orb, .groups-facepile__action, .groups-agent-row__remove,
+  .groups-mobile-back,
   .scroll-to-bottom-pill, .poly-cmp-token-chip__remove
 ):not(:disabled, [aria-disabled="true"]):active {
   background-color: var(--press-fill);
@@ -139,7 +150,8 @@
   .poly-cmp-effort-chip, .poly-cmp-target-trigger,
   .poly-target-menu__tab, .poly-target-menu__empty-reset,
   .groups-chip-button, .groups-mode-trigger, .groups-header-people, .groups-create__submit,
-  .groups-seat-chip, .groups-quick-model-chip,
+  .groups-seat-chip, .groups-quick-model-chip, .groups-facepile__more,
+  .groups-job-card__btn, .groups-delete-dialog__cancel, .groups-delete-dialog__confirm,
   .groups-side__tabs button[role="tab"], .groups-studio-subtabs button[role="tab"], .groups-add-segmented button,
   .groups-row-actions button
 ):not(:disabled, [aria-disabled="true"]):active {
@@ -180,6 +192,7 @@
     .poly-trace-copy-id, .poly-mobile-head-btn,
     .groups-icon-button, .groups-cmp-add, .groups-side__close, .groups-scroll-bottom,
     .groups-msg-action, .groups-facepile__orb, .groups-facepile__action, .groups-agent-row__remove,
+    .groups-mobile-back,
     .scroll-to-bottom-pill, .poly-cmp-token-chip__remove,
     .pill, .msg-trace-button, .msg-action-btn, .agent-pill, .poly-seg-btn, .poly-rationale-btn,
     .poly-inspector-more, .poly-mnemos-step, .poly-agent-room__see-all,
@@ -188,7 +201,8 @@
     .poly-cmp-effort-chip, .poly-cmp-target-trigger,
     .poly-target-menu__tab, .poly-target-menu__empty-reset,
     .groups-chip-button, .groups-mode-trigger, .groups-header-people, .groups-create__submit,
-    .groups-seat-chip, .groups-quick-model-chip,
+    .groups-seat-chip, .groups-quick-model-chip, .groups-facepile__more,
+    .groups-job-card__btn, .groups-delete-dialog__cancel, .groups-delete-dialog__confirm,
     .groups-side__tabs button[role="tab"], .groups-studio-subtabs button[role="tab"], .groups-add-segmented button,
     .groups-row-actions button,
     .poly-agents-roster__card, .poly-agent-room__work, .poly-palette-tile, .poly-idcard__stage
@@ -301,14 +315,20 @@
    frame, with the options' own transitions held so nothing fades in twice;
    "live" lets it move. Pressing the chosen segment presses the thumb too. */
 :root[data-luca-shell] .poly-seg-track,
-:root[data-luca-shell] .poly-agent-room__tabs {
+:root[data-luca-shell] .poly-agent-room__tabs,
+:root[data-luca-shell] .groups-side__tabs,
+:root[data-luca-shell] .groups-add-segmented,
+:root[data-luca-shell] .groups-studio-subtabs {
   position: relative;
 }
 :root[data-luca-shell] [data-mark="set"] > * {
   transition: none !important; /* one frame only: the hook flips to "live" */
 }
 
-:root[data-luca-shell] .poly-seg-track[data-mark] {
+:root[data-luca-shell] .poly-seg-track[data-mark],
+:root[data-luca-shell] .groups-side__tabs[data-mark],
+:root[data-luca-shell] .groups-add-segmented[data-mark],
+:root[data-luca-shell] .groups-studio-subtabs[data-mark] {
   isolation: isolate;
 }
 :root[data-luca-shell] .poly-seg-track[data-mark]::before {
@@ -335,6 +355,50 @@
   box-shadow: none;
 }
 
+/* Group Rooms sliding pill thumb (5-tab inspector header) */
+:root[data-luca-shell] .groups-side__tabs[data-mark]::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  top: 50%;
+  left: 0;
+  height: 27px;
+  width: var(--mark-w);
+  translate: var(--mark-x) -50%;
+  border-radius: var(--r-pill);
+  background: hsl(var(--mn-ink) / 0.09);
+  pointer-events: none;
+}
+:root[data-luca-shell]:not(.dark) .groups-side__tabs[data-mark]::before {
+  background: hsl(var(--mn-ink) / 0.08);
+}
+
+/* Group Rooms iOS-grade sliding segmented thumbs (Models/Companions & Roles/Sessions/Board) */
+:root[data-luca-shell] .groups-add-segmented[data-mark]::before,
+:root[data-luca-shell] .groups-studio-subtabs[data-mark]::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  top: 3px;
+  bottom: 3px;
+  left: 0;
+  width: var(--mark-w);
+  translate: var(--mark-x) 0;
+  border-radius: calc(var(--r-control) - 3px);
+  background: hsl(var(--mn-ink) / 0.12);
+  box-shadow:
+    inset 0 0.5px 0 hsl(0 0% 100% / 0.14),
+    0 1px 2px rgb(0 0 0 / 0.38);
+  pointer-events: none;
+}
+:root[data-luca-shell]:not(.dark) .groups-add-segmented[data-mark]::before,
+:root[data-luca-shell]:not(.dark) .groups-studio-subtabs[data-mark]::before {
+  background: hsl(var(--mn-surface));
+  box-shadow:
+    0 0.5px 1px hsl(var(--mn-ink) / 0.18),
+    0 1px 3px hsl(var(--mn-ink) / 0.1);
+}
+
 :root[data-luca-shell] .poly-agent-room__tabs[data-mark] > .poly-agent-room__tab::after {
   content: none;
 }
@@ -352,13 +416,19 @@
 
 @media (prefers-reduced-motion: no-preference) {
   :root[data-luca-shell] .poly-seg-track[data-mark="live"]::before,
-  :root[data-luca-shell] .poly-agent-room__tabs[data-mark="live"]::after {
+  :root[data-luca-shell] .poly-agent-room__tabs[data-mark="live"]::after,
+  :root[data-luca-shell] .groups-side__tabs[data-mark="live"]::before,
+  :root[data-luca-shell] .groups-add-segmented[data-mark="live"]::before,
+  :root[data-luca-shell] .groups-studio-subtabs[data-mark="live"]::before {
     transition:
       translate var(--motion-duration-line) var(--motion-ease-line),
       width var(--motion-duration-line) var(--motion-ease-line),
       scale var(--motion-duration-press) var(--motion-ease-press);
   }
-  :root[data-luca-shell] .poly-seg-track[data-mark="live"]:has(> :is([aria-checked="true"], [aria-pressed="true"]):active)::before {
+  :root[data-luca-shell] .poly-seg-track[data-mark="live"]:has(> :is([aria-checked="true"], [aria-pressed="true"]):active)::before,
+  :root[data-luca-shell] .groups-side__tabs[data-mark="live"]:has(> [aria-selected="true"]:active)::before,
+  :root[data-luca-shell] .groups-add-segmented[data-mark="live"]:has(> [aria-selected="true"]:active)::before,
+  :root[data-luca-shell] .groups-studio-subtabs[data-mark="live"]:has(> [aria-selected="true"]:active)::before {
     scale: var(--press-scale);
     transition:
       translate var(--motion-duration-line) var(--motion-ease-line),
@@ -372,7 +442,10 @@
    changes colour, so it keeps travelling while the light changes around it. */
 @media (prefers-reduced-motion: no-preference) {
   :root[data-luca-shell][data-theme-switching] .poly-seg-track[data-mark="live"]::before,
-  :root[data-luca-shell][data-theme-switching] .poly-agent-room__tabs[data-mark="live"]::after {
+  :root[data-luca-shell][data-theme-switching] .poly-agent-room__tabs[data-mark="live"]::after,
+  :root[data-luca-shell][data-theme-switching] .groups-side__tabs[data-mark="live"]::before,
+  :root[data-luca-shell][data-theme-switching] .groups-add-segmented[data-mark="live"]::before,
+  :root[data-luca-shell][data-theme-switching] .groups-studio-subtabs[data-mark="live"]::before {
     transition:
       translate var(--motion-duration-line) var(--motion-ease-line),
       width var(--motion-duration-line) var(--motion-ease-line) !important;

@@ -89,6 +89,7 @@ vi.mock('@/integrations/supabase/client', () => ({
       on: vi.fn().mockReturnThis(),
       subscribe: vi.fn().mockReturnThis(),
       track: vi.fn(),
+      send: vi.fn(),
       presenceState: vi.fn(() => ({})),
     })),
     removeChannel: vi.fn(),
@@ -581,6 +582,234 @@ describe('GroupsView', () => {
       expect(container.querySelector('[data-group-msg-id="msg-m-2"]')).toHaveAttribute('data-actions-open', 'true');
     } finally {
       Object.defineProperty(window, 'innerWidth', { configurable: true, writable: true, value: origWidth });
+      groupStore.messagesByRoom = { 'room-1': [] };
+    }
+  });
+
+  it('dissolves deleted messages for 180ms when motion is enabled and deletes immediately under reduced motion', async () => {
+    const origMatchMedia = window.matchMedia;
+    let reduceMotion = false;
+    Object.defineProperty(window, 'matchMedia', {
+      configurable: true,
+      writable: true,
+      value: vi.fn().mockImplementation((query: string) => ({
+        matches: query.includes('prefers-reduced-motion') ? reduceMotion : false,
+        media: query,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      })),
+    });
+
+    groupStore.messagesByRoom = {
+      'room-1': [
+        {
+          id: 'msg-del-1',
+          room_id: 'room-1',
+          sender_user_id: 'user-1',
+          sender_agent_owner_user_id: null,
+          sender_agent_id: null,
+          role: 'user',
+          content: 'Fade me out calmly.',
+          attachments: [],
+          metadata: {},
+          reply_to_id: null,
+          state: 'visible',
+          deleted_at: null,
+          created_at: '2026-12-22T01:00:00.000Z',
+          updated_at: '2026-12-22T01:00:00.000Z',
+        },
+      ],
+    };
+
+    try {
+      const { container, unmount } = render(
+        <MemoryRouter initialEntries={['/groups/room-1']}>
+          <Routes>
+            <Route path="/groups/:roomId" element={<GroupsView />} />
+          </Routes>
+        </MemoryRouter>,
+      );
+
+      // Zero native title= on message bodies
+      expect(container.querySelector('.groups-message__body')).not.toHaveAttribute('title');
+
+      // Open More -> Delete -> Confirm while motion is enabled
+      const moreBtn = screen.getByRole('button', { name: 'More actions' });
+      fireEvent.keyDown(moreBtn, { key: 'Enter' });
+      fireEvent.click(await screen.findByRole('menuitem', { name: /Delete message/i }));
+      const dialog = await screen.findByRole('alertdialog');
+
+      vi.useFakeTimers();
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
+      expect(container.querySelector('[data-group-msg-id="msg-del-1"]')).toHaveAttribute('data-deleting', 'true');
+      expect(groupStore.deleteMessage).not.toHaveBeenCalled();
+
+      act(() => {
+        vi.advanceTimersByTime(180);
+      });
+      expect(groupStore.deleteMessage).toHaveBeenCalledWith('room-1', 'msg-del-1');
+      vi.useRealTimers();
+      unmount();
+
+      // Now verify instant deletion under prefers-reduced-motion: reduce
+      vi.clearAllMocks();
+      reduceMotion = true;
+      render(
+        <MemoryRouter initialEntries={['/groups/room-1']}>
+          <Routes>
+            <Route path="/groups/:roomId" element={<GroupsView />} />
+          </Routes>
+        </MemoryRouter>,
+      );
+
+      fireEvent.keyDown(screen.getByRole('button', { name: 'More actions' }), { key: 'Enter' });
+      fireEvent.click(await screen.findByRole('menuitem', { name: /Delete message/i }));
+      const reducedDialog = await screen.findByRole('alertdialog');
+      fireEvent.click(within(reducedDialog).getByRole('button', { name: 'Delete' }));
+      expect(groupStore.deleteMessage).toHaveBeenCalledWith('room-1', 'msg-del-1');
+    } finally {
+      vi.useRealTimers();
+      Object.defineProperty(window, 'matchMedia', { configurable: true, writable: true, value: origMatchMedia });
+      groupStore.messagesByRoom = { 'room-1': [] };
+    }
+  });
+
+  it('disables Invite when handle is empty, keeps hidden scroll pill out of a11y tree, toggles smooth disclosures, and pulses composer on facepile mention', () => {
+    groupStore.agentsByRoom = {
+      'room-1': [
+        {
+          id: 'a-1',
+          room_id: 'room-1',
+          owner_user_id: 'user-1',
+          agent_id: 'model:anthropic/claude-opus-5.5',
+          display_name: 'Claude Opus 5.5',
+          avatar_color: 'ochre',
+          mention_policy: 'members',
+          state: 'active',
+          added_by_user_id: 'user-1',
+          added_at: '2026-12-12T00:00:00.000Z',
+          removed_at: null,
+          updated_at: '2026-12-12T00:00:00.000Z',
+        },
+      ],
+    };
+
+    vi.useFakeTimers();
+    try {
+      const { container } = render(
+        <MemoryRouter initialEntries={['/groups/room-1']}>
+          <Routes>
+            <Route path="/groups/:roomId" element={<GroupsView />} />
+          </Routes>
+        </MemoryRouter>,
+      );
+
+      // Interruptible scroll-to-bottom pill stays mounted but hidden from accessible queries
+      const scrollPill = container.querySelector('.groups-scroll-bottom');
+      expect(scrollPill).toHaveAttribute('data-visible', 'false');
+      expect(scrollPill).toHaveAttribute('aria-hidden', 'true');
+      expect(scrollPill).toHaveAttribute('tabindex', '-1');
+      expect(screen.queryByRole('button', { name: /Scroll to latest/i })).not.toBeInTheDocument();
+
+      // Facepile orb click inserts mention and pulses composer pill for 280ms
+      fireEvent.click(screen.getByRole('button', { name: /Mention @Claude Opus 5\.5/i }));
+      const composerPill = container.querySelector('.groups-cmp-pill');
+      expect(composerPill).toHaveAttribute('data-mention-pulse', 'true');
+      act(() => {
+        vi.advanceTimersByTime(300);
+      });
+      expect(composerPill).not.toHaveAttribute('data-mention-pulse');
+
+      // Smooth disclosure in Minds panel toggles data-open and aria-hidden
+      const disclosureToggle = screen.getByRole('button', { name: /All models & mention policy/i });
+      const disclosureBody = container.querySelector('.groups-disclosure-body');
+      expect(disclosureBody).toHaveAttribute('data-open', 'false');
+      expect(disclosureBody).toHaveAttribute('aria-hidden', 'true');
+      fireEvent.click(disclosureToggle);
+      expect(disclosureBody).toHaveAttribute('data-open', 'true');
+      expect(disclosureBody).toHaveAttribute('aria-hidden', 'false');
+
+      // Settings panel disables Invite when input is empty or whitespace-only
+      fireEvent.click(screen.getByRole('tab', { name: 'Settings' }));
+      const inviteBtn = screen.getByRole('button', { name: /Invite/i });
+      const inviteInput = screen.getByLabelText('Invite handle');
+      expect(inviteBtn).toBeDisabled();
+
+      fireEvent.change(inviteInput, { target: { value: '   ' } });
+      expect(inviteBtn).toBeDisabled();
+
+      fireEvent.change(inviteInput, { target: { value: '@alex' } });
+      expect(inviteBtn).not.toBeDisabled();
+    } finally {
+      vi.useRealTimers();
+      groupStore.agentsByRoom = { 'room-1': [] };
+    }
+  });
+
+  it('flushes confirmed message deletion immediately if unmounted before the 180ms dissolve finishes', async () => {
+    const origMatchMedia = window.matchMedia;
+    Object.defineProperty(window, 'matchMedia', {
+      configurable: true,
+      writable: true,
+      value: vi.fn().mockImplementation((query: string) => ({
+        matches: false,
+        media: query,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      })),
+    });
+
+    groupStore.messagesByRoom = {
+      'room-1': [
+        {
+          id: 'msg-del-flush',
+          room_id: 'room-1',
+          sender_user_id: 'user-1',
+          sender_agent_owner_user_id: null,
+          sender_agent_id: null,
+          role: 'user',
+          content: 'Delete and leave quickly.',
+          attachments: [],
+          metadata: {},
+          reply_to_id: null,
+          state: 'visible',
+          deleted_at: null,
+          created_at: '2026-12-22T01:00:00.000Z',
+          updated_at: '2026-12-22T01:00:00.000Z',
+        },
+      ],
+    };
+
+    try {
+      const { unmount } = render(
+        <MemoryRouter initialEntries={['/groups/room-1']}>
+          <Routes>
+            <Route path="/groups/:roomId" element={<GroupsView />} />
+          </Routes>
+        </MemoryRouter>,
+      );
+
+      fireEvent.keyDown(screen.getByRole('button', { name: 'More actions' }), { key: 'Enter' });
+      fireEvent.click(await screen.findByRole('menuitem', { name: /Delete message/i }));
+      const dialog = await screen.findByRole('alertdialog');
+
+      vi.useFakeTimers();
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
+      expect(groupStore.deleteMessage).not.toHaveBeenCalled();
+
+      // Unmount before 180ms timer elapses — confirmed deletion must still flush!
+      unmount();
+      expect(groupStore.deleteMessage).toHaveBeenCalledTimes(1);
+      expect(groupStore.deleteMessage).toHaveBeenCalledWith('room-1', 'msg-del-flush');
+
+      // Advancing timers afterward must NOT double-fire deleteMessage
+      act(() => {
+        vi.advanceTimersByTime(300);
+      });
+      expect(groupStore.deleteMessage).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+      Object.defineProperty(window, 'matchMedia', { configurable: true, writable: true, value: origMatchMedia });
       groupStore.messagesByRoom = { 'room-1': [] };
     }
   });
