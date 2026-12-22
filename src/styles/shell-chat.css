@@ -3336,14 +3336,14 @@
   :root[data-luca-shell] .poly-shell .cmp-bar {
     gap: 8px;
   }
-  :root[data-luca-shell] .poly-shell .cmp-lead,
+  :root[data-luca-shell] .poly-shell .cmp-lead .attach-btn,
   :root[data-luca-shell] .poly-shell .cmp-send,
   :root[data-luca-shell] .poly-shell .cmp-bar button,
   :root[data-luca-shell] .poly-mini-composer__send {
     position: relative;
     overflow: visible;
   }
-  :root[data-luca-shell] .poly-shell .cmp-lead::after,
+  :root[data-luca-shell] .poly-shell .cmp-lead .attach-btn::after,
   :root[data-luca-shell] .poly-shell .cmp-send::after,
   :root[data-luca-shell] .poly-shell .cmp-bar button::after,
   :root[data-luca-shell] .poly-mini-composer__send::after {
