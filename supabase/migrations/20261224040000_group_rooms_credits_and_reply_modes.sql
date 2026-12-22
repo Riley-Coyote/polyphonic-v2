@@ -56,6 +56,8 @@ create trigger group_messages_bump_room_updated_at
   for each row
   execute function public.bump_group_room_updated_at_on_message();
 
+revoke execute on function public.bump_group_room_updated_at_on_message() from public, anon, authenticated;
+
 -- 4. Service-role-only account-credit check and idempotent user-scoped credit debit RPCs.
 --    Mirrors public.billing_debit and public.billing_find_or_create_user_wallet so every
 --    paid/credit feature (Group Rooms, Circles, Commons collaborations, etc.) uses the

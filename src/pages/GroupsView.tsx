@@ -1,5 +1,5 @@
 import { Fragment, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { arrivalRef, useGroupMessageArrivals, type ArrivalKind } from '@/hooks/useMessageArrival';
 import {
   AlertTriangle,
@@ -11,6 +11,8 @@ import {
   Brain,
   Camera,
   Check,
+  ChevronDown,
+  ChevronRight,
   Columns2,
   Copy,
   CornerUpLeft,
@@ -18,9 +20,11 @@ import {
   FileUp,
   ImagePlus,
   Link as LinkIcon,
+  Lock,
   LogOut,
   MessageSquarePlus,
   MessagesSquare,
+  MoreHorizontal,
   Paperclip,
   PanelRightOpen,
   Pause,
@@ -55,7 +59,6 @@ import RichBody from '@/components/rich/RichBody';
 import { MediaGalleryGrid } from '@/components/messages/MediaGalleryGrid';
 import type { MediaLightboxItem } from '@/components/messages/MediaLightbox';
 import { ComposerEditStrip, ComposerReplyStrip, MessageReplyQuote } from '@/components/messages/QuotedReplyBanner';
-import { ConnectionBanner } from '@/components/messages/ConnectionBanner';
 import { ConversationFindBar } from '@/components/messages/ConversationFindBar';
 import {
   makeReplyExcerpt,
@@ -87,9 +90,34 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from '@/components/ui/tooltip';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import AttachmentChip from '@/components/attachments/AttachmentChip';
 import AttachmentDropOverlay from '@/components/attachments/AttachmentDropOverlay';
 import DurableAttachment from '@/components/attachments/DurableAttachment';
@@ -134,16 +162,91 @@ const CirclePresetPicker = lazy(() => import('@/features/circles/CirclePresetPic
 const CirclePanels = lazy(() => import('@/features/circles/CirclePanels'));
 
 type RightPanel = 'members' | 'agents' | 'cast' | 'sessions' | 'board' | 'memory' | 'settings';
+type PrimaryPanelTab = 'agents' | 'members' | 'memory' | 'studio' | 'settings';
+type StudioSubTab = 'cast' | 'sessions' | 'board';
 
-const PANEL_LABELS: Record<RightPanel, string> = {
-  members: 'Members',
-  agents: 'Minds',
-  cast: 'Roles',
-  sessions: 'Sessions',
-  board: 'Board',
-  memory: 'Memory',
-  settings: 'Settings',
-};
+const PRIMARY_PANEL_TABS: ReadonlyArray<{ id: PrimaryPanelTab; label: string }> = [
+  { id: 'agents', label: 'Minds' },
+  { id: 'members', label: 'Members' },
+  { id: 'memory', label: 'Memory' },
+  { id: 'studio', label: 'Studio' },
+  { id: 'settings', label: 'Settings' },
+];
+
+const STUDIO_SUB_TABS: ReadonlyArray<{ id: StudioSubTab; label: string }> = [
+  { id: 'cast', label: 'Roles' },
+  { id: 'sessions', label: 'Sessions' },
+  { id: 'board', label: 'Board' },
+];
+
+const REPLY_MODE_OPTIONS: ReadonlyArray<{
+  value: EffectiveGroupReplyMode;
+  label: string;
+  description: string;
+}> = [
+  {
+    value: 'natural',
+    label: 'Natural',
+    description: 'Minds reply when it makes sense',
+  },
+  {
+    value: 'roundtable',
+    label: 'Roundtable',
+    description: 'Minds respond and trade bounded turns',
+  },
+  {
+    value: 'mentions',
+    label: 'Mentions',
+    description: 'Only minds you @mention reply',
+  },
+];
+
+function ActionTooltip({
+  label,
+  hint,
+  side = 'top',
+  children,
+}: {
+  label: string;
+  hint?: string;
+  side?: 'top' | 'bottom' | 'left' | 'right';
+  children: ReactNode;
+}) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>{children}</TooltipTrigger>
+      <TooltipContent side={side} sideOffset={6} className="groups-tooltip">
+        <span>{label}</span>
+        {hint ? <span className="groups-tooltip__hint">{hint}</span> : null}
+      </TooltipContent>
+    </Tooltip>
+  );
+}
+
+function MenuTooltip({
+  label,
+  suppressed,
+  side = 'top',
+  children,
+}: {
+  label: string;
+  suppressed: boolean;
+  side?: 'top' | 'bottom' | 'left' | 'right';
+  children: ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <Tooltip
+      open={suppressed ? false : open}
+      onOpenChange={(next) => setOpen(suppressed ? false : next)}
+    >
+      <TooltipTrigger asChild>{children}</TooltipTrigger>
+      <TooltipContent side={side} sideOffset={6} className="groups-tooltip">
+        <span>{label}</span>
+      </TooltipContent>
+    </Tooltip>
+  );
+}
 
 const QUICK_ROOM_MODELS: ReadonlyArray<{ id: string; label: string }> = [
   { id: 'anthropic/claude-opus-5.5', label: 'Claude Opus 5.5' },
@@ -341,13 +444,18 @@ export default function GroupsView() {
   const [fileError, setFileError] = useState<string | null>(null);
   const [draggingFiles, setDraggingFiles] = useState(false);
   const [attachmentMenuOpen, setAttachmentMenuOpen] = useState(false);
+  const [modeMenuOpen, setModeMenuOpen] = useState(false);
   const [inviteHandle, setInviteHandle] = useState('');
   const [inviteCopied, setInviteCopied] = useState(false);
   const [selectedAgentId, setSelectedAgentId] = useState('');
   const [selectedModelId, setSelectedModelId] = useState('');
   const [mentionPolicy, setMentionPolicy] = useState<GroupRoomAgent['mention_policy']>('members');
   const [rightPanel, setRightPanel] = useState<RightPanel>('agents');
+  const [studioSubTab, setStudioSubTab] = useState<StudioSubTab>('cast');
   const [mobilePanelOpen, setMobilePanelOpen] = useState(false);
+  const [transcriptScrolled, setTranscriptScrolled] = useState(false);
+  const [showCirclePresets, setShowCirclePresets] = useState(false);
+  const [pendingDeleteMessage, setPendingDeleteMessage] = useState<{ id: string; excerpt: string } | null>(null);
   const [onlineUserIds, setOnlineUserIds] = useState<Set<string>>(new Set());
   const [typingHumans, setTypingHumans] = useState<Record<string, { label: string; expiresAt: number }>>({});
   const presenceChannelRef = useRef<ReturnType<typeof supabase.channel> | null>(null);
@@ -364,6 +472,7 @@ export default function GroupsView() {
   const [unseenWhileScrolled, setUnseenWhileScrolled] = useState(0);
   const [atLiveBottom, setAtLiveBottom] = useState(true);
   const [openTapbackMessageId, setOpenTapbackMessageId] = useState<string | null>(null);
+  const [openActionsMessageId, setOpenActionsMessageId] = useState<string | null>(null);
   const transcriptRef = useRef<HTMLDivElement | null>(null);
   const userPinnedRef = useRef(true);
   const lastScrolledRoomRef = useRef<string | undefined>(undefined);
@@ -471,7 +580,10 @@ export default function GroupsView() {
     setInviteCopied(false);
     setUnseenWhileScrolled(0);
     setAtLiveBottom(true);
+    setTranscriptScrolled(false);
+    setPendingDeleteMessage(null);
     setOpenTapbackMessageId(null);
+    setOpenActionsMessageId(null);
     setReplyTarget(null);
     setEditingMessage(null);
     setUnreadAnchorId(null);
@@ -733,6 +845,7 @@ export default function GroupsView() {
       const pinned = distance < pinThreshold;
       userPinnedRef.current = pinned;
       setAtLiveBottom(pinned);
+      setTranscriptScrolled(node.scrollTop > 8);
       setShowScrollDown(!pinned && messages.length > 0);
       if (pinned) setUnseenWhileScrolled(0);
       const now = Date.now();
@@ -1182,22 +1295,35 @@ export default function GroupsView() {
     (roomId ? replyModeByRoom?.[roomId] : undefined) ?? room?.reply_mode,
   );
   const effectiveReplyMode: EffectiveGroupReplyMode = resolveEffectiveReplyMode(
-    room?.reply_mode,
+    storedReplyMode,
     Math.max(1, activeMembers.length),
     roundtable.enabled,
   );
-  const replyModeSubtitle = storedReplyMode === 'auto'
-    ? (effectiveReplyMode === 'natural' ? 'Natural replies' : 'Mentions only (auto)')
+  const replyModeLabel = roundtable.running && roundtable.currentTurn > 0
+    ? `Roundtable · ${roundtable.currentTurn}/${roundtable.maxTurns}`
     : effectiveReplyMode === 'roundtable'
       ? 'Roundtable'
-      : effectiveReplyMode === 'natural'
-        ? 'Natural replies'
-        : 'Mentions only';
+      : effectiveReplyMode === 'mentions'
+        ? 'Mentions'
+        : 'Natural';
+  const activePrimaryTab: PrimaryPanelTab =
+    rightPanel === 'cast' || rightPanel === 'sessions' || rightPanel === 'board'
+      ? 'studio'
+      : rightPanel;
   const muted = selfMember?.muted === true;
   const setLip = useShellStore((s) => s.setLip);
   const splitEnabled = useShellStore((s) => s.split.enabled);
   const toggleSplit = useShellStore((s) => s.toggleSplit);
   const [desktopSideOpen, setDesktopSideOpen] = useState(false);
+
+  const openPanelTab = useCallback((panel: RightPanel) => {
+    if (panel === 'cast' || panel === 'sessions' || panel === 'board') {
+      setStudioSubTab(panel);
+    }
+    setRightPanel(panel);
+    if (isMobile) setMobilePanelOpen(true);
+    else setDesktopSideOpen(true);
+  }, [isMobile]);
 
   const toggleRoomPanel = useCallback(() => {
     if (isMobile) setMobilePanelOpen((v) => !v);
@@ -1387,11 +1513,33 @@ export default function GroupsView() {
     });
   }, [roomId, syncTextareaHeight]);
 
-  // Pressing Escape when no inline overlay is active closes the room side panel cleanly.
+  // Pressing Escape dismisses active mobile actions first, then closes the room
+  // side panel only when no modal, dropdown, find bar, or inline flow is open.
   useEffect(() => {
     const onEscapePanel = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
-      if (findOpen || replyTarget || editingMessage || openTapbackMessageId || paletteOpen) return;
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      if (
+        findOpen
+        || replyTarget
+        || editingMessage
+        || openTapbackMessageId
+        || paletteOpen
+        || pendingDeleteMessage
+        || modeMenuOpen
+        || attachmentMenuOpen
+      ) {
+        return;
+      }
+      if (
+        typeof document !== 'undefined'
+        && document.querySelector('[role="menu"], [role="alertdialog"], [role="dialog"], [role="listbox"]')
+      ) {
+        return;
+      }
+      if (openActionsMessageId) {
+        setOpenActionsMessageId(null);
+        return;
+      }
       if (isMobile && mobilePanelOpen) {
         setMobilePanelOpen(false);
       } else if (!isMobile && desktopSideOpen) {
@@ -1400,7 +1548,35 @@ export default function GroupsView() {
     };
     window.addEventListener('keydown', onEscapePanel);
     return () => window.removeEventListener('keydown', onEscapePanel);
-  }, [desktopSideOpen, editingMessage, findOpen, isMobile, mobilePanelOpen, openTapbackMessageId, paletteOpen, replyTarget]);
+  }, [
+    attachmentMenuOpen,
+    desktopSideOpen,
+    editingMessage,
+    findOpen,
+    isMobile,
+    mobilePanelOpen,
+    modeMenuOpen,
+    openActionsMessageId,
+    openTapbackMessageId,
+    paletteOpen,
+    pendingDeleteMessage,
+    replyTarget,
+  ]);
+
+  // Dismiss mobile tapped message action pill when tapping outside the active row.
+  useEffect(() => {
+    if (!openActionsMessageId) return;
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (!target) return;
+      if (target.closest('[role="menu"], [role="alertdialog"], [data-radix-popper-content-wrapper]')) return;
+      const hostRow = target.closest<HTMLElement>('[data-group-msg-id]');
+      if (hostRow?.dataset.groupMsgId === openActionsMessageId) return;
+      setOpenActionsMessageId(null);
+    };
+    document.addEventListener('pointerdown', onPointerDown, true);
+    return () => document.removeEventListener('pointerdown', onPointerDown, true);
+  }, [openActionsMessageId]);
 
   const applyComposerWithCaret = useCallback((nextValue: string, nextCaret: number) => {
     updateComposerText(nextValue);
@@ -1604,36 +1780,59 @@ export default function GroupsView() {
 
   useEffect(() => {
     setLip({
-      parent: roomId ? 'Groups' : undefined,
-      title: roomId ? (room?.title || 'Group room') : 'Group rooms',
+      parent: undefined,
+      title: roomId ? 'Groups' : 'Group rooms',
       actionsNode: roomId ? (
         <>
-          <button
-            type="button"
-            className="luca-lip-button"
-            data-active={splitEnabled ? 'true' : undefined}
-            aria-label={splitEnabled ? 'Close split view' : 'Open split view'}
-            title="Split view"
-            onClick={toggleSplit}
-          >
-            <Columns2 />
-          </button>
-          <button
-            type="button"
-            className="luca-lip-button"
-            aria-expanded={desktopSideOpen}
-            aria-label="Toggle room details"
-            title="Room details"
-            onClick={() => setDesktopSideOpen((v) => !v)}
-          >
-            <PanelRightOpen />
-          </button>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                type="button"
+                className="luca-lip-button"
+                data-active={splitEnabled ? 'true' : undefined}
+                aria-label={splitEnabled ? 'Close split view' : 'Open split view'}
+                onClick={toggleSplit}
+              >
+                <Columns2 />
+              </button>
+            </TooltipTrigger>
+            <TooltipContent side="bottom">Split view</TooltipContent>
+          </Tooltip>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                type="button"
+                className="luca-lip-button"
+                aria-expanded={desktopSideOpen}
+                aria-label="Toggle room details"
+                onClick={() => setDesktopSideOpen((v) => !v)}
+              >
+                <PanelRightOpen />
+              </button>
+            </TooltipTrigger>
+            <TooltipContent side="bottom">Room details</TooltipContent>
+          </Tooltip>
         </>
       ) : null,
     });
-  }, [roomId, room?.title, splitEnabled, desktopSideOpen, setLip, toggleSplit]);
+  }, [roomId, splitEnabled, desktopSideOpen, setLip, toggleSplit]);
+
+  const maxFacepileOrbs = isMobile ? 2 : 5;
+  const visibleFacepileAgents = activeAgents.slice(0, maxFacepileOrbs);
+  const overflowFacepileCount = Math.max(0, activeAgents.length - visibleFacepileAgents.length);
+  const handleSelectReplyMode = useCallback((nextMode: EffectiveGroupReplyMode) => {
+    if (!roomId) return;
+    if (setReplyMode) {
+      void setReplyMode(roomId, nextMode);
+    } else if (nextMode === 'roundtable') {
+      setRoundtableEnabled?.(roomId, true);
+    } else {
+      setRoundtableEnabled?.(roomId, false);
+    }
+  }, [roomId, setReplyMode, setRoundtableEnabled]);
 
   return (
+    <TooltipProvider delayDuration={450} skipDelayDuration={280}>
     <div className="groups-page">
       <section className="groups-list" aria-label="Group rooms">
         <div className="groups-list__header">
@@ -1731,67 +1930,139 @@ export default function GroupsView() {
         )}
         {!roomId && (
           <div className="groups-room__blank">
-            <MessagesSquare
-              size={24}
-              strokeWidth={1.5}
-              style={{ color: 'hsl(var(--mn-ink-faint))', flex: 'none' }}
-              aria-hidden="true"
-            />
-            <h2 style={{ fontSize: '1.125rem', fontWeight: 550, margin: 0 }}>Group rooms</h2>
-            <p style={{ margin: 0, fontSize: '0.84375rem', color: 'hsl(var(--mn-ink-muted))', maxWidth: '26rem', textAlign: 'center' }}>
-              Bring frontier models, companions, and friends into one conversation. Switch between Natural replies, Roundtable turns, or Mentions only at any time.
-            </p>
-            <div className="groups-create" style={{ width: '100%', maxWidth: 360, marginTop: 4 }}>
-              <input
-                value={newRoomTitle}
-                onChange={(event) => setNewRoomTitle(event.target.value)}
-                placeholder="New room name…"
-                aria-label="New room name"
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter') void handleCreateRoom(true);
-                }}
-              />
-              <button
-                type="button"
-                className={`groups-icon-button${newRoomTitle.trim() ? ' groups-icon-button--primary' : ''}`}
-                onClick={() => void handleCreateRoom(true)}
-                aria-label="Create room"
-                disabled={creatingRoom}
-              >
-                <Plus size={15} />
-              </button>
-            </div>
-            <div className="groups-starter-seats" aria-label="Choose starting models and companions">
-              <span className="groups-starter-seats__label">Start the room with</span>
-              <div className="groups-starter-seats__chips">
-                {QUICK_CREATE_SEATS.map((seat) => {
-                  const seatKey = seat.kind === 'model' ? makeGroupModelAgentId(seat.id) : seat.id;
-                  const active = starterSeats.includes(seatKey);
-                  return (
-                    <button
-                      key={seatKey}
-                      type="button"
-                      className="groups-seat-chip"
-                      data-selected={active ? 'true' : undefined}
-                      aria-pressed={active}
-                      onClick={() => toggleStarterSeat(seatKey)}
-                    >
-                      <AgentOrb residentKey={seatKey} size={15} />
-                      <span>{seat.label}</span>
-                    </button>
-                  );
-                })}
+            <div className="groups-blank__shell">
+              <div className="groups-blank__intro">
+                <h2>Group rooms</h2>
+                <p>Talk with frontier models, companions, and friends in one quiet thread.</p>
+              </div>
+
+              <div className="groups-blank__composer-card">
+                <div className="groups-create groups-create--landing">
+                  <input
+                    value={newRoomTitle}
+                    onChange={(event) => setNewRoomTitle(event.target.value)}
+                    placeholder="Name a new room…"
+                    aria-label="New room name"
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter') void handleCreateRoom(true);
+                    }}
+                  />
+                  <button
+                    type="button"
+                    className="groups-create__submit"
+                    onClick={() => void handleCreateRoom(true)}
+                    aria-label="Create room"
+                    disabled={creatingRoom}
+                  >
+                    <Plus size={14} aria-hidden="true" />
+                    <span>{creatingRoom ? 'Creating…' : 'New room'}</span>
+                  </button>
+                </div>
+
+                <div className="groups-starter-seats" aria-label="Choose starting models and companions">
+                  <span className="groups-starter-seats__label">Start with</span>
+                  <div className="groups-starter-seats__chips">
+                    {QUICK_CREATE_SEATS.map((seat) => {
+                      const seatKey = seat.kind === 'model' ? makeGroupModelAgentId(seat.id) : seat.id;
+                      const active = starterSeats.includes(seatKey);
+                      return (
+                        <button
+                          key={seatKey}
+                          type="button"
+                          className="groups-seat-chip"
+                          data-selected={active ? 'true' : undefined}
+                          aria-pressed={active}
+                          onClick={() => toggleStarterSeat(seatKey)}
+                        >
+                          <AgentOrb residentKey={seatKey} size={15} />
+                          <span>{seat.label}</span>
+                          {active && <Check size={11} className="groups-seat-chip__check" aria-hidden="true" />}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+
+              {rooms.length > 0 && (
+                <section className="groups-blank__recent" aria-label="Your rooms">
+                  <div className="groups-blank__section-head">
+                    <span>Your rooms</span>
+                    <span className="groups-blank__count">{rooms.length}</span>
+                  </div>
+                  <div className="groups-blank__room-list">
+                    {rooms.map((item) => {
+                      const unread = user ? roomUnreadCount(item.id, user.id) : 0;
+                      const roomSeated = (agentsByRoom[item.id] ?? EMPTY_AGENTS).filter((a) => a.state === 'active');
+                      const roomMemberCount = (membersByRoom[item.id] ?? EMPTY_MEMBERS).filter((m) => m.state === 'active').length;
+                      const lastMsg = [...(messagesByRoom[item.id] ?? EMPTY_MESSAGES)]
+                        .reverse()
+                        .find((m) => m.state === 'visible' && m.role !== 'system');
+                      return (
+                        <Link
+                          key={item.id}
+                          to={`/groups/${item.id}`}
+                          className="groups-blank__room-row"
+                        >
+                          <div className="groups-blank__room-copy">
+                            <span className="groups-blank__room-title">{item.title}</span>
+                            {lastMsg?.content ? (
+                              <span className="groups-blank__room-excerpt">{lastMsg.content}</span>
+                            ) : (
+                              <span className="groups-blank__room-excerpt">
+                                {roomMemberCount || 1} {(roomMemberCount || 1) === 1 ? 'member' : 'members'}
+                              </span>
+                            )}
+                          </div>
+                          <div className="groups-blank__room-trail">
+                            {roomSeated.length > 0 && (
+                              <span className="groups-blank__room-orbs" aria-hidden="true">
+                                {roomSeated.slice(0, 3).map((agent) => (
+                                  <AgentOrb key={agent.id} residentKey={agent.agent_id} size={18} />
+                                ))}
+                              </span>
+                            )}
+                            {unread > 0 && <span className="groups-unread">{unread}</span>}
+                            <ChevronRight size={14} className="groups-blank__room-chevron" aria-hidden="true" />
+                          </div>
+                        </Link>
+                      );
+                    })}
+                  </div>
+                </section>
+              )}
+
+              <div className="groups-blank__studio">
+                <button
+                  type="button"
+                  className="groups-blank__studio-toggle"
+                  aria-expanded={showCirclePresets}
+                  onClick={() => setShowCirclePresets((open) => !open)}
+                >
+                  <span>Start from a studio preset</span>
+                  <ChevronDown
+                    size={14}
+                    className="groups-blank__studio-caret"
+                    data-open={showCirclePresets ? 'true' : undefined}
+                    aria-hidden="true"
+                  />
+                </button>
+                {showCirclePresets && (
+                  <Suspense fallback={null}>
+                    <CirclePresetPicker creating={creatingRoom} onCreateCircle={handleCreateCircle} />
+                  </Suspense>
+                )}
               </div>
             </div>
-            <Suspense fallback={null}>
-              <CirclePresetPicker creating={creatingRoom} onCreateCircle={handleCreateCircle} />
-            </Suspense>
           </div>
         )}
 
         {roomId && (
           <>
-            <header className="groups-room__header">
+            <header
+              className="groups-room__header"
+              data-scrolled={transcriptScrolled ? 'true' : undefined}
+            >
               <div className="groups-room__heading" style={isDesktopShell ? undefined : { display: 'flex', alignItems: 'center', gap: 6 }}>
                 <button
                   type="button"
@@ -1799,158 +2070,191 @@ export default function GroupsView() {
                   aria-label="Back to rooms"
                   onClick={() => navigate('/groups')}
                 >
-                  <ArrowLeft size={15} />
+                  <ArrowLeft size={16} />
                 </button>
-                <div className="groups-room__title-group">
-                  <div className="groups-kicker">Invite-only · {replyModeSubtitle}</div>
+                <div className="groups-room__title-row">
                   <h2>{room?.title || 'Group room'}</h2>
+                  {(!room?.visibility || room.visibility === 'invite_only') && (
+                    <ActionTooltip label="Invite-only room" side="bottom">
+                      <span className="groups-room__lock" aria-label="Invite-only room" tabIndex={0}>
+                        <Lock size={11.5} strokeWidth={1.8} aria-hidden="true" />
+                      </span>
+                    </ActionTooltip>
+                  )}
+                  {(!network.isOnline || network.reconnecting) && (
+                    <ActionTooltip
+                      label={!network.isOnline ? 'Offline — new messages will pause' : 'Reconnecting and catching up…'}
+                      side="bottom"
+                    >
+                      <span
+                        className="groups-conn-dot"
+                        data-state={!network.isOnline ? 'offline' : 'reconnecting'}
+                        role="status"
+                        aria-live="polite"
+                        aria-label={!network.isOnline ? 'Offline' : 'Reconnecting'}
+                        tabIndex={0}
+                      />
+                    </ActionTooltip>
+                  )}
+                </div>
+
+                <div className="groups-facepile" aria-label="Seated models and companions">
+                  {visibleFacepileAgents.length > 0 && (
+                    <div className="groups-facepile__stack">
+                      {visibleFacepileAgents.map((agent) => {
+                        const mentionKey = groupAgentMentionKey(agent);
+                        const label = agent.display_name?.trim() || agent.agent_id;
+                        const working = runningAgentKeys.has(`${agent.owner_user_id}:${agent.agent_id}`);
+                        return (
+                          <ActionTooltip
+                            key={agent.id}
+                            label={`@${label}`}
+                            hint={working ? 'Replying…' : 'Mention'}
+                            side="bottom"
+                          >
+                            <button
+                              type="button"
+                              className="groups-facepile__orb"
+                              data-working={working ? 'true' : undefined}
+                              aria-label={`Mention @${label}`}
+                              onClick={() => insertMentionChip(/\s/.test(label) ? mentionKey : label)}
+                            >
+                              <AgentOrb residentKey={agent.agent_id} size={18} working={working} />
+                            </button>
+                          </ActionTooltip>
+                        );
+                      })}
+                      {overflowFacepileCount > 0 && (
+                        <ActionTooltip label={`${overflowFacepileCount} more seated minds`} side="bottom">
+                          <button
+                            type="button"
+                            className="groups-facepile__more"
+                            aria-label={`${overflowFacepileCount} more seated minds`}
+                            onClick={() => openPanelTab('agents')}
+                          >
+                            +{overflowFacepileCount}
+                          </button>
+                        </ActionTooltip>
+                      )}
+                    </div>
+                  )}
+                  {activeAgents.length >= 2 && (
+                    <ActionTooltip label="Mention @everyone" side="bottom">
+                      <button
+                        type="button"
+                        className="groups-facepile__action"
+                        aria-label="Mention @everyone"
+                        onClick={() => insertMentionChip('everyone')}
+                      >
+                        <AtSign size={12} strokeWidth={1.85} aria-hidden="true" />
+                      </button>
+                    </ActionTooltip>
+                  )}
+                  <ActionTooltip label="Add or manage minds" side="bottom">
+                    <button
+                      type="button"
+                      className="groups-facepile__action"
+                      aria-label="Add or manage minds"
+                      onClick={() => openPanelTab('agents')}
+                    >
+                      <Plus size={12.5} strokeWidth={1.9} aria-hidden="true" />
+                    </button>
+                  </ActionTooltip>
                 </div>
               </div>
+
               <div className="groups-header-actions">
-                <div className="groups-reply-mode" role="group" aria-label="Reply mode">
-                  <button
-                    type="button"
-                    className="groups-reply-mode__btn"
-                    data-active={effectiveReplyMode === 'natural' ? 'true' : undefined}
-                    aria-pressed={effectiveReplyMode === 'natural'}
-                    title="Seated minds reply naturally to messages, or tag one with @"
-                    onClick={() => roomId && void setReplyMode?.(roomId, 'natural')}
-                  >
-                    Natural
-                  </button>
-                  <button
-                    type="button"
-                    className="groups-reply-mode__btn groups-roundtable-toggle"
-                    data-active={effectiveReplyMode === 'roundtable' ? 'true' : undefined}
-                    aria-pressed={effectiveReplyMode === 'roundtable'}
-                    title={
-                      activeAgents.length >= 2
-                        ? 'Minds respond and trade bounded turns with each other'
-                        : 'Seat two or more minds for Roundtable turns'
-                    }
-                    onClick={() => {
-                      if (!roomId) return;
-                      if (setReplyMode) {
-                        void setReplyMode(roomId, effectiveReplyMode === 'roundtable' ? 'natural' : 'roundtable');
-                      } else {
-                        setRoundtableEnabled?.(roomId, !roundtable.enabled);
-                      }
-                    }}
-                  >
-                    <Repeat2 size={12} aria-hidden="true" />
-                    <span>
-                      {roundtable.running && roundtable.currentTurn > 0
-                        ? `Roundtable · ${roundtable.currentTurn}/${roundtable.maxTurns}`
-                        : 'Roundtable'}
-                    </span>
-                  </button>
-                  <button
-                    type="button"
-                    className="groups-reply-mode__btn"
-                    data-active={effectiveReplyMode === 'mentions' ? 'true' : undefined}
-                    aria-pressed={effectiveReplyMode === 'mentions'}
-                    title="Minds stay quiet until tagged with @name or @everyone"
-                    onClick={() => roomId && void setReplyMode?.(roomId, 'mentions')}
-                  >
-                    Mentions
-                  </button>
-                </div>
+                <DropdownMenu open={modeMenuOpen} onOpenChange={setModeMenuOpen}>
+                  <MenuTooltip label="Reply mode" suppressed={modeMenuOpen} side="bottom">
+                    <DropdownMenuTrigger asChild>
+                      <button
+                        type="button"
+                        className="groups-mode-trigger"
+                        data-mode={effectiveReplyMode}
+                        data-running={roundtable.running ? 'true' : undefined}
+                        aria-label={`Reply mode: ${replyModeLabel}`}
+                      >
+                        {effectiveReplyMode === 'roundtable' ? (
+                          <Repeat2 size={12.5} strokeWidth={1.8} aria-hidden="true" />
+                        ) : effectiveReplyMode === 'mentions' ? (
+                          <AtSign size={12.5} strokeWidth={1.8} aria-hidden="true" />
+                        ) : (
+                          <Sparkles size={12} strokeWidth={1.75} aria-hidden="true" />
+                        )}
+                        <span className="groups-mode-trigger__label">{replyModeLabel}</span>
+                        <ChevronDown size={12} strokeWidth={1.8} className="groups-mode-trigger__caret" aria-hidden="true" />
+                      </button>
+                    </DropdownMenuTrigger>
+                  </MenuTooltip>
+                  <DropdownMenuContent side="bottom" align="end" sideOffset={8} className="groups-mode-menu">
+                    <DropdownMenuRadioGroup
+                      value={effectiveReplyMode}
+                      onValueChange={(value) => handleSelectReplyMode(value as EffectiveGroupReplyMode)}
+                    >
+                      {REPLY_MODE_OPTIONS.map((option) => (
+                        <DropdownMenuRadioItem
+                          key={option.value}
+                          value={option.value}
+                          className="groups-mode-menu__item"
+                        >
+                          <span className="groups-mode-menu__copy">
+                            <span className="groups-mode-menu__title">{option.label}</span>
+                            <span className="groups-mode-menu__desc">{option.description}</span>
+                          </span>
+                        </DropdownMenuRadioItem>
+                      ))}
+                    </DropdownMenuRadioGroup>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+
                 {roundtable.running && (
-                  <button
-                    type="button"
-                    className="groups-chip-button groups-roundtable-pause"
-                    aria-label="Pause roundtable"
-                    onClick={() => roomId && pauseRoundtable?.(roomId)}
-                  >
-                    <Pause size={12} aria-hidden="true" />
-                    <span>Pause</span>
-                  </button>
+                  <ActionTooltip label="Pause roundtable" side="bottom">
+                    <button
+                      type="button"
+                      className="groups-chip-button groups-roundtable-pause"
+                      aria-label="Pause roundtable"
+                      onClick={() => roomId && pauseRoundtable?.(roomId)}
+                    >
+                      <Pause size={12} aria-hidden="true" />
+                      <span>Pause</span>
+                    </button>
+                  </ActionTooltip>
                 )}
-                <button
-                  type="button"
-                  className="groups-chip-button"
-                  data-active={(isMobile ? mobilePanelOpen : desktopSideOpen) && rightPanel === 'members' ? 'true' : undefined}
-                  aria-label={`${activeMembers.length} ${activeMembers.length === 1 ? 'member' : 'members'}`}
-                  onClick={() => {
-                    setRightPanel('members');
-                    if (isMobile) setMobilePanelOpen(true);
-                    else setDesktopSideOpen(true);
-                  }}
-                >
-                  <Users size={14} aria-hidden="true" /> {activeMembers.length}
-                </button>
-                <button
-                  type="button"
-                  className="groups-chip-button"
-                  data-active={(isMobile ? mobilePanelOpen : desktopSideOpen) && rightPanel === 'agents' ? 'true' : undefined}
-                  aria-label={`${activeAgents.length} ${activeAgents.length === 1 ? 'model or companion' : 'models & companions'}`}
-                  onClick={() => {
-                    setRightPanel('agents');
-                    if (isMobile) setMobilePanelOpen(true);
-                    else setDesktopSideOpen(true);
-                  }}
-                >
-                  <Sparkles size={13} aria-hidden="true" /> {activeAgents.length}
-                </button>
-                {(!isDesktopShell || isMobile) && (
-                  <button
-                    type="button"
-                    className="groups-icon-button"
-                    aria-expanded={isMobile ? mobilePanelOpen : desktopSideOpen}
-                    onClick={toggleRoomPanel}
-                    aria-label="Toggle room panel"
+
+                {!isMobile && (
+                  <ActionTooltip
+                    label={`${activeMembers.length} ${activeMembers.length === 1 ? 'member' : 'members'}`}
+                    side="bottom"
                   >
-                    <PanelRightOpen size={15} aria-hidden="true" />
-                  </button>
+                    <button
+                      type="button"
+                      className="groups-header-people"
+                      data-active={desktopSideOpen && rightPanel === 'members' ? 'true' : undefined}
+                      aria-label={`${activeMembers.length} ${activeMembers.length === 1 ? 'member' : 'members'}`}
+                      onClick={() => openPanelTab('members')}
+                    >
+                      <Users size={13.5} strokeWidth={1.75} aria-hidden="true" />
+                      <span>{activeMembers.length}</span>
+                    </button>
+                  </ActionTooltip>
+                )}
+
+                {(!isDesktopShell || isMobile) && (
+                  <ActionTooltip label="Room details" side="bottom">
+                    <button
+                      type="button"
+                      className="groups-icon-button"
+                      aria-expanded={isMobile ? mobilePanelOpen : desktopSideOpen}
+                      onClick={toggleRoomPanel}
+                      aria-label="Toggle room panel"
+                    >
+                      <PanelRightOpen size={16} strokeWidth={1.7} aria-hidden="true" />
+                    </button>
+                  </ActionTooltip>
                 )}
               </div>
             </header>
 
-            {activeAgents.length > 0 && (
-              <div className="groups-roster-strip" aria-label="Seated models and companions">
-                {activeAgents.map((agent) => {
-                  const mentionKey = groupAgentMentionKey(agent);
-                  const label = agent.display_name?.trim() || agent.agent_id;
-                  const working = runningAgentKeys.has(`${agent.owner_user_id}:${agent.agent_id}`);
-                  return (
-                    <button
-                      key={agent.id}
-                      type="button"
-                      className="groups-roster-pill"
-                      title={`Tag @${label}`}
-                      onClick={() => insertMentionChip(/\s/.test(label) ? mentionKey : label)}
-                    >
-                      <AgentOrb residentKey={agent.agent_id} size={14} working={working} />
-                      <span>@{label}</span>
-                    </button>
-                  );
-                })}
-                {activeAgents.length >= 2 && (
-                  <button
-                    type="button"
-                    className="groups-roster-pill groups-roster-pill--all"
-                    title="Tag every seated model and companion"
-                    onClick={() => insertMentionChip('everyone')}
-                  >
-                    <span>@everyone</span>
-                  </button>
-                )}
-                <button
-                  type="button"
-                  className="groups-roster-pill groups-roster-pill--add"
-                  onClick={() => {
-                    setRightPanel('agents');
-                    if (isMobile) setMobilePanelOpen(true);
-                    else setDesktopSideOpen(true);
-                  }}
-                >
-                  <Plus size={11} aria-hidden="true" />
-                  <span>Add</span>
-                </button>
-              </div>
-            )}
-
-            <ConnectionBanner isOnline={network.isOnline} reconnecting={network.reconnecting} />
             <ConversationFindBar
               open={findOpen}
               query={findQuery}
@@ -2116,10 +2420,18 @@ export default function GroupsView() {
                           isLatestOwn={isLatestOwn}
                           quotedReply={resolvedReply}
                           findActive={activeFindMessageId === message.id}
-                          tapbackOpen={openTapbackMessageId === message.id}
-                          onToggleTapbackPicker={() =>
-                            setOpenTapbackMessageId((cur) => (cur === message.id ? null : message.id))
+                          actionsOpen={openActionsMessageId === message.id}
+                          onToggleActions={() =>
+                            setOpenActionsMessageId((cur) => (cur === message.id ? null : message.id))
                           }
+                          onCloseActions={() =>
+                            setOpenActionsMessageId((cur) => (cur === message.id ? null : cur))
+                          }
+                          tapbackOpen={openTapbackMessageId === message.id}
+                          onToggleTapbackPicker={() => {
+                            setOpenActionsMessageId(null);
+                            setOpenTapbackMessageId((cur) => (cur === message.id ? null : message.id));
+                          }}
                           onCloseTapbackPicker={() =>
                             setOpenTapbackMessageId((cur) => (cur === message.id ? null : cur))
                           }
@@ -2141,7 +2453,12 @@ export default function GroupsView() {
                             scrollToAndHighlightMessage(transcriptRef.current, targetId);
                           }}
                           canDelete={message.sender_user_id === user?.id || isManager}
-                          onDelete={() => roomId && void deleteMessage(roomId, message.id)}
+                          onDelete={() =>
+                            setPendingDeleteMessage({
+                              id: message.id,
+                              excerpt: makeReplyExcerpt(message.content, { attachmentCount: message.attachments.length }),
+                            })
+                          }
                           onRemember={(visibility) => roomId && void createMemoryCandidate(roomId, message.id, message.content, visibility)}
                           onRetryJob={(job) => void retryAgentJob?.(job)}
                           onOpenBillingSettings={() => navigate('/settings/account')}
@@ -2172,21 +2489,35 @@ export default function GroupsView() {
               </div>
             )}
 
+            {!network.isOnline && (
+              <div className="groups-offline-pill" role="status" aria-live="polite">
+                <span className="groups-conn-dot" data-state="offline" aria-hidden="true" />
+                <span>Offline — messages will pause until you reconnect</span>
+              </div>
+            )}
+
             {showScrollDown && (
-              <button
-                type="button"
-                className="groups-scroll-bottom"
-                data-has-count={unseenWhileScrolled > 0 ? 'true' : undefined}
-                onClick={scrollTranscriptToBottom}
-                aria-label={unseenWhileScrolled > 0 ? `Scroll to ${unseenWhileScrolled} new ${unseenWhileScrolled === 1 ? 'message' : 'messages'}` : 'Scroll to latest'}
+              <ActionTooltip
+                label={unseenWhileScrolled > 0 ? `${unseenWhileScrolled} new ${unseenWhileScrolled === 1 ? 'message' : 'messages'}` : 'Jump to latest'}
+                side="top"
               >
-                {unseenWhileScrolled > 0 && (
-                  <span className="groups-scroll-bottom__count">{unseenWhileScrolled > 99 ? '99+' : unseenWhileScrolled}</span>
-                )}
-                <svg width={14} height={14} viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <path d="M3 6l4 4 4-4" />
-                </svg>
-              </button>
+                <button
+                  type="button"
+                  className="groups-scroll-bottom"
+                  data-has-count={unseenWhileScrolled > 0 ? 'true' : undefined}
+                  onClick={scrollTranscriptToBottom}
+                  aria-label={unseenWhileScrolled > 0 ? `Scroll to ${unseenWhileScrolled} new ${unseenWhileScrolled === 1 ? 'message' : 'messages'}` : 'Scroll to latest'}
+                >
+                  {unseenWhileScrolled > 0 && (
+                    <span className="groups-scroll-bottom__count">
+                      {unseenWhileScrolled > 99 ? '99+' : unseenWhileScrolled} new
+                    </span>
+                  )}
+                  <svg width={14} height={14} viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M3 6l4 4 4-4" />
+                  </svg>
+                </button>
+              </ActionTooltip>
             )}
 
             <footer
@@ -2284,16 +2615,17 @@ export default function GroupsView() {
                   )}
                   <div className="groups-cmp-pill" data-multiline={composerMultiline ? 'true' : undefined}>
                     <DropdownMenu open={attachmentMenuOpen} onOpenChange={setAttachmentMenuOpen}>
-                      <DropdownMenuTrigger asChild>
-                        <button
-                          type="button"
-                          className="groups-cmp-add"
-                          aria-label="Add files, commands, or mentions"
-                          title="Add files & options"
-                        >
-                          <Plus size={16} strokeWidth={1.65} aria-hidden="true" />
-                        </button>
-                      </DropdownMenuTrigger>
+                      <MenuTooltip label="Add files & options" suppressed={attachmentMenuOpen} side="top">
+                        <DropdownMenuTrigger asChild>
+                          <button
+                            type="button"
+                            className="groups-cmp-add"
+                            aria-label="Add files, commands, or mentions"
+                          >
+                            <Plus size={16} strokeWidth={1.65} aria-hidden="true" />
+                          </button>
+                        </DropdownMenuTrigger>
+                      </MenuTooltip>
                       <DropdownMenuContent
                         side="top"
                         align="start"
@@ -2349,7 +2681,7 @@ export default function GroupsView() {
                       onSelect={(event) => {
                         setComposerCaret(event.currentTarget.selectionStart ?? event.currentTarget.value.length);
                       }}
-                      placeholder="Message the room… type / or @"
+                      placeholder="Message the room"
                       aria-label="Message the room"
                       aria-expanded={paletteOpen}
                       aria-controls={paletteOpen ? paletteListboxId : undefined}
@@ -2468,6 +2800,17 @@ export default function GroupsView() {
         )}
       </section>
 
+      {roomId && (desktopSideOpen || mobilePanelOpen) && (
+        <div
+          className="groups-side-backdrop"
+          aria-hidden="true"
+          onClick={() => {
+            setDesktopSideOpen(false);
+            setMobilePanelOpen(false);
+          }}
+        />
+      )}
+
       {roomId && (
         <aside
           className="groups-side"
@@ -2475,33 +2818,66 @@ export default function GroupsView() {
           data-desktop-open={desktopSideOpen ? 'true' : 'false'}
         >
           <div className="groups-side__inner">
-          <div className="groups-side__tabs" role="tablist" aria-label="Room panels">
-            {(['members', 'agents', 'memory', 'settings', 'cast', 'sessions', 'board'] as RightPanel[]).map((panel) => (
+          <div
+            className="groups-side__tabs"
+            role="tablist"
+            aria-label="Room panels"
+            onKeyDown={(event) => {
+              const tabs = Array.from(
+                event.currentTarget.querySelectorAll<HTMLButtonElement>('button[role="tab"]'),
+              );
+              const idx = tabs.findIndex((t) => t === document.activeElement);
+              if (idx < 0 || tabs.length <= 1) return;
+              let next = -1;
+              if (event.key === 'ArrowRight') next = (idx + 1) % tabs.length;
+              else if (event.key === 'ArrowLeft') next = (idx - 1 + tabs.length) % tabs.length;
+              else if (event.key === 'Home') next = 0;
+              else if (event.key === 'End') next = tabs.length - 1;
+              if (next >= 0) {
+                event.preventDefault();
+                tabs[next]?.focus({ preventScroll: true });
+                tabs[next]?.click();
+              }
+            }}
+          >
+            {PRIMARY_PANEL_TABS.map((tab) => {
+              const selected = activePrimaryTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  tabIndex={selected ? 0 : -1}
+                  aria-selected={selected}
+                  data-active={selected ? 'true' : undefined}
+                  onClick={() => {
+                    if (tab.id === 'studio') {
+                      setRightPanel(studioSubTab);
+                    } else {
+                      setRightPanel(tab.id);
+                    }
+                  }}
+                >
+                  {tab.label}
+                </button>
+              );
+            })}
+            <ActionTooltip label="Close panel" side="bottom">
               <button
-                key={panel}
                 type="button"
-                role="tab"
-                aria-selected={rightPanel === panel}
-                data-active={rightPanel === panel ? 'true' : undefined}
-                onClick={() => setRightPanel(panel)}
+                className="groups-side__close"
+                onClick={() => {
+                  setDesktopSideOpen(false);
+                  setMobilePanelOpen(false);
+                }}
+                aria-label="Close panel"
               >
-                {PANEL_LABELS[panel]}
+                <X size={14} />
               </button>
-            ))}
-            <button
-              type="button"
-              className="groups-side__close"
-              onClick={() => {
-                setDesktopSideOpen(false);
-                setMobilePanelOpen(false);
-              }}
-              aria-label="Close panel"
-            >
-              <X size={14} />
-            </button>
+            </ActionTooltip>
           </div>
 
-          <div key={rightPanel} className="groups-side__body">
+          <div key={activePrimaryTab === 'studio' ? rightPanel : activePrimaryTab} className="groups-side__body">
           {rightPanel === 'members' && (
             <MembersPanel
               members={members}
@@ -2532,16 +2908,35 @@ export default function GroupsView() {
           )}
 
           {(rightPanel === 'cast' || rightPanel === 'sessions' || rightPanel === 'board') && (
-            <Suspense fallback={<div className="groups-loading" style={{ padding: 16 }}>Loading studio…</div>}>
-              <CirclePanels
-                mode={rightPanel}
-                roomId={roomId}
-                isManager={isManager}
-                selfUserId={user?.id ?? ''}
-                roomAgents={roomAgents}
-                messages={messages}
-              />
-            </Suspense>
+            <div className="groups-studio-wrap">
+              <div className="groups-studio-subtabs" role="tablist" aria-label="Studio views">
+                {STUDIO_SUB_TABS.map((sub) => (
+                  <button
+                    key={sub.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={rightPanel === sub.id}
+                    data-active={rightPanel === sub.id ? 'true' : undefined}
+                    onClick={() => {
+                      setStudioSubTab(sub.id);
+                      setRightPanel(sub.id);
+                    }}
+                  >
+                    {sub.label}
+                  </button>
+                ))}
+              </div>
+              <Suspense fallback={<div className="groups-loading" style={{ padding: 16 }}>Loading studio…</div>}>
+                <CirclePanels
+                  mode={rightPanel}
+                  roomId={roomId}
+                  isManager={isManager}
+                  selfUserId={user?.id ?? ''}
+                  roomAgents={roomAgents}
+                  messages={messages}
+                />
+              </Suspense>
+            </div>
           )}
 
           {rightPanel === 'memory' && (
@@ -2581,7 +2976,41 @@ export default function GroupsView() {
           </div>
         </aside>
       )}
+
+      <AlertDialog
+        open={Boolean(pendingDeleteMessage)}
+        onOpenChange={(open) => {
+          if (!open) setPendingDeleteMessage(null);
+        }}
+      >
+        <AlertDialogContent className="groups-delete-dialog">
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete this message?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This removes the message from the room transcript and can’t be undone.
+              {pendingDeleteMessage?.excerpt ? (
+                <span className="groups-delete-dialog__excerpt">“{pendingDeleteMessage.excerpt}”</span>
+              ) : null}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel className="groups-delete-dialog__cancel">Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              className="groups-delete-dialog__confirm"
+              onClick={() => {
+                if (roomId && pendingDeleteMessage) {
+                  void deleteMessage(roomId, pendingDeleteMessage.id);
+                }
+                setPendingDeleteMessage(null);
+              }}
+            >
+              Delete
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
+    </TooltipProvider>
   );
 }
 
@@ -2599,6 +3028,9 @@ function MessageRow({
   isLatestOwn,
   quotedReply,
   findActive,
+  actionsOpen,
+  onToggleActions,
+  onCloseActions,
   tapbackOpen,
   onToggleTapbackPicker,
   onCloseTapbackPicker,
@@ -2625,6 +3057,9 @@ function MessageRow({
   isLatestOwn: boolean;
   quotedReply?: QuotedReplyRef | null;
   findActive?: boolean;
+  actionsOpen: boolean;
+  onToggleActions: () => void;
+  onCloseActions: () => void;
   tapbackOpen: boolean;
   onToggleTapbackPicker: () => void;
   onCloseTapbackPicker: () => void;
@@ -2640,15 +3075,18 @@ function MessageRow({
 }) {
   const [copied, setCopied] = useState(false);
   const [savedScope, setSavedScope] = useState<'private' | 'room' | null>(null);
-  const [actionsOpen, setActionsOpen] = useState(false);
-  const [confirmingDelete, setConfirmingDelete] = useState(false);
-  const deleteConfirmTimerRef = useRef<number | null>(null);
+  const [statusAnnouncement, setStatusAnnouncement] = useState('');
+  const [moreOpen, setMoreOpen] = useState(false);
+  const [activeToolIdx, setActiveToolIdx] = useState(0);
+  const toolbarRef = useRef<HTMLDivElement | null>(null);
+  const copyTimerRef = useRef<number | null>(null);
+  const saveTimerRef = useRef<number | null>(null);
 
   useEffect(() => () => {
-    if (deleteConfirmTimerRef.current !== null) {
-      window.clearTimeout(deleteConfirmTimerRef.current);
-    }
+    if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+    if (saveTimerRef.current !== null) window.clearTimeout(saveTimerRef.current);
   }, []);
+
   const isOptimistic = message.id.startsWith('optimistic:');
   const isSelf = isOptimistic || (Boolean(selfUserId) && message.sender_user_id === selfUserId);
   const label = getMessageLabel(message, membersByUser, agentsByOwnerAndId);
@@ -2658,6 +3096,7 @@ function MessageRow({
   const senderAgent = isAssistant
     ? agentsByOwnerAndId.get(`${message.sender_agent_owner_user_id}:${message.sender_agent_id}`)
     : undefined;
+  const isEdited = typeof message.metadata?.edited_at === 'string';
 
   const tapbacks = useMemo(
     () => resolveMessageTapbacks(message.id, message.metadata),
@@ -2683,16 +3122,222 @@ function MessageRow({
     if (!message.content) return;
     void navigator.clipboard?.writeText(message.content).catch(() => undefined);
     setCopied(true);
-    window.setTimeout(() => setCopied(false), 1500);
+    setStatusAnnouncement('Copied to clipboard');
+    if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+    copyTimerRef.current = window.setTimeout(() => {
+      setCopied(false);
+      setStatusAnnouncement('');
+      copyTimerRef.current = null;
+    }, 1400);
   }, [message.content]);
 
   const handleRememberClick = useCallback((visibility: 'private' | 'room') => {
     onRemember(visibility);
     setSavedScope(visibility);
-    window.setTimeout(() => {
+    setStatusAnnouncement(visibility === 'private' ? 'Saved to private memory' : 'Saved to room memory');
+    if (saveTimerRef.current !== null) window.clearTimeout(saveTimerRef.current);
+    saveTimerRef.current = window.setTimeout(() => {
       setSavedScope((prev) => (prev === visibility ? null : prev));
-    }, 1600);
+      setStatusAnnouncement('');
+      saveTimerRef.current = null;
+    }, 1500);
   }, [onRemember]);
+
+  const showEditInline = Boolean(isSelf && onEdit);
+  const showCopyInline = Boolean(!showEditInline && message.content);
+  const showMetaHeader = !isGroupedWithPrev && !(isDesktopShell && isSelf && !isSystem);
+
+  const hasReplyAction = Boolean(onReply);
+  const hasThirdAction = Boolean((showEditInline && onEdit) || showCopyInline);
+  const reactToolIdx = 0;
+  const replyToolIdx = hasReplyAction ? 1 : -1;
+  const thirdToolIdx = hasThirdAction ? (hasReplyAction ? 2 : 1) : -1;
+  const moreToolIdx = 1 + (hasReplyAction ? 1 : 0) + (hasThirdAction ? 1 : 0);
+  const safeActiveToolIdx = Math.min(activeToolIdx, moreToolIdx);
+
+  const handleToolbarKeyDown = useCallback((event: React.KeyboardEvent<HTMLDivElement>) => {
+    const host = toolbarRef.current;
+    if (!host) return;
+    const buttons = Array.from(host.querySelectorAll<HTMLButtonElement>('button:not(:disabled)'));
+    if (buttons.length <= 1) return;
+    const current = buttons.findIndex((btn) => btn === document.activeElement);
+    let next = -1;
+    if (event.key === 'ArrowRight') next = ((current >= 0 ? current : safeActiveToolIdx) + 1) % buttons.length;
+    else if (event.key === 'ArrowLeft') next = ((current >= 0 ? current : safeActiveToolIdx) - 1 + buttons.length) % buttons.length;
+    else if (event.key === 'Home') next = 0;
+    else if (event.key === 'End') next = buttons.length - 1;
+    if (next >= 0) {
+      event.preventDefault();
+      setActiveToolIdx(next);
+      buttons[next]?.focus({ preventScroll: true });
+    }
+  }, [safeActiveToolIdx]);
+
+  const toolbarButtons = canTapback ? (
+    <div
+      ref={toolbarRef}
+      className="groups-msg-toolbar"
+      role="toolbar"
+      aria-label="Message actions"
+      data-align={isSelf ? 'self' : 'other'}
+      data-active={copied || savedScope || moreOpen ? 'true' : undefined}
+      data-hidden-for-tapback={tapbackOpen ? 'true' : undefined}
+      onKeyDown={handleToolbarKeyDown}
+    >
+      <ActionTooltip label="React" side="top">
+        <button
+          type="button"
+          className="groups-msg-action"
+          tabIndex={safeActiveToolIdx === reactToolIdx ? 0 : -1}
+          aria-label="React"
+          aria-expanded={tapbackOpen}
+          data-confirmed={selfTapbackKinds.size > 0 ? 'true' : undefined}
+          onFocus={() => setActiveToolIdx(reactToolIdx)}
+          onClick={() => {
+            onCloseActions();
+            onToggleTapbackPicker();
+          }}
+        >
+          <SmilePlus size={14.5} strokeWidth={1.75} aria-hidden="true" />
+        </button>
+      </ActionTooltip>
+
+      {onReply ? (
+        <ActionTooltip label="Reply" side="top">
+          <button
+            type="button"
+            className="groups-msg-action"
+            tabIndex={safeActiveToolIdx === replyToolIdx ? 0 : -1}
+            aria-label="Reply"
+            onFocus={() => setActiveToolIdx(replyToolIdx)}
+            onClick={() => {
+              onCloseActions();
+              onReply({
+                id: message.id,
+                author: label,
+                excerpt: makeReplyExcerpt(message.content, { attachmentCount: message.attachments.length }),
+              });
+            }}
+          >
+            <CornerUpLeft size={14.5} strokeWidth={1.75} aria-hidden="true" />
+          </button>
+        </ActionTooltip>
+      ) : null}
+
+      {showEditInline && onEdit ? (
+        <ActionTooltip label="Edit" side="top">
+          <button
+            type="button"
+            className="groups-msg-action"
+            tabIndex={safeActiveToolIdx === thirdToolIdx ? 0 : -1}
+            aria-label="Edit message"
+            onFocus={() => setActiveToolIdx(thirdToolIdx)}
+            onClick={() => {
+              onCloseActions();
+              onEdit();
+            }}
+          >
+            <Pencil size={14} strokeWidth={1.75} aria-hidden="true" />
+          </button>
+        </ActionTooltip>
+      ) : showCopyInline ? (
+        <ActionTooltip label={copied ? 'Copied' : 'Copy'} side="top">
+          <button
+            type="button"
+            className="groups-msg-action"
+            tabIndex={safeActiveToolIdx === thirdToolIdx ? 0 : -1}
+            aria-label={copied ? 'Copied message' : 'Copy message'}
+            data-confirmed={copied ? 'true' : undefined}
+            onFocus={() => setActiveToolIdx(thirdToolIdx)}
+            onClick={handleCopyMessage}
+          >
+            <span className="poly-confirm-icon" key={copied ? 'check' : 'copy'}>
+              {copied ? <Check size={14.5} strokeWidth={1.9} aria-hidden="true" /> : <Copy size={14} strokeWidth={1.75} aria-hidden="true" />}
+            </span>
+          </button>
+        </ActionTooltip>
+      ) : null}
+
+      <DropdownMenu open={moreOpen} onOpenChange={setMoreOpen}>
+        <MenuTooltip label={savedScope ? 'Saved to memory' : 'More'} suppressed={moreOpen} side="top">
+          <DropdownMenuTrigger asChild>
+            <button
+              type="button"
+              className="groups-msg-action"
+              tabIndex={safeActiveToolIdx === moreToolIdx ? 0 : -1}
+              aria-label="More actions"
+              data-confirmed={savedScope ? 'true' : undefined}
+              onFocus={() => setActiveToolIdx(moreToolIdx)}
+            >
+              {savedScope ? (
+                <span className="poly-confirm-icon" key={`saved-${savedScope}`}>
+                  <Check size={14.5} strokeWidth={1.9} aria-hidden="true" />
+                </span>
+              ) : (
+                <MoreHorizontal size={15} strokeWidth={1.75} aria-hidden="true" />
+              )}
+            </button>
+          </DropdownMenuTrigger>
+        </MenuTooltip>
+        <DropdownMenuContent
+          side="bottom"
+          align="end"
+          sideOffset={6}
+          collisionPadding={14}
+          className="groups-msg-menu"
+        >
+          {showEditInline && message.content ? (
+            <DropdownMenuItem
+              onSelect={() => {
+                onCloseActions();
+                handleCopyMessage();
+              }}
+            >
+              {copied ? <Check size={14} strokeWidth={1.8} className="mr-2" aria-hidden="true" /> : <Copy size={14} strokeWidth={1.7} className="mr-2" aria-hidden="true" />}
+              <span>{copied ? 'Copied' : 'Copy text'}</span>
+            </DropdownMenuItem>
+          ) : null}
+          <DropdownMenuItem
+            onSelect={() => {
+              onCloseActions();
+              handleRememberClick('private');
+            }}
+          >
+            {savedScope === 'private' ? <Check size={14} strokeWidth={1.8} className="mr-2" aria-hidden="true" /> : <Brain size={14} strokeWidth={1.7} className="mr-2" aria-hidden="true" />}
+            <span>{savedScope === 'private' ? 'Saved to private memory' : 'Save to private memory'}</span>
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            onSelect={() => {
+              onCloseActions();
+              handleRememberClick('room');
+            }}
+          >
+            {savedScope === 'room' ? <Check size={14} strokeWidth={1.8} className="mr-2" aria-hidden="true" /> : <Users size={14} strokeWidth={1.7} className="mr-2" aria-hidden="true" />}
+            <span>{savedScope === 'room' ? 'Saved to room memory' : 'Save to room memory'}</span>
+          </DropdownMenuItem>
+          {canDelete ? (
+            <>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem
+                className="groups-msg-menu__danger"
+                onSelect={() => {
+                  onCloseActions();
+                  onDelete();
+                }}
+              >
+                <Trash2 size={14} strokeWidth={1.7} className="mr-2" aria-hidden="true" />
+                <span>Delete message</span>
+              </DropdownMenuItem>
+            </>
+          ) : null}
+        </DropdownMenuContent>
+      </DropdownMenu>
+
+      <span className="sr-only" role="status" aria-live="polite">
+        {statusAnnouncement}
+      </span>
+    </div>
+  ) : null;
 
   return (
     <article
@@ -2707,9 +3352,11 @@ function MessageRow({
       data-streak-end={isStreakEnd ? 'true' : undefined}
       data-tapback-open={tapbackOpen ? 'true' : undefined}
       data-actions-open={actionsOpen ? 'true' : undefined}
+      data-menu-open={moreOpen ? 'true' : undefined}
       data-find-active={findActive ? 'true' : undefined}
     >
-      {!isGroupedWithPrev && (
+      {!isSelf && toolbarButtons}
+      {showMetaHeader && (
         <div className="groups-message__meta">
           {isDesktopShell && !isSelf && !isSystem && (
             isAssistant ? (
@@ -2723,30 +3370,40 @@ function MessageRow({
               />
             )
           )}
-          <span>{label}</span>
+          <span className="groups-message__author">{label}</span>
           <time dateTime={message.created_at} title={formatFullDateTime(message.created_at)}>
             {formatTime(message.created_at)}
           </time>
-          {typeof message.metadata?.edited_at === 'string' ? (
-            <span className="poly-msg-edited">edited</span>
+          {isEdited ? (
+            <span className="poly-msg-edited" title={`Edited ${formatFullDateTime(String(message.metadata?.edited_at))}`}>
+              edited
+            </span>
           ) : null}
         </div>
       )}
       <div
         className={`groups-message__bubble-row${isSelf ? ' groups-message__bubble-row--self' : ''}`}
       >
-        {isSelf && isGroupedWithPrev && !isSystem && (
-          <time
-            className="groups-grouped-time"
-            dateTime={message.created_at}
-            title={formatFullDateTime(message.created_at)}
-          >
-            {formatTime(message.created_at)}
-          </time>
+        {isSelf && !isSystem && (isDesktopShell || isGroupedWithPrev) && (
+          <span className="groups-self-gutter">
+            {isEdited && isDesktopShell ? (
+              <span className="poly-msg-edited" title={`Edited ${formatFullDateTime(String(message.metadata?.edited_at))}`}>
+                edited
+              </span>
+            ) : null}
+            <time
+              className="groups-grouped-time"
+              dateTime={message.created_at}
+              title={formatFullDateTime(message.created_at)}
+            >
+              {formatTime(message.created_at)}
+            </time>
+          </span>
         )}
         <div
           className={`poly-tapback-host ${isSelf ? 'poly-tapback-host--self' : 'poly-tapback-host--other'}${hasCornerTapback ? ' poly-tapback-host--has-corner' : ''}`}
         >
+          {isSelf && toolbarButtons}
           <TapbackPicker
             open={tapbackOpen}
             align={isSelf ? 'right' : 'left'}
@@ -2765,14 +3422,14 @@ function MessageRow({
           <div
             className="groups-message__body"
             data-assistant={isAssistant ? 'true' : undefined}
-            title={isGroupedWithPrev ? formatFullDateTime(message.created_at) : undefined}
+            title={isGroupedWithPrev || (isDesktopShell && isSelf) ? formatFullDateTime(message.created_at) : undefined}
             {...gestureHandlers}
             onClick={(event) => {
               if (isSystem || message.state !== 'visible') return;
               const target = event.target as HTMLElement | null;
               if (target?.closest('a, button, img, video, pre, code')) return;
               if (typeof window !== 'undefined' && window.innerWidth <= 767) {
-                setActionsOpen((open) => !open);
+                onToggleActions();
               }
             }}
           >
@@ -2886,122 +3543,6 @@ function MessageRow({
           onOpenBillingSettings={onOpenBillingSettings}
         />
       ))}
-      {canTapback && (
-        <div className="groups-message__actions" data-active={copied || savedScope || tapbackOpen || confirmingDelete ? 'true' : undefined}>
-          <button
-            type="button"
-            onClick={onToggleTapbackPicker}
-            data-confirmed={selfTapbackKinds.size > 0 ? 'true' : undefined}
-          >
-            <SmilePlus size={12} aria-hidden="true" />
-            <span>React</span>
-          </button>
-          {onReply ? (
-            <button
-              type="button"
-              onClick={() => {
-                setActionsOpen(false);
-                onReply({
-                  id: message.id,
-                  author: label,
-                  excerpt: makeReplyExcerpt(message.content, { attachmentCount: message.attachments.length }),
-                });
-              }}
-            >
-              <CornerUpLeft size={12} aria-hidden="true" />
-              <span>Reply</span>
-            </button>
-          ) : null}
-          {onEdit ? (
-            <button
-              type="button"
-              onClick={() => {
-                setActionsOpen(false);
-                onEdit();
-              }}
-            >
-              <Pencil size={12} aria-hidden="true" />
-              <span>Edit</span>
-            </button>
-          ) : null}
-          {message.content ? (
-            <button type="button" onClick={handleCopyMessage} data-confirmed={copied ? 'true' : undefined}>
-              <span className="poly-confirm-icon" key={copied ? 'check' : 'copy'}>
-                {copied ? <Check size={12} aria-hidden="true" /> : <Copy size={12} aria-hidden="true" />}
-              </span>
-              <span>{copied ? 'Copied' : 'Copy'}</span>
-            </button>
-          ) : null}
-          <button
-            type="button"
-            onClick={() => handleRememberClick('private')}
-            data-confirmed={savedScope === 'private' ? 'true' : undefined}
-          >
-            <span className="poly-confirm-icon" key={savedScope === 'private' ? 'saved-priv' : 'priv'}>
-              {savedScope === 'private' ? <Check size={12} aria-hidden="true" /> : <Brain size={12} aria-hidden="true" />}
-            </span>
-            <span>{savedScope === 'private' ? 'Saved' : 'Private'}</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => handleRememberClick('room')}
-            data-confirmed={savedScope === 'room' ? 'true' : undefined}
-          >
-            <span className="poly-confirm-icon" key={savedScope === 'room' ? 'saved-room' : 'room'}>
-              {savedScope === 'room' ? <Check size={12} aria-hidden="true" /> : <Users size={12} aria-hidden="true" />}
-            </span>
-            <span>{savedScope === 'room' ? 'Saved' : 'Room'}</span>
-          </button>
-          {canDelete && (
-            confirmingDelete ? (
-              <span className="groups-delete-confirm">
-                <button
-                  type="button"
-                  className="groups-delete-confirm__yes"
-                  onClick={() => {
-                    if (deleteConfirmTimerRef.current !== null) {
-                      window.clearTimeout(deleteConfirmTimerRef.current);
-                      deleteConfirmTimerRef.current = null;
-                    }
-                    setConfirmingDelete(false);
-                    onDelete();
-                  }}
-                >
-                  Confirm delete
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (deleteConfirmTimerRef.current !== null) {
-                      window.clearTimeout(deleteConfirmTimerRef.current);
-                      deleteConfirmTimerRef.current = null;
-                    }
-                    setConfirmingDelete(false);
-                  }}
-                >
-                  Cancel
-                </button>
-              </span>
-            ) : (
-              <button
-                type="button"
-                onClick={() => {
-                  setConfirmingDelete(true);
-                  if (deleteConfirmTimerRef.current !== null) {
-                    window.clearTimeout(deleteConfirmTimerRef.current);
-                  }
-                  deleteConfirmTimerRef.current = window.setTimeout(() => {
-                    setConfirmingDelete(false);
-                    deleteConfirmTimerRef.current = null;
-                  }, 5000);
-                }}
-              >
-                <Trash2 size={12} aria-hidden="true" /> Delete
-              </button>
-            )
-          )}
-        </div>
-      )}
     </article>
   );
 }
@@ -3086,28 +3627,34 @@ function MembersPanel({
 }) {
   return (
     <div className="groups-panel">
-      <PanelHeader icon={<Users size={16} />} title="Members" />
-      {members.map((member) => (
-        <div key={member.id} className="groups-member-row" data-state={member.state}>
-          <span className="groups-presence" data-online={onlineUserIds.has(member.user_id) ? 'true' : undefined} />
-          <div>
-            <strong>{groupMemberDisplayName(member)}</strong>
-            <small>{capitalizeLabel(member.role)}{member.state !== 'active' ? ` · ${member.state}` : ''}</small>
-          </div>
-          {isManager && member.user_id !== selfUserId && member.state === 'active' && (
-            <div className="groups-row-actions">
-              {!member.can_see_history_before_join && (
-                <button type="button" onClick={() => onReveal(member.user_id)} aria-label="Reveal history">
-                  <Shield size={13} />
-                </button>
-              )}
-              <button type="button" onClick={() => onRemove(member.user_id)} aria-label="Remove member">
-                <X size={13} />
-              </button>
+      <PanelHeader icon={<Users size={15} />} title="Members" count={members.length} />
+      <div className="groups-panel-list">
+        {members.map((member) => (
+          <div key={member.id} className="groups-member-row" data-state={member.state}>
+            <span className="groups-presence" data-online={onlineUserIds.has(member.user_id) ? 'true' : undefined} />
+            <div className="groups-row-copy">
+              <strong>{groupMemberDisplayName(member)}</strong>
+              <small>{capitalizeLabel(member.role)}{member.state !== 'active' ? ` · ${member.state}` : ''}</small>
             </div>
-          )}
-        </div>
-      ))}
+            {isManager && member.user_id !== selfUserId && member.state === 'active' && (
+              <div className="groups-row-actions">
+                {!member.can_see_history_before_join && (
+                  <ActionTooltip label="Reveal earlier history" side="left">
+                    <button type="button" onClick={() => onReveal(member.user_id)} aria-label="Reveal history">
+                      <Shield size={13} />
+                    </button>
+                  </ActionTooltip>
+                )}
+                <ActionTooltip label="Remove member" side="left">
+                  <button type="button" onClick={() => onRemove(member.user_id)} aria-label="Remove member">
+                    <X size={13} />
+                  </button>
+                </ActionTooltip>
+              </div>
+            )}
+          </div>
+        ))}
+      </div>
     </div>
   );
 }
@@ -3142,6 +3689,7 @@ function AgentsPanel({
   onRemove: (agent: GroupRoomAgent) => void;
 }) {
   const [addKind, setAddKind] = useState<'model' | 'companion'>('model');
+  const [showAdvancedAdd, setShowAdvancedAdd] = useState(false);
   const activeRoomAgents = roomAgents.filter((agent) => agent.state === 'active');
   const seatedIds = new Set(activeRoomAgents.map((a) => a.agent_id.toLowerCase()));
   const duplicateAgentIds = new Set<string>();
@@ -3168,102 +3716,165 @@ function AgentsPanel({
 
   return (
     <div className="groups-panel">
-      <PanelHeader icon={<Cpu size={16} />} title="Models & companions" />
-      <div className="groups-add-segmented" role="tablist" aria-label="Add participant type">
-        <button
-          type="button"
-          role="tab"
-          aria-selected={addKind === 'model'}
-          data-active={addKind === 'model' ? 'true' : undefined}
-          onClick={() => setAddKind('model')}
-        >
-          Models
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={addKind === 'companion'}
-          data-active={addKind === 'companion' ? 'true' : undefined}
-          onClick={() => setAddKind('companion')}
-        >
-          Companions
-        </button>
-      </div>
+      <PanelHeader icon={<Cpu size={15} />} title="Seated minds" count={activeRoomAgents.length} />
 
-      {addKind === 'model' ? (
-        <>
-          <div className="groups-quick-models" aria-label="Quick add flagship models">
-            {QUICK_ROOM_MODELS.map((model) => {
-              const participantId = makeGroupModelAgentId(model.id);
-              const seated = seatedIds.has(participantId.toLowerCase());
-              return (
-                <button
-                  key={model.id}
-                  type="button"
-                  className="groups-quick-model-chip"
-                  data-seated={seated ? 'true' : undefined}
-                  disabled={seated}
-                  onClick={() => onAddModel(model.id)}
-                >
-                  {seated ? <Check size={11} aria-hidden="true" /> : <AgentOrb residentKey={participantId} size={14} />}
-                  <span>{model.label}</span>
-                </button>
-              );
-            })}
-          </div>
-          <div className="groups-agent-add">
-            <select value={selectedModelId} onChange={(event) => onSelectModel(event.target.value)} aria-label="All frontier models">
-              <option value="">All frontier models…</option>
-              {CHAT_MODEL_OPTIONS.map((model) => (
-                <option key={model.id} value={model.id}>{model.name}</option>
-              ))}
-            </select>
-            <select value={mentionPolicy} onChange={(event) => onMentionPolicy(event.target.value as GroupRoomAgent['mention_policy'])} aria-label="Mention policy">
-              <option value="members">Members may mention</option>
-              <option value="owner">Owner only</option>
-              <option value="blocked">No summons</option>
-            </select>
-            <button type="button" className="groups-chip-button" onClick={() => onAddModel()} disabled={!selectedModelId}>
-              <Plus size={13} /> Add model
-            </button>
-          </div>
-        </>
+      {activeRoomAgents.length === 0 ? (
+        <div className="groups-panel-empty">No minds seated in this room yet.</div>
       ) : (
-        <div className="groups-agent-add">
-          <select value={selectedAgentId} onChange={(event) => onSelectAgent(event.target.value)} aria-label="Companion">
-            <option value="">Select companion…</option>
-            {companionOptions.map((agent) => <option key={agent.id} value={agent.id}>{agent.name}</option>)}
-          </select>
-          <select value={mentionPolicy} onChange={(event) => onMentionPolicy(event.target.value as GroupRoomAgent['mention_policy'])} aria-label="Mention policy">
-            <option value="members">Members may mention</option>
-            <option value="owner">Owner only</option>
-            <option value="blocked">No summons</option>
-          </select>
-          <button type="button" className="groups-chip-button" onClick={onAddAgent} disabled={!selectedAgentId}>
-            <Plus size={13} /> Add companion
-          </button>
+        <div className="groups-panel-list">
+          {activeRoomAgents.map((agent) => {
+            const isModel = isGroupModelAgentId(agent.agent_id);
+            const displayLabel = groupParticipantDisplayLabel(
+              agent,
+              membersByUser.get(agent.owner_user_id),
+              duplicateAgentIds.has(agent.agent_id),
+            );
+            return (
+              <div key={agent.id} className="groups-agent-row">
+                <AgentOrb residentKey={agent.agent_id} size={26} />
+                <div className="groups-row-copy">
+                  <strong>{displayLabel}</strong>
+                  <small>
+                    {isModel ? 'Model' : 'Companion'} · {agent.mention_policy === 'members' ? 'Everyone may tag' : agent.mention_policy === 'blocked' ? 'No summons' : 'Owner only'}
+                  </small>
+                </div>
+                {agent.owner_user_id === userId && (
+                  <ActionTooltip label={`Remove ${displayLabel}`} side="left">
+                    <button
+                      type="button"
+                      className="groups-agent-row__remove"
+                      onClick={() => onRemove(agent)}
+                      aria-label={`Remove ${agent.display_name}`}
+                    >
+                      <X size={13} />
+                    </button>
+                  </ActionTooltip>
+                )}
+              </div>
+            );
+          })}
         </div>
       )}
 
-      {activeRoomAgents.map((agent) => {
-        const isModel = isGroupModelAgentId(agent.agent_id);
-        return (
-          <div key={agent.id} className="groups-agent-row">
-            <AgentOrb residentKey={agent.agent_id} size={22} />
-            <div>
-              <strong>{groupParticipantDisplayLabel(agent, membersByUser.get(agent.owner_user_id), duplicateAgentIds.has(agent.agent_id))}</strong>
-              <small>
-                {isModel ? 'Model' : 'Companion'} · {agent.mention_policy === 'members' ? 'Everyone may tag' : agent.mention_policy === 'blocked' ? 'No summons' : 'Owner only'}
-              </small>
+      <div className="groups-panel-section">
+        <div className="groups-panel-section__head">
+          <span>Add a mind</span>
+        </div>
+
+        <div className="groups-add-segmented" role="tablist" aria-label="Add participant type">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={addKind === 'model'}
+            data-active={addKind === 'model' ? 'true' : undefined}
+            onClick={() => setAddKind('model')}
+          >
+            Models
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={addKind === 'companion'}
+            data-active={addKind === 'companion' ? 'true' : undefined}
+            onClick={() => setAddKind('companion')}
+          >
+            Companions
+          </button>
+        </div>
+
+        {addKind === 'model' ? (
+          <>
+            <div className="groups-quick-models" aria-label="Quick add flagship models">
+              {QUICK_ROOM_MODELS.map((model) => {
+                const participantId = makeGroupModelAgentId(model.id);
+                const seated = seatedIds.has(participantId.toLowerCase());
+                return (
+                  <button
+                    key={model.id}
+                    type="button"
+                    className="groups-quick-model-chip"
+                    data-seated={seated ? 'true' : undefined}
+                    disabled={seated}
+                    onClick={() => onAddModel(model.id)}
+                  >
+                    {seated ? <Check size={11} aria-hidden="true" /> : <AgentOrb residentKey={participantId} size={14} />}
+                    <span>{model.label}</span>
+                  </button>
+                );
+              })}
             </div>
-            {agent.owner_user_id === userId && (
-              <button type="button" onClick={() => onRemove(agent)} aria-label={`Remove ${agent.display_name}`}>
-                <X size={13} />
-              </button>
+
+            <button
+              type="button"
+              className="groups-panel-disclosure"
+              aria-expanded={showAdvancedAdd}
+              onClick={() => setShowAdvancedAdd((open) => !open)}
+            >
+              <span>All models &amp; mention policy</span>
+              <ChevronDown
+                size={13}
+                className="groups-panel-disclosure__caret"
+                data-open={showAdvancedAdd ? 'true' : undefined}
+                aria-hidden="true"
+              />
+            </button>
+
+            {showAdvancedAdd && (
+              <div className="groups-agent-add">
+                <Select value={selectedModelId} onValueChange={onSelectModel}>
+                  <SelectTrigger className="groups-select-trigger" aria-label="All frontier models">
+                    <SelectValue placeholder="All frontier models…" />
+                  </SelectTrigger>
+                  <SelectContent className="groups-select-content">
+                    {CHAT_MODEL_OPTIONS.map((model) => (
+                      <SelectItem key={model.id} value={model.id}>{model.name}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <Select value={mentionPolicy} onValueChange={(v) => onMentionPolicy(v as GroupRoomAgent['mention_policy'])}>
+                  <SelectTrigger className="groups-select-trigger" aria-label="Mention policy">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent className="groups-select-content">
+                    <SelectItem value="members">Members may mention</SelectItem>
+                    <SelectItem value="owner">Owner only</SelectItem>
+                    <SelectItem value="blocked">No summons</SelectItem>
+                  </SelectContent>
+                </Select>
+                <button type="button" className="groups-chip-button" onClick={() => onAddModel()} disabled={!selectedModelId}>
+                  <Plus size={13} /> Add model
+                </button>
+              </div>
             )}
+          </>
+        ) : (
+          <div className="groups-agent-add">
+            <Select value={selectedAgentId} onValueChange={onSelectAgent}>
+              <SelectTrigger className="groups-select-trigger" aria-label="Companion">
+                <SelectValue placeholder="Select companion…" />
+              </SelectTrigger>
+              <SelectContent className="groups-select-content">
+                {companionOptions.map((agent) => (
+                  <SelectItem key={agent.id} value={agent.id}>{agent.name}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Select value={mentionPolicy} onValueChange={(v) => onMentionPolicy(v as GroupRoomAgent['mention_policy'])}>
+              <SelectTrigger className="groups-select-trigger" aria-label="Mention policy">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent className="groups-select-content">
+                <SelectItem value="members">Members may mention</SelectItem>
+                <SelectItem value="owner">Owner only</SelectItem>
+                <SelectItem value="blocked">No summons</SelectItem>
+              </SelectContent>
+            </Select>
+            <button type="button" className="groups-chip-button" onClick={onAddAgent} disabled={!selectedAgentId}>
+              <Plus size={13} /> Add companion
+            </button>
           </div>
-        );
-      })}
+        )}
+      </div>
     </div>
   );
 }
@@ -3277,16 +3888,24 @@ function MemoryPanel({
 }) {
   return (
     <div className="groups-panel">
-      <PanelHeader icon={<Brain size={16} />} title="Memory" />
-      {candidates.length === 0 && <div className="groups-panel-empty">No memory candidates</div>}
+      <PanelHeader icon={<Brain size={15} />} title="Memory" count={candidates.length || undefined} />
+      {candidates.length === 0 && <div className="groups-panel-empty">No memory candidates yet. Save a message from its More menu.</div>}
       {candidates.map((candidate) => (
         <div key={candidate.id} className="groups-memory-row" data-status={candidate.status}>
           <small>{capitalizeLabel(candidate.visibility)} · {candidate.status}</small>
           <p>{candidate.content}</p>
           {candidate.status === 'pending' && (
             <div className="groups-row-actions">
-              <button type="button" onClick={() => onReview(candidate.id, 'approve')}><Check size={13} /></button>
-              <button type="button" onClick={() => onReview(candidate.id, 'reject')}><X size={13} /></button>
+              <ActionTooltip label="Approve memory" side="top">
+                <button type="button" onClick={() => onReview(candidate.id, 'approve')} aria-label="Approve memory">
+                  <Check size={13} />
+                </button>
+              </ActionTooltip>
+              <ActionTooltip label="Dismiss memory" side="top">
+                <button type="button" onClick={() => onReview(candidate.id, 'reject')} aria-label="Dismiss memory">
+                  <X size={13} />
+                </button>
+              </ActionTooltip>
             </div>
           )}
         </div>
@@ -3390,22 +4009,27 @@ function SettingsPanel({
       )}
       {canRename && (
         <div className="groups-settings-mode">
-          <label className="groups-settings-mode__label" htmlFor="groups-reply-mode-select">
+          <span className="groups-settings-mode__label" id="groups-reply-mode-label">
             Reply behavior
-          </label>
-          <select
-            id="groups-reply-mode-select"
-            value={replyMode}
-            onChange={(event) => onReplyModeChange(event.target.value as GroupReplyMode)}
-            aria-label="Room reply behavior"
-          >
-            <option value="auto">
-              Auto (Natural solo · Mentions with friends — currently {effectiveReplyMode === 'natural' ? 'Natural' : 'Mentions'})
-            </option>
-            <option value="natural">Natural (seated minds reply automatically)</option>
-            <option value="roundtable">Roundtable (minds reply &amp; trade turns)</option>
-            <option value="mentions">Mentions only (@name or @everyone)</option>
-          </select>
+          </span>
+          <Select value={replyMode} onValueChange={(v) => onReplyModeChange(v as GroupReplyMode)}>
+            <SelectTrigger
+              id="groups-reply-mode-select"
+              className="groups-select-trigger"
+              aria-labelledby="groups-reply-mode-label"
+              aria-label="Room reply behavior"
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent className="groups-select-content">
+              <SelectItem value="auto">
+                Auto ({effectiveReplyMode === 'natural' ? 'Natural solo' : 'Mentions with friends'})
+              </SelectItem>
+              <SelectItem value="natural">Natural — minds reply when helpful</SelectItem>
+              <SelectItem value="roundtable">Roundtable — bounded multi-mind turns</SelectItem>
+              <SelectItem value="mentions">Mentions only — @name or @everyone</SelectItem>
+            </SelectContent>
+          </Select>
         </div>
       )}
       <div className="groups-invite-box">
@@ -3436,11 +4060,14 @@ function SettingsPanel({
   );
 }
 
-function PanelHeader({ icon, title }: { icon: ReactNode; title: string }) {
+function PanelHeader({ icon, title, count }: { icon: ReactNode; title: string; count?: number }) {
   return (
     <div className="groups-panel__header">
       {icon}
       <h3>{title}</h3>
+      {typeof count === 'number' && count > 0 ? (
+        <span className="groups-panel__count">{count}</span>
+      ) : null}
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import GroupsView from '@/pages/GroupsView';
@@ -219,7 +219,7 @@ describe('GroupsView', () => {
     };
   });
 
-  it('lets users switch between Natural, Roundtable, and Mentions reply modes and retry failed replies', () => {
+  it('lets users switch between Natural, Roundtable, and Mentions reply modes and retry failed replies', async () => {
     groupStore.messagesByRoom = {
       'room-1': [
         {
@@ -268,8 +268,10 @@ describe('GroupsView', () => {
       </MemoryRouter>,
     );
 
-    const mentionsBtn = screen.getByRole('button', { name: 'Mentions' });
-    fireEvent.click(mentionsBtn);
+    const modeTrigger = screen.getByRole('button', { name: /Reply mode: Natural/i });
+    fireEvent.keyDown(modeTrigger, { key: 'Enter' });
+    const mentionsItem = await screen.findByRole('menuitemradio', { name: /Mentions/i });
+    fireEvent.click(mentionsItem);
     expect(groupStore.setReplyMode).toHaveBeenCalledWith('room-1', 'mentions');
 
     const retryBtn = screen.getByRole('button', { name: /Retry Claude Opus 5\.5/i });
@@ -280,5 +282,306 @@ describe('GroupsView', () => {
 
     groupStore.messagesByRoom = { 'room-1': [] };
     groupStore.jobsByRoom = { 'room-1': [] };
+  });
+
+  it('uses a compact 4-icon floating toolbar per message with More overflow and delete confirmation dialog', async () => {
+    groupStore.messagesByRoom = {
+      'room-1': [
+        {
+          id: 'msg-user-1',
+          room_id: 'room-1',
+          sender_user_id: 'user-1',
+          sender_agent_owner_user_id: null,
+          sender_agent_id: null,
+          role: 'user',
+          content: 'Compare the two layouts.',
+          attachments: [],
+          metadata: {},
+          reply_to_id: null,
+          state: 'visible',
+          deleted_at: null,
+          created_at: '2026-12-22T01:00:00.000Z',
+          updated_at: '2026-12-22T01:00:00.000Z',
+        },
+        {
+          id: 'msg-asst-1',
+          room_id: 'room-1',
+          sender_user_id: null,
+          sender_agent_owner_user_id: 'user-1',
+          sender_agent_id: 'model:anthropic/claude-opus-5.5',
+          role: 'assistant',
+          content: 'Keep the chrome quiet and let the transcript breathe.',
+          attachments: [],
+          metadata: {},
+          reply_to_id: null,
+          state: 'visible',
+          deleted_at: null,
+          created_at: '2026-12-22T01:00:05.000Z',
+          updated_at: '2026-12-22T01:00:05.000Z',
+        },
+      ],
+    };
+
+    render(
+      <MemoryRouter initialEntries={['/groups/room-1']}>
+        <Routes>
+          <Route path="/groups/:roomId" element={<GroupsView />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    const toolbars = screen.getAllByRole('toolbar', { name: 'Message actions' });
+    expect(toolbars).toHaveLength(2);
+
+    // Self message: 4 icon-only buttons (React, Reply, Edit, More)
+    const selfButtons = within(toolbars[0]).getAllByRole('button');
+    expect(selfButtons).toHaveLength(4);
+    expect(selfButtons.map((b) => b.getAttribute('aria-label'))).toEqual([
+      'React',
+      'Reply',
+      'Edit message',
+      'More actions',
+    ]);
+    // Icon-only: no visible button text labels cluttering the pill
+    for (const btn of selfButtons) {
+      expect(btn.textContent?.trim()).toBe('');
+    }
+
+    // Assistant message: 4 icon-only buttons (React, Reply, Copy, More)
+    const assistantButtons = within(toolbars[1]).getAllByRole('button');
+    expect(assistantButtons).toHaveLength(4);
+    expect(assistantButtons.map((b) => b.getAttribute('aria-label'))).toEqual([
+      'React',
+      'Reply',
+      'Copy message',
+      'More actions',
+    ]);
+
+    // Roving keyboard arrow navigation inside toolbar
+    act(() => {
+      selfButtons[0].focus();
+    });
+    fireEvent.keyDown(toolbars[0], { key: 'ArrowRight' });
+    expect(document.activeElement).toBe(selfButtons[1]);
+    fireEvent.keyDown(toolbars[0], { key: 'ArrowLeft' });
+    expect(document.activeElement).toBe(selfButtons[0]);
+
+    // Open More menu on self message -> Save to private/room memory + Copy + Delete
+    fireEvent.keyDown(selfButtons[3], { key: 'Enter' });
+    expect(await screen.findByRole('menuitem', { name: /Copy text/i })).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: /Save to private memory/i })).toBeInTheDocument();
+    const saveRoomItem = screen.getByRole('menuitem', { name: /Save to room memory/i });
+    fireEvent.click(saveRoomItem);
+    expect(groupStore.createMemoryCandidate).toHaveBeenCalledWith(
+      'room-1',
+      'msg-user-1',
+      'Compare the two layouts.',
+      'room',
+    );
+
+    // Open More menu -> Delete message opens confirmation AlertDialog
+    fireEvent.keyDown(selfButtons[3], { key: 'Enter' });
+    const deleteItem = await screen.findByRole('menuitem', { name: /Delete message/i });
+    fireEvent.click(deleteItem);
+
+    const dialog = await screen.findByRole('alertdialog');
+    expect(within(dialog).getByText('Delete this message?')).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    expect(groupStore.deleteMessage).not.toHaveBeenCalled();
+
+    // Confirm delete actually deletes
+    fireEvent.keyDown(selfButtons[3], { key: 'Enter' });
+    fireEvent.click(await screen.findByRole('menuitem', { name: /Delete message/i }));
+    const confirmDialog = await screen.findByRole('alertdialog');
+    fireEvent.click(within(confirmDialog).getByRole('button', { name: 'Delete' }));
+    expect(groupStore.deleteMessage).toHaveBeenCalledWith('room-1', 'msg-user-1');
+
+    groupStore.messagesByRoom = { 'room-1': [] };
+  });
+
+  it('keeps the room inspector to 5 single-row tabs with Studio sub-views and shows seated minds first', () => {
+    groupStore.agentsByRoom = {
+      'room-1': [
+        {
+          id: 'a-1',
+          room_id: 'room-1',
+          owner_user_id: 'user-1',
+          agent_id: 'model:anthropic/claude-opus-5.5',
+          display_name: 'Claude Opus 5.5',
+          avatar_color: 'ochre',
+          mention_policy: 'members',
+          state: 'active',
+          added_by_user_id: 'user-1',
+          added_at: '2026-12-12T00:00:00.000Z',
+          removed_at: null,
+          updated_at: '2026-12-12T00:00:00.000Z',
+        },
+      ],
+    };
+
+    render(
+      <MemoryRouter initialEntries={['/groups/room-1']}>
+        <Routes>
+          <Route path="/groups/:roomId" element={<GroupsView />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    const tablist = screen.getByRole('tablist', { name: 'Room panels' });
+    const tabs = within(tablist).getAllByRole('tab');
+    expect(tabs.map((t) => t.textContent)).toEqual(['Minds', 'Members', 'Memory', 'Studio', 'Settings']);
+
+    // Seated minds heading appears before Add a mind section in DOM order
+    const seatedHeading = screen.getByRole('heading', { name: 'Seated minds' });
+    const addSectionLabel = screen.getByText('Add a mind');
+    expect(
+      Boolean(seatedHeading.compareDocumentPosition(addSectionLabel) & Node.DOCUMENT_POSITION_FOLLOWING),
+    ).toBe(true);
+
+    // Switching to Studio exposes Roles / Sessions / Board sub-tabs
+    fireEvent.click(screen.getByRole('tab', { name: 'Studio' }));
+    const studioTabs = within(screen.getByRole('tablist', { name: 'Studio views' })).getAllByRole('tab');
+    expect(studioTabs.map((t) => t.textContent)).toEqual(['Roles', 'Sessions', 'Board']);
+
+    // WAI-ARIA arrow navigation on Room panels tablist
+    const studioTab = screen.getByRole('tab', { name: 'Studio' });
+    act(() => {
+      studioTab.focus();
+    });
+    fireEvent.keyDown(tablist, { key: 'ArrowRight' });
+    expect(screen.getByRole('tab', { name: 'Settings' })).toHaveAttribute('aria-selected', 'true');
+
+    groupStore.agentsByRoom = { 'room-1': [] };
+  });
+
+  it('maintains valid roving tabIndex on 3-button attachment-only toolbars and keeps side panel open when pressing Escape inside menus/dialogs', async () => {
+    groupStore.messagesByRoom = {
+      'room-1': [
+        {
+          id: 'msg-attach-only',
+          room_id: 'room-1',
+          sender_user_id: null,
+          sender_agent_owner_user_id: 'user-1',
+          sender_agent_id: 'model:anthropic/claude-opus-5.5',
+          role: 'assistant',
+          content: '',
+          attachments: [
+            {
+              bucket: 'group-attachments',
+              path: 'room-1/spec.pdf',
+              name: 'spec.pdf',
+            },
+          ],
+          metadata: {},
+          reply_to_id: null,
+          state: 'visible',
+          deleted_at: null,
+          created_at: '2026-12-22T01:00:00.000Z',
+          updated_at: '2026-12-22T01:00:00.000Z',
+        },
+      ],
+    };
+
+    const { container } = render(
+      <MemoryRouter initialEntries={['/groups/room-1']}>
+        <Routes>
+          <Route path="/groups/:roomId" element={<GroupsView />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    const toolbar = screen.getByRole('toolbar', { name: 'Message actions' });
+    const buttons = within(toolbar).getAllByRole('button');
+    // No text content -> Copy button omitted -> 3 buttons: React, Reply, More
+    expect(buttons.map((b) => b.getAttribute('aria-label'))).toEqual(['React', 'Reply', 'More actions']);
+
+    act(() => {
+      buttons[0].focus();
+    });
+    fireEvent.keyDown(toolbar, { key: 'ArrowRight' });
+    fireEvent.keyDown(toolbar, { key: 'ArrowRight' });
+    expect(document.activeElement).toBe(buttons[2]);
+    // More button MUST hold tabIndex=0 so the toolbar stays reachable via Tab
+    expect(buttons[2].getAttribute('tabindex')).toBe('0');
+    expect(buttons[0].getAttribute('tabindex')).toBe('-1');
+    expect(buttons[1].getAttribute('tabindex')).toBe('-1');
+
+    // Open the side panel via the Members button
+    fireEvent.click(screen.getByRole('button', { name: /1 member/i }));
+    const side = container.querySelector('.groups-side');
+    expect(side?.getAttribute('data-desktop-open')).toBe('true');
+
+    // Open Delete AlertDialog while side panel is open, press Escape -> side panel stays open
+    fireEvent.keyDown(buttons[2], { key: 'Enter' });
+    fireEvent.click(await screen.findByRole('menuitem', { name: /Delete message/i }));
+    expect(await screen.findByRole('alertdialog')).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(side?.getAttribute('data-desktop-open')).toBe('true');
+
+    groupStore.messagesByRoom = { 'room-1': [] };
+  });
+
+  it('keeps at most one mobile message action toolbar open at a time when tapping different messages', () => {
+    const origWidth = window.innerWidth;
+    Object.defineProperty(window, 'innerWidth', { configurable: true, writable: true, value: 390 });
+    groupStore.messagesByRoom = {
+      'room-1': [
+        {
+          id: 'msg-m-1',
+          room_id: 'room-1',
+          sender_user_id: 'user-1',
+          sender_agent_owner_user_id: null,
+          sender_agent_id: null,
+          role: 'user',
+          content: 'First mobile message',
+          attachments: [],
+          metadata: {},
+          reply_to_id: null,
+          state: 'visible',
+          deleted_at: null,
+          created_at: '2026-12-22T01:00:00.000Z',
+          updated_at: '2026-12-22T01:00:00.000Z',
+        },
+        {
+          id: 'msg-m-2',
+          room_id: 'room-1',
+          sender_user_id: null,
+          sender_agent_owner_user_id: 'user-1',
+          sender_agent_id: 'model:anthropic/claude-opus-5.5',
+          role: 'assistant',
+          content: 'Second mobile message',
+          attachments: [],
+          metadata: {},
+          reply_to_id: null,
+          state: 'visible',
+          deleted_at: null,
+          created_at: '2026-12-22T01:00:05.000Z',
+          updated_at: '2026-12-22T01:00:05.000Z',
+        },
+      ],
+    };
+
+    try {
+      const { container } = render(
+        <MemoryRouter initialEntries={['/groups/room-1']}>
+          <Routes>
+            <Route path="/groups/:roomId" element={<GroupsView />} />
+          </Routes>
+        </MemoryRouter>,
+      );
+
+      const bodies = container.querySelectorAll('.groups-message__body');
+      fireEvent.click(bodies[0]);
+      expect(container.querySelectorAll('.groups-message[data-actions-open="true"]')).toHaveLength(1);
+      expect(container.querySelector('[data-group-msg-id="msg-m-1"]')).toHaveAttribute('data-actions-open', 'true');
+
+      fireEvent.click(bodies[1]);
+      expect(container.querySelectorAll('.groups-message[data-actions-open="true"]')).toHaveLength(1);
+      expect(container.querySelector('[data-group-msg-id="msg-m-1"]')).not.toHaveAttribute('data-actions-open');
+      expect(container.querySelector('[data-group-msg-id="msg-m-2"]')).toHaveAttribute('data-actions-open', 'true');
+    } finally {
+      Object.defineProperty(window, 'innerWidth', { configurable: true, writable: true, value: origWidth });
+      groupStore.messagesByRoom = { 'room-1': [] };
+    }
   });
 });

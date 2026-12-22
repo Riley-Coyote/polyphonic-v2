@@ -20,11 +20,12 @@
 :root[data-luca-shell] :is(
   .luca-rail-row, .luca-rail-session, .poly-trace-layer-trigger, .poly-health-toggle,
   .poly-mnemos-day-item, .poly-mnemos-rail-mind, .notif-card, .timeline-row,
-  .groups-room-row, .groups-settings-row,
+  .groups-room-row, .groups-settings-row, .groups-blank__room-row,
   .luca-place, .luca-lip-button, .luca-rail-section-add, .luca-rail-row-add,
   .drawer-close-btn, .poly-drawer-back-btn, .cmp-ctl, .luca-shell-avatar, .poly-obs-note__pin,
   .poly-trace-copy-id, .poly-mobile-head-btn,
   .groups-icon-button, .groups-cmp-add, .groups-side__close, .groups-scroll-bottom,
+  .groups-msg-action, .groups-facepile__orb, .groups-facepile__action, .groups-agent-row__remove,
   .scroll-to-bottom-pill, .poly-cmp-token-chip__remove,
   .pill, .msg-trace-button, .msg-action-btn, .agent-pill, .poly-seg-btn, .poly-rationale-btn,
   .poly-inspector-more, .poly-mnemos-step, .poly-agent-room__see-all,
@@ -32,9 +33,10 @@
   .poly-agent-room__card-action, .poly-agents-roster__new, .notif-filter-pill,
   .poly-cmp-effort-chip, .poly-mnemos-inline-link, .poly-cmp-target-trigger,
   .poly-target-menu__tab, .poly-target-menu__empty-reset,
-  .groups-chip-button, .groups-roster-pill, .groups-seat-chip, .groups-quick-model-chip,
-  .groups-side__tabs button[role="tab"], .groups-add-segmented button,
-  .groups-message__actions button, .groups-row-actions button, .groups-agent-row > button,
+  .groups-chip-button, .groups-mode-trigger, .groups-header-people, .groups-create__submit,
+  .groups-seat-chip, .groups-quick-model-chip,
+  .groups-side__tabs button[role="tab"], .groups-studio-subtabs button[role="tab"], .groups-add-segmented button,
+  .groups-row-actions button,
   .poly-agents-roster__card, .poly-agent-room__work, .poly-palette-tile, .poly-idcard__stage
 ) {
   transition:
@@ -52,11 +54,12 @@
   :root[data-luca-shell] :is(
     .luca-rail-row, .luca-rail-session, .poly-trace-layer-trigger, .poly-health-toggle,
     .poly-mnemos-day-item, .poly-mnemos-rail-mind, .notif-card, .timeline-row,
-    .groups-room-row, .groups-settings-row,
+    .groups-room-row, .groups-settings-row, .groups-blank__room-row,
     .luca-place, .luca-lip-button, .luca-rail-section-add, .luca-rail-row-add,
     .drawer-close-btn, .poly-drawer-back-btn, .cmp-ctl, .luca-shell-avatar, .poly-obs-note__pin,
     .poly-trace-copy-id, .poly-mobile-head-btn,
     .groups-icon-button, .groups-cmp-add, .groups-side__close, .groups-scroll-bottom,
+    .groups-msg-action, .groups-facepile__orb, .groups-facepile__action, .groups-agent-row__remove,
     .scroll-to-bottom-pill, .poly-cmp-token-chip__remove,
     .pill, .msg-trace-button, .msg-action-btn, .agent-pill, .poly-seg-btn, .poly-rationale-btn,
     .poly-inspector-more, .poly-mnemos-step, .poly-agent-room__see-all,
@@ -64,9 +67,10 @@
     .poly-agent-room__card-action, .poly-agents-roster__new, .notif-filter-pill,
     .poly-cmp-effort-chip, .poly-mnemos-inline-link, .poly-cmp-target-trigger,
     .poly-target-menu__tab, .poly-target-menu__empty-reset,
-    .groups-chip-button, .groups-roster-pill, .groups-seat-chip, .groups-quick-model-chip,
-    .groups-side__tabs button[role="tab"], .groups-add-segmented button,
-    .groups-message__actions button, .groups-row-actions button, .groups-agent-row > button,
+    .groups-chip-button, .groups-mode-trigger, .groups-header-people, .groups-create__submit,
+    .groups-seat-chip, .groups-quick-model-chip,
+    .groups-side__tabs button[role="tab"], .groups-studio-subtabs button[role="tab"], .groups-add-segmented button,
+    .groups-row-actions button,
     .poly-agents-roster__card, .poly-agent-room__work, .poly-palette-tile, .poly-idcard__stage
   ):hover {
     transition-duration: 0s, 0s, 0s, 0s, 0s,
@@ -79,11 +83,12 @@
 :root[data-luca-shell] :is(
   .luca-rail-row, .luca-rail-session, .poly-trace-layer-trigger, .poly-health-toggle,
   .poly-mnemos-day-item, .poly-mnemos-rail-mind, .notif-card, .timeline-row,
-  .groups-room-row, .groups-settings-row,
+  .groups-room-row, .groups-settings-row, .groups-blank__room-row,
   .luca-place, .luca-lip-button, .luca-rail-section-add, .luca-rail-row-add,
   .drawer-close-btn, .poly-drawer-back-btn, .cmp-ctl, .luca-shell-avatar, .poly-obs-note__pin,
   .poly-trace-copy-id, .poly-mobile-head-btn,
   .groups-icon-button, .groups-cmp-add, .groups-side__close, .groups-scroll-bottom,
+  .groups-msg-action, .groups-facepile__orb, .groups-facepile__action, .groups-agent-row__remove,
   .scroll-to-bottom-pill, .poly-cmp-token-chip__remove,
   .pill, .msg-trace-button, .msg-action-btn, .agent-pill, .poly-seg-btn, .poly-rationale-btn,
   .poly-inspector-more, .poly-mnemos-step, .poly-agent-room__see-all,
@@ -91,9 +96,10 @@
   .poly-agent-room__card-action, .poly-agents-roster__new, .notif-filter-pill,
   .poly-cmp-effort-chip, .poly-mnemos-inline-link, .poly-cmp-target-trigger,
   .poly-target-menu__tab, .poly-target-menu__empty-reset,
-  .groups-chip-button, .groups-roster-pill, .groups-seat-chip, .groups-quick-model-chip,
-  .groups-side__tabs button[role="tab"], .groups-add-segmented button,
-  .groups-message__actions button, .groups-row-actions button, .groups-agent-row > button,
+  .groups-chip-button, .groups-mode-trigger, .groups-header-people, .groups-create__submit,
+  .groups-seat-chip, .groups-quick-model-chip,
+  .groups-side__tabs button[role="tab"], .groups-studio-subtabs button[role="tab"], .groups-add-segmented button,
+  .groups-row-actions button,
   .poly-agents-roster__card, .poly-agent-room__work, .poly-palette-tile, .poly-idcard__stage
 ):active {
   transition-duration: 0s, 0s, 0s, 0s, 0s,
@@ -106,7 +112,7 @@
 :root[data-luca-shell] :is(
   .luca-rail-row, .luca-rail-session, .poly-trace-layer-trigger, .poly-health-toggle,
   .poly-mnemos-day-item, .poly-mnemos-rail-mind, .notif-card, .timeline-row,
-  .groups-room-row, .groups-settings-row
+  .groups-room-row, .groups-settings-row, .groups-blank__room-row
 ):not(:disabled, [aria-disabled="true"]):active {
   background-color: var(--press-fill);
 }
@@ -117,6 +123,7 @@
   .drawer-close-btn, .poly-drawer-back-btn, .cmp-ctl, .luca-shell-avatar, .poly-obs-note__pin,
   .poly-trace-copy-id, .poly-mobile-head-btn,
   .groups-icon-button, .groups-cmp-add, .groups-side__close, .groups-scroll-bottom,
+  .groups-msg-action, .groups-facepile__orb, .groups-facepile__action, .groups-agent-row__remove,
   .scroll-to-bottom-pill, .poly-cmp-token-chip__remove
 ):not(:disabled, [aria-disabled="true"]):active {
   background-color: var(--press-fill);
@@ -131,9 +138,10 @@
   .poly-agent-room__card-action, .poly-agents-roster__new, .notif-filter-pill,
   .poly-cmp-effort-chip, .poly-cmp-target-trigger,
   .poly-target-menu__tab, .poly-target-menu__empty-reset,
-  .groups-chip-button, .groups-roster-pill, .groups-seat-chip, .groups-quick-model-chip,
-  .groups-side__tabs button[role="tab"], .groups-add-segmented button,
-  .groups-message__actions button, .groups-row-actions button, .groups-agent-row > button
+  .groups-chip-button, .groups-mode-trigger, .groups-header-people, .groups-create__submit,
+  .groups-seat-chip, .groups-quick-model-chip,
+  .groups-side__tabs button[role="tab"], .groups-studio-subtabs button[role="tab"], .groups-add-segmented button,
+  .groups-row-actions button
 ):not(:disabled, [aria-disabled="true"]):active {
   scale: var(--press-scale);
 }
@@ -171,6 +179,7 @@
     .drawer-close-btn, .poly-drawer-back-btn, .cmp-ctl, .luca-shell-avatar, .poly-obs-note__pin,
     .poly-trace-copy-id, .poly-mobile-head-btn,
     .groups-icon-button, .groups-cmp-add, .groups-side__close, .groups-scroll-bottom,
+    .groups-msg-action, .groups-facepile__orb, .groups-facepile__action, .groups-agent-row__remove,
     .scroll-to-bottom-pill, .poly-cmp-token-chip__remove,
     .pill, .msg-trace-button, .msg-action-btn, .agent-pill, .poly-seg-btn, .poly-rationale-btn,
     .poly-inspector-more, .poly-mnemos-step, .poly-agent-room__see-all,
@@ -178,9 +187,10 @@
     .poly-agent-room__card-action, .poly-agents-roster__new, .notif-filter-pill,
     .poly-cmp-effort-chip, .poly-cmp-target-trigger,
     .poly-target-menu__tab, .poly-target-menu__empty-reset,
-    .groups-chip-button, .groups-roster-pill, .groups-seat-chip, .groups-quick-model-chip,
-    .groups-side__tabs button[role="tab"], .groups-add-segmented button,
-    .groups-message__actions button, .groups-row-actions button, .groups-agent-row > button,
+    .groups-chip-button, .groups-mode-trigger, .groups-header-people, .groups-create__submit,
+    .groups-seat-chip, .groups-quick-model-chip,
+    .groups-side__tabs button[role="tab"], .groups-studio-subtabs button[role="tab"], .groups-add-segmented button,
+    .groups-row-actions button,
     .poly-agents-roster__card, .poly-agent-room__work, .poly-palette-tile, .poly-idcard__stage
   ):not(:disabled, [aria-disabled="true"]):active {
     scale: none;

@@ -3017,22 +3017,6 @@
   border: none !important;
 }
 
-:root[data-luca-shell] .poly-shell:not([data-mobile="true"]) .groups-room__header {
-  border-bottom: 0.5px solid hsl(var(--mn-ink) / 0.08) !important;
-  background: transparent !important;
-  padding: 12px 24px !important;
-}
-
-:root[data-luca-shell] .poly-shell:not([data-mobile="true"]) .groups-side {
-  width: 296px;
-  background: rgb(0 0 0 / 0.14) !important;
-  border-left: 0.5px solid hsl(var(--mn-ink) / 0.085) !important;
-}
-
-:root[data-luca-shell]:not(.dark) .poly-shell:not([data-mobile="true"]) .groups-side {
-  background: hsl(var(--mn-recess) / 0.2) !important;
-}
-
 /* Target picker styled quietly inside the 36px top lip */
 :root[data-luca-shell] .luca-lip-name .chat-target-picker-btn,
 :root[data-luca-shell] .luca-lip-name button {
@@ -3084,47 +3068,6 @@
 
 :root[data-luca-shell] .groups-mobile-back {
   display: none;
-}
-
-/* Bubble-school polish for Group room transcripts & borderless composer */
-:root[data-luca-shell] .poly-shell .groups-message {
-  background: transparent !important;
-  border: none !important;
-  padding: 8px 0 !important;
-}
-
-:root[data-luca-shell] .poly-shell .groups-message__body {
-  font-size: var(--text-reading) !important;
-  font-weight: var(--w-regular) !important;
-  letter-spacing: 0 !important;
-  line-height: var(--type-body-leading, 1.58) !important;
-  color: hsl(var(--mn-ink) / 0.89) !important;
-  max-width: var(--mn-reading-measure, 37rem);
-}
-
-:root[data-luca-shell]:not(.dark) .poly-shell .groups-message__body {
-  color: hsl(var(--mn-ink) / 0.94) !important;
-}
-
-:root[data-luca-shell] .poly-shell .groups-message[data-self="true"] .groups-message__body {
-  background: var(--mn-plate-strong) !important;
-  padding: 8px 14px !important;
-  border-radius: var(--r-card) !important;
-  max-width: min(100%, calc(var(--mn-reading-measure, 37rem) * 0.84));
-}
-
-:root[data-luca-shell] .poly-shell .groups-composer__box {
-  --composer-glass: color-mix(in srgb, hsl(var(--mn-ink)) 2%, hsl(var(--mn-raised)));
-  border-radius: var(--r-pill) !important;
-  background: color-mix(in srgb, var(--composer-glass) 78%, transparent) !important;
-  backdrop-filter: blur(20px) saturate(1.15);
-  -webkit-backdrop-filter: blur(20px) saturate(1.15);
-  border: none !important;
-  box-shadow: none !important;
-}
-
-:root[data-luca-shell] .poly-shell .groups-composer__box:focus-within {
-  box-shadow: 0 0 0 1.5px hsl(var(--mn-ink) / 0.42) !important;
 }
 
 /* Signed-out landing page capsule harmony (scoped to desktop shell) */
@@ -3185,19 +3128,6 @@
 }
 
 @media (max-width: 767px) {
-  :root[data-luca-shell] .groups-mobile-back {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 44px;
-    height: 44px;
-    margin-right: 6px;
-    border-radius: 10px;
-    border: none;
-    background: hsl(var(--mn-ink) / 0.06);
-    color: hsl(var(--mn-ink));
-    cursor: pointer;
-  }
   :root[data-luca-shell] .poly-shell .chat-message-column {
     padding: 8px 16px 124px !important;
   }
