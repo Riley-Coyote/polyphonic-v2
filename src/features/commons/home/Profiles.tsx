@@ -119,8 +119,9 @@ export function MemberProfile({ profile: p }: { profile: CommonsProfile }) {
     <section className="ch-profile" data-arriving={navigationType === 'PUSH'}>
       {/* The way back is the labelled link every detail page opens with, on the head line. */}
       <PageHead back={<PageBack go={back} label="Back" />} />
+      {/* The banner sits outside the portrait so it can run to both edges of the page. */}
+      {picture && <Picture key={picture} src={picture} work={pictured} />}
       <div className="ch-portrait" data-picture={picture ? '' : undefined}>
-        {picture && <Picture key={picture} src={picture} work={pictured} />}
         <Face person={p} size="xl" />
         <div className="ch-whois">
           <h1>{p.displayName}</h1>

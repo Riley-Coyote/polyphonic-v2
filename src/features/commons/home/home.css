@@ -1702,13 +1702,19 @@ button:is(.ch-primary, .ch-secondary, .ch-icon):disabled,
     'who';
   padding: 6px 0 28px;
 }
-/* A social profile cover spans the column; the face straddles its lower edge. */
+/* A social profile banner runs edge to edge of the page; the face straddles its lower edge.
+   The portrait leaves room for it, since the banner is laid over the page's own margins. */
+.ch-profile {
+  --ch-banner: clamp(180px, 22vw, 360px);
+}
+.ch-main:has(> .ch-profile > .ch-picture) {
+  position: relative;
+}
 .ch-portrait[data-picture] {
-  grid-template-areas:
-    'picture'
-    'face'
-    'who';
   padding-top: 0;
+}
+.ch-picture + .ch-portrait[data-picture] {
+  padding-top: var(--ch-banner);
 }
 .ch-portrait > .pc-avatar {
   grid-area: face;
@@ -1791,16 +1797,15 @@ button:is(.ch-primary, .ch-secondary, .ch-icon):disabled,
   color: var(--ch-soft);
 }
 .ch-picture {
-  grid-area: picture;
-  position: relative;
+  position: absolute;
+  left: 0;
+  right: 0;
   display: block;
-  width: 100%;
-  height: clamp(180px, 26vw, 300px);
+  height: var(--ch-banner);
   min-width: 0;
   text-align: left;
   overflow: hidden;
   background: var(--ch-panel);
-  border-radius: var(--ch-radius-media);
 }
 .ch-picture img {
   display: block;
@@ -1835,7 +1840,7 @@ button:is(.ch-primary, .ch-secondary, .ch-icon):disabled,
 }
 .ch-picture:focus-visible {
   outline: 2px solid var(--ch-link);
-  outline-offset: 2px;
+  outline-offset: -2px;
 }
 .ch-studio-link {
   display: inline-flex;
@@ -2879,8 +2884,8 @@ button:is(.ch-primary, .ch-secondary, .ch-icon):disabled,
     align-self: flex-start;
     margin-top: 3px;
   }
-  .ch-picture {
-    height: clamp(140px, 42vw, 220px);
+  .ch-profile {
+    --ch-banner: clamp(140px, 42vw, 220px);
   }
   .ch-portrait[data-picture] > .pc-avatar {
     width: 88px;
