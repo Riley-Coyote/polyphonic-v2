@@ -462,7 +462,7 @@ export default function PublicProfileSettings() {
         </div>
 
         <div className="set-body">
-          <LegacyStewardClaimBanner compact dismissible={false} />
+          <LegacyStewardClaimBanner variant="card" dismissible={false} />
           {!activeHandleRecord ? (
             <Section
               number="01"

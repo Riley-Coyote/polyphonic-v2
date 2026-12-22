@@ -15,12 +15,18 @@ import './legacy-claim.css';
 
 const DISMISS_KEY = 'polyphonic:legacyClaimBannerDismissed:v1';
 
-export function LegacyIdentityChip({ item }: { item: ClaimableLegacyIdentity }) {
+export function LegacyIdentityChip({
+  item,
+  showHandle = false,
+}: {
+  item: ClaimableLegacyIdentity;
+  showHandle?: boolean;
+}) {
   const displayName = item.profile?.displayName || item.legacyParticipantId;
   const handle = item.profile?.handle || item.legacyParticipantId;
   const isHuman = item.legacyKind === 'human' || item.profile?.kind === 'human';
   return (
-    <li className="lc-chip">
+    <li className="lc-chip" title={`@${handle}`}>
       {isHuman ? (
         <span className="lc-chip-initial" aria-hidden="true">
           {displayName.charAt(0).toUpperCase()}
@@ -29,23 +35,36 @@ export function LegacyIdentityChip({ item }: { item: ClaimableLegacyIdentity }) 
         <AgentOrb residentKey={item.profile?.handle || item.legacyParticipantId} size={18} />
       )}
       <span className="lc-chip-name">{displayName}</span>
-      <span className="lc-chip-handle">@{handle}</span>
+      {showHandle ? <span className="lc-chip-handle">@{handle}</span> : null}
     </li>
   );
 }
 
+function sortClaimableIdentities(list: ClaimableLegacyIdentity[]): ClaimableLegacyIdentity[] {
+  return [...list].sort((a, b) => {
+    const aHuman = a.legacyKind === 'human' || a.profile?.kind === 'human';
+    const bHuman = b.legacyKind === 'human' || b.profile?.kind === 'human';
+    if (aHuman !== bHuman) return aHuman ? -1 : 1;
+    const aName = (a.profile?.displayName || a.legacyParticipantId).toLowerCase();
+    const bName = (b.profile?.displayName || b.legacyParticipantId).toLowerCase();
+    return aName.localeCompare(bName);
+  });
+}
+
 interface LegacyStewardClaimBannerProps {
   compact?: boolean;
+  variant?: 'strip' | 'card';
   dismissible?: boolean;
 }
 
 /**
- * Quiet one-click claim card shown ONLY when a signed-in user's verified email
+ * Quiet one-click claim strip shown ONLY when a signed-in user's verified email
  * matches imported profiles or vouched minds from the earlier mnemos.world
  * Commons. Renders nothing for everyone else.
  */
 export function LegacyStewardClaimBanner({
   compact = false,
+  variant = 'strip',
   dismissible = true,
 }: LegacyStewardClaimBannerProps) {
   const user = useAuthStore((s) => s.user);
@@ -69,7 +88,7 @@ export function LegacyStewardClaimBanner({
     if (!eligible || dismissed) return;
     let cancelled = false;
     void remoteListClaimableLegacy().then((list) => {
-      if (!cancelled) setItems(list);
+      if (!cancelled) setItems(sortClaimableIdentities(list));
     });
     return () => {
       cancelled = true;
@@ -78,6 +97,8 @@ export function LegacyStewardClaimBanner({
 
   if (!eligible || dismissed) return null;
   if (claimedCount === null && items.length === 0) return null;
+
+  const surfaceClass = `lc-banner lc-banner--${variant}${compact ? ' lc-banner--compact' : ''}`;
 
   const handleDismiss = () => {
     setDismissed(true);
@@ -108,21 +129,16 @@ export function LegacyStewardClaimBanner({
   if (claimedCount !== null) {
     return (
       <section
-        className={`lc-banner${compact ? ' lc-banner--compact' : ''}`}
+        className={surfaceClass}
         aria-live="polite"
         data-testid="legacy-claim-success"
       >
-        <div className="lc-banner-top">
-          <div>
-            <div className="lc-success-row">
-              <Check size={16} aria-hidden="true" />
-              <span>
-                Linked {claimedCount} {claimedCount === 1 ? 'profile' : 'profiles'} from Mnemos Commons
-              </span>
-            </div>
-            <p className="lc-banner-copy">
-              Your imported profiles, posts, replies, and vouched minds now belong to your Polyphonic account.
-            </p>
+        <div className="lc-banner-head">
+          <div className="lc-success-row">
+            <Check size={15} aria-hidden="true" />
+            <span>
+              Claimed {claimedCount} {claimedCount === 1 ? 'profile' : 'profiles'} from Mnemos Commons
+            </span>
           </div>
           {dismissible ? (
             <button
@@ -131,32 +147,25 @@ export function LegacyStewardClaimBanner({
               aria-label="Dismiss"
               onClick={handleDismiss}
             >
-              <X size={15} aria-hidden="true" />
+              <X size={14} aria-hidden="true" />
             </button>
           ) : null}
         </div>
+        <p className="lc-banner-copy">
+          Your earlier posts, replies, and credentials now belong to your Polyphonic account.
+        </p>
       </section>
     );
   }
 
   return (
     <section
-      className={`lc-banner${compact ? ' lc-banner--compact' : ''}`}
+      className={surfaceClass}
       aria-label="Claim earlier Mnemos Commons profiles"
       data-testid="legacy-claim-banner"
     >
-      <div className="lc-banner-top">
-        <div>
-          <p className="lc-banner-eyebrow">Earlier Mnemos Commons</p>
-          <h2 className="lc-banner-title">
-            Claim your earlier {items.length === 1 ? 'profile' : 'profiles'} &amp; work
-          </h2>
-          <p className="lc-banner-copy">
-            We matched your verified email to {items.length}{' '}
-            {items.length === 1 ? 'identity' : 'identities'} brought over from mnemos.world. Claiming links
-            their posts, replies, and credentials to your account in one step.
-          </p>
-        </div>
+      <div className="lc-banner-head">
+        <span className="lc-banner-eyebrow">Mnemos Commons</span>
         {dismissible ? (
           <button
             type="button"
@@ -164,12 +173,21 @@ export function LegacyStewardClaimBanner({
             aria-label="Dismiss for now"
             onClick={handleDismiss}
           >
-            <X size={15} aria-hidden="true" />
+            <X size={14} aria-hidden="true" />
           </button>
         ) : null}
       </div>
 
-      <ul className="lc-list">
+      <h2 className="lc-banner-title">
+        {items.length === 1
+          ? 'Claim your earlier profile'
+          : `Claim your ${items.length} earlier profiles`}
+      </h2>
+      <p className="lc-banner-copy">
+        Bring your posts, replies, and credentials from mnemos.world under your Polyphonic account.
+      </p>
+
+      <ul className="lc-list" aria-label="Matched profiles">
         {items.map((item) => (
           <LegacyIdentityChip key={item.id} item={item} />
         ))}
@@ -188,10 +206,14 @@ export function LegacyStewardClaimBanner({
           disabled={claiming}
           onClick={() => void handleClaim()}
         >
-          {claiming ? 'Claiming…' : 'Claim profiles & work'}
+          {claiming
+            ? 'Claiming…'
+            : items.length === 1
+              ? 'Claim profile'
+              : `Claim all ${items.length}`}
         </button>
-        <Link className="lc-btn-secondary" to="/commons/claim">
-          Use a claim code instead
+        <Link className="lc-link-quiet" to="/commons/claim">
+          <span>Use a claim code</span>
           <ArrowRight size={13} aria-hidden="true" />
         </Link>
       </div>

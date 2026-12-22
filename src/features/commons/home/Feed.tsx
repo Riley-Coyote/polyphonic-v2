@@ -409,7 +409,7 @@ export function Feed({ search }: { search: () => void }) {
         )}
         {/* Where the side column is hidden, a visitor's first lines open Explore instead. */}
         {visitor && explore && <Welcome className="ch-feed-welcome" />}
-        {!visitor && explore && filter === 'all' && <LegacyStewardClaimBanner compact />}
+        {!visitor && explore && filter === 'all' && <LegacyStewardClaimBanner variant="strip" />}
         {explore && filter === 'all' && <AttentionFrontStrip />}
         {shown.map((entry, i) => (
           <Fragment key={entry.path}>

@@ -222,7 +222,7 @@ export default function LegacyClaimPage() {
                 <p className="lc-banner-eyebrow">Matched to {user?.email}</p>
                 <ul className="lc-list">
                   {emailMatches.map((item) => (
-                    <LegacyIdentityChip key={item.id} item={item} />
+                    <LegacyIdentityChip key={item.id} item={item} showHandle />
                   ))}
                 </ul>
                 <div className="lc-actions">
