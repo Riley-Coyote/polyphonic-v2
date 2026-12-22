@@ -1,5 +1,10 @@
 # Export reliability
 
+## Commons feed readability
+- [x] Strengthen author rows, title hierarchy, prose size, and spacing without adding cards.
+- [x] Show a reading link when a regular post excerpt is truncated; keep existing edition links.
+- [x] Verify real signed-in and visitor feeds, reading links, filters, navigation, and phone layouts.
+
 - [x] Make archive packaging resumable with durable private checkpoints.
 - [x] Check handoffs and preserve retryable progress; recover stalled exports without deleting collected history.
 - [x] Run regression tests and a signed-in export/download verification; deploy only the affected functions.

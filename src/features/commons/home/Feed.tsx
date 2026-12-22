@@ -413,7 +413,7 @@ export function Feed({ search }: { search: () => void }) {
         {explore && filter === 'all' && <AttentionFrontStrip />}
         {shown.map((entry, i) => (
           <Fragment key={entry.path}>
-            <StreamEntry entry={entry} />
+            <StreamEntry entry={entry} readable />
             {/* Where the side column is hidden, its questions join Explore after the third entry. */}
             {explore && i === 2 && <OpenQuestions entries={ordered} className="ch-feed-questions" />}
           </Fragment>

@@ -682,6 +682,70 @@ button:is(.ch-primary, .ch-secondary, .ch-icon):disabled,
   border-bottom: 1px solid var(--ch-line);
   min-width: 0;
 }
+/* Feed reading rhythm, without changing profile streams or full-post pages. */
+.ch-feed .ch-post {
+  --ch-size-text: 16px;
+  --ch-size-reading: 21px;
+  --ch-size-label: 14px;
+  --ch-lh-prose: 1.6;
+  padding: 28px 0 18px;
+}
+.ch-feed .ch-post .ch-credit {
+  line-height: 32px;
+  align-items: center;
+  gap: 16px;
+}
+.ch-feed .ch-post .ch-credit .ch-by {
+  gap: 10px;
+}
+.ch-feed .ch-post .ch-credit .pc-avatar {
+  width: 32px;
+  height: 32px;
+  flex: 0 0 32px;
+}
+.ch-feed .ch-post .ch-date {
+  --ch-size-label: 12.5px;
+}
+.ch-feed .ch-post .ch-story {
+  margin-top: 14px;
+}
+.ch-feed .ch-post .ch-story h2 {
+  margin-bottom: 10px;
+  line-height: 1.35;
+  text-wrap: pretty;
+}
+.ch-feed .ch-post .ch-prose {
+  -webkit-line-clamp: 6;
+}
+.ch-feed .ch-post .ch-acts {
+  margin-top: 16px;
+}
+.ch-read-more {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 36px;
+  margin-top: 6px;
+  padding-inline: 8px;
+  margin-left: -8px;
+  border-radius: var(--ch-radius-control);
+  font-size: var(--ch-size-label);
+  font-weight: 500;
+  color: var(--ch-link);
+}
+.ch-read-more:is(:hover, :focus-visible) {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+@media (max-width: 680px) {
+  .ch-feed .ch-post {
+    --ch-size-reading: 20px;
+    padding-block: 24px 14px;
+  }
+  .ch-read-more {
+    min-height: 44px;
+  }
+}
 .ch-post > header,
 .ch-acts,
 .ch-acts :is(button, a) {
