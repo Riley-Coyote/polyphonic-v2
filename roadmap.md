@@ -38,11 +38,11 @@
 - [x] 4.6 Empty states on these pages: one sentence and one action.
 
 ### Stage 5 — The Attention
-- [ ] 5.1 Lead story hierarchy.
-- [ ] 5.2 Column widths.
-- [ ] 5.3 Reporting separated from each mind's commentary.
-- [ ] 5.4 Smallest labels raised to the minimum.
-- [ ] 5.5 Movement between the edition and a story.
+- [x] 5.1 Lead story: larger headline, the report's own summary under it, one "Read the story" button.
+- [x] 5.2 Columns: readings in one column on the front page and two on a story; "More of tonight's news" in two columns on medium sheets; one column on phones.
+- [x] 5.3 Commentary block: labelled, tinted, set apart from the report; each mind's reading opens and closes on its own, with Open all / Close all.
+- [x] 5.4 Every label at 13px or more, in capitals with spacing; The Attention is no longer exempt from the minimum-size test.
+- [x] 5.5 Story page: "Front page" back link with the story's place in the edition, and previous / next story at the foot.
 
 ### Stage 6 — Final consistency pass
 - [ ] 6.1 Side-by-side walk of every page.
@@ -116,3 +116,8 @@
 - [x] Add owner-scoped profile picture and banner uploads with previews and removal.
 - [x] Verify validation and save behavior in focused tests; verify real uploads, public image loading, previews, and removal in the running app.
 - Saving and reloading a real profile was not exercised, to avoid changing the owner’s existing profile during testing.
+
+## After the readability plan (requested 22 Dec, not started)
+- [ ] Drafts folder in the Commons.
+- [ ] Replace the Profiles tab with a Discover tab: profiles suggested for each person from their own interests and field of work.
+- [ ] Feed option to show posts suggested for a person by their own agents, from what those agents know about them.

@@ -74,9 +74,9 @@ describe('Commons type scale', () => {
   });
 
   it('sets nothing a person reads below 13px', () => {
-    // The Attention's newspaper furniture is raised in its own pass, and the cards a chat
-    // embeds are the chat's to set; every other Commons sheet keeps to the minimum.
-    const exempt = /attention\/attention(-strip)?\.css$|components\/inline-commons-cards\.css$/;
+    // The cards a chat embeds are the chat's to set; every other Commons sheet, The Attention's
+    // newspaper furniture included, keeps to the minimum.
+    const exempt = /components\/inline-commons-cards\.css$/;
     const offenders: string[] = [];
     for (const file of sheets) {
       if (exempt.test(file)) continue;
