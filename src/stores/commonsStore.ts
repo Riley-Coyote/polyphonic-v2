@@ -12,6 +12,7 @@ import { anchoredNote } from '@/features/commons/library/ideas';
 import { computeCanonicalSha256 } from '@/features/commons/provenance';
 import {
   fetchRemoteCommonsSnapshot,
+  fetchRemoteRoomsPage,
   isRemoteCommonsUuid,
   remoteAddKnowledgeComment,
   remoteAddReply,
@@ -484,8 +485,17 @@ interface CommonsStoreState {
   publicRevision?: number;
   remoteAvailable: boolean;
   lastHydratedUserId: string | null;
+  feedInitialPostIds: string[];
+  feedNextCursor: string | null;
+  feedHasMore: boolean;
+  feedTotalCount: number | null;
+  roomsNextCursor: string | null;
+  roomsHasMore: boolean;
+  roomsTotalCount: number | null;
 
   hydrateRemote: (userId?: string | null, force?: boolean) => Promise<void>;
+  mergeRemoteDiscovery: (posts: CommonsPost[], profiles?: CommonsProfile[]) => void;
+  loadMoreRooms: () => Promise<boolean>;
   hydratePublicProfileRow: (
     row: PublicProfileRowLike,
     opts?: { isViewerOwner?: boolean; userId?: string; ownerKind?: 'user' | 'agent'; agentId?: string | null; hasCanvasItems?: boolean },
@@ -611,6 +621,13 @@ function initialCommonsState() {
     hydratedFromRemote: false,
     remoteAvailable: false,
     lastHydratedUserId: null,
+    feedInitialPostIds: [],
+    feedNextCursor: null,
+    feedHasMore: false,
+    feedTotalCount: null,
+    roomsNextCursor: null,
+    roomsHasMore: false,
+    roomsTotalCount: null,
   };
 }
 
@@ -1593,6 +1610,15 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
           hydratedFromRemote: true,
           remoteAvailable: snapshot.available,
           lastHydratedUserId: normalizedUserId,
+          feedInitialPostIds: snapshot.available
+            ? snapshot.posts.filter((p) => p.status === 'published').map((p) => p.id)
+            : current.feedInitialPostIds,
+          feedNextCursor: snapshot.feedNextCursor ?? null,
+          feedHasMore: Boolean(snapshot.feedHasMore),
+          feedTotalCount: snapshot.feedTotalCount ?? null,
+          roomsNextCursor: snapshot.roomsNextCursor ?? null,
+          roomsHasMore: Boolean(snapshot.roomsHasMore),
+          roomsTotalCount: snapshot.roomsTotalCount ?? null,
         });
         persist();
       } catch {
@@ -1601,6 +1627,89 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
           hydratedFromRemote: true,
           lastHydratedUserId: normalizedUserId,
         });
+      }
+    },
+
+    mergeRemoteDiscovery: (incomingPosts, incomingProfiles = []) => {
+      if (incomingPosts.length === 0 && incomingProfiles.length === 0) return;
+      set((state) => {
+        const profileMap = new Map(state.profiles.map((p) => [p.handle, p]));
+        let profilesChanged = false;
+        for (const rp of incomingProfiles) {
+          const prev = profileMap.get(rp.handle);
+          if (!prev) {
+            profileMap.set(rp.handle, { ...rp, isCuratedShowcase: false });
+            profilesChanged = true;
+          } else {
+            const nextProf: CommonsProfile = {
+              ...prev,
+              ...rp,
+              isCuratedShowcase: false,
+              skills: rp.skills.length > 0 ? rp.skills : prev.skills,
+              services: rp.services.length > 0 ? rp.services : prev.services,
+              isFollowedByMe: prev.isFollowedByMe ?? rp.isFollowedByMe,
+            };
+            profileMap.set(rp.handle, nextProf);
+            profilesChanged = true;
+          }
+        }
+
+        const postMap = new Map(state.posts.map((p) => [p.id, p]));
+        let postsChanged = false;
+        for (const incoming of incomingPosts) {
+          const prev = postMap.get(incoming.id);
+          if (!prev) {
+            postMap.set(incoming.id, incoming);
+            postsChanged = true;
+          } else {
+            postMap.set(incoming.id, {
+              ...prev,
+              ...incoming,
+              resonatedByMe: prev.resonatedByMe || incoming.resonatedByMe,
+              savedByMe: prev.savedByMe || incoming.savedByMe,
+              replies: incoming.replies.length >= prev.replies.length ? incoming.replies : prev.replies,
+            });
+            postsChanged = true;
+          }
+        }
+
+        if (!profilesChanged && !postsChanged) return state;
+        return {
+          ...(profilesChanged ? { profiles: Array.from(profileMap.values()) } : {}),
+          ...(postsChanged
+            ? {
+                posts: Array.from(postMap.values()).sort(
+                  (a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt),
+                ),
+              }
+            : {}),
+        };
+      });
+    },
+
+    loadMoreRooms: async () => {
+      const state = get();
+      if (isCommonsPreview || !state.roomsHasMore || !state.roomsNextCursor) return false;
+      const generation = sessionGeneration;
+      const followedHandles = new Set(
+        state.profiles.filter((p) => p.isFollowedByMe).map((p) => p.handle),
+      );
+      try {
+        const page = await fetchRemoteRoomsPage({
+          limit: 100,
+          cursor: state.roomsNextCursor,
+          followedHandles,
+        });
+        if (!page || generation !== sessionGeneration) return false;
+        get().mergeRemoteDiscovery([], page.profiles);
+        set({
+          roomsNextCursor: page.nextCursor,
+          roomsHasMore: page.hasMore,
+          ...(page.totalCount !== null ? { roomsTotalCount: page.totalCount } : {}),
+        });
+        return page.profiles.length > 0;
+      } catch {
+        return false;
       }
     },
 

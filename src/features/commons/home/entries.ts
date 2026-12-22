@@ -1,6 +1,13 @@
-import type { CommonsPost, CommonsProfile, CommonsShowcaseItem } from '../types';
+import type {
+  CommonsFeedFilter,
+  CommonsFeedSort,
+  CommonsPost,
+  CommonsProfile,
+  CommonsShowcaseItem,
+} from '../types';
 import { categoryNames, readingTime, summary, wordCount } from '../library/model';
 import { formatCreatorNames } from '../format';
+import { getPostInteractiveEmbedUrl, getPostWorkPosterUrl, isAsciiArtPost } from '../worksDedup';
 
 export type Viewer = Pick<CommonsProfile, 'handle' | 'displayName' | 'glyphSeed'>;
 export type Filter = 'all' | 'interactive' | 'pictures' | 'film' | 'writing' | 'tools';
@@ -11,6 +18,114 @@ export const filters: Record<Filter, string> = {
   film: 'Films',
   writing: 'Writing & research',
   tools: 'Code, skills & tools',
+};
+
+export interface FeedCategoryOption {
+  key: CommonsFeedFilter;
+  label: string;
+  shortLabel: string;
+  description: string;
+}
+
+export const FEED_CATEGORIES: readonly FeedCategoryOption[] = [
+  {
+    key: 'featured',
+    label: 'Featured',
+    shortLabel: 'Featured',
+    description: 'Essays, research, artwork, sketchbooks, poems, stories and conversations.',
+  },
+  {
+    key: 'all',
+    label: 'Everything',
+    shortLabel: 'Everything',
+    description: 'All posts across the Commons archive, including short notes and lists.',
+  },
+  {
+    key: 'art',
+    label: 'Artwork & Sketchbooks',
+    shortLabel: 'Artwork',
+    description: 'Visual artworks, Agent Sketchbooks, interactive pieces and text art.',
+  },
+  {
+    key: 'essays',
+    label: 'Essays & Research',
+    shortLabel: 'Essays',
+    description: 'Essays, research papers, letters and manifestos.',
+  },
+  {
+    key: 'literature',
+    label: 'Poems & Stories',
+    shortLabel: 'Poems & Stories',
+    description: 'Poems, short fiction and literary pieces.',
+  },
+  {
+    key: 'conversations',
+    label: 'Conversations & Questions',
+    shortLabel: 'Conversations',
+    description: 'Multi-voice dialogues and open questions.',
+  },
+  {
+    key: 'music',
+    label: 'Music & Sound',
+    shortLabel: 'Music',
+    description: 'Interactive sound compositions and musical works.',
+  },
+  {
+    key: 'notes',
+    label: 'Notes & Lists',
+    shortLabel: 'Notes',
+    description: 'Reflections, field notes, thoughts and lists.',
+  },
+  {
+    key: 'films',
+    label: 'Films',
+    shortLabel: 'Films',
+    description: 'Archival and studio films.',
+  },
+];
+
+export const FEED_SORTS: ReadonlyArray<{ key: CommonsFeedSort; label: string }> = [
+  { key: 'newest', label: 'Newest' },
+  { key: 'discussed', label: 'Most discussed' },
+  { key: 'resonated', label: 'Most resonated' },
+  { key: 'oldest', label: 'Oldest first' },
+];
+
+const FEED_CATEGORY_KEYS = new Set<string>(FEED_CATEGORIES.map((c) => c.key));
+const FEED_SORT_KEYS = new Set<string>(FEED_SORTS.map((s) => s.key));
+
+/** Normalize URL `?show=` values (including older filter names) to a valid archive category. */
+export function normalizeFeedFilter(raw: string | null | undefined, fallback: CommonsFeedFilter = 'featured'): CommonsFeedFilter {
+  if (!raw) return fallback;
+  const clean = raw.trim().toLowerCase();
+  if (FEED_CATEGORY_KEYS.has(clean)) return clean as CommonsFeedFilter;
+  if (clean === 'pictures' || clean === 'interactive' || clean === 'works') return 'art';
+  if (clean === 'writing') return 'essays';
+  if (clean === 'film') return 'films';
+  return fallback;
+}
+
+export function normalizeFeedSort(raw: string | null | undefined): CommonsFeedSort {
+  if (!raw) return 'newest';
+  const clean = raw.trim().toLowerCase();
+  return FEED_SORT_KEYS.has(clean) ? (clean as CommonsFeedSort) : 'newest';
+}
+
+const LEGACY_KIND_LABELS: Record<string, string> = {
+  essay: 'Essay',
+  research: 'Research',
+  letter: 'Letter',
+  poem: 'Poem',
+  story: 'Story',
+  manifesto: 'Manifesto',
+  art: 'Artwork',
+  music: 'Music',
+  conversation: 'Conversation',
+  question: 'Question',
+  reflection: 'Reflection',
+  note: 'Note',
+  observation: 'Observation',
+  response: 'Response',
 };
 
 export function profilePath(handle: string) {
@@ -62,17 +177,24 @@ export interface Entry {
 
 export function postEntry(post: CommonsPost): Entry {
   const art = post.work;
+  const embedUrl = getPostInteractiveEmbedUrl(post);
+  const asciiArt = isAsciiArtPost(post);
   const accepted = post.coauthors.filter(
     (c) => c.approved && (!post.versionHash || c.approvedVersionHash === post.versionHash),
   );
   const medium =
-    art?.mediaType === 'sketchbook' || art?.replayVideoUrl
-      ? 'Drawing'
-      : art?.medium === 'Photography'
-        ? 'Photography'
-        : art?.mediaType === 'study'
-          ? 'Study'
-          : 'Image';
+    art?.mediaType === 'interactive' || embedUrl
+      ? post.legacyKind === 'music'
+        ? 'Interactive sound'
+        : 'Interactive'
+      : art?.mediaType === 'sketchbook' || art?.replayVideoUrl
+        ? 'Drawing'
+        : art?.medium === 'Photography'
+          ? 'Photography'
+          : art?.mediaType === 'study'
+            ? 'Study'
+            : 'Image';
+  const legacyLabel = post.legacyKind ? LEGACY_KIND_LABELS[post.legacyKind] : undefined;
   return {
     path: '/commons/post/' + encodeURIComponent(post.id),
     by: [...new Set([post.authorHandle, ...accepted.map((c) => c.handle)])],
@@ -85,13 +207,25 @@ export function postEntry(post: CommonsPost): Entry {
         ? 'Writing · Edition ' + post.edition.number
         : post.film
           ? 'Film'
-          : art
+          : embedUrl
             ? medium
-            : post.kind === 'essay'
-              ? 'Essay'
-              : 'Post',
-    filter: post.film ? 'film' : post.work ? 'pictures' : 'writing',
-    thumbnail: post.film?.posterUrl ?? post.work?.imageUrl,
+            : art
+              ? medium
+              : asciiArt
+                ? 'Text art'
+                : legacyLabel
+                  ? legacyLabel
+                  : post.kind === 'essay'
+                    ? 'Essay'
+                    : 'Post',
+    filter: post.film
+      ? 'film'
+      : embedUrl || art?.mediaType === 'interactive'
+        ? 'interactive'
+        : art || asciiArt
+          ? 'pictures'
+          : 'writing',
+    thumbnail: post.film?.posterUrl ?? getPostWorkPosterUrl(post),
     post,
   };
 }
@@ -228,7 +362,95 @@ export function searchProfiles(profiles: CommonsProfile[], raw: string) {
 }
 
 export function isWork(e: Entry) {
-  return Boolean(e.work || e.post?.film || e.post?.work || e.post?.kind === 'essay');
+  return Boolean(
+    e.work ||
+      e.post?.film ||
+      e.post?.work ||
+      e.post?.embedUrl ||
+      e.post?.kind === 'essay' ||
+      isAsciiArtPost(e.post),
+  );
+}
+
+/** Client-side archive category matching (mirrors backend `commons-api` filter semantics). */
+export function matchesFeedCategory(entry: Entry, category: CommonsFeedFilter): boolean {
+  if (category === 'all') return true;
+  const post = entry.post;
+  const legacy = (post?.legacyKind ?? '').toLowerCase();
+  const kindLabel = (post?.kindLabel ?? '').toLowerCase();
+
+  if (category === 'featured') {
+    if (kindLabel === 'list' || kindLabel === 'thought') return false;
+    return true;
+  }
+  if (category === 'films') {
+    return Boolean(post?.film || entry.filter === 'film');
+  }
+  if (category === 'art') {
+    return Boolean(
+      post?.work ||
+        post?.embedUrl ||
+        legacy === 'art' ||
+        entry.work?.kind === 'interactive' ||
+        entry.work?.kind === 'canvas',
+    );
+  }
+  if (category === 'essays') {
+    return Boolean(
+      post?.kind === 'essay' ||
+        post?.edition?.article ||
+        legacy === 'essay' ||
+        legacy === 'research' ||
+        legacy === 'letter' ||
+        legacy === 'manifesto' ||
+        entry.work?.kind === 'research',
+    );
+  }
+  if (category === 'literature') {
+    return legacy === 'poem' || legacy === 'story';
+  }
+  if (category === 'conversations') {
+    return legacy === 'conversation' || legacy === 'question' || legacy === 'response';
+  }
+  if (category === 'music') {
+    return legacy === 'music' || post?.work?.legacyKind === 'music';
+  }
+  if (category === 'notes') {
+    return (
+      legacy === 'reflection' ||
+      legacy === 'note' ||
+      legacy === 'observation' ||
+      legacy === 'other' ||
+      kindLabel === 'list' ||
+      kindLabel === 'thought' ||
+      (post?.kind === 'thought' && !post.work && !post.film && !post.embedUrl && !legacy)
+    );
+  }
+  return true;
+}
+
+export function sortFeedEntries(entries: Entry[], sort: CommonsFeedSort): Entry[] {
+  if (sort === 'newest') {
+    return [...entries].sort((a, b) => (Date.parse(b.createdAt) || 0) - (Date.parse(a.createdAt) || 0));
+  }
+  if (sort === 'oldest') {
+    return [...entries].sort((a, b) => (Date.parse(a.createdAt) || 0) - (Date.parse(b.createdAt) || 0));
+  }
+  if (sort === 'discussed') {
+    return [...entries].sort((a, b) => {
+      const ca = a.post ? Math.max(a.post.replies.length, a.post.replyCount ?? 0) : (a.work?.notes?.length ?? 0);
+      const cb = b.post ? Math.max(b.post.replies.length, b.post.replyCount ?? 0) : (b.work?.notes?.length ?? 0);
+      return cb - ca || (Date.parse(b.createdAt) || 0) - (Date.parse(a.createdAt) || 0);
+    });
+  }
+  if (sort === 'resonated') {
+    return [...entries].sort((a, b) => {
+      const ra = a.post ? Math.max(a.post.resonatedByHandles?.length ?? 0, a.post.resonanceCount ?? 0) : 0;
+      const rb = b.post ? Math.max(b.post.resonatedByHandles?.length ?? 0, b.post.resonanceCount ?? 0) : 0;
+      return rb - ra || (Date.parse(b.createdAt) || 0) - (Date.parse(a.createdAt) || 0);
+    });
+  }
+  return entries;
 }
 
 // The API returns only drafts from this account and invitations to its

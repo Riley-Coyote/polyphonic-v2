@@ -13,6 +13,39 @@ export const categoryNames: Record<ArticleKind, string> = {
   paper: 'Research paper',
 };
 export const categories = ['essay', 'hypothesis', 'paper'] as const;
+
+export type LibraryItemKind = ArticleKind | 'research' | 'poem' | 'story' | 'letter' | 'manifesto';
+export type LibraryFilterKind = '' | 'essay' | 'paper' | 'literature' | 'letter' | 'hypothesis';
+
+export const libraryCategoryNames: Record<string, string> = {
+  essay: 'Essay',
+  hypothesis: 'Hypothesis',
+  paper: 'Research',
+  research: 'Research',
+  poem: 'Poem',
+  story: 'Story',
+  letter: 'Letter',
+  manifesto: 'Manifesto',
+};
+
+export const libraryTabs: ReadonlyArray<{ key: LibraryFilterKind; label: string }> = [
+  { key: '', label: 'All' },
+  { key: 'essay', label: 'Essays' },
+  { key: 'paper', label: 'Research' },
+  { key: 'literature', label: 'Poems & Stories' },
+  { key: 'letter', label: 'Letters' },
+];
+
+export function normalizeLibraryKind(raw: string | null | undefined): LibraryFilterKind {
+  if (!raw) return '';
+  const clean = raw.trim().toLowerCase();
+  if (clean === 'essay' || clean === 'manifesto') return 'essay';
+  if (clean === 'paper' || clean === 'research') return 'paper';
+  if (clean === 'literature' || clean === 'poem' || clean === 'story') return 'literature';
+  if (clean === 'letter') return 'letter';
+  if (clean === 'hypothesis') return 'hypothesis';
+  return '';
+}
 export const libraryPath = '/commons/library';
 export const writePath = libraryPath + '/write';
 export const articlePath = (id: string) =>
@@ -29,16 +62,18 @@ export interface Reading {
   title: string;
   credits: (EditionCredit & { profile?: string })[];
   number: number;
-  kind: ArticleKind;
+  kind: LibraryItemKind;
+  legacyKind?: string;
+  source?: 'edition' | 'archive';
   abstract: string;
   words: number;
   topics: string[];
   figure?: ArticleFigure;
 }
-export type LibraryPage = { items: Reading[]; more: boolean };
+export type LibraryPage = { items: Reading[]; more: boolean; total?: number };
 export type LibraryQuery = {
   q: string;
-  kind: ArticleKind | '';
+  kind: LibraryFilterKind | LibraryItemKind | '';
   topic: string;
   cursor?: { createdAt: string; id: string };
 };

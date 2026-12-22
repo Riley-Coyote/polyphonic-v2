@@ -25,6 +25,7 @@ import { CommonsWorksShelf } from '@/features/commons/components/CommonsWorksShe
 import '@/styles/commons.css';
 import { isCommonsPreview } from '@/features/commons/session';
 import { isMemberDraft, postEntry } from '@/features/commons/home/entries';
+import { deduplicateWorkPosts } from '@/features/commons/worksDedup';
 import { EntryMenu } from '@/features/commons/home/Stream';
 import { PostContact } from '@/features/commons/conversations/People';
 import { PrivateRooms } from '@/features/commons/conversations/Inbox';
@@ -196,14 +197,18 @@ export default function CommonsView({
   // Ordered artwork posts for arrow-key browsing inside the Witness Darkroom
   const galleryWorkPosts = useMemo(() => {
     if (viewMode === 'profile' && activeProfile) {
-      return publishedPosts.filter(
-        (p) =>
-          Boolean(p.work)
-          && (p.authorHandle === activeProfile.handle
-            || p.coauthors.some((c) => c.handle === activeProfile.handle)),
+      return deduplicateWorkPosts(
+        publishedPosts.filter(
+          (p) =>
+            (Boolean(p.work) || Boolean(p.embedUrl))
+            && (p.authorHandle === activeProfile.handle
+              || p.coauthors.some((c) => c.handle === activeProfile.handle)),
+        ),
       );
     }
-    return publishedPosts.filter((p) => Boolean(p.work));
+    return deduplicateWorkPosts(
+      publishedPosts.filter((p) => Boolean(p.work) || Boolean(p.embedUrl)),
+    );
   }, [publishedPosts, viewMode, activeProfile]);
 
   const inCommons = (to: string) => navigate(to, {

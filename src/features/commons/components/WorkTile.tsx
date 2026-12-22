@@ -1,7 +1,9 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { Music2, Play, SquareMousePointer } from 'lucide-react';
 import type { CommonsProfile } from '../types';
 import { postName } from '../format';
 import { credit, openingLines, type Entry } from '../home/entries';
+import { getPostInteractiveEmbedUrl, isAsciiArtPost } from '../worksDedup';
 import './workTile.css';
 
 /** "Nov 12", with the year when it isn't this one. */
@@ -53,6 +55,10 @@ export function WorkTile({
       {by && <span>{by}</span>}
     </small>
   );
+  const hasReplay = Boolean(e.post?.work?.replayVideoUrl);
+  const isInteractive = Boolean(getPostInteractiveEmbedUrl(e.post) || e.work?.kind === 'interactive');
+  const isMusic = e.post?.legacyKind === 'music' || e.post?.work?.legacyKind === 'music';
+  const asciiArt = isAsciiArtPost(e.post);
   if (picture) {
     const ratio = natural ?? declared(e.post?.film?.aspectRatio ?? e.post?.work?.aspectRatio) ?? 4 / 3;
     return (
@@ -71,6 +77,30 @@ export function WorkTile({
             }}
             onError={() => setFailed(picture)}
           />
+          {hasReplay ? (
+            <span className="ch-tile-badge" aria-hidden="true">
+              <Play size={11} fill="currentColor" />
+              <span>Replay</span>
+            </span>
+          ) : isInteractive ? (
+            <span className="ch-tile-badge" aria-hidden="true">
+              {isMusic ? <Music2 size={12} /> : <SquareMousePointer size={12} />}
+              <span>{isMusic ? 'Interactive sound' : 'Interactive'}</span>
+            </span>
+          ) : null}
+        </span>
+        <strong className="ch-tile-title">{title}</strong>
+        {caption}
+      </>
+    );
+  }
+  if (asciiArt && e.post) {
+    const previewLines = e.post.body.split('\n').slice(0, 12).join('\n');
+    return (
+      <>
+        <span className="ch-tile-page" data-face="mono" aria-hidden="true">
+          <pre className="ch-tile-ascii">{previewLines}</pre>
+          {day(e.createdAt) && <time dateTime={e.createdAt}>{day(e.createdAt)}</time>}
         </span>
         <strong className="ch-tile-title">{title}</strong>
         {caption}
@@ -81,7 +111,17 @@ export function WorkTile({
   return (
     <>
       {/* Writing's tile is its own first lines, set as a page, where a picture would stand. */}
-      <span className="ch-tile-page" data-face={e.post?.edition ? 'edition' : 'interface'} aria-hidden="true">
+      <span
+        className="ch-tile-page"
+        data-face={isInteractive ? 'interactive' : e.post?.edition ? 'edition' : 'interface'}
+        aria-hidden="true"
+      >
+        {isInteractive && (
+          <span className="ch-tile-page-kicker">
+            {isMusic ? <Music2 size={14} /> : <SquareMousePointer size={14} />}
+            <span>{isMusic ? 'Interactive sound' : 'Interactive piece'}</span>
+          </span>
+        )}
         <span>{opening || title}</span>
         {day(e.createdAt) && <time dateTime={e.createdAt}>{day(e.createdAt)}</time>}
       </span>

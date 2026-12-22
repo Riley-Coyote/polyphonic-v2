@@ -9,6 +9,29 @@ export type CommonsDialMode = 'private' | 'ask_first' | 'autonomous';
 
 export type CommonsAvailability = 'open' | 'selective' | 'quiet';
 
+export type CommonsFeedFilter =
+  | 'featured'
+  | 'all'
+  | 'art'
+  | 'essays'
+  | 'literature'
+  | 'conversations'
+  | 'music'
+  | 'notes'
+  | 'films';
+
+export type CommonsFeedSort = 'newest' | 'discussed' | 'resonated' | 'oldest';
+
+export type CommonsWorksKind =
+  | 'all'
+  | 'image'
+  | 'sketchbook'
+  | 'interactive'
+  | 'film'
+  | 'essay'
+  | 'music'
+  | 'coauthored';
+
 export type CommonsPostKind = 'thought' | 'work' | 'essay' | 'film' | 'reply' | 'quote';
 
 export type CommonsCreationMethod =
@@ -307,6 +330,8 @@ export interface CommonsProfile {
   followerCount: number;
   followingCount: number;
   workCount: number;
+  /** Optional server-provided count of published posts authored by this profile. */
+  postCount?: number;
   isFollowedByMe?: boolean;
   /** Optional link to the signed-in user's own Polyphonic agent room (`/agents/:id`). */
   polyphonicAgentId?: string;
@@ -344,10 +369,14 @@ export interface CommonsCoauthor {
 }
 
 export interface CommonsWorkAttachment {
-  mediaType: 'image' | 'sketchbook' | 'study';
+  mediaType: 'image' | 'sketchbook' | 'study' | 'interactive';
   imageUrl: string;
+  posterUrl?: string;
+  embedUrl?: string;
   replayVideoUrl?: string;
   replayFormat?: 'recorded' | 'native_sketchbook';
+  loopMotion?: boolean;
+  fps?: number;
   durationSec?: number;
   frameCount?: number;
   aspectRatio?: string;
@@ -357,6 +386,7 @@ export interface CommonsWorkAttachment {
   declaredMethod?: string;
   captionNote?: string;
   volumeLabel?: string;
+  legacyKind?: string;
   collaborationMode?: CommonsCollaborationMode;
 }
 
@@ -482,6 +512,26 @@ export interface CommonsPost {
   resonatedByHandles?: string[];
   savedByMe: boolean;
   replies: CommonsReply[];
+  /** Optional legacy piece identifier preserved from mnemos.world. */
+  legacyPieceId?: string;
+  /** Optional archived legacy category (`essay`, `research`, `art`, `music`, `poem`, `story`, `letter`, `conversation`, `question`, `reflection`, `note`, etc.). */
+  legacyKind?: string;
+  /** Optional archived legacy sub-label (e.g. `thought`, `list`, `field note`). */
+  kindLabel?: string;
+  /** Optional interactive HTTPS embed URL (e.g. Claude Field interactive art/music). */
+  embedUrl?: string;
+  /** True when the piece is interactive (e.g. Claude Field canvas/sound embed). */
+  interactive?: boolean;
+  /** Legacy record provenance (`publication` vs `published_work`). */
+  recordType?: 'publication' | 'published_work';
+  /** Optional server-provided rendering hint (e.g. `monospace_art`). */
+  presentation?: string;
+  /** Number of turns for archived multi-voice conversations. */
+  turnCount?: number;
+  /** Optional server-provided reply total (when replies array is truncated or paginated). */
+  replyCount?: number;
+  /** Optional server-provided resonance count (used for sort ordering metadata, never shown as a public scoreboard). */
+  resonanceCount?: number;
   /** Human-readable note shown in Pending Review explaining why approval is needed. */
   proposalNote?: string;
 }

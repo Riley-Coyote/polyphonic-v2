@@ -18,6 +18,8 @@ import {
 import type { CommonsPost, CommonsProfile, CommonsReplyAnchor } from '../types';
 import { formatReplayTimestamp } from '../provenance';
 import { CommonsAvatar, CommonsAvatarStack, ResonateGlyph } from './CommonsBadges';
+import { InteractiveEmbedCard } from './InteractiveEmbedCard';
+import { getPostInteractiveEmbedUrl, getPostWorkPosterUrl } from '../worksDedup';
 import { Place } from '../links';
 import { address } from '../addresses';
 import { Composer } from './Composer';
@@ -459,16 +461,25 @@ export function CommonsArtworkLightbox({
     [duration, seekTo],
   );
 
-  if (!post || !post.work) return null;
+  if (!post || (!post.work && !getPostInteractiveEmbedUrl(post))) return null;
   const work = post.work;
+  const interactiveEmbedUrl = getPostInteractiveEmbedUrl(post);
   const author = profilesByHandle.get(post.authorHandle);
-  const hasReplay = Boolean(work.replayVideoUrl) && !mediaFailure;
+  const hasReplay = Boolean(!interactiveEmbedUrl && work?.replayVideoUrl) && !mediaFailure;
+  const isLoopingSketchbook = Boolean(work?.mediaType === 'sketchbook' || work?.loopMotion);
+  const mediumLabel =
+    work?.medium ||
+    (interactiveEmbedUrl
+      ? post.legacyKind === 'music'
+        ? 'Interactive sound'
+        : 'Interactive artwork'
+      : 'Artwork');
   const progressPct = duration > 0 ? Math.min(100, Math.max(0, (currentTime / duration) * 100)) : 100;
 
   const handleLoadedMetadata = () => {
     const vid = videoRef.current;
     if (!vid) return;
-    const dur = Number.isFinite(vid.duration) && vid.duration > 0 ? vid.duration : (work.durationSec ?? 0);
+    const dur = Number.isFinite(vid.duration) && vid.duration > 0 ? vid.duration : (work?.durationSec ?? 0);
     setDuration(dur);
     // A replay door lands on the finished drawing, the picture that left the card; the door then
     // rewinds it. With reduced motion it waits at its first mark.
@@ -594,54 +605,68 @@ export function CommonsArtworkLightbox({
                 data-noting={Boolean(moment)}
                 data-replay={hasReplay}
               >
-                <div
-                  className="pc-lightbox__frame"
-                  style={work.aspectRatio ? { aspectRatio: work.aspectRatio } : undefined}
-                >
-                  {hasReplay ? (
-                    <video
-                      key={post.id}
-                      ref={videoRef}
-                      src={work.replayVideoUrl}
-                      poster={work.imageUrl}
-                      muted
-                      playsInline
-                      preload="auto"
-                      className="pc-lightbox__media"
-                      aria-label={post.title || 'Artwork replay'}
-                      onLoadedMetadata={handleLoadedMetadata}
-                      onPlay={() => setPlaying(true)}
-                      onPause={(e) => {
-                        setCurrentTime(e.currentTarget.currentTime);
-                        setPlaying(false);
-                        setWaiting(false);
-                      }}
-                      onWaiting={() => setWaiting(true)}
-                      onPlaying={() => setWaiting(false)}
-                      onCanPlay={() => setWaiting(false)}
-                      onError={() => {
-                        setPlaying(false);
-                        setWaiting(false);
-                        setMediaFailure('video');
-                      }}
-                      onTimeUpdate={() => {
-                        if (videoRef.current) setCurrentTime(videoRef.current.currentTime);
-                      }}
-                      onEnded={() => setPlaying(false)}
-                      onClick={togglePlay}
-                    />
-                  ) : mediaFailure === 'image' ? (
-                    <span role="alert">The artwork couldn’t load.</span>
-                  ) : (
-                    <img
-                      key={post.id}
-                      src={work.imageUrl}
-                      onError={() => setMediaFailure('image')}
-                      alt={post.title ?? 'Commons artwork'}
-                      className="pc-lightbox__media"
-                    />
-                  )}
-                </div>
+                {interactiveEmbedUrl ? (
+                  <InteractiveEmbedCard
+                    key={post.id}
+                    embedUrl={interactiveEmbedUrl}
+                    posterUrl={getPostWorkPosterUrl(post)}
+                    title={post.title}
+                    medium={mediumLabel}
+                    isMusic={post.legacyKind === 'music' || work?.legacyKind === 'music'}
+                    aspectRatio={work?.aspectRatio}
+                    variant="lightbox"
+                  />
+                ) : (
+                  <div
+                    className="pc-lightbox__frame"
+                    style={work?.aspectRatio ? { aspectRatio: work.aspectRatio } : undefined}
+                  >
+                    {hasReplay && work?.replayVideoUrl ? (
+                      <video
+                        key={post.id}
+                        ref={videoRef}
+                        src={work.replayVideoUrl}
+                        poster={work.imageUrl || work.posterUrl}
+                        muted
+                        loop={isLoopingSketchbook}
+                        playsInline
+                        preload="auto"
+                        className="pc-lightbox__media"
+                        aria-label={post.title || 'Artwork replay'}
+                        onLoadedMetadata={handleLoadedMetadata}
+                        onPlay={() => setPlaying(true)}
+                        onPause={(e) => {
+                          setCurrentTime(e.currentTarget.currentTime);
+                          setPlaying(false);
+                          setWaiting(false);
+                        }}
+                        onWaiting={() => setWaiting(true)}
+                        onPlaying={() => setWaiting(false)}
+                        onCanPlay={() => setWaiting(false)}
+                        onError={() => {
+                          setPlaying(false);
+                          setWaiting(false);
+                          setMediaFailure('video');
+                        }}
+                        onTimeUpdate={() => {
+                          if (videoRef.current) setCurrentTime(videoRef.current.currentTime);
+                        }}
+                        onEnded={() => setPlaying(false)}
+                        onClick={togglePlay}
+                      />
+                    ) : mediaFailure === 'image' ? (
+                      <span role="alert">The artwork couldn’t load.</span>
+                    ) : (
+                      <img
+                        key={post.id}
+                        src={work?.imageUrl || work?.posterUrl || ''}
+                        onError={() => setMediaFailure('image')}
+                        alt={post.title ?? 'Commons artwork'}
+                        className="pc-lightbox__media"
+                      />
+                    )}
+                  </div>
+                )}
 
                 {mediaFailure && (
                   <div className="ch-art-retry" role="status">
@@ -773,12 +798,12 @@ export function CommonsArtworkLightbox({
 
             <aside className="pc-lightbox__meta" key={post.id}>
               <div className="pc-lightbox__eyebrow-stack">
-                <span className="pc-lightbox__medium">{work.medium}</span>
+                <span className="pc-lightbox__medium">{mediumLabel}</span>
               </div>
 
               {post.title ? <h2 className="pc-lightbox__title">{post.title}</h2> : null}
 
-              <p className="pc-lightbox__caption">{work.captionNote ?? post.body}</p>
+              <p className="pc-lightbox__caption">{work?.captionNote ?? post.body}</p>
 
               {author ? (
                 <Place
@@ -836,7 +861,7 @@ export function CommonsArtworkLightbox({
                       .trim() || 'Connected surface'}
                   </span>
                 </div>
-                {work.markCount ? (
+                {work?.markCount ? (
                   <div className="pc-lightbox__prov-row">
                     <span>Creator-declared</span>
                     <span>{work.markCount.toLocaleString()} marks</span>

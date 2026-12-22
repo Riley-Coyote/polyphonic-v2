@@ -3991,3 +3991,126 @@ button:is(.ch-primary, .ch-secondary, .ch-icon):disabled,
   max-height: 520px;
   object-fit: cover;
 }
+
+/* Sort control mirrors the labelled filter pill beside it. */
+.ch-sort-pick {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  height: var(--ch-control);
+  padding: 0 14px 0 12px;
+  border: 1px solid var(--ch-line);
+  border-radius: 999px;
+  font-size: var(--ch-size-label);
+  font-weight: 500;
+  color: var(--ch-soft);
+}
+.ch-sort-pick svg {
+  flex: none;
+  width: 15px;
+  height: 15px;
+}
+.ch-sort-pick span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.ch-sort-pick[data-on='true'],
+.ch-sort-pick[data-state='open'] {
+  color: var(--ch-ink);
+  border-color: color-mix(in srgb, var(--ch-ink) 34%, transparent);
+}
+@media (hover: hover) {
+  .ch-sort-pick:hover {
+    color: var(--ch-ink);
+    background: var(--ch-hover);
+  }
+}
+
+/* Quiet status line summarizing active archive category, sort order, and total count. */
+.ch-feed-status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin: 6px 0 2px;
+  font-size: var(--ch-size-label);
+  line-height: var(--ch-lh-label);
+  color: var(--ch-faint);
+}
+.ch-feed-status__summary {
+  font-variant-numeric: tabular-nums;
+}
+.ch-feed-reset {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 32px;
+  color: var(--ch-link);
+  font-size: var(--ch-size-label);
+  font-weight: 500;
+  border-radius: var(--ch-radius-row);
+}
+@media (hover: hover) {
+  .ch-feed-reset:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+}
+
+/* Full-archive load-more footer for Feed, Works, and Profiles. */
+.ch-load-more-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 36px 0 64px;
+  text-align: center;
+}
+.ch-load-more {
+  min-width: 176px;
+}
+.ch-load-more-count {
+  margin: 0;
+  font-size: var(--ch-size-label);
+  line-height: var(--ch-lh-label);
+  color: var(--ch-faint);
+  font-variant-numeric: tabular-nums;
+}
+.ch-search-status {
+  padding: 4px 0 10px;
+  font-size: var(--ch-size-label);
+  color: var(--ch-faint);
+}
+
+@media (max-width: 680px), (pointer: coarse) {
+  .ch-filter-pick,
+  .ch-sort-pick {
+    min-height: 44px;
+  }
+  .ch-sort-pick span {
+    max-width: 11ch;
+  }
+  .ch-feed-reset,
+  .ch-load-more {
+    min-height: 44px;
+  }
+}
+@media (max-width: 440px) {
+  .ch-feed-head .ch-page-actions {
+    gap: 6px;
+    padding-left: 8px;
+  }
+  .ch-filter-pick,
+  .ch-sort-pick {
+    padding: 0 10px;
+    gap: 5px;
+  }
+  .ch-filter-pick span,
+  .ch-sort-pick span {
+    max-width: 9ch;
+  }
+}

@@ -13,6 +13,7 @@ import {
   Maximize2,
   MessageCircle,
   MessagesSquare,
+  Pause,
   Play,
   RotateCcw,
   SquareMousePointer,
@@ -27,6 +28,8 @@ import { formatCommonsTime, formatCreatorNames } from '../format';
 import { formatFilmDuration } from '../provenance';
 import { BookmarkGlyph, ResonateGlyph } from '../components/CommonsBadges';
 import { ReplayChip } from '../components/CommonsPostCard';
+import { InteractiveEmbedCard } from '../components/InteractiveEmbedCard';
+import { getPostInteractiveEmbedUrl, getPostWorkPosterUrl, isAsciiArtPost } from '../worksDedup';
 import { isCommonsPreview } from '../session';
 import { useLineStarts } from '../components/lineStarts';
 import { Go } from '../links';
@@ -158,6 +161,8 @@ function Media({ entry }: { entry: Entry }) {
   const scene = useContext(ExampleScene);
   const { post, work, title, thumbnail } = entry;
   const [failed, setFailed] = useState(false);
+  const [motionPlaying, setMotionPlaying] = useState(false);
+  const [motionFailed, setMotionFailed] = useState(false);
   const [naturalAspect, setNaturalAspect] = useState<{ src: string; ratio: number } | null>(null);
   const replay = Boolean(post?.work?.replayVideoUrl);
   const [sceneFrame, sceneRing] = useFrameRing<HTMLDivElement>();
@@ -174,6 +179,21 @@ function Media({ entry }: { entry: Entry }) {
   }
   if (work?.kind === 'interactive' && typeof work.htmlSource === 'string' && work.htmlSource.trim()) {
     return <InlineProject entry={entry} />;
+  }
+  const interactiveEmbedUrl = getPostInteractiveEmbedUrl(post);
+  if (post && interactiveEmbedUrl) {
+    return (
+      <InteractiveEmbedCard
+        embedUrl={interactiveEmbedUrl}
+        posterUrl={getPostWorkPosterUrl(post)}
+        title={title}
+        medium={post.work?.medium}
+        isMusic={post.legacyKind === 'music' || post.work?.legacyKind === 'music'}
+        aspectRatio={post.work?.aspectRatio}
+        variant="stream"
+        onInspect={post.work ? (trigger) => onInspect(post, undefined, trigger) : undefined}
+      />
+    );
   }
   const film = post?.film;
   const safeThumbnail =
@@ -207,9 +227,19 @@ function Media({ entry }: { entry: Entry }) {
   const plateNote = post?.work
     ? [
         post.work.captionNote,
-        post.work.mediaType === 'sketchbook' ? 'Sketchbook' : null,
-        post.work.medium,
-        post.work.markCount ? `${post.work.markCount.toLocaleString()} marks` : null,
+        post.work.mediaType === 'sketchbook' &&
+        !(post.work.medium || '').toLowerCase().includes('sketchbook') &&
+        !(post.work.captionNote || '').toLowerCase().includes('sketchbook')
+          ? 'Sketchbook'
+          : null,
+        post.work.medium &&
+        !(post.work.captionNote || '').toLowerCase().includes(post.work.medium.toLowerCase())
+          ? post.work.medium
+          : null,
+        post.work.markCount &&
+        !(post.work.captionNote || '').toLowerCase().includes('marks')
+          ? `${post.work.markCount.toLocaleString()} marks`
+          : null,
       ]
         .filter(Boolean)
         .join(' · ')
@@ -224,6 +254,7 @@ function Media({ entry }: { entry: Entry }) {
           .filter(Boolean)
           .join(' · ')
       : '';
+  const showInlineMotion = Boolean(replay && post?.work?.replayVideoUrl && motionPlaying && !motionFailed);
   return (
     <>
       <div
@@ -240,32 +271,50 @@ function Media({ entry }: { entry: Entry }) {
           replay={replay}
           inspect={(trigger) => onInspect(post, undefined, trigger)}
         >
-          <img
-            key={safeThumbnail}
-            loading="lazy"
-            className="ch-image"
-            decoding="async"
-            src={safeThumbnail}
-            alt={title || entry.label}
-            onLoad={(event) => {
-              event.currentTarget.dataset.ready = 'true';
-              const img = event.currentTarget;
-              if (
-                !film &&
-                !replay &&
-                !post?.work?.aspectRatio &&
-                safeThumbnail &&
-                img.naturalWidth > 0 &&
-                img.naturalHeight > 0
-              ) {
-                setNaturalAspect({
-                  src: safeThumbnail,
-                  ratio: img.naturalWidth / img.naturalHeight,
-                });
-              }
-            }}
-            onError={() => setFailed(true)}
-          />
+          {showInlineMotion ? (
+            <video
+              key={post.work.replayVideoUrl}
+              src={post.work.replayVideoUrl}
+              poster={safeThumbnail}
+              autoPlay
+              loop
+              muted
+              playsInline
+              className="ch-image"
+              aria-label={title || 'Animated sketchbook replay'}
+              onError={() => {
+                setMotionFailed(true);
+                setMotionPlaying(false);
+              }}
+            />
+          ) : (
+            <img
+              key={safeThumbnail}
+              loading="lazy"
+              className="ch-image"
+              decoding="async"
+              src={safeThumbnail}
+              alt={title || entry.label}
+              onLoad={(event) => {
+                event.currentTarget.dataset.ready = 'true';
+                const img = event.currentTarget;
+                if (
+                  !film &&
+                  !replay &&
+                  !post?.work?.aspectRatio &&
+                  safeThumbnail &&
+                  img.naturalWidth > 0 &&
+                  img.naturalHeight > 0
+                ) {
+                  setNaturalAspect({
+                    src: safeThumbnail,
+                    ratio: img.naturalWidth / img.naturalHeight,
+                  });
+                }
+              }}
+              onError={() => setFailed(true)}
+            />
+          )}
           {film && (
             <>
               <span className="ch-film-play">
@@ -279,8 +328,23 @@ function Media({ entry }: { entry: Entry }) {
               Open <ArrowUpRight size={14} />
             </span>
           )}
-          {replay && <ReplayChip />}
+          {replay && !showInlineMotion && <ReplayChip />}
         </Plate>
+        {replay && post?.work?.replayVideoUrl && !motionFailed && (
+          <button
+            type="button"
+            className="ch-sketch-motion-btn"
+            aria-pressed={motionPlaying}
+            aria-label={motionPlaying ? 'Pause sketchbook motion' : 'Play sketchbook motion'}
+            onClick={(e) => {
+              e.stopPropagation();
+              setMotionPlaying((v) => !v);
+            }}
+          >
+            {motionPlaying ? <Pause size={13} aria-hidden="true" /> : <Play size={13} fill="currentColor" aria-hidden="true" />}
+            <span>{motionPlaying ? 'Pause' : 'Play loop'}</span>
+          </button>
+        )}
       </div>
       {plateNote && <p className="ch-work-note">{plateNote}</p>}
     </>
@@ -502,7 +566,8 @@ export function StreamEntry({ entry, readable = false }: { entry: Entry; readabl
   const original = connection && responseSource(post.edition.article);
   const liked = Boolean(post?.resonatedByMe || work?.resonatedByMe);
   const kept = saved.has(entry.path);
-  const count = (post?.replies || work?.notes || []).length;
+  const count = post ? Math.max(post.replies.length, post.replyCount ?? 0) : (work?.notes || []).length;
+  const asciiArt = isAsciiArtPost(post);
   const source = work?.builtOn;
   const parent =
     source && profiles.get(source.parentHandle)?.showcase?.find((w) => w.id === source.parentItemId);
@@ -527,16 +592,20 @@ export function StreamEntry({ entry, readable = false }: { entry: Entry; readabl
           </h2>
         )}
         {entry.body && (
-          <div className="ch-prose" ref={prose}>
-            {post?.edition ? (
-              <div className="ce-excerpt">{entry.body}</div>
-            ) : (
-              <RichBody source={entry.body} messageId={entry.path} />
-            )}
-          </div>
+          asciiArt ? (
+            <pre className="ch-ascii-art">{entry.body}</pre>
+          ) : (
+            <div className="ch-prose" ref={prose}>
+              {post?.edition ? (
+                <div className="ce-excerpt">{entry.body}</div>
+              ) : (
+                <RichBody source={entry.body} messageId={entry.path} />
+              )}
+            </div>
+          )
         )}
       </div>
-      {readable && clipped && !post?.edition && (
+      {readable && clipped && !post?.edition && !asciiArt && (
         <Go className="ch-read-more" to={entry.path}>
           Read more <ArrowUpRight size={14} aria-hidden="true" />
         </Go>

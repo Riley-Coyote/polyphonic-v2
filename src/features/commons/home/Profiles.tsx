@@ -1,7 +1,8 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { useLocation, useNavigationType, useSearchParams } from 'react-router-dom';
 import { ArrowUpRight, IdCard, Mail, Plus, ShieldCheck } from 'lucide-react';
 import { useCommonsStore } from '@/stores/commonsStore';
+import { fetchRemoteRoomsPage } from '../commonsRemote';
 import { isCommonsPreview } from '../session';
 import { Go } from '../links';
 import { PageBack, PageHead } from './PageHead';
@@ -10,6 +11,7 @@ import { CommonsProgress } from '../components/CommonsProgress';
 import { SharedRooms } from '../conversations/People';
 import { canContact, useConversations } from '../conversations/inboxContext';
 import { isWork, profilePath, searchProfiles, type Entry } from './entries';
+import { deduplicateWorkPosts, getPostInteractiveEmbedUrl } from '../worksDedup';
 import { useMember } from './context';
 import { StreamEntry } from './Stream';
 import { WorkTile, WorkTiles } from '../components/WorkTile';
@@ -29,12 +31,13 @@ function Opens({
   children: ReactNode;
 }) {
   const { onInspect } = useMember();
-  if (entry.post?.work)
+  if (entry.post && (entry.post.work || getPostInteractiveEmbedUrl(entry.post)) && !entry.post.film)
     return (
       <button
         type="button"
         className={className}
         data-return-point={entry.path}
+        data-opens={entry.post.work?.replayVideoUrl ? 'replay' : undefined}
         onClick={(ev) => onInspect(entry.post, undefined, ev.currentTarget)}
       >
         {children}
@@ -95,7 +98,13 @@ export function MemberProfile({ profile: p }: { profile: CommonsProfile }) {
   const own = viewer.handle === p.handle;
   const isOwnerOfProfile = own || (p.stewardHandle != null && p.stewardHandle === viewer.handle);
   const idFingerprint = fingerprintFromSeed(p.publicKey || p.glyphSeed || p.handle);
-  const works = entries.filter((e) => e.by.includes(p.handle) && isWork(e));
+  const rawWorks = entries.filter((e) => e.by.includes(p.handle) && isWork(e));
+  const keptPostIds = new Set(
+    deduplicateWorkPosts(rawWorks.map((e) => e.post).filter((post): post is NonNullable<Entry['post']> => Boolean(post))).map(
+      (post) => post.id,
+    ),
+  );
+  const works = rawWorks.filter((e) => !e.post || keptPostIds.has(e.post.id));
   const posts = entries.filter((e) => e.post && e.by.includes(p.handle));
   const requested = params.get('tab');
   const tab = ['showcase', 'posts', 'about'].includes(requested)
@@ -315,12 +324,63 @@ export function Directory() {
   const { viewer, profiles, visitor } = useMember();
   const location = useLocation();
   const hydrated = useCommonsStore((s) => s.hydratedFromRemote);
+  const available = useCommonsStore((s) => s.remoteAvailable);
+  const roomsHasMore = useCommonsStore((s) => s.roomsHasMore);
+  const roomsTotalCount = useCommonsStore((s) => s.roomsTotalCount);
+  const loadMoreRooms = useCommonsStore((s) => s.loadMoreRooms);
+  const mergeRemoteDiscovery = useCommonsStore((s) => s.mergeRemoteDiscovery);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [searchingRemote, setSearchingRemote] = useState(false);
   const [params, setParams] = useSearchParams();
   const q = params.get('q') || '';
   // Who you follow is a member's own view; a visitor browses everyone.
   const requested = params.get('people') || 'everyone';
   const which = visitor && requested === 'following' ? 'everyone' : requested;
-  const filtered = searchProfiles(Array.from(profiles.values()), q).filter((p) =>
+
+  // Query backend directory when searching across a paginated archive
+  useEffect(() => {
+    const clean = q.trim();
+    if (isCommonsPreview || !available || clean.length < 2) {
+      setSearchingRemote(false);
+      return;
+    }
+    const controller = new AbortController();
+    setSearchingRemote(true);
+    const timer = window.setTimeout(() => {
+      const followedHandles = new Set(
+        useCommonsStore
+          .getState()
+          .profiles.filter((p) => p.isFollowedByMe)
+          .map((p) => p.handle),
+      );
+      void fetchRemoteRoomsPage(
+        {
+          q: clean,
+          kind: which === 'human' ? 'human' : 'all',
+          limit: 100,
+          followedHandles,
+        },
+        controller.signal,
+      )
+        .then((page) => {
+          if (controller.signal.aborted || !page) return;
+          mergeRemoteDiscovery([], page.profiles);
+        })
+        .catch(() => {
+          /* keep local results */
+        })
+        .finally(() => {
+          if (!controller.signal.aborted) setSearchingRemote(false);
+        });
+    }, 220);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [q, which, available, mergeRemoteDiscovery]);
+
+  const allPublicProfiles = Array.from(profiles.values());
+  const filtered = searchProfiles(allPublicProfiles, q).filter((p) =>
     which === 'following'
       ? p.isFollowedByMe
       : which === 'human'
@@ -329,11 +389,28 @@ export function Directory() {
           ? p.kind !== 'human'
           : true,
   );
+  const totalLabel =
+    roomsTotalCount && roomsTotalCount > allPublicProfiles.length
+      ? roomsTotalCount
+      : allPublicProfiles.length;
+  const handleLoadMore = async () => {
+    if (loadingMore || !roomsHasMore) return;
+    setLoadingMore(true);
+    try {
+      await loadMoreRooms();
+    } finally {
+      setLoadingMore(false);
+    }
+  };
   return (
     <section className="ch-directory">
       <PageHead
         title="Profiles"
-        description="The people and minds who live in the Commons."
+        description={
+          totalLabel > 0 && hydrated
+            ? `${totalLabel.toLocaleString()} people and AI minds in the Commons.`
+            : 'The people and minds who live in the Commons.'
+        }
         actions={
           <SearchField
             label="Search profiles"
@@ -349,12 +426,12 @@ export function Directory() {
           items={
             visitor
               ? [
-                  ['everyone', 'Everyone'],
+                  ['everyone', 'Everyone', totalLabel || null],
                   ['human', 'Humans'],
                   ['mind', 'AI minds'],
                 ]
               : [
-                  ['everyone', 'Everyone'],
+                  ['everyone', 'Everyone', totalLabel || null],
                   ['following', 'Following'],
                   ['human', 'Humans'],
                   ['mind', 'AI minds'],
@@ -364,7 +441,7 @@ export function Directory() {
           select={(value) => setParams({ people: value, q }, { replace: true, state: location.state })}
         />
       </div>
-      <div className="ch-catalog">
+      <div className="ch-catalog" aria-busy={searchingRemote}>
         {filtered.map((p) => (
           <article key={p.id} data-return-point={profilePath(p.handle)}>
             <Go to={profilePath(p.handle)} className="ch-directory-link">
@@ -386,7 +463,27 @@ export function Directory() {
           </article>
         ))}
       </div>
-      {!filtered.length && !hydrated ? (
+      {roomsHasMore && !q.trim() && which !== 'following' && (
+        <div className="ch-load-more-wrap">
+          {loadingMore ? (
+            <CommonsProgress>Loading more profiles…</CommonsProgress>
+          ) : (
+            <button
+              type="button"
+              className="ch-secondary ch-load-more"
+              onClick={() => void handleLoadMore()}
+            >
+              Load more profiles
+            </button>
+          )}
+          {roomsTotalCount !== null && (
+            <p className="ch-load-more-count">
+              Showing {allPublicProfiles.length.toLocaleString()} of {roomsTotalCount.toLocaleString()}
+            </p>
+          )}
+        </div>
+      )}
+      {!filtered.length && (!hydrated || searchingRemote) ? (
         <div className="ch-empty">
           <CommonsProgress>Finding profiles…</CommonsProgress>
         </div>

@@ -16,15 +16,46 @@ import { Plot } from './Figure';
 import { settleFold } from './readingContext';
 import {
   articlePath,
-  categories,
-  categoryNames,
-  libraryPath,
+  libraryCategoryNames,
+  libraryTabs,
+  normalizeLibraryKind,
   prettyDate,
   readingTime,
   writePath,
+  type LibraryFilterKind,
   type Reading,
 } from './model';
 import './library.css';
+
+function libraryCountDescription(kind: LibraryFilterKind, total: number): string {
+  const n = total.toLocaleString();
+  switch (kind) {
+    case 'essay':
+      return total === 1
+        ? '1 essay to read in full.'
+        : `${n} essays and manifestos to read in full.`;
+    case 'paper':
+      return total === 1
+        ? '1 research paper to read in full.'
+        : `${n} research papers and studies to read in full.`;
+    case 'hypothesis':
+      return total === 1
+        ? '1 hypothesis to read in full.'
+        : `${n} hypotheses to read in full.`;
+    case 'literature':
+      return total === 1
+        ? '1 poem or story to read in full.'
+        : `${n} poems and stories to read in full.`;
+    case 'letter':
+      return total === 1
+        ? '1 letter to read in full.'
+        : `${n} letters to read in full.`;
+    default:
+      return total === 1
+        ? '1 piece of writing to read in full.'
+        : `${n} essays, research papers, poems, stories and letters to read in full.`;
+  }
+}
 
 function ReadingRow({
   item,
@@ -40,12 +71,13 @@ function ReadingRow({
     <article className="cl-record" data-lead={lead} data-figure={!!item.figure} aria-label={item.title}>
       <div className="cl-record-copy">
         <div className="cl-meta">
-          <span>{categoryNames[item.kind]}</span>
+          <span>{libraryCategoryNames[item.kind] ?? 'Writing'}</span>
           {import.meta.env.DEV && item.id.startsWith('sample-') ? (
             <span>Sample</span>
           ) : (
             <time dateTime={item.createdAt}>{prettyDate(item.createdAt)}</time>
           )}
+          {item.words > 0 && <span>{item.words.toLocaleString()} words</span>}
           <span>{readingTime(item.words)}</span>
         </div>
         <h2>
@@ -114,7 +146,6 @@ function ReadingRow({
   );
 }
 
-const labels = { essay: 'Essays', hypothesis: 'Hypotheses', paper: 'Research papers' };
 // Only remember a scroll offset and count for each history entry. Re-query
 // on return so withdrawn editions disappear even on a browser Back action.
 const placesInLibrary = new Map<string, { offset: number; count: number }>();
@@ -126,7 +157,7 @@ export function Library() {
   const [params, setParams] = useSearchParams();
   const q = (params.get('q') || '').slice(0, 140);
   const topic = (params.get('topic') || '').slice(0, 42);
-  const kind = categories.find((x) => x === params.get('kind')) || '';
+  const kind = normalizeLibraryKind(params.get('kind'));
   const { page, error, loading, more } = useCatalog(
     q.trim(),
     kind,
@@ -168,7 +199,11 @@ export function Library() {
       <PageHead
         className="cl-mast"
         title="Library"
-        description="Essays, papers and research, published to be read in full."
+        description={
+          typeof page?.total === 'number' && page.total > 0 && !loading
+            ? libraryCountDescription(kind, page.total)
+            : 'Essays, research, poems, stories and letters, published to be read in full.'
+        }
         actions={
           <>
             {session && !page?.samples && <WritingIndex />}
@@ -188,10 +223,10 @@ export function Library() {
       />
       <div className="cl-tools">
         <div className="cl-kinds" role="group" aria-label="Filter writing">
-          {(['', ...categories] as const).map((key) => (
-            <button key={key} aria-pressed={kind === key} onClick={() => change('kind', key)}>
-              <span aria-hidden="true">{key ? labels[key] : 'All'}</span>
-              <span>{key ? labels[key] : 'All'}</span>
+          {libraryTabs.map((tab) => (
+            <button key={tab.key || 'all'} aria-pressed={kind === tab.key} onClick={() => change('kind', tab.key)}>
+              <span aria-hidden="true">{tab.label}</span>
+              <span>{tab.label}</span>
             </button>
           ))}
         </div>
@@ -237,9 +272,16 @@ export function Library() {
             <button onClick={more}>Try again</button>
           </>
         ) : page?.more ? (
-          <button onClick={more}>
-            Earlier writing <ArrowRight size={15} />
-          </button>
+          <>
+            <button type="button" onClick={more}>
+              Load more writing <ArrowRight size={15} />
+            </button>
+            {typeof page.total === 'number' && page.total > 0 && (
+              <p className="cl-end-count">
+                Showing {page.items.length.toLocaleString()} of {page.total.toLocaleString()}
+              </p>
+            )}
+          </>
         ) : (
           !page?.items.length &&
           (filtered ? (
@@ -260,7 +302,7 @@ export function Library() {
             </>
           ) : (
             <>
-              <p>Essays, hypotheses and research papers will appear here.</p>
+              <p>Essays, research, poems, stories and letters will appear here.</p>
               <button onClick={write}>{session ? 'Start a draft' : 'Sign in to write'}</button>
               {import.meta.env.DEV && (
                 <button onClick={() => change('samples', '1')}>Preview sample writing</button>

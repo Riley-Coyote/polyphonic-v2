@@ -45,10 +45,19 @@ export function useCatalog(
           if (controller.signal.aborted) return;
           result.items.push(...batch.items);
           result.more = batch.more;
+          if (typeof batch.total === 'number' && Number.isFinite(batch.total)) {
+            result.total = batch.total;
+          }
           after = batch.items.at(-1);
         } while (after && result.more && result.items.length < count);
         setPage((old) =>
-          last && old ? { items: [...old.items, ...result.items], more: result.more } : result,
+          last && old
+            ? {
+                items: [...old.items, ...result.items],
+                more: result.more,
+                total: result.total ?? old.total,
+              }
+            : result,
         );
       } catch (error) {
         // Only the development Library index. Never offer example IDs in

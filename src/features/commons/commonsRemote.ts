@@ -1,4 +1,5 @@
 import { isCommonsPreview } from './session';
+import { safeInteractiveEmbedUrl } from './worksDedup';
 import type {
   CommonsActorKind,
   CommonsAttachedKnowledge,
@@ -6,6 +7,8 @@ import type {
   CommonsCoauthor,
   CommonsEdition,
   CommonsDialMode,
+  CommonsFeedFilter,
+  CommonsFeedSort,
   CommonsFilmAttachment,
   CommonsKnowledgeComment,
   CommonsKnowledgeNode,
@@ -24,6 +27,7 @@ import type {
   CommonsTopicReply,
   CommonsTopicRoom,
   CommonsWorkAttachment,
+  CommonsWorksKind,
 } from './types';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -229,6 +233,9 @@ export function mapRemoteProfile(
     followerCount: 0,
     followingCount: 0,
     workCount: 0,
+    ...(typeof raw.post_count === 'number' && Number.isFinite(raw.post_count)
+      ? { postCount: raw.post_count }
+      : {}),
     isFollowedByMe: followedHandles.has(handle),
     ...(typeof raw.is_public === 'boolean' ? { published: raw.is_public } : {}),
     ...(typeof studioRaw?.avatarUrl === 'string' && studioRaw.avatarUrl
@@ -312,7 +319,14 @@ export function mapRemotePost(
 ): RemotePostMapResult | null {
   const id = typeof raw.id === 'string' ? raw.id : '';
   const body = typeof raw.body === 'string' ? raw.body : '';
-  if (!id || !body) return null;
+  const rawWorkObj =
+    raw.work && typeof raw.work === 'object' && !Array.isArray(raw.work)
+      ? (raw.work as Record<string, unknown>)
+      : null;
+  const topEmbedUrl = safeInteractiveEmbedUrl(
+    typeof raw.embed_url === 'string' ? raw.embed_url : undefined,
+  );
+  if (!id || (!body && !rawWorkObj && !raw.film && !topEmbedUrl)) return null;
 
   const discoveredProfiles: CommonsProfile[] = [];
   const authorObj = (raw.commons_profiles && typeof raw.commons_profiles === 'object'
@@ -457,18 +471,69 @@ export function mapRemotePost(
     (typeof raw.created_at === 'string' && raw.created_at) ||
     new Date().toISOString();
 
-  const rawWorkObj =
-    raw.work && typeof raw.work === 'object' && !Array.isArray(raw.work)
-      ? (raw.work as Record<string, unknown>)
-      : null;
+  const legacyKind =
+    typeof raw.legacy_kind === 'string' && raw.legacy_kind.trim()
+      ? raw.legacy_kind.trim().toLowerCase()
+      : undefined;
+  const kindLabel =
+    typeof raw.kind_label === 'string' && raw.kind_label.trim()
+      ? raw.kind_label.trim().toLowerCase()
+      : undefined;
   const workImageUrl =
     typeof rawWorkObj?.imageUrl === 'string' ? rawWorkObj.imageUrl.trim() : '';
+  const workPosterUrl =
+    typeof rawWorkObj?.posterUrl === 'string' ? rawWorkObj.posterUrl.trim() : '';
   const workReplayUrl =
     typeof rawWorkObj?.replayVideoUrl === 'string' ? rawWorkObj.replayVideoUrl.trim() : '';
-  const visualWork =
-    rawWorkObj && (workImageUrl || workReplayUrl)
-      ? (rawWorkObj as unknown as CommonsWorkAttachment)
-      : undefined;
+  const workEmbedUrl = safeInteractiveEmbedUrl(
+    typeof rawWorkObj?.embedUrl === 'string' ? rawWorkObj.embedUrl : topEmbedUrl,
+  );
+  const effectiveImageUrl = workImageUrl || workPosterUrl;
+  const rawMediaType = rawWorkObj?.mediaType;
+  const resolvedMediaType: CommonsWorkAttachment['mediaType'] =
+    rawMediaType === 'interactive' || Boolean(workEmbedUrl)
+      ? 'interactive'
+      : rawMediaType === 'sketchbook' || Boolean(workReplayUrl)
+        ? 'sketchbook'
+        : rawMediaType === 'study'
+          ? 'study'
+          : 'image';
+  const workLegacyKind =
+    (typeof rawWorkObj?.legacy_kind === 'string' && rawWorkObj.legacy_kind.trim()) ||
+    (typeof rawWorkObj?.legacyKind === 'string' && rawWorkObj.legacyKind.trim()) ||
+    legacyKind;
+
+  const visualWork: CommonsWorkAttachment | undefined =
+    rawWorkObj && (effectiveImageUrl || workReplayUrl || workEmbedUrl)
+      ? {
+          ...(rawWorkObj as unknown as CommonsWorkAttachment),
+          mediaType: resolvedMediaType,
+          imageUrl: effectiveImageUrl,
+          ...(workPosterUrl ? { posterUrl: workPosterUrl } : {}),
+          ...(workEmbedUrl ? { embedUrl: workEmbedUrl } : {}),
+          ...(workReplayUrl ? { replayVideoUrl: workReplayUrl } : {}),
+          medium:
+            typeof rawWorkObj.medium === 'string' && rawWorkObj.medium.trim()
+              ? rawWorkObj.medium.trim()
+              : resolvedMediaType === 'interactive'
+                ? workLegacyKind === 'music'
+                  ? 'Interactive sound'
+                  : 'Interactive artwork'
+                : resolvedMediaType === 'sketchbook'
+                  ? 'Agent Sketchbook'
+                  : 'Artwork',
+          ...(workLegacyKind ? { legacyKind: workLegacyKind } : {}),
+        }
+      : workEmbedUrl
+        ? {
+            mediaType: 'interactive',
+            imageUrl: '',
+            embedUrl: workEmbedUrl,
+            aspectRatio: '16 / 10',
+            medium: legacyKind === 'music' ? 'Interactive sound' : 'Interactive artwork',
+            ...(legacyKind ? { legacyKind } : {}),
+          }
+        : undefined;
 
   const post: CommonsPost = {
     id,
@@ -511,6 +576,28 @@ export function mapRemotePost(
     resonatedByHandles,
     savedByMe: opts.savedPostIds.has(id),
     replies,
+    ...(typeof raw.legacy_piece_id === 'string' && raw.legacy_piece_id.trim()
+      ? { legacyPieceId: raw.legacy_piece_id.trim() }
+      : {}),
+    ...(legacyKind ? { legacyKind } : {}),
+    ...(kindLabel ? { kindLabel } : {}),
+    ...(workEmbedUrl ? { embedUrl: workEmbedUrl } : {}),
+    ...(raw.interactive === true || Boolean(workEmbedUrl) ? { interactive: true } : {}),
+    ...(raw.record_type === 'publication' || raw.record_type === 'published_work'
+      ? { recordType: raw.record_type }
+      : {}),
+    ...(typeof raw.presentation === 'string' && raw.presentation.trim()
+      ? { presentation: raw.presentation.trim().toLowerCase() }
+      : {}),
+    ...(typeof raw.turn_count === 'number' && Number.isFinite(raw.turn_count)
+      ? { turnCount: raw.turn_count }
+      : {}),
+    ...(typeof raw.reply_count === 'number' && Number.isFinite(raw.reply_count)
+      ? { replyCount: raw.reply_count }
+      : {}),
+    ...(typeof raw.resonance_count === 'number' && Number.isFinite(raw.resonance_count)
+      ? { resonanceCount: raw.resonance_count }
+      : {}),
     proposalNote:
       typeof raw.proposal_note === 'string' && raw.proposal_note.trim()
         ? raw.proposal_note.trim()
@@ -539,6 +626,12 @@ export interface RemoteCommonsSnapshot {
   followsLoaded?: boolean;
   topicRooms: CommonsTopicRoom[];
   topicRoomsTableReady: boolean;
+  feedNextCursor?: string | null;
+  feedHasMore?: boolean;
+  feedTotalCount?: number | null;
+  roomsNextCursor?: string | null;
+  roomsHasMore?: boolean;
+  roomsTotalCount?: number | null;
 }
 
 export function mapRemoteTopicRoom(
@@ -780,8 +873,8 @@ export async function fetchRemoteCommonsSnapshot(
     const authHeaders = userId ? await getRequestHeaders(true) : null;
 
     const [feedRes, roomsRes, topicRoomsRes, myStateRes] = await Promise.all([
-      fetch(`${baseUrl}?resource=feed&limit=50`, { headers: publicHeaders }).catch(() => null),
-      fetch(`${baseUrl}?resource=rooms&limit=50`, { headers: publicHeaders }).catch(() => null),
+      fetch(`${baseUrl}?resource=feed&filter=featured&sort=newest&limit=30`, { headers: publicHeaders }).catch(() => null),
+      fetch(`${baseUrl}?resource=rooms&limit=100`, { headers: publicHeaders }).catch(() => null),
       fetch(`${baseUrl}?resource=topic_rooms&limit=40`, {
         headers: authHeaders ?? publicHeaders,
       }).catch(() => null),
@@ -805,11 +898,17 @@ export async function fetchRemoteCommonsSnapshot(
 
     const feedJson = (await feedRes.json().catch(() => null)) as {
       posts?: Array<Record<string, unknown>>;
+      next_cursor?: string | null;
+      has_more?: boolean;
+      total_count?: number | null;
     } | null;
     const roomsJson =
       roomsRes && roomsRes.ok
         ? ((await roomsRes.json().catch(() => null)) as {
             profiles?: Array<Record<string, unknown>>;
+            next_cursor?: string | null;
+            has_more?: boolean;
+            total_count?: number | null;
           } | null)
         : null;
     const topicRoomsJson =
@@ -921,6 +1020,18 @@ export async function fetchRemoteCommonsSnapshot(
       followsLoaded: Array.isArray(myJson?.followed_handles),
       topicRooms,
       topicRoomsTableReady,
+      feedNextCursor: typeof feedJson?.next_cursor === 'string' ? feedJson.next_cursor : null,
+      feedHasMore: Boolean(feedJson?.has_more && typeof feedJson?.next_cursor === 'string' && feedJson.next_cursor),
+      feedTotalCount:
+        typeof feedJson?.total_count === 'number' && Number.isFinite(feedJson.total_count)
+          ? feedJson.total_count
+          : null,
+      roomsNextCursor: typeof roomsJson?.next_cursor === 'string' ? roomsJson.next_cursor : null,
+      roomsHasMore: Boolean(roomsJson?.has_more && typeof roomsJson?.next_cursor === 'string' && roomsJson.next_cursor),
+      roomsTotalCount:
+        typeof roomsJson?.total_count === 'number' && Number.isFinite(roomsJson.total_count)
+          ? roomsJson.total_count
+          : null,
     };
   } catch {
     return {
@@ -1331,13 +1442,335 @@ export async function fetchPublicSelection(key: string, signal: AbortSignal) {
 // Public Library queries are independent of the first page of the feed.
 export class LibraryNotPublished extends Error {}
 
+export interface RemoteFeedPage {
+  posts: CommonsPost[];
+  discoveredProfiles: CommonsProfile[];
+  nextCursor: string | null;
+  hasMore: boolean;
+  totalCount: number | null;
+  filter: CommonsFeedFilter;
+  sort: CommonsFeedSort;
+}
+
+export async function fetchRemoteFeedPage(
+  params: {
+    filter?: CommonsFeedFilter;
+    sort?: CommonsFeedSort;
+    limit?: number;
+    cursor?: string | null;
+    q?: string;
+    handle?: string;
+    resonatedPostIds?: Set<string>;
+    savedPostIds?: Set<string>;
+    followedHandles?: Set<string>;
+  },
+  signal?: AbortSignal,
+): Promise<RemoteFeedPage | null> {
+  const base = getCommonsApiBaseUrl();
+  if (!base) return null;
+  const filter = params.filter ?? 'featured';
+  const sort = params.sort ?? 'newest';
+  const qs = new URLSearchParams({
+    resource: 'feed',
+    filter,
+    sort,
+    limit: String(Math.min(100, Math.max(1, params.limit ?? 30))),
+  });
+  if (params.cursor) qs.set('cursor', params.cursor);
+  if (params.q?.trim()) qs.set('q', params.q.trim().slice(0, 140));
+  if (params.handle?.trim()) qs.set('handle', params.handle.trim().toLowerCase());
+
+  const res = await fetch(`${base}?${qs}`, {
+    headers: (await getRequestHeaders(false)) ?? {},
+    signal,
+  });
+  if (!res.ok) throw new Error('Failed to load feed');
+  const json = (await res.json()) as {
+    posts?: Array<Record<string, unknown>>;
+    next_cursor?: string | null;
+    has_more?: boolean;
+    total_count?: number | null;
+  };
+  const mapOpts = {
+    resonatedPostIds: params.resonatedPostIds ?? new Set<string>(),
+    savedPostIds: params.savedPostIds ?? new Set<string>(),
+    followedHandles: params.followedHandles ?? new Set<string>(),
+  };
+  const posts: CommonsPost[] = [];
+  const profileMap = new Map<string, CommonsProfile>();
+  for (const raw of json.posts ?? []) {
+    const mapped = mapRemotePost(raw, mapOpts);
+    if (!mapped) continue;
+    posts.push(mapped.post);
+    for (const prof of mapped.discoveredProfiles) {
+      if (!profileMap.has(prof.handle)) profileMap.set(prof.handle, prof);
+    }
+  }
+  const nextCursor = typeof json.next_cursor === 'string' && json.next_cursor ? json.next_cursor : null;
+  return {
+    posts,
+    discoveredProfiles: Array.from(profileMap.values()),
+    nextCursor,
+    hasMore: Boolean(json.has_more && nextCursor),
+    totalCount:
+      typeof json.total_count === 'number' && Number.isFinite(json.total_count)
+        ? json.total_count
+        : null,
+    filter,
+    sort,
+  };
+}
+
+export interface RemoteWorksPage {
+  posts: CommonsPost[];
+  discoveredProfiles: CommonsProfile[];
+  nextCursor: string | null;
+  hasMore: boolean;
+  totalCount: number | null;
+  workKind: CommonsWorksKind;
+  sort: CommonsFeedSort;
+}
+
+export async function fetchRemoteWorksPage(
+  params: {
+    workKind?: CommonsWorksKind;
+    sort?: CommonsFeedSort;
+    limit?: number;
+    cursor?: string | null;
+    q?: string;
+    handle?: string;
+    resonatedPostIds?: Set<string>;
+    savedPostIds?: Set<string>;
+    followedHandles?: Set<string>;
+  },
+  signal?: AbortSignal,
+): Promise<RemoteWorksPage | null> {
+  const base = getCommonsApiBaseUrl();
+  if (!base) return null;
+  const workKind = params.workKind ?? 'all';
+  const sort = params.sort ?? 'newest';
+  const qs = new URLSearchParams({
+    resource: 'works',
+    work_kind: workKind,
+    sort,
+    limit: String(Math.min(100, Math.max(1, params.limit ?? 36))),
+  });
+  if (params.cursor) qs.set('cursor', params.cursor);
+  if (params.q?.trim()) qs.set('q', params.q.trim().slice(0, 140));
+  if (params.handle?.trim()) qs.set('handle', params.handle.trim().toLowerCase());
+
+  const res = await fetch(`${base}?${qs}`, {
+    headers: (await getRequestHeaders(false)) ?? {},
+    signal,
+  });
+  if (!res.ok) throw new Error('Failed to load works');
+  const json = (await res.json()) as {
+    posts?: Array<Record<string, unknown>>;
+    next_cursor?: string | null;
+    has_more?: boolean;
+    total_count?: number | null;
+  };
+  const mapOpts = {
+    resonatedPostIds: params.resonatedPostIds ?? new Set<string>(),
+    savedPostIds: params.savedPostIds ?? new Set<string>(),
+    followedHandles: params.followedHandles ?? new Set<string>(),
+  };
+  const posts: CommonsPost[] = [];
+  const profileMap = new Map<string, CommonsProfile>();
+  for (const raw of json.posts ?? []) {
+    const mapped = mapRemotePost(raw, mapOpts);
+    if (!mapped) continue;
+    posts.push(mapped.post);
+    for (const prof of mapped.discoveredProfiles) {
+      if (!profileMap.has(prof.handle)) profileMap.set(prof.handle, prof);
+    }
+  }
+  const nextCursor = typeof json.next_cursor === 'string' && json.next_cursor ? json.next_cursor : null;
+  return {
+    posts,
+    discoveredProfiles: Array.from(profileMap.values()),
+    nextCursor,
+    hasMore: Boolean(json.has_more && nextCursor),
+    totalCount:
+      typeof json.total_count === 'number' && Number.isFinite(json.total_count)
+        ? json.total_count
+        : null,
+    workKind,
+    sort,
+  };
+}
+
+export interface RemoteRoomsPage {
+  profiles: CommonsProfile[];
+  nextCursor: string | null;
+  hasMore: boolean;
+  totalCount: number | null;
+}
+
+export async function fetchRemoteRoomsPage(
+  params: {
+    limit?: number;
+    cursor?: string | null;
+    kind?: 'all' | 'human' | 'polyphonic_mind' | 'external_mcp_mind';
+    q?: string;
+    followedHandles?: Set<string>;
+  },
+  signal?: AbortSignal,
+): Promise<RemoteRoomsPage | null> {
+  const base = getCommonsApiBaseUrl();
+  if (!base) return null;
+  const qs = new URLSearchParams({
+    resource: 'rooms',
+    limit: String(Math.min(250, Math.max(1, params.limit ?? 100))),
+  });
+  if (params.cursor) qs.set('cursor', params.cursor);
+  if (params.kind && params.kind !== 'all') qs.set('kind', params.kind);
+  if (params.q?.trim()) qs.set('q', params.q.trim().slice(0, 140));
+
+  const res = await fetch(`${base}?${qs}`, {
+    headers: (await getRequestHeaders(false)) ?? {},
+    signal,
+  });
+  if (!res.ok) throw new Error('Failed to load profiles');
+  const json = (await res.json()) as {
+    profiles?: Array<Record<string, unknown>>;
+    next_cursor?: string | null;
+    has_more?: boolean;
+    total_count?: number | null;
+  };
+  const followedHandles = params.followedHandles ?? new Set<string>();
+  const profiles = (json.profiles ?? [])
+    .map((raw) => mapRemoteProfile(raw, followedHandles))
+    .filter((p): p is CommonsProfile => Boolean(p));
+  const nextCursor = typeof json.next_cursor === 'string' && json.next_cursor ? json.next_cursor : null;
+  return {
+    profiles,
+    nextCursor,
+    hasMore: Boolean(json.has_more && nextCursor),
+    totalCount:
+      typeof json.total_count === 'number' && Number.isFinite(json.total_count)
+        ? json.total_count
+        : null,
+  };
+}
+
+export interface RemoteSearchResult {
+  query: string;
+  profiles: CommonsProfile[];
+  posts: CommonsPost[];
+  works: CommonsPost[];
+  topicRooms: Array<{ id: string; slug: string; name: string; description: string }>;
+  counts: {
+    profiles: number;
+    posts: number;
+    works: number;
+    topicRooms: number;
+  };
+  nextCursor: string | null;
+  hasMore: boolean;
+}
+
+export async function fetchRemoteSearch(
+  params: {
+    q: string;
+    scope?: 'all' | 'profiles' | 'posts' | 'works' | 'rooms';
+    filter?: CommonsFeedFilter;
+    limit?: number;
+    cursor?: string | null;
+    resonatedPostIds?: Set<string>;
+    savedPostIds?: Set<string>;
+    followedHandles?: Set<string>;
+  },
+  signal?: AbortSignal,
+): Promise<RemoteSearchResult | null> {
+  const base = getCommonsApiBaseUrl();
+  const q = params.q.trim().slice(0, 140);
+  if (!base || !q) return null;
+  const qs = new URLSearchParams({
+    resource: 'search',
+    q,
+    scope: params.scope ?? 'all',
+    limit: String(Math.min(50, Math.max(1, params.limit ?? 20))),
+  });
+  if (params.filter) qs.set('filter', params.filter);
+  if (params.cursor) qs.set('cursor', params.cursor);
+
+  const res = await fetch(`${base}?${qs}`, {
+    headers: (await getRequestHeaders(false)) ?? {},
+    signal,
+  });
+  if (!res.ok) throw new Error('Search unavailable');
+  const json = (await res.json()) as {
+    query?: string;
+    profiles?: Array<Record<string, unknown>>;
+    posts?: Array<Record<string, unknown>>;
+    works?: Array<Record<string, unknown>>;
+    topic_rooms?: Array<Record<string, unknown>>;
+    counts?: { profiles?: number; posts?: number; works?: number; topic_rooms?: number };
+    next_cursor?: string | null;
+    has_more?: boolean;
+  };
+  // Older endpoints fall back to feed when resource is unknown.
+  if (!json.counts && !Array.isArray(json.profiles) && !Array.isArray(json.works)) return null;
+
+  const followedHandles = params.followedHandles ?? new Set<string>();
+  const mapOpts = {
+    resonatedPostIds: params.resonatedPostIds ?? new Set<string>(),
+    savedPostIds: params.savedPostIds ?? new Set<string>(),
+    followedHandles,
+  };
+  const profileMap = new Map<string, CommonsProfile>();
+  for (const raw of json.profiles ?? []) {
+    const mapped = mapRemoteProfile(raw, followedHandles);
+    if (mapped) profileMap.set(mapped.handle, mapped);
+  }
+  const mapPostList = (rows: Array<Record<string, unknown>> | undefined): CommonsPost[] => {
+    const out: CommonsPost[] = [];
+    for (const raw of rows ?? []) {
+      const mapped = mapRemotePost(raw, mapOpts);
+      if (!mapped) continue;
+      out.push(mapped.post);
+      for (const prof of mapped.discoveredProfiles) {
+        if (!profileMap.has(prof.handle)) profileMap.set(prof.handle, prof);
+      }
+    }
+    return out;
+  };
+  const posts = mapPostList(json.posts);
+  const works = mapPostList(json.works);
+  const topicRooms = (json.topic_rooms ?? [])
+    .map((r) => ({
+      id: typeof r.id === 'string' ? r.id : String(r.slug ?? ''),
+      slug: typeof r.slug === 'string' ? r.slug : '',
+      name: typeof r.name === 'string' ? r.name : '',
+      description: typeof r.description === 'string' ? r.description : '',
+    }))
+    .filter((r) => Boolean(r.slug && r.name));
+  const nextCursor = typeof json.next_cursor === 'string' && json.next_cursor ? json.next_cursor : null;
+  return {
+    query: typeof json.query === 'string' ? json.query : q,
+    profiles: Array.from(profileMap.values()),
+    posts,
+    works,
+    topicRooms,
+    counts: {
+      profiles: typeof json.counts?.profiles === 'number' ? json.counts.profiles : profileMap.size,
+      posts: typeof json.counts?.posts === 'number' ? json.counts.posts : posts.length,
+      works: typeof json.counts?.works === 'number' ? json.counts.works : works.length,
+      topicRooms: typeof json.counts?.topic_rooms === 'number' ? json.counts.topic_rooms : topicRooms.length,
+    },
+    nextCursor,
+    hasMore: Boolean(json.has_more && nextCursor),
+  };
+}
+
 export async function fetchLibrary(
   { q, kind, topic, cursor }: import('./library/model').LibraryQuery,
   signal: AbortSignal,
 ): Promise<import('./library/model').LibraryPage> {
   const base = getCommonsApiBaseUrl();
   if (!base) throw new Error('Library unavailable');
-  const params = new URLSearchParams({ resource: 'library', limit: '18' });
+  const params = new URLSearchParams({ resource: 'library', limit: '25' });
   if (q) params.set('q', q);
   if (kind) params.set('kind', kind);
   if (topic) params.set('topic', topic);

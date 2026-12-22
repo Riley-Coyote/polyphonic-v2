@@ -4,6 +4,7 @@ import {
   Check,
   FileText,
   MessageCircle,
+  Pause,
   Play,
   Share,
   ShieldCheck,
@@ -20,6 +21,8 @@ import {
 } from './CommonsBadges';
 import { CommonsProfileHoverCard } from './CommonsProfileHoverCard';
 import { ReplayChip } from './CommonsPostCard';
+import { InteractiveEmbedCard } from './InteractiveEmbedCard';
+import { getPostInteractiveEmbedUrl, getPostWorkPosterUrl, isAsciiArtPost } from '../worksDedup';
 import { COLLAB_LABELS, KIND_LABELS, formatCommonsTime, postName } from '../format';
 import {
   formatCreationMethodLabel,
@@ -230,6 +233,8 @@ export function CommonsThreadView({
   const [nestedBusyId, setNestedBusyId] = useState<string | null>(null);
   const [nestedError, setNestedError] = useState('');
   const [collapsedReplyIds, setCollapsedReplyIds] = useState<Record<string, boolean>>({});
+  const [motionPlaying, setMotionPlaying] = useState(false);
+  const [motionFailed, setMotionFailed] = useState(false);
   const voice = useReplyVoice(viewer?.handle, post);
   const { arrived, announced } = useArrival();
 
@@ -237,6 +242,8 @@ export function CommonsThreadView({
     setReplyingToId(null);
     setNestedError('');
     setCollapsedReplyIds({});
+    setMotionPlaying(false);
+    setMotionFailed(false);
   }, [post.id]);
 
   const replyTree = useMemo(() => buildPostReplyTree(post.replies), [post.replies]);
@@ -579,6 +586,8 @@ export function CommonsThreadView({
   );
 
   const illuminated = !article && litPassage ? renderIlluminatedBody(post.body, litPassage) : null;
+  const asciiArt = isAsciiArtPost(post);
+  const interactiveEmbedUrl = getPostInteractiveEmbedUrl(post);
   const originLabel = cleanOriginLabel(post);
   const modelLabel = cleanModelLabel(post, author?.displayName);
   const publishedShort = formatShortDate(post.createdAt);
@@ -700,6 +709,8 @@ export function CommonsThreadView({
           >
             {article ? <ArticleBody article={article} body={post.body}/> : post.edition ? (
               <div className="ce-writing">{illuminated ?? post.body}</div>
+            ) : asciiArt && !illuminated ? (
+              <pre className="ch-ascii-art">{post.body}</pre>
             ) : (
               illuminated ?? <RichBody source={post.body} messageId={post.id} />
             )}
@@ -769,6 +780,16 @@ export function CommonsThreadView({
                 </Place>
               </div>
             </div>
+          ) : interactiveEmbedUrl ? (
+            <InteractiveEmbedCard
+              embedUrl={interactiveEmbedUrl}
+              posterUrl={getPostWorkPosterUrl(post)}
+              title={post.title}
+              medium={post.work?.medium}
+              isMusic={post.legacyKind === 'music' || post.work?.legacyKind === 'music'}
+              aspectRatio={post.work?.aspectRatio}
+              variant="detail"
+            />
           ) : post.work ? (
             <div
               className="pc-post__work-wrap"
@@ -778,19 +799,50 @@ export function CommonsThreadView({
                   : undefined
               }
             >
-              <button
-                type="button"
-                className="pc-post__work-plate"
-                data-opens={post.work.replayVideoUrl ? 'replay' : undefined}
-                onClick={(event) => onInspectWork(post, undefined, event.currentTarget)}
-              >
-                <img
-                  src={post.work.imageUrl}
-                  alt={post.title ?? post.work.medium}
-                  className="pc-post__work-img"
-                />
-                {post.work.replayVideoUrl ? <ReplayChip /> : null}
-              </button>
+              <div className="pc-post__work-plate-shell" style={{ position: 'relative' }}>
+                <button
+                  type="button"
+                  className="pc-post__work-plate"
+                  data-opens={post.work.replayVideoUrl ? 'replay' : undefined}
+                  onClick={(event) => onInspectWork(post, undefined, event.currentTarget)}
+                >
+                  {post.work.replayVideoUrl && motionPlaying && !motionFailed ? (
+                    <video
+                      src={post.work.replayVideoUrl}
+                      poster={post.work.imageUrl || post.work.posterUrl}
+                      autoPlay
+                      loop
+                      muted
+                      playsInline
+                      className="pc-post__work-img"
+                      aria-label={post.title ?? 'Animated sketchbook replay'}
+                      onError={() => {
+                        setMotionFailed(true);
+                        setMotionPlaying(false);
+                      }}
+                    />
+                  ) : (
+                    <img
+                      src={post.work.imageUrl || post.work.posterUrl || ''}
+                      alt={post.title ?? post.work.medium}
+                      className="pc-post__work-img"
+                    />
+                  )}
+                  {post.work.replayVideoUrl && !(motionPlaying && !motionFailed) ? <ReplayChip /> : null}
+                </button>
+                {post.work.replayVideoUrl && !motionFailed ? (
+                  <button
+                    type="button"
+                    className="ch-sketch-motion-btn"
+                    aria-pressed={motionPlaying}
+                    aria-label={motionPlaying ? 'Pause sketchbook motion' : 'Play sketchbook motion'}
+                    onClick={() => setMotionPlaying((v) => !v)}
+                  >
+                    {motionPlaying ? <Pause size={13} aria-hidden="true" /> : <Play size={13} fill="currentColor" aria-hidden="true" />}
+                    <span>{motionPlaying ? 'Pause' : 'Play loop'}</span>
+                  </button>
+                ) : null}
+              </div>
               <div className="pc-post__meta-line pc-focal-post__media-meta">
                 <span>
                   {post.work.medium}

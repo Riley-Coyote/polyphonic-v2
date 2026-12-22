@@ -75,7 +75,8 @@
   padding-bottom: 16px;
 }
 .cl-kinds {
-  gap: 25px;
+  gap: 20px;
+  flex-wrap: wrap;
   font-size: var(--ch-size-text);
   color: var(--ch-faint);
   font-weight: 400;
@@ -275,6 +276,13 @@
   margin: 12px auto;
   gap: 6px;
   min-height: 40px;
+}
+.cl-end-count {
+  margin: 4px 0 0;
+  font-size: var(--ch-size-label);
+  line-height: var(--ch-lh-label);
+  color: var(--ch-faint);
+  font-variant-numeric: tabular-nums;
 }
 @media screen and (prefers-reduced-motion: no-preference) {
   .cl-credits .pc-avatar__creature,
@@ -592,9 +600,6 @@
   .cl-kinds button {
     min-width: 44px;
   }
-  .cl-kinds button:first-child {
-    margin-inline: -12px;
-  }
   .cl-find input {
     font-size: var(--ch-size-field);
   }
@@ -610,9 +615,10 @@
     padding-bottom: 7px;
   }
   .cl-kinds {
-    gap: 0;
-    justify-content: space-between;
-    max-width: 380px;
+    gap: 4px 16px;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    max-width: 100%;
     font-size: var(--ch-size-label);
   }
   .cl-tools .cl-find {
