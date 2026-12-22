@@ -2737,6 +2737,10 @@
 /* Overrides hardcoded dark rgba() inks from index.css so light themes stay legible */
 :root[data-luca-shell] .conn-banner,
 :root[data-luca-shell] .poly-shell .conn-banner {
+  top: auto;
+  bottom: 84px;
+  left: 20px;
+  right: auto;
   background: var(--poly-ov-sheet-glass) !important;
   backdrop-filter: blur(22px) saturate(1.16);
   -webkit-backdrop-filter: blur(22px) saturate(1.16);

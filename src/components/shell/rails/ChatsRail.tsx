@@ -502,7 +502,10 @@ export function ChatsRail() {
     e.preventDefault();
     const title = newGroupTitle.trim();
     if (!title) return;
-    const room = await createRoom(title);
+    const room = await createRoom(title, {
+      agentIds: ['model:anthropic/claude-opus-5.5', 'model:openai/gpt-6.3-astra'],
+      replyMode: 'auto',
+    });
     setNewGroupTitle('');
     setCreatingGroup(false);
     if (room?.id) navigate(`/groups/${room.id}`);

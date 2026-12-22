@@ -1123,11 +1123,15 @@ describe('Habits Learned by Example & SKILL.md roundtrip', () => {
     expect(existsSync(join(process.cwd(), 'supabase/functions/commons-collab-turn/function.toml'))).toBe(false);
     expect(existsSync(join(process.cwd(), 'supabase/functions/skills-teach/function.toml'))).toBe(false);
     const collabFn = readSql('supabase/functions/commons-collab-turn/index.ts');
+    const creditRuntime = readSql('supabase/functions/_shared/credit-runtime.ts');
     const teachFn = readSql('supabase/functions/skills-teach/index.ts');
     expect(collabFn).toContain('recordUntrustedTaint');
     expect(collabFn).toContain('if (!taintResult.ok)');
     expect(collabFn).toContain('.eq("kind", "polyphonic_mind")');
-    expect(collabFn).toContain('decrypt_user_api_key');
+    expect(collabFn).toContain('resolveOwnerInferenceBackend');
+    expect(collabFn).toContain('chargeOwnerCredits');
+    expect(creditRuntime).toContain('decrypt_user_api_key');
+    expect(creditRuntime).toContain('billing_check_user_credits');
     expect(collabFn).not.toContain('resolveOpenRouterKeyForUser');
     expect(collabFn).toContain('buildUntrustedRoomPromptContext');
     expect(collabFn).toContain('NATIVE_COLLAB_CLIENT_ID');

@@ -30,7 +30,9 @@ export default function LoginPage() {
   const [forgotMode, setForgotMode] = useState(false);
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const nextPath = safeAuthNextPath(searchParams.get('next'));
+  const rawNext = searchParams.get('next');
+  const nextPath = safeAuthNextPath(rawNext);
+  const signupLink = rawNext ? `/auth/signup?next=${encodeURIComponent(nextPath)}` : '/auth/signup';
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -183,7 +185,7 @@ export default function LoginPage() {
 
               <p className="poly-auth-switch">
                 No account?{' '}
-                <Link to="/auth/signup">Sign up</Link>
+                <Link to={signupLink}>Sign up</Link>
               </p>
             </AuthCard>
           </div>
@@ -352,7 +354,7 @@ export default function LoginPage() {
 
         <p className="mt-6 text-xs text-center" style={{ color: 'var(--text-ghost)' }}>
           No account?{' '}
-          <Link to="/auth/signup" className="underline" style={{ color: 'var(--text-tertiary)' }}>
+          <Link to={signupLink} className="underline" style={{ color: 'var(--text-tertiary)' }}>
             Sign up
           </Link>
         </p>

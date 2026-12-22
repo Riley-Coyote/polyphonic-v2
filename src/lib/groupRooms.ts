@@ -24,6 +24,33 @@ export type GroupAgentMentionPolicy = 'owner' | 'members' | 'blocked';
 export type GroupAgentJobStatus = 'queued' | 'running' | 'complete' | 'failed' | 'canceled';
 export type GroupMemoryVisibility = 'private' | 'room';
 export type GroupMemoryStatus = 'pending' | 'approved' | 'rejected';
+export type GroupReplyMode = 'auto' | 'natural' | 'roundtable' | 'mentions';
+export type EffectiveGroupReplyMode = Exclude<GroupReplyMode, 'auto'>;
+
+export function normalizeGroupReplyMode(value: unknown): GroupReplyMode {
+  return value === 'natural' || value === 'roundtable' || value === 'mentions' || value === 'auto'
+    ? value
+    : 'auto';
+}
+
+/**
+ * Resolve the effective reply behavior for a group room.
+ * - 'auto': solo rooms default to natural replies; multi-human rooms default to mentions-only
+ *   so seated minds never talk over friends unless tagged.
+ * - Explicit overrides ('natural' | 'roundtable' | 'mentions') always win.
+ */
+export function resolveEffectiveReplyMode(
+  roomMode: GroupReplyMode | null | undefined,
+  activeHumanCount: number,
+  roundtableOverride = false,
+): EffectiveGroupReplyMode {
+  const mode = normalizeGroupReplyMode(roomMode);
+  if (mode === 'roundtable') return 'roundtable';
+  if (mode === 'natural') return 'natural';
+  if (mode === 'mentions') return 'mentions';
+  if (roundtableOverride) return 'roundtable';
+  return activeHumanCount <= 1 ? 'natural' : 'mentions';
+}
 
 export interface LegacyGroupAttachment {
   bucket: 'group-attachments';
@@ -44,6 +71,7 @@ export interface GroupRoom {
   visibility: 'invite_only';
   state: 'active' | 'archived';
   history_policy: 'join_forward';
+  reply_mode?: GroupReplyMode;
   created_at: string;
   updated_at: string;
 }

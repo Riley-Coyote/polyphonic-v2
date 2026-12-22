@@ -1,7 +1,9 @@
 import { getCorsHeaders, handleCorsPreflightIfNeeded } from "../_shared/cors.ts";
+import { chargeOwnerCredits, resolveOwnerInferenceBackend } from "../_shared/credit-runtime.ts";
 import { checkAndIncrement } from "../_shared/dailyQuota.ts";
 import { ForbiddenError, ValidationError, wrapHandler } from "../_shared/errors.ts";
 import { withModelRetry } from "../_shared/modelRetry.ts";
+import { normalizeModelId } from "../_shared/models.ts";
 import {
   OPENROUTER_CHAT_COMPLETIONS_URL,
   jsonResponse,
@@ -222,7 +224,9 @@ Deno.serve(async (req) => {
       .eq("idempotency_key", idempotencyKey)
       .maybeSingle();
     if (existingJobError) throw existingJobError;
-    if (existingJob && ["running", "complete", "failed"].includes(existingJob.status)) {
+    // Deduplicate in-flight and completed turns, while allowing failed or canceled
+    // jobs to be retried cleanly (e.g. after transient upstream hiccups or adding credits).
+    if (existingJob && ["running", "complete"].includes(existingJob.status)) {
       return jsonResponse({ job: existingJob, duplicate: true }, corsHeaders);
     }
 
@@ -238,10 +242,12 @@ Deno.serve(async (req) => {
         status: "running",
         idempotency_key: idempotencyKey,
         started_at: new Date().toISOString(),
+        completed_at: null,
         error: null,
         metadata: {
           mention_policy: agent.mention_policy,
           client_request_id: clientRequestId,
+          ...(body.retry === true ? { retried: true } : {}),
           ...(isRoundtableTurn ? { roundtable_turn: rawRoundtableTurn } : {}),
         },
       }, { onConflict: "idempotency_key" })
@@ -257,16 +263,13 @@ Deno.serve(async (req) => {
       let standingPrompt = "";
       let memoryAgentId = agentId;
 
-      const { data: apiKeyData, error: keyError } = await ctx.admin.rpc("decrypt_user_api_key", { p_user_id: agentOwnerUserId });
-      if (keyError) throw keyError;
-
       if (isDirectModel) {
         if (!directModelId) {
           const failed = await failJob(ctx.admin, job.id, "That model identifier is invalid.", { reason: "invalid_model" });
           return jsonResponse({ job: failed }, corsHeaders);
         }
-        resolvedModel = directModelId;
-        const mind = await ensureModelMindConfig(ctx.admin, agentOwnerUserId, directModelId);
+        resolvedModel = normalizeModelId(directModelId) || directModelId;
+        const mind = await ensureModelMindConfig(ctx.admin, agentOwnerUserId, resolvedModel);
         memoryAgentId = mind.id;
         standingPrompt = mind.prompt || "";
       } else {
@@ -279,11 +282,11 @@ Deno.serve(async (req) => {
         if (configError) throw configError;
 
         if (config && !config.pending) {
-          resolvedModel = config.model || "anthropic/claude-opus-5.5";
+          resolvedModel = normalizeModelId(config.model) || "anthropic/claude-opus-5.5";
           standingPrompt = config.prompt || "";
         } else if (isBuiltInCompanion(agentId)) {
           const builtIn = builtInSoulFor(agentId);
-          resolvedModel = builtIn.defaultModel;
+          resolvedModel = normalizeModelId(builtIn.defaultModel) || builtIn.defaultModel;
           standingPrompt = builtIn.prompt;
         } else {
           const failed = await failJob(ctx.admin, job.id, "The companion is disabled or no longer exists.", { reason: "agent_disabled" });
@@ -291,19 +294,30 @@ Deno.serve(async (req) => {
         }
       }
 
-      const apiKey = typeof apiKeyData === "string" ? apiKeyData.trim() : "";
-      if (!apiKey) {
-        const failed = await failJob(ctx.admin, job.id, "The owner has not connected an OpenRouter key.", { reason: "missing_api_key" });
+      const backend = await resolveOwnerInferenceBackend(ctx.admin, {
+        ownerUserId: agentOwnerUserId,
+        modelId: resolvedModel,
+        req,
+        participantLabel: agent.display_name || agentId,
+        isOwnerSelf: agentOwnerUserId === ctx.userId,
+      });
+      if (!backend.ok) {
+        const failed = await failJob(ctx.admin, job.id, backend.message, {
+          reason: backend.reason,
+          ...(typeof backend.creditsRequired === "number" ? { credits_required: backend.creditsRequired } : {}),
+          ...(typeof backend.balance === "number" ? { balance: backend.balance } : {}),
+        });
         await notifyRoomMembers(ctx.admin, roomId, ctx.userId, {
           type: "group_agent_failed",
           title: "Reply failed",
-          summary: `${agent.display_name} needs the owner's OpenRouter key before replying.`,
-          content: { job_id: job.id, agent_id: agentId, agent_owner_user_id: agentOwnerUserId },
+          summary: backend.message,
+          content: { job_id: job.id, agent_id: agentId, agent_owner_user_id: agentOwnerUserId, reason: backend.reason },
           includeActor: true,
           critical: true,
         });
         return jsonResponse({ job: failed }, corsHeaders);
       }
+      const apiKey = backend.apiKey;
 
       try {
         await checkAndIncrement(agentOwnerUserId, "byok-chat-message", 500);
@@ -493,6 +507,35 @@ Deno.serve(async (req) => {
         return jsonResponse({ job: failed }, corsHeaders);
       }
 
+      let creditsCharged = 0;
+      let remainingCredits: number | null = backend.remainingBalance;
+      if (backend.billingSource === "account_credits" && backend.environment && backend.creditCost > 0) {
+        const debit = await chargeOwnerCredits(ctx.admin, {
+          ownerUserId: agentOwnerUserId,
+          environment: backend.environment,
+          turnId: `group-job:${job.id}`,
+          cost: backend.creditCost,
+          breakdown: {
+            source: "group_room",
+            room_id: roomId,
+            agent_id: agentId,
+            model: resolvedModel,
+            job_id: job.id,
+          },
+        });
+        if (!debit.ok) {
+          const failed = await failJob(
+            ctx.admin,
+            job.id,
+            `${agent.display_name} could not complete because your credit balance ran low. Add credits or connect an OpenRouter key in Settings.`,
+            { reason: "insufficient_credits", credits_required: backend.creditCost },
+          );
+          return jsonResponse({ job: failed }, corsHeaders);
+        }
+        creditsCharged = debit.charged;
+        remainingCredits = debit.remainingBalance;
+      }
+
       const { data: assistantMessage, error: assistantError } = await ctx.admin
         .from("group_messages")
         .insert({
@@ -520,11 +563,20 @@ Deno.serve(async (req) => {
             model_mind_id: memoryAgentId,
             target_kind: isDirectModel ? "model" : "agent",
             display_name: agent.display_name,
+            billing_source: backend.billingSource,
+            ...(creditsCharged > 0 ? { credits_charged: creditsCharged } : {}),
           },
         })
         .select("*")
         .single();
       if (assistantError) throw assistantError;
+
+      // Belt-and-suspenders activity bump alongside DB trigger.
+      await ctx.admin
+        .from("group_rooms")
+        .update({ updated_at: assistantMessage.created_at || new Date().toISOString() })
+        .eq("id", roomId)
+        .then(() => {}, () => {});
 
       // In solo multi-model rooms, let each mind encode this exchange into its
       // OWN Mnemos graph and write its reflection in its OWN model handwriting.
@@ -581,6 +633,12 @@ Deno.serve(async (req) => {
           response_message_id: assistantMessage.id,
           completed_at: new Date().toISOString(),
           error: null,
+          metadata: {
+            ...(job.metadata ?? {}),
+            billing_source: backend.billingSource,
+            ...(creditsCharged > 0 ? { credits_charged: creditsCharged } : {}),
+            ...(remainingCredits !== null ? { remaining_credits: remainingCredits } : {}),
+          },
         })
         .eq("id", job.id)
         .select("*")

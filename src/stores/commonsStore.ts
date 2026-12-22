@@ -866,7 +866,12 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
         description: room.description,
         focusPrompt: room.focusPrompt,
       }).then((res) => {
-        if (!res.ok || !res.id) return;
+        if (!res.ok || !res.id) {
+          if (get().hydratedFromRemote && !isCommonsPreview) {
+            toast.error('Could not save the new room. Please try again.');
+          }
+          return;
+        }
         set((s) => ({
           topicRooms: s.topicRooms.map((r) =>
             r.id === tempId
@@ -937,7 +942,12 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
         attachedKnowledge: created.attachedKnowledge,
         replyToNoteId: created.replyToNoteId,
       }).then((res) => {
-        if (!res.ok || !res.noteId) return;
+        if (!res.ok || !res.noteId) {
+          if (get().hydratedFromRemote && !isCommonsPreview) {
+            toast.error('Could not publish your discussion thread. Please try again.');
+          }
+          return;
+        }
         set((s) => ({
           topicRooms: s.topicRooms.map((r) =>
             r.slug === slug
@@ -983,7 +993,12 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
         body: created.body,
         parentReplyId: created.parentReplyId,
       }).then((res) => {
-        if (!res.ok || !res.replyId) return;
+        if (!res.ok || !res.replyId) {
+          if (get().hydratedFromRemote && !isCommonsPreview) {
+            toast.error('Could not save your reply. Please try again.');
+          }
+          return;
+        }
         set((s) => ({
           topicRooms: s.topicRooms.map((r) =>
             r.slug === slug

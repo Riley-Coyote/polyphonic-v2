@@ -3,12 +3,16 @@ import { supabase } from '@/integrations/supabase/client';
 import {
   calculateRoomUnreadCount,
   calculateRoomUnreadSummary,
+  extractGroupMentionKeys,
   isQueuedGroupAgentJob,
   makeGroupModelAgentId,
+  normalizeGroupReplyMode,
+  resolveEffectiveReplyMode,
   type GroupAgentJob,
   type GroupAttachment,
   type GroupMemoryCandidate,
   type GroupMessage,
+  type GroupReplyMode,
   type GroupRoom,
   type GroupRoomAgent,
   type GroupRoomBundle,
@@ -104,6 +108,7 @@ interface GroupRoomState {
   jobsByRoom: Record<string, GroupAgentJob[]>;
   memoryByRoom: Record<string, GroupMemoryCandidate[]>;
   roundtableByRoom: Record<string, GroupRoundtableState>;
+  replyModeByRoom: Record<string, GroupReplyMode>;
   loadingRooms: boolean;
   loadingRoomId: string | null;
   creatingRoom: boolean;
@@ -117,8 +122,12 @@ interface GroupRoomState {
   syncLatestRoomMessages: (roomId: string) => Promise<void>;
   subscribeRoom: (roomId: string) => () => void;
   subscribeAllRooms: (userId: string) => () => void;
-  createRoom: (title: string) => Promise<GroupRoom | null>;
+  createRoom: (
+    title: string,
+    options?: { agentIds?: string[]; replyMode?: GroupReplyMode },
+  ) => Promise<GroupRoom | null>;
   renameRoom: (roomId: string, title: string, description?: string | null) => Promise<GroupRoom | null>;
+  setReplyMode: (roomId: string, mode: GroupReplyMode) => Promise<void>;
   inviteRoom: (roomId: string, inviteeHandle?: string) => Promise<string | null>;
   acceptInvite: (token: string) => Promise<string | null>;
   addAgent: (roomId: string, agentId: string, mentionPolicy: GroupRoomAgent['mention_policy'], displayName?: string) => Promise<void>;
@@ -132,8 +141,9 @@ interface GroupRoomState {
   ) => Promise<GroupMessage | null>;
   requestAgent: (
     job: GroupAgentJob,
-    options?: { roundtableTurn?: number; allowAssistantTrigger?: boolean },
+    options?: { roundtableTurn?: number; allowAssistantTrigger?: boolean; retry?: boolean },
   ) => Promise<GroupMessage | null>;
+  retryAgentJob: (job: GroupAgentJob) => Promise<GroupMessage | null>;
   setRoundtableEnabled: (roomId: string, enabled: boolean) => void;
   pauseRoundtable: (roomId: string) => void;
   toggleTapback: (
@@ -157,7 +167,15 @@ interface GroupRoomState {
 const db = supabase as Db;
 
 function setError(error: unknown): string {
-  return error instanceof Error ? error.message : String(error || 'Something went wrong');
+  if (error instanceof Error && error.message) return error.message;
+  if (error && typeof error === 'object') {
+    const obj = error as { message?: unknown; error?: unknown; details?: unknown };
+    if (typeof obj.message === 'string' && obj.message.trim()) return obj.message.trim();
+    if (typeof obj.error === 'string' && obj.error.trim()) return obj.error.trim();
+    if (typeof obj.details === 'string' && obj.details.trim()) return obj.details.trim();
+  }
+  if (typeof error === 'string' && error.trim()) return error.trim();
+  return 'Something went wrong';
 }
 
 async function readInvokeError(error: unknown, fallback = 'Request failed'): Promise<string> {
@@ -295,6 +313,7 @@ export const useGroupRoomStore = create<GroupRoomState>((set, get) => ({
   jobsByRoom: {},
   memoryByRoom: {},
   roundtableByRoom: {},
+  replyModeByRoom: {},
   loadingRooms: false,
   loadingRoomId: null,
   creatingRoom: false,
@@ -386,6 +405,11 @@ export const useGroupRoomStore = create<GroupRoomState>((set, get) => ({
         const mergedMessages = pendingOptimistic.length
           ? sortMessages([...bundle.messages, ...pendingOptimistic])
           : bundle.messages;
+        const serverReplyMode = bundle.room?.reply_mode;
+        const prevRt = state.roundtableByRoom[roomId] ?? defaultRoundtableState(roomId);
+        const syncedRt = serverReplyMode
+          ? { ...prevRt, enabled: serverReplyMode === 'roundtable' }
+          : prevRt;
         return {
           rooms: bundle.room ? sortRooms(upsertById(state.rooms, bundle.room)) : state.rooms,
           membersByRoom: { ...state.membersByRoom, [roomId]: bundle.members },
@@ -394,9 +418,10 @@ export const useGroupRoomStore = create<GroupRoomState>((set, get) => ({
           hasOlderByRoom: { ...state.hasOlderByRoom, [roomId]: hasOlder },
           jobsByRoom: { ...state.jobsByRoom, [roomId]: bundle.jobs },
           memoryByRoom: { ...state.memoryByRoom, [roomId]: bundle.memoryCandidates },
-          roundtableByRoom: state.roundtableByRoom[roomId]
-            ? state.roundtableByRoom
-            : { ...state.roundtableByRoom, [roomId]: defaultRoundtableState(roomId) },
+          roundtableByRoom: { ...state.roundtableByRoom, [roomId]: syncedRt },
+          replyModeByRoom: serverReplyMode
+            ? { ...state.replyModeByRoom, [roomId]: normalizeGroupReplyMode(serverReplyMode) }
+            : state.replyModeByRoom,
           loadingRoomId: null,
         };
       });
@@ -488,9 +513,21 @@ export const useGroupRoomStore = create<GroupRoomState>((set, get) => ({
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'group_rooms', filter: `id=eq.${roomId}` }, (payload) => {
         const updatedRoom = payload.new as GroupRoom;
         if (!updatedRoom?.id) return;
-        set((state) => ({
-          rooms: sortRooms(upsertById(state.rooms, updatedRoom)),
-        }));
+        set((state) => {
+          const prevRt = state.roundtableByRoom[roomId] ?? defaultRoundtableState(roomId);
+          return {
+            rooms: sortRooms(upsertById(state.rooms, updatedRoom)),
+            replyModeByRoom: updatedRoom.reply_mode
+              ? { ...state.replyModeByRoom, [roomId]: normalizeGroupReplyMode(updatedRoom.reply_mode) }
+              : state.replyModeByRoom,
+            roundtableByRoom: updatedRoom.reply_mode
+              ? {
+                  ...state.roundtableByRoom,
+                  [roomId]: { ...prevRt, enabled: updatedRoom.reply_mode === 'roundtable' },
+                }
+              : state.roundtableByRoom,
+          };
+        });
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'group_messages', filter: `room_id=eq.${roomId}` }, async (payload) => {
         if (payload.eventType === 'DELETE') return;
@@ -598,16 +635,40 @@ export const useGroupRoomStore = create<GroupRoomState>((set, get) => ({
     };
   },
 
-  createRoom: async (title) => {
+  createRoom: async (title, options) => {
     set({ creatingRoom: true, error: null });
-    const { data, error } = await supabase.functions.invoke('group-room-create', { body: { title } });
+    const body: Record<string, unknown> = { title };
+    if (options?.agentIds?.length) body.agent_ids = options.agentIds;
+    if (options?.replyMode) body.reply_mode = options.replyMode;
+    const { data, error } = await supabase.functions.invoke('group-room-create', { body });
     if (error) {
       set({ error: await readInvokeError(error, 'Could not create room.'), creatingRoom: false });
       return null;
     }
     const room = data?.room as GroupRoom | undefined;
-    if (room) set((state) => ({ rooms: sortRooms(upsertById(state.rooms, room)), creatingRoom: false }));
-    else set({ creatingRoom: false });
+    const member = data?.member as GroupRoomMember | undefined;
+    const agents = Array.isArray(data?.agents) ? (data.agents as GroupRoomAgent[]) : [];
+    if (room) {
+      set((state) => ({
+        rooms: sortRooms(upsertById(state.rooms, room)),
+        membersByRoom: member
+          ? { ...state.membersByRoom, [room.id]: upsertById(state.membersByRoom[room.id] ?? [], member) }
+          : state.membersByRoom,
+        agentsByRoom: agents.length
+          ? { ...state.agentsByRoom, [room.id]: agents }
+          : state.agentsByRoom,
+        roundtableByRoom: {
+          ...state.roundtableByRoom,
+          [room.id]: {
+            ...defaultRoundtableState(room.id),
+            enabled: room.reply_mode === 'roundtable',
+          },
+        },
+        creatingRoom: false,
+      }));
+    } else {
+      set({ creatingRoom: false });
+    }
     return room ?? null;
   },
 
@@ -635,6 +696,49 @@ export const useGroupRoomStore = create<GroupRoomState>((set, get) => ({
       return updated;
     }
     return null;
+  },
+
+  setReplyMode: async (roomId, mode) => {
+    if (!roomId) return;
+    const normalized = normalizeGroupReplyMode(mode);
+    const isRoundtable = normalized === 'roundtable';
+    saveRoundtablePref(roomId, isRoundtable);
+    if (!isRoundtable) {
+      roundtableRunGeneration.set(roomId, (roundtableRunGeneration.get(roomId) ?? 0) + 1);
+    }
+    set((state) => {
+      const prevRt = state.roundtableByRoom[roomId] ?? defaultRoundtableState(roomId);
+      return {
+        rooms: state.rooms.map((r) => (r.id === roomId ? { ...r, reply_mode: normalized } : r)),
+        replyModeByRoom: {
+          ...state.replyModeByRoom,
+          [roomId]: normalized,
+        },
+        roundtableByRoom: {
+          ...state.roundtableByRoom,
+          [roomId]: {
+            ...prevRt,
+            enabled: isRoundtable,
+            running: isRoundtable ? prevRt.running : false,
+            paused: false,
+            currentTurn: isRoundtable ? prevRt.currentTurn : 0,
+          },
+        },
+      };
+    });
+    try {
+      const { data, error } = await supabase.functions.invoke('group-room-member-update', {
+        body: { room_id: roomId, action: 'set_reply_mode', reply_mode: normalized },
+      });
+      if (!error && data?.room) {
+        const updated = data.room as GroupRoom;
+        set((state) => ({
+          rooms: sortRooms(upsertById(state.rooms, updated)),
+        }));
+      }
+    } catch {
+      // Keep optimistic local preference cleanly if backend predates set_reply_mode.
+    }
   },
 
   inviteRoom: async (roomId, inviteeHandle) => {
@@ -699,32 +803,31 @@ export const useGroupRoomStore = create<GroupRoomState>((set, get) => ({
   },
 
   removeAgent: async (roomId, agentId, ownerUserId) => {
-    const { error } = await supabase.functions.invoke('group-room-agent-save', {
+    const { data, error } = await supabase.functions.invoke('group-room-agent-save', {
       body: { room_id: roomId, agent_id: agentId, owner_user_id: ownerUserId, action: 'remove' },
     });
-    if (error) set({ error: await readInvokeError(error, 'Could not remove participant.') });
+    if (error) {
+      set({ error: await readInvokeError(error, 'Could not remove participant.') });
+      return;
+    }
+    const removed = data?.agent as GroupRoomAgent | undefined;
+    set((state) => ({
+      agentsByRoom: {
+        ...state.agentsByRoom,
+        [roomId]: removed
+          ? upsertById(state.agentsByRoom[roomId] ?? [], removed)
+          : (state.agentsByRoom[roomId] ?? []).map((item) =>
+              item.agent_id === agentId && item.owner_user_id === ownerUserId
+                ? { ...item, state: 'removed' as const, removed_at: new Date().toISOString() }
+                : item,
+            ),
+      },
+    }));
   },
 
   setRoundtableEnabled: (roomId, enabled) => {
-    saveRoundtablePref(roomId, enabled);
-    if (!enabled) {
-      roundtableRunGeneration.set(roomId, (roundtableRunGeneration.get(roomId) ?? 0) + 1);
-    }
-    set((state) => {
-      const prev = state.roundtableByRoom[roomId] ?? defaultRoundtableState(roomId);
-      return {
-        roundtableByRoom: {
-          ...state.roundtableByRoom,
-          [roomId]: {
-            ...prev,
-            enabled,
-            running: enabled ? prev.running : false,
-            paused: false,
-            currentTurn: enabled ? prev.currentTurn : 0,
-          },
-        },
-      };
-    });
+    const nextMode: GroupReplyMode = enabled ? 'roundtable' : 'auto';
+    void get().setReplyMode(roomId, nextMode);
   },
 
   pauseRoundtable: (roomId) => {
@@ -800,12 +903,24 @@ export const useGroupRoomStore = create<GroupRoomState>((set, get) => ({
         },
       }));
 
+      const currentRoom = get().rooms.find((r) => r.id === roomId);
+      const currentRt = get().roundtableByRoom[roomId] ?? defaultRoundtableState(roomId);
+      const currentMembers = (get().membersByRoom[roomId] ?? []).filter((m) => m.state === 'active');
+      const localMode = get().replyModeByRoom[roomId];
+      const requestedReplyMode: GroupReplyMode =
+        localMode
+          ? normalizeGroupReplyMode(localMode)
+          : currentRoom?.reply_mode
+            ? normalizeGroupReplyMode(currentRoom.reply_mode)
+            : (currentRt.enabled ? 'roundtable' : 'auto');
+
       const { data, error } = await supabase.functions.invoke('group-message-send', {
         body: {
           room_id: roomId,
           content,
           attachment_ids: attachmentIds,
           client_message_id: clientMessageId,
+          reply_mode: requestedReplyMode,
           ...(summonTargets ? { summon_targets: summonTargets } : {}),
           ...(replyTo ? { reply_to_id: replyTo.id, reply_preview: replyTo } : {}),
         },
@@ -814,6 +929,9 @@ export const useGroupRoomStore = create<GroupRoomState>((set, get) => ({
       const message = data?.message as GroupMessage | undefined;
       const jobs = (data?.jobs ?? []) as GroupAgentJob[];
       const autoJoined = (data?.auto_joined_agents ?? []) as GroupRoomAgent[];
+      const serverEffectiveMode = typeof data?.effective_reply_mode === 'string'
+        ? data.effective_reply_mode
+        : null;
       if (message) {
         const [signedRaw] = await signMessageAttachments([message]);
         let signed = signedRaw;
@@ -836,7 +954,13 @@ export const useGroupRoomStore = create<GroupRoomState>((set, get) => ({
         set((state) => {
           let nextAgents = state.agentsByRoom[roomId] ?? [];
           for (const joined of autoJoined) nextAgents = upsertById(nextAgents, joined);
+          const bumpedRooms = sortRooms(
+            state.rooms.map((r) =>
+              r.id === roomId ? { ...r, updated_at: signed.created_at || nowIso } : r,
+            ),
+          );
           return {
+            rooms: bumpedRooms,
             agentsByRoom: autoJoined.length
               ? { ...state.agentsByRoom, [roomId]: nextAgents }
               : state.agentsByRoom,
@@ -853,16 +977,58 @@ export const useGroupRoomStore = create<GroupRoomState>((set, get) => ({
       }
 
       const queuedJobs = jobs.filter(isQueuedGroupAgentJob);
+      const effectiveMode = resolveEffectiveReplyMode(
+        currentRoom?.reply_mode,
+        Math.max(1, currentMembers.length),
+        currentRt.enabled,
+      );
 
-      // Run queued mention jobs sequentially in the background so each tagged
-      // model or companion sees the prior reply before answering. When
-      // Roundtable mode is enabled for the room, follow with up to maxTurns
-      // bounded exchanges between the other seated models/companions.
+      // Run queued jobs sequentially in the background so each seated model or
+      // companion sees the prior reply before answering. When Roundtable mode is
+      // active for the room, follow with up to maxTurns bounded exchanges between
+      // the other seated models/companions.
       void (async () => {
         let lastAssistantMessage: GroupMessage | null = null;
         let lastSpeakerKey: string | null = null;
 
-        for (const job of queuedJobs) {
+        let jobsToRun = queuedJobs;
+        // Graceful fallback if deployed group-message-send predates natural reply_mode:
+        // when natural mode is active and no explicit @mentions were typed, ask seated minds in order.
+        if (
+          !serverEffectiveMode
+          && jobsToRun.length === 0
+          && effectiveMode === 'natural'
+          && message
+          && extractGroupMentionKeys(content).length === 0
+          && (!summonTargets || summonTargets.length === 0)
+        ) {
+          const seated = (get().agentsByRoom[roomId] ?? []).filter(
+            (a) =>
+              a.state === 'active'
+              && a.mention_policy !== 'blocked'
+              && (a.mention_policy === 'members' || a.owner_user_id === message.sender_user_id),
+          );
+          jobsToRun = seated.slice(0, 6).map((agent) => ({
+            id: crypto.randomUUID(),
+            room_id: roomId,
+            trigger_message_id: message.id,
+            requester_user_id: message.sender_user_id,
+            agent_owner_user_id: agent.owner_user_id,
+            agent_id: agent.agent_id,
+            request_kind: 'manual' as const,
+            status: 'queued' as const,
+            idempotency_key: `room:${roomId}:message:${message.id}:agent:${agent.owner_user_id}:${agent.agent_id}`,
+            error: null,
+            response_message_id: null,
+            started_at: null,
+            completed_at: null,
+            metadata: { auto_reply_mode: 'natural' },
+            created_at: new Date().toISOString(),
+            updated_at: new Date().toISOString(),
+          }));
+        }
+
+        for (const job of jobsToRun) {
           if (roundtableRunGeneration.get(roomId) !== nextGen) return;
           const reply = await get().requestAgent(job);
           if (reply) {
@@ -873,7 +1039,9 @@ export const useGroupRoomStore = create<GroupRoomState>((set, get) => ({
 
         if (roundtableRunGeneration.get(roomId) !== nextGen) return;
         const rtState = get().roundtableByRoom[roomId] ?? defaultRoundtableState(roomId);
-        if (!rtState.enabled || !message) return;
+        const liveRoom = get().rooms.find((r) => r.id === roomId);
+        const roundtableActive = rtState.enabled || liveRoom?.reply_mode === 'roundtable';
+        if (!roundtableActive || !message) return;
 
         const seated = (get().agentsByRoom[roomId] ?? []).filter(
           (a) => a.state === 'active' && a.mention_policy !== 'blocked',
@@ -1007,6 +1175,20 @@ export const useGroupRoomStore = create<GroupRoomState>((set, get) => ({
   },
 
   requestAgent: async (job, options) => {
+    const runningOptimistic: GroupAgentJob = {
+      ...job,
+      status: 'running',
+      error: null,
+      started_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    };
+    set((state) => ({
+      jobsByRoom: {
+        ...state.jobsByRoom,
+        [job.room_id]: sortJobs([...(state.jobsByRoom[job.room_id] ?? []), runningOptimistic]),
+      },
+    }));
+
     const { data, error } = await supabase.functions.invoke('group-agent-request', {
       body: {
         room_id: job.room_id,
@@ -1014,26 +1196,81 @@ export const useGroupRoomStore = create<GroupRoomState>((set, get) => ({
         agent_id: job.agent_id,
         trigger_message_id: job.trigger_message_id,
         client_request_id: job.id,
+        ...(options?.retry ? { retry: true } : {}),
         ...(options?.roundtableTurn ? { roundtable_turn: options.roundtableTurn } : {}),
         ...(options?.allowAssistantTrigger ? { allow_assistant_trigger: true } : {}),
       },
     });
     if (error) {
-      set({ error: await readInvokeError(error, 'Participant request failed.') });
-      return null;
-    }
-    const replyMessage = data?.message as GroupMessage | undefined;
-    if (replyMessage) {
-      const [signed] = await signMessageAttachments([replyMessage]);
+      const errorMessage = await readInvokeError(error, 'Participant request failed.');
+      const failedOptimistic: GroupAgentJob = {
+        ...runningOptimistic,
+        status: 'failed',
+        error: errorMessage,
+        completed_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      };
       set((state) => ({
-        messagesByRoom: {
-          ...state.messagesByRoom,
-          [job.room_id]: sortMessages(upsertGroupMessage(state.messagesByRoom[job.room_id] ?? [], signed)),
+        error: errorMessage,
+        jobsByRoom: {
+          ...state.jobsByRoom,
+          [job.room_id]: sortJobs([...(state.jobsByRoom[job.room_id] ?? []), failedOptimistic]),
         },
       }));
+      return null;
+    }
+
+    const updatedJob = data?.job as GroupAgentJob | undefined;
+    const replyMessage = data?.message as GroupMessage | undefined;
+
+    if (replyMessage) {
+      const [signed] = await signMessageAttachments([replyMessage]);
+      set((state) => {
+        const currentJobs = (state.jobsByRoom[job.room_id] ?? []).filter(
+          (item) => !(item.id === job.id && updatedJob && updatedJob.id !== job.id),
+        );
+        return {
+          rooms: sortRooms(
+            state.rooms.map((r) =>
+              r.id === job.room_id ? { ...r, updated_at: signed.created_at || r.updated_at } : r,
+            ),
+          ),
+          messagesByRoom: {
+            ...state.messagesByRoom,
+            [job.room_id]: sortMessages(upsertGroupMessage(state.messagesByRoom[job.room_id] ?? [], signed)),
+          },
+          jobsByRoom: updatedJob
+            ? { ...state.jobsByRoom, [job.room_id]: sortJobs([...currentJobs, updatedJob]) }
+            : state.jobsByRoom,
+        };
+      });
       return signed;
     }
+
+    if (updatedJob) {
+      set((state) => {
+        const currentJobs = (state.jobsByRoom[job.room_id] ?? []).filter(
+          (item) => !(item.id === job.id && updatedJob.id !== job.id),
+        );
+        return {
+          jobsByRoom: {
+            ...state.jobsByRoom,
+            [job.room_id]: sortJobs([...currentJobs, updatedJob]),
+          },
+        };
+      });
+    }
     return null;
+  },
+
+  retryAgentJob: async (job) => {
+    const rawTurn = typeof job.metadata?.roundtable_turn === 'number'
+      ? job.metadata.roundtable_turn
+      : undefined;
+    return get().requestAgent(job, {
+      retry: true,
+      ...(rawTurn ? { roundtableTurn: rawTurn, allowAssistantTrigger: true } : {}),
+    });
   },
 
   toggleTapback: async (roomId, messageId, kind, actorUserId, actorLabel) => {
@@ -1158,28 +1395,58 @@ export const useGroupRoomStore = create<GroupRoomState>((set, get) => ({
       return;
     }
     const updatedMember = data?.member as GroupRoomMember | undefined;
-    if (updatedMember) {
+    const updatedRoom = data?.room as GroupRoom | undefined;
+    set((state) => ({
+      rooms: action === 'leave'
+        ? state.rooms.filter((r) => r.id !== roomId)
+        : updatedRoom
+          ? sortRooms(upsertById(state.rooms, updatedRoom))
+          : state.rooms,
+      membersByRoom: updatedMember
+        ? {
+            ...state.membersByRoom,
+            [roomId]: upsertById(state.membersByRoom[roomId] ?? [], updatedMember),
+          }
+        : state.membersByRoom,
+    }));
+  },
+
+  createMemoryCandidate: async (roomId, messageId, content, visibility) => {
+    const { data, error } = await supabase.functions.invoke('group-memory-action', {
+      body: { room_id: roomId, action: 'create', source_message_id: messageId, content, visibility },
+    });
+    if (error) {
+      set({ error: await readInvokeError(error, 'Could not create memory candidate.') });
+      return;
+    }
+    const candidate = data?.candidate as GroupMemoryCandidate | undefined;
+    if (candidate) {
       set((state) => ({
-        membersByRoom: {
-          ...state.membersByRoom,
-          [roomId]: upsertById(state.membersByRoom[roomId] ?? [], updatedMember),
+        memoryByRoom: {
+          ...state.memoryByRoom,
+          [roomId]: upsertById(state.memoryByRoom[roomId] ?? [], candidate),
         },
       }));
     }
   },
 
-  createMemoryCandidate: async (roomId, messageId, content, visibility) => {
-    const { error } = await supabase.functions.invoke('group-memory-action', {
-      body: { room_id: roomId, action: 'create', source_message_id: messageId, content, visibility },
-    });
-    if (error) set({ error: await readInvokeError(error, 'Could not create memory candidate.') });
-  },
-
   reviewMemoryCandidate: async (roomId, candidateId, action) => {
-    const { error } = await supabase.functions.invoke('group-memory-action', {
+    const { data, error } = await supabase.functions.invoke('group-memory-action', {
       body: { room_id: roomId, action, candidate_id: candidateId },
     });
-    if (error) set({ error: await readInvokeError(error, 'Could not review memory candidate.') });
+    if (error) {
+      set({ error: await readInvokeError(error, 'Could not review memory candidate.') });
+      return;
+    }
+    const candidate = data?.candidate as GroupMemoryCandidate | undefined;
+    if (candidate) {
+      set((state) => ({
+        memoryByRoom: {
+          ...state.memoryByRoom,
+          [roomId]: upsertById(state.memoryByRoom[roomId] ?? [], candidate),
+        },
+      }));
+    }
   },
 
   roomUnreadCount: (roomId, userId) => {

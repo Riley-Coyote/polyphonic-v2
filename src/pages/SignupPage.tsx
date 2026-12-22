@@ -29,7 +29,9 @@ export default function SignupPage() {
   const [sent, setSent] = useState(false);
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const nextPath = safeAuthNextPath(searchParams.get('next'));
+  const rawNext = searchParams.get('next');
+  const nextPath = safeAuthNextPath(rawNext);
+  const loginLink = rawNext ? `/auth/login?next=${encodeURIComponent(nextPath)}` : '/auth/login';
 
   const handleSignup = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -91,7 +93,7 @@ export default function SignupPage() {
                 <AuthCardTitle>Check your email</AuthCardTitle>
                 <AuthCardSubtitle>We sent a confirmation link to {email}.</AuthCardSubtitle>
                 <div className="poly-auth-form">
-                  <Link to="/auth/login" className="poly-auth-btn poly-auth-btn--secondary">
+                  <Link to={loginLink} className="poly-auth-btn poly-auth-btn--secondary">
                     Back to sign in
                   </Link>
                 </div>
@@ -115,7 +117,7 @@ export default function SignupPage() {
         <div className="w-full max-w-sm p-8 text-center">
           <p className="text-sm mb-2" style={{ color: 'var(--text-primary)' }}>Check your email</p>
           <p className="text-xs" style={{ color: 'var(--text-tertiary)' }}>We sent a confirmation link to {email}</p>
-          <Link to="/auth/login" className="block mt-6 text-xs underline" style={{ color: 'var(--text-ghost)' }}>
+          <Link to={loginLink} className="block mt-6 text-xs underline" style={{ color: 'var(--text-ghost)' }}>
             Back to sign in
           </Link>
         </div>
@@ -207,7 +209,7 @@ export default function SignupPage() {
 
               <p className="poly-auth-switch">
                 Already have an account?{' '}
-                <Link to="/auth/login">Sign in</Link>
+                <Link to={loginLink}>Sign in</Link>
               </p>
             </AuthCard>
           </div>
@@ -333,7 +335,7 @@ export default function SignupPage() {
 
         <p className="mt-6 text-xs text-center" style={{ color: 'var(--text-ghost)' }}>
           Already have an account?{' '}
-          <Link to="/auth/login" className="underline" style={{ color: 'var(--text-tertiary)' }}>Sign in</Link>
+          <Link to={loginLink} className="underline" style={{ color: 'var(--text-tertiary)' }}>Sign in</Link>
         </p>
         <p className="mt-4 text-[11px] text-center" style={{ color: 'var(--text-ghost)' }}>
           <Link to="/privacy" className="underline" style={{ color: 'var(--text-ghost)' }}>Privacy</Link>

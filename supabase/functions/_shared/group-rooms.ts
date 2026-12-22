@@ -1,5 +1,6 @@
 import { createClient, type SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import { resolveSafeAppOrigin } from "./cors.ts";
+import { isAnonymousAuthUser } from "./credit-runtime.ts";
 import { AuthError, ForbiddenError, ValidationError } from "./errors.ts";
 
 export const GROUP_ATTACHMENTS_BUCKET = "group-attachments";
@@ -65,6 +66,9 @@ export async function requireAuthedContext(req: Request): Promise<AuthedContext>
   const { client, authHeader } = userClientForRequest(req);
   const { data, error } = await client.auth.getUser();
   if (error || !data.user) throw new AuthError();
+  if (isAnonymousAuthUser(data.user)) {
+    throw new AuthError("Sign in with an account to use Group Rooms.");
+  }
   return {
     userId: data.user.id,
     email: data.user.email,

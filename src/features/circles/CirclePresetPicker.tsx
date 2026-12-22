@@ -61,7 +61,7 @@ export default function CirclePresetPicker({
         <p id={pickerVoiceId} className="circle-panel__voice ch-consent">
           <span className="circle-panel__voice-self">Circle room</span>
           <span className="circle-panel__voice-part">Only circle members</span>
-          <span className="circle-panel__voice-part">private multi-mind studio</span>
+          <span className="circle-panel__voice-part">Private multi-mind studio</span>
         </p>
         <div className="circle-picker__launch">
           <input

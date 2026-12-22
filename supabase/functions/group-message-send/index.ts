@@ -29,6 +29,13 @@ import {
 } from "../_shared/attachments.ts";
 
 const MAX_MENTION_JOBS_PER_MESSAGE = 6;
+type GroupReplyMode = "auto" | "natural" | "roundtable" | "mentions";
+
+function normalizeReplyMode(value: unknown): GroupReplyMode | null {
+  return value === "auto" || value === "natural" || value === "roundtable" || value === "mentions"
+    ? value
+    : null;
+}
 
 function sanitizeAttachments(value: unknown): unknown[] {
   if (!Array.isArray(value)) return [];
@@ -195,13 +202,32 @@ Deno.serve(async (req) => {
       .single();
     if (messageError) throw messageError;
 
-    const { data: agentsRaw, error: agentsError } = await ctx.admin
-      .from("group_room_agents")
-      .select("*")
-      .eq("room_id", roomId)
-      .eq("state", "active");
+    // Keep room activity fresh for sidebar sorting across refreshes.
+    await ctx.admin
+      .from("group_rooms")
+      .update({ updated_at: message.created_at || new Date().toISOString() })
+      .eq("id", roomId)
+      .then(() => {}, () => {});
+
+    const [{ data: roomRow }, { data: activeMembersRaw }, { data: agentsRaw, error: agentsError }] = await Promise.all([
+      ctx.admin.from("group_rooms").select("id, reply_mode").eq("id", roomId).maybeSingle(),
+      ctx.admin.from("group_room_members").select("user_id").eq("room_id", roomId).eq("state", "active"),
+      ctx.admin
+        .from("group_room_agents")
+        .select("*")
+        .eq("room_id", roomId)
+        .eq("state", "active")
+        .order("added_at", { ascending: true }),
+    ]);
     if (agentsError) throw agentsError;
     const activeAgents: GroupAgentRow[] = [...((agentsRaw ?? []) as GroupAgentRow[])];
+    const activeHumanCount = Math.max(1, (activeMembersRaw ?? []).length);
+    const storedReplyMode: GroupReplyMode = normalizeReplyMode(body.reply_mode)
+      ?? normalizeReplyMode((roomRow as { reply_mode?: unknown } | null)?.reply_mode)
+      ?? "auto";
+    const effectiveReplyMode: Exclude<GroupReplyMode, "auto"> = storedReplyMode === "auto"
+      ? (activeHumanCount <= 1 ? "natural" : "mentions")
+      : storedReplyMode;
 
     const autoJoinedAgents: GroupAgentRow[] = [];
     const ensureSeatedParticipant = async (targetRaw: string): Promise<GroupAgentRow | null> => {
@@ -354,13 +380,39 @@ Deno.serve(async (req) => {
       }
     }
 
-    const mentionRows = matchedAgents.map((agent) => ({
-      room_id: roomId,
-      message_id: message.id,
-      target_kind: "agent",
-      target_agent_owner_user_id: agent.owner_user_id,
-      target_agent_id: agent.agent_id,
-    }));
+    const hadExplicitAgentTarget = matchedAgents.length > 0;
+    let triggeredByRoomMode = false;
+
+    // When no mind was explicitly @mentioned, honor the room's reply mode:
+    // - "natural"    -> all summonable seated minds respond naturally in sequence
+    // - "roundtable" -> first summonable seated mind opens; client follows with bounded roundtable turns
+    // - "mentions"   -> stay quiet until explicitly tagged
+    if (!hadExplicitAgentTarget && activeAgents.length > 0) {
+      if (effectiveReplyMode === "natural") {
+        for (const agent of activeAgents) {
+          if (canRequesterSummon(agent, ctx.userId).allowed) {
+            pushMatched(agent);
+          }
+        }
+        triggeredByRoomMode = matchedAgents.length > 0;
+      } else if (effectiveReplyMode === "roundtable") {
+        const opener = activeAgents.find((agent) => canRequesterSummon(agent, ctx.userId).allowed);
+        if (opener) {
+          pushMatched(opener);
+          triggeredByRoomMode = true;
+        }
+      }
+    }
+
+    const mentionRows = triggeredByRoomMode
+      ? []
+      : matchedAgents.map((agent) => ({
+          room_id: roomId,
+          message_id: message.id,
+          target_kind: "agent",
+          target_agent_owner_user_id: agent.owner_user_id,
+          target_agent_id: agent.agent_id,
+        }));
     if (mentionRows.length) {
       const { error: mentionError } = await ctx.admin.from("group_message_mentions").insert(mentionRows);
       if (mentionError) throw mentionError;
@@ -377,7 +429,7 @@ Deno.serve(async (req) => {
         requester_user_id: ctx.userId,
         agent_owner_user_id: agent.owner_user_id,
         agent_id: agent.agent_id,
-        request_kind: "mention",
+        request_kind: triggeredByRoomMode ? "manual" : "mention",
         status: policy.allowed ? "queued" : "failed",
         idempotency_key: idempotencyKey,
         error: policy.error ?? null,
@@ -385,6 +437,7 @@ Deno.serve(async (req) => {
           mention_policy: agent.mention_policy,
           trigger_content_preview: content.slice(0, 240),
           mention_order: idx,
+          ...(triggeredByRoomMode ? { auto_reply_mode: effectiveReplyMode } : {}),
         },
       };
       const { data: job, error: jobError } = await ctx.admin
@@ -405,6 +458,15 @@ Deno.serve(async (req) => {
       critical: mentionRows.length > 0,
     });
 
-    return jsonResponse({ message, mentions: mentionRows, jobs, auto_joined_agents: autoJoinedAgents }, corsHeaders);
+    return jsonResponse(
+      {
+        message,
+        mentions: mentionRows,
+        jobs,
+        auto_joined_agents: autoJoinedAgents,
+        effective_reply_mode: effectiveReplyMode,
+      },
+      corsHeaders,
+    );
   })(req);
 });

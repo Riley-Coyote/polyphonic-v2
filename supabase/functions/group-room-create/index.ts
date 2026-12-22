@@ -11,10 +11,21 @@ import {
 import {
   extractModelIdFromParticipant,
   getFriendlyModelLabel,
+  isBuiltInCompanion,
   isModelParticipantId,
   labAvatarColorForModel,
 } from "../_shared/consult-targets.ts";
 import { ensureModelMindConfig } from "../_shared/model-minds.ts";
+
+const BUILT_IN_COMPANION_META: Record<"luca" | "anima" | "vektor", { name: string; color: string }> = {
+  luca: { name: "Luca", color: "blue" },
+  anima: { name: "Anima", color: "violet" },
+  vektor: { name: "Vektor", color: "ochre" },
+};
+
+function normalizeReplyMode(value: unknown): "auto" | "natural" | "roundtable" | "mentions" {
+  return value === "natural" || value === "roundtable" || value === "mentions" ? value : "auto";
+}
 
 Deno.serve(async (req) => {
   const preflight = handleCorsPreflightIfNeeded(req);
@@ -30,6 +41,7 @@ Deno.serve(async (req) => {
     const body = await readJson(req);
     const title = optionalString(body.title) || "New group room";
     const description = optionalString(body.description);
+    const replyMode = normalizeReplyMode(body.reply_mode);
     const agentIds = Array.isArray(body.agent_ids)
       ? [...new Set(body.agent_ids.filter((id): id is string => typeof id === "string" && id.trim()).map((id) => id.trim()))]
       : [];
@@ -43,6 +55,7 @@ Deno.serve(async (req) => {
         description,
         visibility: "invite_only",
         history_policy: "join_forward",
+        reply_mode: replyMode,
       })
       .select("*")
       .single();
@@ -77,14 +90,31 @@ Deno.serve(async (req) => {
           .eq("pending", false)
           .in("id", companionIds);
         if (configsError) throw configsError;
+        const matchedIds = new Set<string>();
         for (const agent of (configs ?? []) as Array<{ id: string; name?: string | null; avatar_color?: string | null }>) {
+          matchedIds.add(agent.id.toLowerCase());
           rows.push({
             room_id: room.id,
             owner_user_id: ctx.userId,
             agent_id: agent.id,
             display_name: agent.name || agent.id,
             avatar_color: agent.avatar_color ?? null,
-            mention_policy: "owner",
+            mention_policy: "members",
+            state: "active",
+            added_by_user_id: ctx.userId,
+          });
+        }
+        for (const rawId of companionIds) {
+          const lower = rawId.toLowerCase();
+          if (matchedIds.has(lower) || !isBuiltInCompanion(lower)) continue;
+          const key = lower as "luca" | "anima" | "vektor";
+          rows.push({
+            room_id: room.id,
+            owner_user_id: ctx.userId,
+            agent_id: key,
+            display_name: BUILT_IN_COMPANION_META[key].name,
+            avatar_color: BUILT_IN_COMPANION_META[key].color,
+            mention_policy: "members",
             state: "active",
             added_by_user_id: ctx.userId,
           });
@@ -101,7 +131,7 @@ Deno.serve(async (req) => {
           agent_id: participantId,
           display_name: mind.name || getFriendlyModelLabel(modelId),
           avatar_color: mind.avatar_color || labAvatarColorForModel(modelId),
-          mention_policy: "owner",
+          mention_policy: "members",
           state: "active",
           added_by_user_id: ctx.userId,
         });

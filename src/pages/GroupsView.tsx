@@ -8,7 +8,6 @@ import {
   AtSign,
   Bell,
   BellOff,
-  Bot,
   Brain,
   Camera,
   Check,
@@ -107,12 +106,17 @@ import {
   groupParticipantDisplayLabel,
   isGroupModelAgentId,
   makeGroupModelAgentId,
+  normalizeGroupReplyMode,
+  resolveEffectiveReplyMode,
   shouldShowGroupJobUnderMessage,
+  type EffectiveGroupReplyMode,
   type GroupAgentJob,
   type GroupMessage,
+  type GroupReplyMode,
   type GroupRoomAgent,
   type GroupRoomMember,
 } from '@/lib/groupRooms';
+import { AgentOrb } from '@/components/shell/AgentOrb';
 import { CHAT_MODEL_OPTIONS, getChatModelLabel } from '@/lib/chatRuntime';
 import {
   getSelfTapbackKinds,
@@ -133,10 +137,10 @@ type RightPanel = 'members' | 'agents' | 'cast' | 'sessions' | 'board' | 'memory
 
 const PANEL_LABELS: Record<RightPanel, string> = {
   members: 'Members',
-  agents: 'Models',
-  cast: 'Cast & Roles',
+  agents: 'Minds',
+  cast: 'Roles',
   sessions: 'Sessions',
-  board: 'Studio Board',
+  board: 'Board',
   memory: 'Memory',
   settings: 'Settings',
 };
@@ -282,6 +286,7 @@ export default function GroupsView() {
     jobsByRoom,
     memoryByRoom,
     roundtableByRoom,
+    replyModeByRoom,
     loadingRooms,
     loadingRoomId,
     creatingRoom,
@@ -295,12 +300,14 @@ export default function GroupsView() {
     subscribeRoom,
     createRoom,
     renameRoom,
+    setReplyMode,
     inviteRoom,
     acceptInvite,
     addAgent,
     addModel,
     removeAgent,
     sendMessage,
+    retryAgentJob,
     setRoundtableEnabled,
     pauseRoundtable,
     toggleTapback,
@@ -870,19 +877,12 @@ export default function GroupsView() {
   const handleCreateRoom = async (withStarterSeats = false) => {
     clearError();
     const roomTitle = newRoomTitle.trim() || 'New group room';
-    const created = await createRoom(roomTitle);
+    const seatIds = withStarterSeats && starterSeats.length > 0 ? starterSeats : undefined;
+    const created = await createRoom(roomTitle, {
+      ...(seatIds ? { agentIds: seatIds } : {}),
+      replyMode: 'auto',
+    });
     if (created) {
-      if (withStarterSeats && starterSeats.length > 0) {
-        for (const seat of starterSeats) {
-          if (seat.startsWith('model:')) {
-            const modelId = seat.slice('model:'.length);
-            if (addModel) await addModel(created.id, modelId, 'members');
-            else await addAgent(created.id, seat, 'members');
-          } else {
-            await addAgent(created.id, seat, 'members');
-          }
-        }
-      }
       setNewRoomTitle('');
       navigate(`/groups/${created.id}`);
     }
@@ -899,16 +899,14 @@ export default function GroupsView() {
     circleTitle: string,
   ) => {
     clearError();
-    const created = await createRoom(circleTitle);
+    const seatIds = preset.starterSeats.map((seat) =>
+      seat.kind === 'model' ? makeGroupModelAgentId(seat.id) : seat.id,
+    );
+    const created = await createRoom(circleTitle, {
+      agentIds: seatIds,
+      replyMode: 'roundtable',
+    });
     if (!created) return;
-    for (const seat of preset.starterSeats) {
-      if (seat.kind === 'model') {
-        if (addModel) await addModel(created.id, seat.id, 'members');
-        else await addAgent(created.id, makeGroupModelAgentId(seat.id), 'members');
-      } else {
-        await addAgent(created.id, seat.id, 'members');
-      }
-    }
     try {
       const { configureCircle, startCircleSession } = await import('@/features/circles/api');
       await configureCircle({
@@ -1171,11 +1169,35 @@ export default function GroupsView() {
 
   const activeMembers = useMemo(() => members.filter((member) => member.state === 'active'), [members]);
   const activeAgents = useMemo(() => roomAgents.filter((agent) => agent.state === 'active'), [roomAgents]);
+  const runningAgentKeys = useMemo(
+    () =>
+      new Set(
+        jobs
+          .filter((job) => job.status === 'queued' || job.status === 'running')
+          .map((job) => `${job.agent_owner_user_id}:${job.agent_id}`),
+      ),
+    [jobs],
+  );
+  const storedReplyMode: GroupReplyMode = normalizeGroupReplyMode(
+    (roomId ? replyModeByRoom?.[roomId] : undefined) ?? room?.reply_mode,
+  );
+  const effectiveReplyMode: EffectiveGroupReplyMode = resolveEffectiveReplyMode(
+    room?.reply_mode,
+    Math.max(1, activeMembers.length),
+    roundtable.enabled,
+  );
+  const replyModeSubtitle = storedReplyMode === 'auto'
+    ? (effectiveReplyMode === 'natural' ? 'Natural replies' : 'Mentions only (auto)')
+    : effectiveReplyMode === 'roundtable'
+      ? 'Roundtable'
+      : effectiveReplyMode === 'natural'
+        ? 'Natural replies'
+        : 'Mentions only';
   const muted = selfMember?.muted === true;
   const setLip = useShellStore((s) => s.setLip);
   const splitEnabled = useShellStore((s) => s.split.enabled);
   const toggleSplit = useShellStore((s) => s.toggleSplit);
-  const [desktopSideOpen, setDesktopSideOpen] = useState(true);
+  const [desktopSideOpen, setDesktopSideOpen] = useState(false);
 
   const toggleRoomPanel = useCallback(() => {
     if (isMobile) setMobilePanelOpen((v) => !v);
@@ -1708,11 +1730,16 @@ export default function GroupsView() {
           <AttachmentDropOverlay visible={draggingFiles} text="Drop files to share with the room" />
         )}
         {!roomId && (
-          <div className="groups-room__blank" style={{ gap: 14 }}>
-            <MessagesSquare size={26} strokeWidth={1.5} style={{ color: 'hsl(var(--mn-ink-faint))' }} />
+          <div className="groups-room__blank">
+            <MessagesSquare
+              size={24}
+              strokeWidth={1.5}
+              style={{ color: 'hsl(var(--mn-ink-faint))', flex: 'none' }}
+              aria-hidden="true"
+            />
             <h2 style={{ fontSize: '1.125rem', fontWeight: 550, margin: 0 }}>Group rooms</h2>
             <p style={{ margin: 0, fontSize: '0.84375rem', color: 'hsl(var(--mn-ink-muted))', maxWidth: '26rem', textAlign: 'center' }}>
-              Bring multiple frontier models, companions, and people into one conversation. Tag anyone with @ or turn on Roundtable to let them trade thoughts.
+              Bring frontier models, companions, and friends into one conversation. Switch between Natural replies, Roundtable turns, or Mentions only at any time.
             </p>
             <div className="groups-create" style={{ width: '100%', maxWidth: 360, marginTop: 4 }}>
               <input
@@ -1726,7 +1753,7 @@ export default function GroupsView() {
               />
               <button
                 type="button"
-                className="groups-icon-button groups-icon-button--primary"
+                className={`groups-icon-button${newRoomTitle.trim() ? ' groups-icon-button--primary' : ''}`}
                 onClick={() => void handleCreateRoom(true)}
                 aria-label="Create room"
                 disabled={creatingRoom}
@@ -1749,7 +1776,7 @@ export default function GroupsView() {
                       aria-pressed={active}
                       onClick={() => toggleStarterSeat(seatKey)}
                     >
-                      {seat.kind === 'model' ? <Cpu size={12} aria-hidden="true" /> : <Bot size={12} aria-hidden="true" />}
+                      <AgentOrb residentKey={seatKey} size={15} />
                       <span>{seat.label}</span>
                     </button>
                   );
@@ -1775,40 +1802,69 @@ export default function GroupsView() {
                   <ArrowLeft size={15} />
                 </button>
                 <div className="groups-room__title-group">
-                  <div className="groups-kicker">Invite-only</div>
+                  <div className="groups-kicker">Invite-only · {replyModeSubtitle}</div>
                   <h2>{room?.title || 'Group room'}</h2>
                 </div>
               </div>
               <div className="groups-header-actions">
-                {activeAgents.length >= 2 && (
-                  <>
-                    <button
-                      type="button"
-                      className="groups-chip-button groups-roundtable-toggle"
-                      data-active={roundtable.enabled ? 'true' : undefined}
-                      aria-pressed={roundtable.enabled}
-                      title={roundtable.enabled ? 'Models can trade bounded turns after your message' : 'Enable bounded model-to-model roundtable'}
-                      onClick={() => roomId && setRoundtableEnabled?.(roomId, !roundtable.enabled)}
-                    >
-                      <Repeat2 size={13} aria-hidden="true" />
-                      <span>
-                        {roundtable.running && roundtable.currentTurn > 0
-                          ? `Roundtable · ${roundtable.currentTurn}/${roundtable.maxTurns}`
-                          : 'Roundtable'}
-                      </span>
-                    </button>
-                    {roundtable.running && (
-                      <button
-                        type="button"
-                        className="groups-chip-button groups-roundtable-pause"
-                        aria-label="Pause roundtable"
-                        onClick={() => roomId && pauseRoundtable?.(roomId)}
-                      >
-                        <Pause size={12} aria-hidden="true" />
-                        <span>Pause</span>
-                      </button>
-                    )}
-                  </>
+                <div className="groups-reply-mode" role="group" aria-label="Reply mode">
+                  <button
+                    type="button"
+                    className="groups-reply-mode__btn"
+                    data-active={effectiveReplyMode === 'natural' ? 'true' : undefined}
+                    aria-pressed={effectiveReplyMode === 'natural'}
+                    title="Seated minds reply naturally to messages, or tag one with @"
+                    onClick={() => roomId && void setReplyMode?.(roomId, 'natural')}
+                  >
+                    Natural
+                  </button>
+                  <button
+                    type="button"
+                    className="groups-reply-mode__btn groups-roundtable-toggle"
+                    data-active={effectiveReplyMode === 'roundtable' ? 'true' : undefined}
+                    aria-pressed={effectiveReplyMode === 'roundtable'}
+                    title={
+                      activeAgents.length >= 2
+                        ? 'Minds respond and trade bounded turns with each other'
+                        : 'Seat two or more minds for Roundtable turns'
+                    }
+                    onClick={() => {
+                      if (!roomId) return;
+                      if (setReplyMode) {
+                        void setReplyMode(roomId, effectiveReplyMode === 'roundtable' ? 'natural' : 'roundtable');
+                      } else {
+                        setRoundtableEnabled?.(roomId, !roundtable.enabled);
+                      }
+                    }}
+                  >
+                    <Repeat2 size={12} aria-hidden="true" />
+                    <span>
+                      {roundtable.running && roundtable.currentTurn > 0
+                        ? `Roundtable · ${roundtable.currentTurn}/${roundtable.maxTurns}`
+                        : 'Roundtable'}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    className="groups-reply-mode__btn"
+                    data-active={effectiveReplyMode === 'mentions' ? 'true' : undefined}
+                    aria-pressed={effectiveReplyMode === 'mentions'}
+                    title="Minds stay quiet until tagged with @name or @everyone"
+                    onClick={() => roomId && void setReplyMode?.(roomId, 'mentions')}
+                  >
+                    Mentions
+                  </button>
+                </div>
+                {roundtable.running && (
+                  <button
+                    type="button"
+                    className="groups-chip-button groups-roundtable-pause"
+                    aria-label="Pause roundtable"
+                    onClick={() => roomId && pauseRoundtable?.(roomId)}
+                  >
+                    <Pause size={12} aria-hidden="true" />
+                    <span>Pause</span>
+                  </button>
                 )}
                 <button
                   type="button"
@@ -1834,61 +1890,65 @@ export default function GroupsView() {
                     else setDesktopSideOpen(true);
                   }}
                 >
-                  <Cpu size={14} aria-hidden="true" /> {activeAgents.length}
+                  <Sparkles size={13} aria-hidden="true" /> {activeAgents.length}
                 </button>
-                <button
-                  type="button"
-                  className="groups-icon-button"
-                  aria-expanded={isMobile ? mobilePanelOpen : desktopSideOpen}
-                  onClick={toggleRoomPanel}
-                  aria-label="Toggle room panel"
-                >
-                  <PanelRightOpen size={15} aria-hidden="true" />
-                </button>
+                {(!isDesktopShell || isMobile) && (
+                  <button
+                    type="button"
+                    className="groups-icon-button"
+                    aria-expanded={isMobile ? mobilePanelOpen : desktopSideOpen}
+                    onClick={toggleRoomPanel}
+                    aria-label="Toggle room panel"
+                  >
+                    <PanelRightOpen size={15} aria-hidden="true" />
+                  </button>
+                )}
               </div>
             </header>
 
-            <div className="groups-roster-strip" aria-label="Seated models and companions">
-              {activeAgents.map((agent) => {
-                const isModel = isGroupModelAgentId(agent.agent_id);
-                const mentionKey = groupAgentMentionKey(agent);
-                const label = agent.display_name?.trim() || agent.agent_id;
-                return (
+            {activeAgents.length > 0 && (
+              <div className="groups-roster-strip" aria-label="Seated models and companions">
+                {activeAgents.map((agent) => {
+                  const mentionKey = groupAgentMentionKey(agent);
+                  const label = agent.display_name?.trim() || agent.agent_id;
+                  const working = runningAgentKeys.has(`${agent.owner_user_id}:${agent.agent_id}`);
+                  return (
+                    <button
+                      key={agent.id}
+                      type="button"
+                      className="groups-roster-pill"
+                      title={`Tag @${label}`}
+                      onClick={() => insertMentionChip(/\s/.test(label) ? mentionKey : label)}
+                    >
+                      <AgentOrb residentKey={agent.agent_id} size={14} working={working} />
+                      <span>@{label}</span>
+                    </button>
+                  );
+                })}
+                {activeAgents.length >= 2 && (
                   <button
-                    key={agent.id}
                     type="button"
-                    className="groups-roster-pill"
-                    title={`Tag @${label}`}
-                    onClick={() => insertMentionChip(/\s/.test(label) ? mentionKey : label)}
+                    className="groups-roster-pill groups-roster-pill--all"
+                    title="Tag every seated model and companion"
+                    onClick={() => insertMentionChip('everyone')}
                   >
-                    {isModel ? <Cpu size={11} aria-hidden="true" /> : <Bot size={11} aria-hidden="true" />}
-                    <span>@{label}</span>
+                    <span>@everyone</span>
                   </button>
-                );
-              })}
-              {activeAgents.length >= 2 && (
+                )}
                 <button
                   type="button"
-                  className="groups-roster-pill groups-roster-pill--all"
-                  title="Tag every seated model and companion"
-                  onClick={() => insertMentionChip('everyone')}
+                  className="groups-roster-pill groups-roster-pill--add"
+                  onClick={() => {
+                    setRightPanel('agents');
+                    if (isMobile) setMobilePanelOpen(true);
+                    else setDesktopSideOpen(true);
+                  }}
                 >
-                  <span>@everyone</span>
+                  <Plus size={11} aria-hidden="true" />
+                  <span>Add</span>
                 </button>
-              )}
-              <button
-                type="button"
-                className="groups-roster-pill groups-roster-pill--add"
-                onClick={() => {
-                  setRightPanel('agents');
-                  if (isMobile) setMobilePanelOpen(true);
-                  else setDesktopSideOpen(true);
-                }}
-              >
-                <Plus size={11} aria-hidden="true" />
-                <span>Add model</span>
-              </button>
-            </div>
+              </div>
+            )}
 
             <ConnectionBanner isOnline={network.isOnline} reconnecting={network.reconnecting} />
             <ConversationFindBar
@@ -1932,25 +1992,32 @@ export default function GroupsView() {
                 )}
                 {messages.length === 0 && (
                   <div className="groups-transcript__empty">
-                    <MessagesSquare size={20} />
+                    <MessagesSquare size={20} style={{ flex: 'none' }} />
                     <span>
                       {activeAgents.length > 0
-                        ? 'Tag a model or companion with @ to start the conversation'
-                        : 'Add frontier models or companions below, or tag one with @ in the composer'}
+                        ? effectiveReplyMode === 'natural'
+                          ? 'Write anything below — seated minds will reply naturally, or tag one with @'
+                          : effectiveReplyMode === 'roundtable'
+                            ? 'Roundtable is on — send a message to hear seated minds respond and trade thoughts'
+                            : 'Tag a seated mind with @ or @everyone to invite them into the conversation'
+                        : 'Seat a model or companion below, or tag one with @ in the composer'}
                     </span>
                     {activeAgents.length === 0 && (
                       <div className="groups-starter-seats__chips" style={{ marginTop: 10 }}>
-                        {QUICK_CREATE_SEATS.map((seat) => (
-                          <button
-                            key={seat.id}
-                            type="button"
-                            className="groups-seat-chip"
-                            onClick={() => void handleQuickAddSeat(seat.id, seat.kind)}
-                          >
-                            <Plus size={11} aria-hidden="true" />
-                            <span>{seat.label}</span>
-                          </button>
-                        ))}
+                        {QUICK_CREATE_SEATS.map((seat) => {
+                          const seatKey = seat.kind === 'model' ? makeGroupModelAgentId(seat.id) : seat.id;
+                          return (
+                            <button
+                              key={seat.id}
+                              type="button"
+                              className="groups-seat-chip"
+                              onClick={() => void handleQuickAddSeat(seat.id, seat.kind)}
+                            >
+                              <AgentOrb residentKey={seatKey} size={14} />
+                              <span>{seat.label}</span>
+                            </button>
+                          );
+                        })}
                       </div>
                     )}
                   </div>
@@ -2076,6 +2143,8 @@ export default function GroupsView() {
                           canDelete={message.sender_user_id === user?.id || isManager}
                           onDelete={() => roomId && void deleteMessage(roomId, message.id)}
                           onRemember={(visibility) => roomId && void createMemoryCandidate(roomId, message.id, message.content, visibility)}
+                          onRetryJob={(job) => void retryAgentJob?.(job)}
+                          onOpenBillingSettings={() => navigate('/settings/account')}
                         />
                       </Fragment>
                     );
@@ -2404,11 +2473,10 @@ export default function GroupsView() {
           className="groups-side"
           data-open={mobilePanelOpen ? 'true' : undefined}
           data-desktop-open={desktopSideOpen ? 'true' : 'false'}
-          aria-hidden={!isMobile && !desktopSideOpen ? true : undefined}
         >
           <div className="groups-side__inner">
           <div className="groups-side__tabs" role="tablist" aria-label="Room panels">
-            {(['members', 'agents', 'cast', 'sessions', 'board', 'memory', 'settings'] as RightPanel[]).map((panel) => (
+            {(['members', 'agents', 'memory', 'settings', 'cast', 'sessions', 'board'] as RightPanel[]).map((panel) => (
               <button
                 key={panel}
                 type="button"
@@ -2487,6 +2555,9 @@ export default function GroupsView() {
             <SettingsPanel
               roomTitle={room?.title || ''}
               canRename={isManager}
+              replyMode={storedReplyMode}
+              effectiveReplyMode={effectiveReplyMode}
+              onReplyModeChange={(nextMode) => roomId && void setReplyMode?.(roomId, nextMode)}
               onRename={async (nextTitle) => {
                 if (!roomId || !renameRoom) return false;
                 const updated = await renameRoom(roomId, nextTitle);
@@ -2538,6 +2609,8 @@ function MessageRow({
   canDelete,
   onDelete,
   onRemember,
+  onRetryJob,
+  onOpenBillingSettings,
 }: {
   rowKey: string;
   message: GroupMessage;
@@ -2562,6 +2635,8 @@ function MessageRow({
   canDelete: boolean;
   onDelete: () => void;
   onRemember: (visibility: 'private' | 'room') => void;
+  onRetryJob?: (job: GroupAgentJob) => void;
+  onOpenBillingSettings?: () => void;
 }) {
   const [copied, setCopied] = useState(false);
   const [savedScope, setSavedScope] = useState<'private' | 'room' | null>(null);
@@ -2637,12 +2712,16 @@ function MessageRow({
       {!isGroupedWithPrev && (
         <div className="groups-message__meta">
           {isDesktopShell && !isSelf && !isSystem && (
-            <span
-              className="groups-author-dot"
-              data-kind={isAssistant ? 'agent' : 'member'}
-              data-color={senderAgent?.avatar_color || 'neutral'}
-              aria-hidden="true"
-            />
+            isAssistant ? (
+              <AgentOrb residentKey={message.sender_agent_id || label} size={16} />
+            ) : (
+              <span
+                className="groups-author-dot"
+                data-kind="member"
+                data-color={senderAgent?.avatar_color || 'neutral'}
+                aria-hidden="true"
+              />
+            )
           )}
           <span>{label}</span>
           <time dateTime={message.created_at} title={formatFullDateTime(message.created_at)}>
@@ -2799,7 +2878,13 @@ function MessageRow({
         </div>
       )}
       {jobs.map((job) => (
-        <JobCard key={job.id} job={job} agentsByOwnerAndId={agentsByOwnerAndId} />
+        <JobCard
+          key={job.id}
+          job={job}
+          agentsByOwnerAndId={agentsByOwnerAndId}
+          onRetry={onRetryJob}
+          onOpenBillingSettings={onOpenBillingSettings}
+        />
       ))}
       {canTapback && (
         <div className="groups-message__actions" data-active={copied || savedScope || tapbackOpen || confirmingDelete ? 'true' : undefined}>
@@ -2924,28 +3009,62 @@ function MessageRow({
 function JobCard({
   job,
   agentsByOwnerAndId,
+  onRetry,
+  onOpenBillingSettings,
 }: {
   job: GroupAgentJob;
   agentsByOwnerAndId: Map<string, GroupRoomAgent>;
+  onRetry?: (job: GroupAgentJob) => void;
+  onOpenBillingSettings?: () => void;
 }) {
   const agent = agentsByOwnerAndId.get(`${job.agent_owner_user_id}:${job.agent_id}`);
   const title = agent?.display_name || (isGroupModelAgentId(job.agent_id) ? getChatModelLabel(extractGroupModelId(job.agent_id) || job.agent_id) : job.agent_id);
   const isFailed = job.status === 'failed';
+  const needsCreditsOrKey = Boolean(
+    isFailed
+      && job.error
+      && /credit|openrouter|key/i.test(job.error),
+  );
   return (
     <div className="groups-job-card" data-status={job.status} role="status" aria-live="polite">
-      {isFailed ? (
-        <AlertTriangle size={13} aria-hidden="true" />
-      ) : (
-        <span className="groups-job-dots" aria-hidden="true">
-          <span />
-          <span />
-          <span />
+      <AgentOrb residentKey={job.agent_id} size={16} working={!isFailed} />
+      <span className="groups-job-card__copy">
+        <span className="groups-job-card__headline">
+          {isFailed ? `${title} could not reply` : `${title} is replying`}
+          {!isFailed && (
+            <span className="groups-job-dots" aria-hidden="true">
+              <span />
+              <span />
+              <span />
+            </span>
+          )}
         </span>
-      )}
-      <span>
-        {isFailed ? `${title} could not reply` : `${title} is replying`}
         {job.error && <small>{job.error}</small>}
       </span>
+      {isFailed && (
+        <span className="groups-job-card__actions">
+          {needsCreditsOrKey && onOpenBillingSettings && (
+            <button
+              type="button"
+              className="groups-job-card__btn"
+              onClick={onOpenBillingSettings}
+            >
+              Credits &amp; keys
+            </button>
+          )}
+          {onRetry && (
+            <button
+              type="button"
+              className="groups-job-card__btn groups-job-card__btn--primary"
+              onClick={() => onRetry(job)}
+              aria-label={`Retry ${title}`}
+            >
+              <RotateCcw size={11} aria-hidden="true" />
+              <span>Retry</span>
+            </button>
+          )}
+        </span>
+      )}
     </div>
   );
 }
@@ -3075,7 +3194,8 @@ function AgentsPanel({
         <>
           <div className="groups-quick-models" aria-label="Quick add flagship models">
             {QUICK_ROOM_MODELS.map((model) => {
-              const seated = seatedIds.has(makeGroupModelAgentId(model.id).toLowerCase());
+              const participantId = makeGroupModelAgentId(model.id);
+              const seated = seatedIds.has(participantId.toLowerCase());
               return (
                 <button
                   key={model.id}
@@ -3085,7 +3205,7 @@ function AgentsPanel({
                   disabled={seated}
                   onClick={() => onAddModel(model.id)}
                 >
-                  {seated ? <Check size={11} aria-hidden="true" /> : <Plus size={11} aria-hidden="true" />}
+                  {seated ? <Check size={11} aria-hidden="true" /> : <AgentOrb residentKey={participantId} size={14} />}
                   <span>{model.label}</span>
                 </button>
               );
@@ -3129,9 +3249,7 @@ function AgentsPanel({
         const isModel = isGroupModelAgentId(agent.agent_id);
         return (
           <div key={agent.id} className="groups-agent-row">
-            <div className="groups-agent-dot" data-color={agent.avatar_color || 'cream'}>
-              {isModel ? <Cpu size={12} aria-hidden="true" /> : <Bot size={12} aria-hidden="true" />}
-            </div>
+            <AgentOrb residentKey={agent.agent_id} size={22} />
             <div>
               <strong>{groupParticipantDisplayLabel(agent, membersByUser.get(agent.owner_user_id), duplicateAgentIds.has(agent.agent_id))}</strong>
               <small>
@@ -3180,6 +3298,9 @@ function MemoryPanel({
 function SettingsPanel({
   roomTitle,
   canRename,
+  replyMode,
+  effectiveReplyMode,
+  onReplyModeChange,
   onRename,
   muted,
   inviteHandle,
@@ -3193,6 +3314,9 @@ function SettingsPanel({
 }: {
   roomTitle: string;
   canRename: boolean;
+  replyMode: GroupReplyMode;
+  effectiveReplyMode: EffectiveGroupReplyMode;
+  onReplyModeChange: (mode: GroupReplyMode) => void;
   onRename: (nextTitle: string) => Promise<boolean>;
   muted: boolean;
   inviteHandle: string;
@@ -3262,6 +3386,26 @@ function SettingsPanel({
               <Check size={12} aria-hidden="true" /> Room name updated
             </span>
           )}
+        </div>
+      )}
+      {canRename && (
+        <div className="groups-settings-mode">
+          <label className="groups-settings-mode__label" htmlFor="groups-reply-mode-select">
+            Reply behavior
+          </label>
+          <select
+            id="groups-reply-mode-select"
+            value={replyMode}
+            onChange={(event) => onReplyModeChange(event.target.value as GroupReplyMode)}
+            aria-label="Room reply behavior"
+          >
+            <option value="auto">
+              Auto (Natural solo · Mentions with friends — currently {effectiveReplyMode === 'natural' ? 'Natural' : 'Mentions'})
+            </option>
+            <option value="natural">Natural (seated minds reply automatically)</option>
+            <option value="roundtable">Roundtable (minds reply &amp; trade turns)</option>
+            <option value="mentions">Mentions only (@name or @everyone)</option>
+          </select>
         </div>
       )}
       <div className="groups-invite-box">

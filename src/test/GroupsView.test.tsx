@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import GroupsView from '@/pages/GroupsView';
@@ -60,6 +60,7 @@ const groupStore = {
   subscribeAllRooms: vi.fn(() => () => undefined),
   createRoom: vi.fn(),
   renameRoom: vi.fn(),
+  setReplyMode: vi.fn(),
   inviteRoom: vi.fn(),
   acceptInvite: vi.fn(),
   addAgent: vi.fn(),
@@ -67,6 +68,7 @@ const groupStore = {
   removeAgent: vi.fn(),
   sendMessage: vi.fn(),
   requestAgent: vi.fn(),
+  retryAgentJob: vi.fn(),
   setRoundtableEnabled: vi.fn(),
   pauseRoundtable: vi.fn(),
   toggleTapback: vi.fn(),
@@ -215,5 +217,68 @@ describe('GroupsView', () => {
     groupStore.roundtableByRoom = {
       'room-1': { enabled: false, running: false, paused: false, maxTurns: 3, currentTurn: 0 },
     };
+  });
+
+  it('lets users switch between Natural, Roundtable, and Mentions reply modes and retry failed replies', () => {
+    groupStore.messagesByRoom = {
+      'room-1': [
+        {
+          id: 'msg-1',
+          room_id: 'room-1',
+          sender_user_id: 'user-1',
+          sender_agent_owner_user_id: null,
+          sender_agent_id: null,
+          role: 'user',
+          content: 'What do you all think?',
+          attachments: [],
+          metadata: {},
+          reply_to_id: null,
+          state: 'visible',
+          deleted_at: null,
+          created_at: '2026-12-22T01:00:00.000Z',
+          updated_at: '2026-12-22T01:00:00.000Z',
+        },
+      ],
+    };
+    const failedJob = {
+      id: 'job-1',
+      room_id: 'room-1',
+      trigger_message_id: 'msg-1',
+      requester_user_id: 'user-1',
+      agent_owner_user_id: 'user-1',
+      agent_id: 'model:anthropic/claude-opus-5.5',
+      request_kind: 'manual' as const,
+      status: 'failed' as const,
+      idempotency_key: 'room:room-1:message:msg-1:agent:user-1:model:anthropic/claude-opus-5.5',
+      error: 'Claude Opus 5.5 needs 2 credits (you have 0). Add credits or connect an OpenRouter key in Settings.',
+      response_message_id: null,
+      started_at: '2026-12-22T01:00:01.000Z',
+      completed_at: '2026-12-22T01:00:02.000Z',
+      metadata: {},
+      created_at: '2026-12-22T01:00:01.000Z',
+      updated_at: '2026-12-22T01:00:02.000Z',
+    };
+    groupStore.jobsByRoom = { 'room-1': [failedJob] };
+
+    render(
+      <MemoryRouter initialEntries={['/groups/room-1']}>
+        <Routes>
+          <Route path="/groups/:roomId" element={<GroupsView />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    const mentionsBtn = screen.getByRole('button', { name: 'Mentions' });
+    fireEvent.click(mentionsBtn);
+    expect(groupStore.setReplyMode).toHaveBeenCalledWith('room-1', 'mentions');
+
+    const retryBtn = screen.getByRole('button', { name: /Retry Claude Opus 5\.5/i });
+    expect(retryBtn).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Credits & keys/i })).toBeInTheDocument();
+    fireEvent.click(retryBtn);
+    expect(groupStore.retryAgentJob).toHaveBeenCalledWith(failedJob);
+
+    groupStore.messagesByRoom = { 'room-1': [] };
+    groupStore.jobsByRoom = { 'room-1': [] };
   });
 });

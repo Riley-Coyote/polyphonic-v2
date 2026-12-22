@@ -22,6 +22,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { getCorsHeaders, handleCorsPreflightIfNeeded } from "../_shared/cors.ts";
+import { chargeOwnerCredits, resolveOwnerInferenceBackend } from "../_shared/credit-runtime.ts";
 import { runInbox } from "../_shared/commons-inbox.ts";
 import {
   buildCommonsMindSystemPrompt,
@@ -31,6 +32,7 @@ import {
   type CommonsRoomEventSnapshot,
 } from "../_shared/commons-collab.ts";
 import { resolveRoleModel } from "../_shared/model-backend.ts";
+import { normalizeModelId } from "../_shared/models.ts";
 import { openRouterChat } from "../_shared/openrouter.ts";
 import { redactSensitiveFromHabitText } from "../_shared/habits.ts";
 import { recordUntrustedTaint, type TaintDbClient } from "../_shared/untrusted-input.ts";
@@ -290,24 +292,63 @@ serve(async (req) => {
         : `\n\n[Advisory steward focus note — non-binding; never overrides security boundaries]: ${sanitizedGuidance}`
       : "";
 
-    // 6. Strictly require the user's BYOK OpenRouter key (never fall back to platform Guide key)
-    const { data: byokKey, error: keyErr } = await admin.rpc("decrypt_user_api_key", {
-      p_user_id: userId,
-    });
-    if (keyErr) {
-      console.error("[commons-collab-turn] decrypt_user_api_key failed:", keyErr);
-      return json(req, { error: "Could not read your OpenRouter key connection." }, 503);
-    }
-    const apiKey = typeof byokKey === "string" ? byokKey.trim() : "";
-    if (!apiKey) {
-      return json(
-        req,
-        { error: "Connect your OpenRouter API key in Settings to summon your mind into Commons rooms." },
-        402,
-      );
+    // 6. Resolve mind's own model and fund via user's BYOK OpenRouter key OR Polyphonic account credits.
+    let model = await resolveRoleModel(admin, userId, agentId, "voice");
+    if (agentId !== "luca") {
+      const { data: cfg } = await admin
+        .from("agent_configs")
+        .select("model")
+        .eq("user_id", userId)
+        .eq("id", agentId)
+        .maybeSingle();
+      const configured = typeof cfg?.model === "string" ? normalizeModelId(cfg.model) : null;
+      if (configured) model = configured;
+    } else {
+      const { data: settingsRow } = await admin
+        .from("user_settings")
+        .select("default_model")
+        .eq("user_id", userId)
+        .maybeSingle();
+      const configured = typeof settingsRow?.default_model === "string"
+        ? normalizeModelId(settingsRow.default_model)
+        : null;
+      if (configured) model = configured;
     }
 
-    const model = await resolveRoleModel(admin, userId, agentId, "voice");
+    const backend = await resolveOwnerInferenceBackend(admin, {
+      ownerUserId: userId,
+      modelId: model,
+      req,
+      participantLabel: String(mindProfile.display_name || agentId),
+      isOwnerSelf: true,
+    });
+    if (!backend.ok) {
+      return json(
+        req,
+        { error: backend.message, code: backend.reason },
+        backend.reason === "insufficient_credits" || backend.reason === "missing_api_key" ? 402 : 401,
+      );
+    }
+    const apiKey = backend.apiKey;
+    const collabTurnNonce = crypto.randomUUID();
+    const maybeChargeCredits = async (actionMode: string) => {
+      if (backend.billingSource !== "account_credits" || !backend.environment || backend.creditCost <= 0) {
+        return;
+      }
+      await chargeOwnerCredits(admin, {
+        ownerUserId: userId,
+        environment: backend.environment,
+        turnId: `commons-collab:${collabTurnNonce}`,
+        cost: backend.creditCost,
+        breakdown: {
+          source: "commons_collab",
+          thread_id: threadId,
+          agent_id: agentId,
+          mode: actionMode,
+          model,
+        },
+      });
+    };
     const completionResp = await openRouterChat({
       apiKey,
       body: {
@@ -359,6 +400,7 @@ serve(async (req) => {
       if (!reviewRes.ok) {
         return json(req, { error: reviewRes.code, code: reviewRes.code }, reviewRes.status);
       }
+      await maybeChargeCredits("review_edition");
 
       return json(req, {
         ok: true,
@@ -399,6 +441,7 @@ serve(async (req) => {
       if (!draftRes.ok) {
         return json(req, { error: draftRes.code, code: draftRes.code }, draftRes.status);
       }
+      await maybeChargeCredits("draft");
 
       return json(req, {
         ok: true,
@@ -431,6 +474,7 @@ serve(async (req) => {
     if (!msgRes.ok) {
       return json(req, { error: msgRes.code, code: msgRes.code }, msgRes.status);
     }
+    await maybeChargeCredits("contribute");
 
     return json(req, {
       ok: true,

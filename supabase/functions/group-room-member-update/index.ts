@@ -194,6 +194,22 @@ Deno.serve(async (req) => {
       return jsonResponse({ room }, corsHeaders);
     }
 
+    if (action === "set_reply_mode") {
+      await requireRoomManager(ctx.admin, roomId, ctx.userId);
+      const nextMode = body.reply_mode;
+      if (nextMode !== "auto" && nextMode !== "natural" && nextMode !== "roundtable" && nextMode !== "mentions") {
+        throw new ValidationError("reply_mode must be auto, natural, roundtable, or mentions.");
+      }
+      const { data: room, error } = await ctx.admin
+        .from("group_rooms")
+        .update({ reply_mode: nextMode })
+        .eq("id", roomId)
+        .select("*")
+        .single();
+      if (error) throw error;
+      return jsonResponse({ room }, corsHeaders);
+    }
+
     if (action === "edit_message") {
       const messageId = requireString(body.message_id, "message_id");
       const nextContent = requireString(body.content, "content").slice(0, 16000);
