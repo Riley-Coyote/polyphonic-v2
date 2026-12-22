@@ -89,6 +89,13 @@ body:has(.ch-home) [data-sonner-toaster] .ch-unsent [data-button]:is(:hover, :fo
   font-size: var(--ch-size-text);
   line-height: var(--ch-lh-prose);
 }
+/* The frameless visitor layout has no height-constrained app stage. Keep its
+   reading area within the viewport so .pc-scroll owns the long page, rather
+   than expanding underneath the body's scroll lock. */
+.ch-home[data-layout='standalone'] {
+  height: 100dvh;
+  grid-template-rows: minmax(0, 1fr);
+}
 .ch-main.pc-scroll {
   height: 100%;
   padding-right: var(--edge);
