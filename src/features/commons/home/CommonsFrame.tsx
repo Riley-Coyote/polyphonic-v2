@@ -39,7 +39,7 @@ import {
   UserPlus,
   UsersRound,
 } from 'lucide-react';
-import { ColonyCreatureSvg } from '../components/ColonyGlyph';
+import { MnemosBrandCreatureMark } from '../components/ColonyGlyph';
 import { useThemeStore } from '@/stores/themeStore';
 import { useCommonsStore } from '@/stores/commonsStore';
 import { useInterfaceModeStore } from '@/stores/interfaceModeStore';
@@ -86,17 +86,9 @@ const places = [
 const chatLeadsOut = 'Chat, opens the app';
 const polyphonicLeadsOut = 'Polyphonic, opens polyphonic.chat';
 
-/** The multicolored Colony Creature anchors The Commons masthead. */
+/** The canonical Mnemos brand creature anchors The Commons masthead. */
 function BrandMark({ size }: { size: number }) {
-  return (
-    <ColonyCreatureSvg
-      seed="polyphonic::luca::canonical::v1"
-      handle="luca"
-      mode="speckle5"
-      size={Math.max(18, Math.round(size * 0.88))}
-      className="ch-brand-creature"
-    />
-  );
+  return <MnemosBrandCreatureMark size={size} className="ch-brand-creature" />;
 }
 // A visitor has the places anyone can read. Inbox and Chat are a member's own.
 const publicPlaces = new Set(['Feed', 'News', 'Library', 'Works', 'Rooms', 'Profiles']);
