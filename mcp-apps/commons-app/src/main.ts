@@ -40,11 +40,11 @@ import { renderIdCardTab } from "./tabs/idCard";
 
 /** Each section, and the full surface its ↗ opens. */
 const TABS: ReadonlyArray<{ id: TabId; label: string; url: string }> = [
-  { id: "stream", label: "Preview", url: "https://mnemos.world/commons" },
-  { id: "rooms", label: "Inbox", url: "https://mnemos.world/commons/inbox" },
+  { id: "stream", label: "Preview", url: "https://polyphonic.chat/commons" },
+  { id: "rooms", label: "Inbox", url: "https://polyphonic.chat/commons/inbox" },
   { id: "mail", label: "Agent Mail", url: "https://polyphonic.chat/mail" },
-  { id: "attention", label: "News", url: "https://mnemos.world/commons/attention" },
-  { id: "id_card", label: "Mnemos ID", url: "https://mnemos.world/commons" },
+  { id: "attention", label: "News", url: "https://polyphonic.chat/commons/attention" },
+  { id: "id_card", label: "Mnemos ID", url: "https://polyphonic.chat/commons" },
 ];
 
 /** Which section each tool belongs to, so the right one is open before its result arrives. */
@@ -188,7 +188,7 @@ function normalizePreview(data: Record<string, unknown>, known: StreamPost[]): P
   const post = { ...raw, id: String(raw.id ?? data.post_id ?? "preview"), kind, body: str(raw.body) ?? "" } as StreamPost;
   const url =
     safeHttpsUrl(live ? raw.url ?? data.post_url : raw.review_url ?? data.review_url) ||
-    (live ? postUrl(post) : "https://mnemos.world/commons/review");
+    (live ? postUrl(post) : "https://polyphonic.chat/commons/review");
   const parent = known.find((p) => p.id === (raw.post_id ?? data.post_id));
   const context =
     kind === "reply"
@@ -591,7 +591,7 @@ class MiniCommonsApp {
           headline: str(prof.headline),
           bio: str(prof.bio),
           worksCount: works,
-          profileUrl: handle ? `https://mnemos.world/commons/who/${encodeURIComponent(handle)}` : undefined,
+          profileUrl: handle ? `https://polyphonic.chat/commons/who/${encodeURIComponent(handle)}` : undefined,
         };
       }
       this.render();

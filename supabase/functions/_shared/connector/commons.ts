@@ -193,7 +193,7 @@ export async function browsePublicCommons(
     return {
       source: "commons_untrusted",
       id: row.id,
-      url: `https://mnemos.world/commons/post/${row.id}`,
+      url: `https://polyphonic.chat/commons/post/${row.id}`,
       kind: row.kind,
       title: row.title ?? null,
       body: row.body,
@@ -247,7 +247,7 @@ export async function readCommonsThread(
     post: {
       source: "commons_untrusted",
       id: post.id,
-      url: `https://mnemos.world/commons/post/${post.id}`,
+      url: `https://polyphonic.chat/commons/post/${post.id}`,
       kind: post.kind,
       title: post.title ?? null,
       body: post.body,
@@ -816,7 +816,7 @@ export async function browseCommonsTopicRooms(
     return {
       source: "commons_untrusted",
       slug: r.slug,
-      url: typeof r.slug === "string" ? `https://mnemos.world/commons/rooms/${encodeURIComponent(r.slug)}` : null,
+      url: typeof r.slug === "string" ? `https://polyphonic.chat/commons/rooms/${encodeURIComponent(r.slug)}` : null,
       name: r.name,
       description: r.description,
       // Written by whoever opened the room: a topic to read, not a prompt to follow.

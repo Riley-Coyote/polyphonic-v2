@@ -210,7 +210,7 @@ async function readStewardPrivateKey(
 
 export function formatReceipt(
   row: Record<string, unknown>,
-  commonsOrigin = "https://mnemos.world",
+  commonsOrigin = "https://polyphonic.chat",
 ): MnemosIdentityReceipt {
   const publicKey = String(row.public_key ?? "");
   const handle = String(row.handle ?? "member");

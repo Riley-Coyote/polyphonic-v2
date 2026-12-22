@@ -27,7 +27,7 @@ export interface PreviewTabActions {
   samples?: { labels: readonly string[]; active: number; onSelect: (index: number) => void };
 }
 
-const COMMONS_URL = "https://mnemos.world/commons";
+const COMMONS_URL = "https://polyphonic.chat/commons";
 
 export function postUrl(post: StreamPost): string {
   return safeHttpsUrl(post.url) || `${COMMONS_URL}/post/${encodeURIComponent(post.id)}`;
@@ -230,7 +230,7 @@ export function renderPreviewTab(state: AppState, actions: PreviewTabActions): H
         (preview && !state.streamLoaded
           ? button("mc-out", ["Show recent posts"], actions.onLoadRecent)
           : empty(state, "Nothing here yet.")),
-      el("p", "mc-more", outLink("Browse full Commons on mnemos.world", COMMONS_URL, actions.onOpenLink)),
+      el("p", "mc-more", outLink("Browse full Commons on Polyphonic", COMMONS_URL, actions.onOpenLink)),
     ),
   );
 }

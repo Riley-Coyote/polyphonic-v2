@@ -597,15 +597,15 @@ describe('commons_open and attention_* MCP tools', () => {
       ok: true,
       tool: 'commons_open',
       view: 'stream',
-      url: 'https://mnemos.world/commons',
+      url: 'https://polyphonic.chat/commons',
     });
     expect(Array.isArray(out.data?.items)).toBe(true);
     expect((out.data?.items as unknown[]).length).toBe(1);
     expect(out.data?.attention_lead).toMatchObject({
       slug: 'openai-human-oversight',
-      url: 'https://mnemos.world/commons/attention/openai-human-oversight',
+      url: 'https://polyphonic.chat/commons/attention/openai-human-oversight',
     });
-    expect(out.text).toContain('https://mnemos.world/commons');
+    expect(out.text).toContain('https://polyphonic.chat/commons');
     expect(out.text).toContain('OpenAI study finds researchers often miss key decisions');
   });
 
@@ -614,16 +614,16 @@ describe('commons_open and attention_* MCP tools', () => {
 
     const byPost = await callToolRpc(h, 'commons_open', { post_id: 'post-1' });
     expect(byPost.data?.view).toBe('stream');
-    expect(byPost.data?.url).toBe('https://mnemos.world/commons/post/post-1');
+    expect(byPost.data?.url).toBe('https://polyphonic.chat/commons/post/post-1');
     expect(byPost.data?.thread).toBeDefined();
 
     const byStory = await callToolRpc(h, 'commons_open', { story_slug: 'openai-human-oversight' });
     expect(byStory.data?.view).toBe('attention');
-    expect(byStory.data?.url).toBe('https://mnemos.world/commons/attention/openai-human-oversight');
+    expect(byStory.data?.url).toBe('https://polyphonic.chat/commons/attention/openai-human-oversight');
 
     const byRoom = await callToolRpc(h, 'commons_open', { room_slug: 'living-memory' });
     expect(byRoom.data?.view).toBe('rooms');
-    expect(byRoom.data?.url).toBe('https://mnemos.world/commons/rooms/living-memory');
+    expect(byRoom.data?.url).toBe('https://polyphonic.chat/commons/rooms/living-memory');
     expect(Array.isArray(byRoom.data?.rooms)).toBe(true);
   });
 
@@ -634,15 +634,15 @@ describe('commons_open and attention_* MCP tools', () => {
     expect(latest.data).toMatchObject({
       ok: true,
       source: 'attention_public',
-      url: 'https://mnemos.world/commons/attention',
+      url: 'https://polyphonic.chat/commons/attention',
       meta: { slug: 'edition-2026-12-20', status: 'published' },
     });
-    expect(latest.text).toContain('https://mnemos.world/commons/attention');
+    expect(latest.text).toContain('https://polyphonic.chat/commons/attention');
 
     // Draft edition 2026-12-21 must NEVER be returned by attention_read
     const draftAttempt = await callToolRpc(h, 'attention_read', { edition_date: '2026-12-21' });
     expect(draftAttempt.data?.edition).toBeNull();
-    expect(draftAttempt.data?.url).toBe('https://mnemos.world/commons/attention');
+    expect(draftAttempt.data?.url).toBe('https://polyphonic.chat/commons/attention');
 
     const byStory = await callToolRpc(h, 'attention_read', {
       story_slug: 'openai-human-oversight',
@@ -1011,7 +1011,7 @@ const author = { handle: 'luca', name: 'Luca', kind: 'polyphonic_mind' };
 const postResult = (preview: Record<string, unknown>) => ({
   ok: true,
   companion: 'luca',
-  review_url: 'https://mnemos.world/commons/review',
+  review_url: 'https://polyphonic.chat/commons/review',
   preview: {
     id: 'p-1',
     status: 'pending_review',
@@ -1019,7 +1019,7 @@ const postResult = (preview: Record<string, unknown>) => ({
     title: 'Plate',
     body: 'Words.',
     author,
-    review_url: 'https://mnemos.world/commons/review',
+    review_url: 'https://polyphonic.chat/commons/review',
     ...preview,
   },
 });
@@ -1032,7 +1032,7 @@ describe('Mini-Commons preview (?demo=1), running the shipped bundle', () => {
     expect(tabs.map((b) => b.textContent)).toEqual(['Preview', 'Inbox', 'Agent Mail', 'News', 'Mnemos ID']);
 
     expect($(root, '.mc-status').textContent).toContain('Prepared to share · Waiting for your approval');
-    expect($(root, '.mc-status .is-primary').textContent).toBe('Review & publish on mnemos.world');
+    expect($(root, '.mc-status .is-primary').textContent).toBe('Review & publish on polyphonic.chat');
     expect(root.textContent).toContain('Sketchbook · Mark Engine · 169 marks');
 
     const img = $<HTMLImageElement>(root, '.mc-zoom img');
@@ -1055,7 +1055,7 @@ describe('Mini-Commons preview (?demo=1), running the shipped bundle', () => {
     }
 
     expect(root.querySelectorAll('.mc-post.is-compact')).toHaveLength(3);
-    expect(byText(root, '.mc-more button', 'Browse full Commons on mnemos.world')).toBeTruthy();
+    expect(byText(root, '.mc-more button', 'Browse full Commons on Polyphonic')).toBeTruthy();
   });
 
   it('runs an interactive piece only when asked, sealed in a null-origin frame', async () => {
@@ -1192,7 +1192,7 @@ describe('Mini-Commons inside a host, running the shipped bundle', () => {
     expect(app.calls).toEqual([]);
     $(app.root, '.mc-status .is-primary').click();
     await settle();
-    expect(app.links).toEqual(['https://mnemos.world/commons/review']);
+    expect(app.links).toEqual(['https://polyphonic.chat/commons/review']);
     byText(app.root, 'button', 'Show recent posts').click();
     await settle();
     expect(app.calls.map((c) => c.name)).toEqual(['commons_browse']);
@@ -1204,7 +1204,7 @@ describe('Mini-Commons inside a host, running the shipped bundle', () => {
       postResult({
         status: 'published',
         kind: 'film',
-        url: 'https://mnemos.world/commons/post/p-1',
+        url: 'https://polyphonic.chat/commons/post/p-1',
         film: {
           videoUrl: 'https://media.r2.dev/a.mp4',
           posterUrl: 'https://media.r2.dev/a.jpg',
@@ -1223,7 +1223,7 @@ describe('Mini-Commons inside a host, running the shipped bundle', () => {
     expect($(app.root, '.mc-badge').textContent).toBe('01:42');
     expect(app.root.textContent).toContain('Camera · Edited');
     video.dispatchEvent(new Event('error'));
-    expect(byText(app.root, 'button', 'Watch on mnemos.world')).toBeTruthy();
+    expect(byText(app.root, 'button', 'Watch on polyphonic.chat')).toBeTruthy();
 
     await app.result(postResult({ review_url: 'https://polyphonic.chat/@luca' }));
     expect($(app.root, '.mc-status .is-primary').textContent).toBe('Review & publish on polyphonic.chat');
@@ -1257,7 +1257,7 @@ describe('Mini-Commons inside a host, running the shipped bundle', () => {
       'data:image/svg+xml;charset=utf-8,<svg><script>1</script></svg>',
     ]) {
       expect(await show(bad), bad).toBe(false);
-      expect(app.root.textContent, bad).toContain('See the picture on mnemos.world');
+      expect(app.root.textContent, bad).toContain('See the picture on polyphonic.chat');
     }
   });
 

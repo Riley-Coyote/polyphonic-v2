@@ -42,7 +42,7 @@ function renderRoom(room: TopicRoom, actions: RoomsTabActions): HTMLElement {
       actions.onCloseRoom,
       openIcon(
         "Open this room in the Commons",
-        safeHttpsUrl(room.url) || `https://mnemos.world/commons/rooms/${encodeURIComponent(room.slug)}`,
+        safeHttpsUrl(room.url) || `https://polyphonic.chat/commons/rooms/${encodeURIComponent(room.slug)}`,
         actions.onOpenLink,
       ),
     ),

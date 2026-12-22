@@ -142,7 +142,7 @@ function storyDetail(ed: AttentionEdition, story: AttentionStory, voiceId: strin
       "Front Page",
       () => actions.onSelectSubView("front"),
       el("span", "attn-running", "The Attention"),
-      openIcon("Open this story", `https://mnemos.world/commons/attention/${encodeURIComponent(story.slug)}`, actions.onOpenLink),
+      openIcon("Open this story", `https://polyphonic.chat/commons/attention/${encodeURIComponent(story.slug)}`, actions.onOpenLink),
     ),
     storyKicker(ed, story),
     el("h3", "attn-headline is-lead", story.headline),

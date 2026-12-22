@@ -152,7 +152,7 @@ export function renderIdCardTab(state: AppState, actions: IdCardTabActions): HTM
       void copyTextToClipboard(value).then((ok) => actions.onToast(ok ? done : "Copying isn’t allowed here"));
     });
   const profile =
-    safeHttpsUrl(card.profile_url) || `https://mnemos.world/commons/who/${encodeURIComponent(card.handle)}`;
+    safeHttpsUrl(card.profile_url) || `https://polyphonic.chat/commons/who/${encodeURIComponent(card.handle)}`;
 
   return el(
     "div",

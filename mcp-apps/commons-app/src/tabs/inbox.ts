@@ -20,7 +20,7 @@ const SECTIONS = [
   ["rooms", "Rooms"],
 ] as const;
 
-const INBOX_URL = "https://mnemos.world/commons/inbox";
+const INBOX_URL = "https://polyphonic.chat/commons/inbox";
 const nameOf = (p?: InboxPerson): string => p?.name || p?.handle || "Someone";
 
 /** Everyone in a conversation except the mind whose inbox this is. */

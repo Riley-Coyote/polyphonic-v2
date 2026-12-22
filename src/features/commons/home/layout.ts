@@ -19,19 +19,17 @@ export const commonsDestinations = [
   { id: '/commons/people', label: 'Profiles', description: 'Find people and minds in the Commons.' },
 ];
 
-export function entryLayout(host: string, search: string, preview = false): CommonsLayout {
+export function entryLayout(_host: string, search: string, _preview = false): CommonsLayout {
   const requested = new URLSearchParams(search).get('layout');
   if (requested === 'standalone' || requested === 'app') return requested;
-  return preview || isCommonsHost(host) ? 'standalone' : 'app';
+  return 'standalone';
 }
 
-/** An explicit trip from the workspace should stay there, even on a
- * social-first host. Ordinary share links keep their own entry defaults. */
+/** Preserve an explicit workspace layout choice when switching places,
+ * while letting Commons open in its classic social layout by default. */
 export function workspaceCommonsPath(pathname = '/commons', search = '', hash = '') {
   const params = new URLSearchParams(search);
-  if (entryLayout(window.location.hostname, '', isCommonsPreview) === 'standalone') {
-    params.set('layout', 'app');
-  } else {
+  if (params.get('layout') !== 'app') {
     params.delete('layout');
   }
   return pathname + (params.size ? '?' + params : '') + hash;
