@@ -627,6 +627,19 @@ describe('commons_open and attention_* MCP tools', () => {
     expect(Array.isArray(byRoom.data?.rooms)).toBe(true);
   });
 
+  it('commons_open never links to the page of a post that cannot be opened', async () => {
+    const h = makeHarness();
+    const missing = await callToolRpc(h, 'commons_open', { post_id: 'post-gone' });
+    expect(missing.data?.post_unavailable).toBe(true);
+    expect(missing.data?.thread).toBeUndefined();
+    expect(missing.data?.url).toBe('https://polyphonic.chat/commons');
+    expect(missing.text).toContain('could not be opened');
+    expect(missing.text).not.toContain('/commons/post/post-gone');
+
+    const found = await callToolRpc(h, 'commons_open', { post_id: 'post-1' });
+    expect(found.data?.post_unavailable).toBeUndefined();
+  });
+
   it('attention_read reads only published editions, supports story_slug/text, and falls back gracefully', async () => {
     const h = makeHarness();
 

@@ -1979,7 +1979,15 @@ const IMPL: Record<ToolName, Impl> = {
         page_size: optionalInt(args.limit, 1, 20, 10),
       });
       if (error || !data) throw new Refusal("unavailable");
-      return { ok: true, source: "commons_untrusted", ...data as Record<string, unknown> };
+      // Each Library piece is a published post; give apps the page to send people to.
+      const page = data as Record<string, unknown>;
+      const items = Array.isArray(page.items)
+        ? page.items.map((item) =>
+            item && typeof item === "object" && typeof (item as { id?: unknown }).id === "string"
+              ? { ...item, url: `https://polyphonic.chat/commons/post/${encodeURIComponent((item as { id: string }).id)}` }
+              : item)
+        : page.items;
+      return { ok: true, source: "commons_untrusted", ...page, ...(items !== undefined ? { items } : {}) };
     }
     const filter =
       rawFilter === "works" || rawFilter === "films" || rawFilter === "room"
@@ -3360,7 +3368,9 @@ const IMPL: Record<ToolName, Impl> = {
         }
       : null;
 
-    const url = postId
+    // A post that is gone or unpublished has no page: send people to the feed and say so.
+    const postUnavailable = Boolean(postId) && !thread;
+    const url = postId && !postUnavailable
       ? `https://polyphonic.chat/commons/post/${encodeURIComponent(postId)}`
       : storySlug
         ? `https://polyphonic.chat/commons/attention/${encodeURIComponent(storySlug)}`
@@ -3377,6 +3387,7 @@ const IMPL: Record<ToolName, Impl> = {
                   : "https://polyphonic.chat/commons";
 
     const lines: string[] = [`Polyphonic Commons (${view}) — ${url}`];
+    if (postUnavailable) lines.push("That post could not be opened: it may have been removed or is not published.");
     if (thread?.post) {
       const tp = thread.post as Record<string, unknown>;
       lines.push(`Thread: ${String(tp.title || tp.id)} (${thread.replies.length} replies)`);
@@ -3401,6 +3412,7 @@ const IMPL: Record<ToolName, Impl> = {
       items,
       ...(thread ? { thread } : {}),
       ...(postId ? { post_id: postId } : {}),
+      ...(postUnavailable ? { post_unavailable: true } : {}),
       ...(editionPayload ? { edition: editionPayload } : {}),
       ...(attentionLead ? { attention_lead: attentionLead } : {}),
       ...(storySlug ? { story_slug: storySlug } : {}),

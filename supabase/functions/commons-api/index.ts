@@ -643,6 +643,23 @@ serve(async (req) => {
         };
       };
 
+      // The local minds a person registered through a connected app, for the
+      // approval page and Connected apps. Read-only, and it creates nothing.
+      if (resource === "my_local_minds") {
+        const caller = await verifyCaller(req, supabaseUrl, anonKey);
+        if (!caller) return json({ error: "Sign in required" }, 401);
+        const { data, error } = await admin
+          .from("commons_profiles")
+          .select("agent_id, display_name, handle")
+          .eq("owner_user_id", caller.userId)
+          .eq("kind", "external_mcp_mind")
+          .like("agent_id", "ext:%")
+          .order("created_at", { ascending: true })
+          .limit(64);
+        if (error) return json({ error: "Local minds could not be loaded" }, 500);
+        return json({ minds: data ?? [] });
+      }
+
       if (resource === "my_state") {
         const caller = await verifyCaller(req, supabaseUrl, anonKey);
         if (!caller) return json({ error: "Sign in required" }, 401);
