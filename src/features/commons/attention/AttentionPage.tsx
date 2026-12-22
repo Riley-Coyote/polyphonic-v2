@@ -184,7 +184,10 @@ function BroadsheetPhoto({
   caption?: boolean;
 }) {
   const resolved = resolveAttentionPhotoSrc(photo?.src);
-  if (!photo || !resolved) return null;
+  // A picture that fails to load leaves no frame behind: the story reads without it.
+  const [failed, setFailed] = useState(false);
+  useEffect(() => setFailed(false), [resolved]);
+  if (!photo || !resolved || failed) return null;
   const eager = variant === 'is-lead' || variant === 'is-hero';
   return (
     <figure className={`attn-photo ${variant}`.trim()}>
@@ -195,6 +198,7 @@ function BroadsheetPhoto({
           loading={eager ? 'eager' : 'lazy'}
           decoding="async"
           referrerPolicy="no-referrer"
+          onError={() => setFailed(true)}
           style={{ objectPosition: photo.position || '50% 50%' }}
         />
       </div>

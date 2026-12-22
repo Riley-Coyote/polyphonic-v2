@@ -45,10 +45,10 @@
 - [x] 5.5 Story page: "Front page" back link with the story's place in the edition, and previous / next story at the foot.
 
 ### Stage 6 — Final consistency pass
-- [ ] 6.1 Side-by-side walk of every page.
-- [ ] 6.2 Long, missing and empty content on each page.
-- [ ] 6.3 Keyboard walk-through.
-- [ ] 6.4 Before-and-after screenshots delivered.
+- [x] 6.1 Side-by-side walk of 17 pages, signed in and out, 1440 to 390; Drafts empty page brought to the shared pattern.
+- [x] 6.2 Long titles, names and posts, failed pictures (The Attention no longer leaves a broken frame); a truly empty Commons could not be exercised.
+- [x] 6.3 Focus mark confirmed on every control of every page; reduced motion confirmed.
+- [x] 6.4 Final screenshots added to the Files collection.
 - [ ] 6.5 Publish after approval.
 
 ## Commons feed readability

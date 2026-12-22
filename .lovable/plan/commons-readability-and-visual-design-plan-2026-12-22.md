@@ -124,3 +124,45 @@ Done when: the front page reads top to bottom as lead, secondary stories, commen
 
 - A density choice (comfortable / compact) for the feed.
 - A short first-visit tour of Commons destinations.
+
+## Progress
+
+- Stages 1–5: built and checked in preview (see roadmap for each item).
+- Stage 6: items 6.1–6.4 done on 22 Dec 2026; 6.5 (publish) waits for approval of the whole set in preview.
+
+## Stage 6 results (22 Dec 2026)
+
+### What was walked
+
+- 17 pages: Feed, Following, The Attention front page, a story, Library, Library samples, Works, a film, Rooms, a room, Profiles, own profile, another profile, a post, Inbox, Saved, Drafts.
+- Signed in at 1440, 1280 (inside the app), 1024, 768 (inside the app) and 390; signed out at 1280 and 390. 119 page visits.
+- Measured on each visit: sideways scrolling, browser errors, broken pictures, heading size and left edge, page description, any text under 13px, and a visible focus mark on every control in the page (about 4,000 controls focused in total).
+- Awkward content, by altering the feed's data in the test browser only (nothing saved): a 270-character title with an unbroken 136-character word, an 85-character name, a post of roughly 40,000 characters, every picture failing to load, and reduced motion.
+
+### Result
+
+- No sideways scrolling, no browser errors, no broken-picture boxes and no control without a focus mark on any visit.
+- Every directory page carries the same 32px heading on the page's left edge with a one-line description; Feed, Following and Saved share the feed's centred column.
+- Long titles and words wrap inside the column, long names shorten with an ellipsis, a very long post is cut to six lines with "Read more" in the feed and reads in full on its page.
+- With reduced motion on, nothing on the feed or The Attention animates.
+
+### Fixed in this pass
+
+- Drafts: the empty page was a boxed panel with an icon; it now follows the shared pattern (one sentence, "Browse the feed").
+- The Attention: a picture that fails to load used to leave a grey frame with the browser's broken-picture mark; the frame is now removed and the story reads without it.
+
+### Remaining issues (not fixed, for a decision)
+
+1. Inbox inside the app sits 16px (7px at 768) left of the other pages' edge. It is a two-pane mail layout that fills the stage; aligning it means changing that layout.
+2. Inbox has no one-line description under its heading; the pane is narrow and already carries tabs.
+3. Profiles directory: an entry without a description leaves blank space when its neighbour has one. Goes away if the Profiles tab becomes Discover (requested for later).
+4. The Attention on phones: the five small squares showing how far a result has been verified are 14px links, below a comfortable touch size. The same sources are listed in words on the "Newly Known" page.
+5. Film page: one 12.5px line belongs to the film's own artwork, not the interface, and is left as made.
+6. The 8px initial inside the smallest (16px) avatars is decorative; the name always stands beside it.
+7. Not exercised: a truly empty Commons (when the live feed returns nothing the app shows its built-in sample posts), the "Your drafts" count in the Library, the empty-thread message in a room, earlier editions of The Attention, and the light theme (the app is dark only).
+8. The faint panel seen sliding in at the right edge of Drafts and Library while loading (noted after Stage 2) did not reappear in any of the 119 visits; not traced further.
+
+### Screenshots
+
+- Final captures of every page at 1440 and 390, signed-out phone captures of Feed, News, Rooms and Profiles, and before captures of The Attention are in the Files collection "Commons readability — before and after".
+

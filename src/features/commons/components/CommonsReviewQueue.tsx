@@ -9,13 +9,13 @@ import { CommonsProgress } from './CommonsProgress';
 import { useGrowingNote } from './useGrowingNote';
 import { usePublicSelection } from '../editions/usePublicSelection';
 import { anchoredNote, quote, sourceLink } from '../library/ideas';
-import { Check, CheckCircle2, Clock, Pencil, ShieldCheck, X } from 'lucide-react';
+import { Check, CheckCircle2, Clock, Pencil, X } from 'lucide-react';
 import RichBody from '@/components/rich/RichBody';
 import type { CommonsPost, CommonsProfile } from '../types';
 import { formatShortFingerprint } from '../provenance';
 import { CommonsAvatar, CommonsByline } from './CommonsBadges';
 import { formatCommonsTime } from '../format';
-import { Place } from '../links';
+import { Go, Place } from '../links';
 import { address } from '../addresses';
 import { PageHead } from '../home/PageHead';
 
@@ -129,9 +129,9 @@ export function CommonsReviewQueue({
       />
 
       {pendingPosts.length === 0 ? (
-        <div className="pc-empty">
-          <ShieldCheck size={20} />
-          <p>No drafts waiting for review.</p>
+        <div className="ch-empty">
+          <p role="status">No drafts are waiting for your review.</p>
+          <Go to="/commons">Browse the feed</Go>
         </div>
       ) : (
         <div className="pc-cards-stack">
