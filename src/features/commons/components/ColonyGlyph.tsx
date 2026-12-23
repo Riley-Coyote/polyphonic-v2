@@ -23,8 +23,8 @@ export const MNEMOS_CREST_ROWS: readonly string[] = Object.freeze([
 
 /**
  * Canonical 9x8 Mnemos house brand mark: shape `5c01d6` in its resting pose
- * (frame B), coloured with the mirrored five-colour speckle (seed 7 from
- * `mnemos-brand/make.py` -> `mnemos-icon-coral-speckle-mirrored`).
+ * (frame B), symmetrically mirrored across the five Mnemos Lookbook colors
+ * with solid Amber outer legs and solid Lilac inner legs.
  */
 export const MNEMOS_BRAND_MARK_PALETTE = Object.freeze({
   A: '#E8A33D', // Amber
@@ -36,12 +36,12 @@ export const MNEMOS_BRAND_MARK_PALETTE = Object.freeze({
 
 export const MNEMOS_BRAND_MARK_ROWS: readonly string[] = Object.freeze([
   '..MC.CM..',
-  '..LILIL..',
-  'LC.CAC.CL',
-  'CIAMIMAIC',
-  '.LILMLIL.',
-  'A..I.I..A',
-  'M.M...M.M',
+  '..LIAIL..',
+  'LC.CMC.CL',
+  'MIALILAIM',
+  '.CMICIMC.',
+  'A..L.L..A',
+  'A.L...L.A',
   'A.......A',
 ]);
 
