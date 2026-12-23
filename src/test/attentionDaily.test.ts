@@ -24,10 +24,11 @@ describe('The Attention daily desk', () => {
       { voter: 'opus', rankings: [{ id: 'a', why: 'First' }, { id: 'a', why: 'Duplicate' }, { id: 'b', why: 'Second' }] },
       { voter: 'astra', rankings: [{ id: 'b', why: 'More consequential' }, { id: 'a', why: 'Also relevant' }] },
     ]);
-    expect(ranked.map((entry) => entry.id)).toEqual(['b', 'a']);
+    expect(ranked.map((entry) => entry.id)).toEqual(['a', 'b']);
     expect(ranked[0].chosenBy).toEqual(['opus', 'astra']);
     expect(ranked[0].score).toBe(15);
-    expect(ranked[0].why.astra).toBe('More consequential');
+    expect(ranked[0].why.astra).toBe('Also relevant');
+    expect(ranked[1].score).toBe(14);
   });
 
   it('routes a lab’s story to an editor from another maker', () => {

@@ -125,7 +125,10 @@
 ## The Attention daily editions
 
 - [x] Preserve a permanent, date-addressable archive for people and connected apps.
-- [ ] Compose each day from independent ballots, independent source readings, and cross-maker editing.
-- [ ] Schedule publication for 5 PM Riley’s local time (23:00 UTC), with bounded calls and one edition per date.
-- [ ] Add an administrator manual run, archive browsing, and previous/next edition navigation.
-- [ ] Verify a real daily edition end to end as a member and a visitor on desktop and phone.
+- [ ] Finish and verify the own-key daily composer with independent ballots/readings and cross-maker editing; blocked on the provider-key connection.
+- [ ] Connect Riley’s own provider keys; never fund the daily desk with workspace AI credits.
+- [ ] Enable 5 PM local publication only after own-key connection and a verified real daily edition.
+- [x] Show archive browsing on desktop and phone, date lookup, and previous/next edition controls.
+- [ ] Add an administrator manual run once the own-key runner is ready.
+- [x] Verify existing-edition browsing and missing-date handling as a member and visitor at 1280px and 390px.
+- [ ] Verify a real daily edition before enabling recurring publication; blocked on own-key connection.

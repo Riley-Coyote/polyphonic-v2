@@ -127,7 +127,9 @@ export function chooseDailyEditor(
     if (desk.maker === "Google") return /google|deepmind|gemini/.test(publisher);
     return false;
   };
-  const preference: DailyDeskId[] = ["opus", "astra", "neon", "haiku"];
+  const preference: DailyDeskId[] = /openai|gpt/.test(publisher)
+    ? ["neon", "opus", "haiku", "astra"]
+    : ["opus", "astra", "neon", "haiku"];
   return preference.find((id) => {
     const desk = desks.find((entry) => entry.id === id);
     return desk && !conflict(desk);
@@ -225,7 +227,7 @@ export function buildDailyEdition(input: BuildDailyEditionInput): AttentionEditi
 
     stories.push({
       slug,
-      beat: Object.hasOwn(ATTENTION_BEATS, edit.beat) ? edit.beat : "agents",
+      beat: Object.prototype.hasOwnProperty.call(ATTENTION_BEATS, edit.beat) ? edit.beat : "agents",
       topic: clean(edit.topic, 100) || "AI",
       headline: clean(edit.headline, 180) || candidate.title,
       dek: clean(edit.dek, 360),
@@ -279,7 +281,6 @@ export function buildDailyEdition(input: BuildDailyEditionInput): AttentionEditi
   );
 
   const storyIds = new Set(stories.map((story) => story.slug));
-  const rankedByCandidate = new Map(input.ranked.map((candidate, index) => [candidate.id, { candidate, index }]));
   const unchosen = input.ranked
     .filter((candidate) => {
       const edit = editsById.get(candidate.id);
