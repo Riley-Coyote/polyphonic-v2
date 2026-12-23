@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type MouseEvent as ReactMouseEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type MouseEvent as ReactMouseEvent } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
   Activity,
@@ -31,6 +31,7 @@ import { useThemeStore } from '@/stores/themeStore';
 import { useShellVersionStore } from '@/stores/shellVersionStore';
 import { usePortraitGateStore } from '@/stores/portraitGateStore';
 import { useDialogFocus } from '@/hooks/useDialogFocus';
+import { usePrefersReducedMotion } from '@/hooks/usePrefersReducedMotion';
 import { useAgentScopeStore } from '@/stores/agentScopeStore';
 import { useAuthStore } from '@/stores/authStore';
 import { useDrawerStore } from '@/stores/drawerStore';
@@ -61,7 +62,7 @@ const STUDIO_AGENT_PAGES = [
 const SIMPLE_AGENT_PAGES = [
   { label: 'Notebook', path: '/notebook', icon: NotebookPen },
   { label: 'Memory', path: '/memory', icon: Archive },
-  { label: 'Agents', path: '/settings/agents', icon: Bot },
+  { label: 'Agents', path: '/agents', icon: Bot },
 ];
 
 // One page of conversations. A phone list this long is already a scroll; the
@@ -93,16 +94,10 @@ interface DrawerDragState {
   samples: DragSample[];
 }
 
-function prefersReducedMotion(): boolean {
-  return (
-    typeof window !== 'undefined'
-    && typeof window.matchMedia === 'function'
-    && window.matchMedia('(prefers-reduced-motion: reduce)').matches
-  );
-}
-
 function isActiveRoute(pathname: string, path: string): boolean {
-  if (path === '/settings/agents') return pathname.startsWith('/settings/agents');
+  if (path === '/agents' || path === '/settings/agents') {
+    return pathname === '/agents' || pathname.startsWith('/agents/') || pathname.startsWith('/settings/agents');
+  }
   if (path === '/settings') return pathname.startsWith('/settings');
   return pathname === path || pathname.startsWith(`${path}/`);
 }
@@ -118,6 +113,8 @@ export default function MobileNavDrawer({ previewScope }: { previewScope?: strin
   const resolvedDark = useThemeStore((s) => s.resolvedDark);
   const toggleAppearance = useThemeStore((s) => s.toggleAppearance);
   const shellVersion = useShellVersionStore((s) => s.version);
+  const isDesktopShell = shellVersion === 'desktop';
+  const reducedMotion = usePrefersReducedMotion();
   const portraitUnlocked = usePortraitGateStore((s) => s.unlocked);
   const showClassicResearch = shellVersion === 'classic';
   const showPortraitFooter = shellVersion === 'classic' || portraitUnlocked;
@@ -187,7 +184,7 @@ export default function MobileNavDrawer({ previewScope }: { previewScope?: strin
       return;
     }
 
-    const reduced = prefersReducedMotion();
+    const reduced = reducedMotion;
     if (drawer) {
       drawer.removeAttribute('data-dragging');
       drawer.style.transition = reduced ? 'none' : '';
@@ -208,7 +205,15 @@ export default function MobileNavDrawer({ previewScope }: { previewScope?: strin
         if (backdropRef.current) backdropRef.current.style.transition = '';
       });
     }
-  }, []);
+  }, [reducedMotion]);
+
+  // Keep closed drawer non-interactive for keyboard/AT users.
+  useEffect(() => {
+    const el = drawerRef.current;
+    if (!el) return;
+    if (!open) el.setAttribute('inert', '');
+    else el.removeAttribute('inert');
+  }, [open]);
 
   // The dropdown and any active swipe state do not survive closing the drawer.
   useEffect(() => {
@@ -481,7 +486,7 @@ export default function MobileNavDrawer({ previewScope }: { previewScope?: strin
         ref={drawerRef}
         className="mobile-nav-drawer"
         data-open={open ? 'true' : undefined}
-        role="dialog"
+        role={open ? 'dialog' : undefined}
         aria-modal={open ? 'true' : undefined}
         aria-hidden={!open}
         aria-label="Mobile navigation"
@@ -498,7 +503,7 @@ export default function MobileNavDrawer({ previewScope }: { previewScope?: strin
             <span>Polyphonic</span>
           </div>
           <button type="button" className="mobile-nav-icon-btn" onClick={close} aria-label="Close navigation menu">
-            <X size={20} strokeWidth={1.7} />
+            <X size={20} strokeWidth={1.7} aria-hidden="true" />
           </button>
         </div>
 
@@ -575,7 +580,11 @@ export default function MobileNavDrawer({ previewScope }: { previewScope?: strin
                   </button>
 
                   {switchAgentOpen && (
-                    <div className="mobile-agent-scope-list" role="listbox" aria-label="Choose active agent">
+                    <div
+                      className="mobile-agent-scope-list mobile-nav-disclosure"
+                      role="group"
+                      aria-label="Choose active agent"
+                    >
                       {availableAgents.map((agent) => {
                         const active = agent.id === activeAgentId;
                         return (
@@ -585,8 +594,7 @@ export default function MobileNavDrawer({ previewScope }: { previewScope?: strin
                             className="mobile-agent-scope-option"
                             data-active={active ? 'true' : undefined}
                             onClick={() => handleSelectAgentScope(agent.id)}
-                            role="option"
-                            aria-selected={active}
+                            aria-pressed={active}
                           >
                             <span className="mobile-agent-scope-option-dot" aria-hidden="true" />
                             <span>{agent.name}</span>
@@ -601,45 +609,111 @@ export default function MobileNavDrawer({ previewScope }: { previewScope?: strin
           </section>
 
           <button type="button" className="mobile-nav-primary" onClick={handleNewChat}>
-            <Plus size={18} strokeWidth={1.8} />
+            <Plus size={18} strokeWidth={1.8} aria-hidden="true" />
             <span>New chat</span>
           </button>
 
-          {/* Direct mobile shortcuts — primary Commons link + balanced 2x2 grid (theme toggle lives in footer) */}
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, margin: '8px 0 14px' }}>
-            <button
-              type="button"
-              className="luca-rail-row"
-              style={{ minHeight: 44, background: 'hsl(var(--mn-raised))', gridColumn: '1 / -1' }}
-              data-active={isActiveRoute(location.pathname, '/commons') ? 'true' : undefined}
-              aria-current={isActiveRoute(location.pathname, '/commons') ? 'page' : undefined}
-              onClick={() => { visit('/commons'); close(); }}
-            >
-              <span className="luca-rail-face"><Compass size={15} strokeWidth={1.6} /></span>
-              <span className="luca-rail-label">The Commons</span>
-            </button>
-            <button type="button" className="luca-rail-row" style={{ minHeight: 44, background: 'hsl(var(--mn-raised))' }} onClick={() => go('/groups')}>
-              <span className="luca-rail-face"><MessagesSquare size={15} strokeWidth={1.6} /></span>
-              <span className="luca-rail-label">Groups</span>
-            </button>
-            <button type="button" className="luca-rail-row" style={{ minHeight: 44, background: 'hsl(var(--mn-raised))' }} onClick={() => go('/workspace')}>
-              <span className="luca-rail-face"><FolderCode size={15} strokeWidth={1.6} /></span>
-              <span className="luca-rail-label">Files</span>
-            </button>
-            <button type="button" className="luca-rail-row" style={{ minHeight: 44, background: 'hsl(var(--mn-raised))' }} onClick={() => go('/imessage')}>
-              <span className="luca-rail-face"><MessageSquareText size={15} strokeWidth={1.6} /></span>
-              <span className="luca-rail-label">iMessage</span>
-            </button>
-            <button type="button" className="luca-rail-row" style={{ minHeight: 44, background: 'hsl(var(--mn-raised))' }} onClick={() => go('/settings/help')}>
-              <span className="luca-rail-face"><HelpCircle size={15} strokeWidth={1.6} /></span>
-              <span className="luca-rail-label">Help guide</span>
-            </button>
-            {showClassicResearch && (
-              <button type="button" className="luca-rail-row" style={{ minHeight: 44, background: 'hsl(var(--mn-raised))', gridColumn: '1 / -1' }} onClick={() => go('/research')}>
-                <span className="luca-rail-face"><FlaskConical size={15} strokeWidth={1.6} /></span>
-                <span className="luca-rail-label">Research</span>
-              </button>
-            )}
+          {/* Direct mobile shortcuts — shell-agnostic buttons styled for both Desktop and Classic shells */}
+          <div className="mobile-nav-shortcut-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, margin: '8px 0 14px' }}>
+            {(() => {
+              const shortcutStyle = (fullWidth = false, active = false): CSSProperties => ({
+                display: 'flex',
+                alignItems: 'center',
+                gap: 9,
+                width: '100%',
+                minHeight: 44,
+                padding: '0 12px',
+                borderRadius: isDesktopShell ? 'var(--r-control)' : 'var(--radius-md)',
+                border: isDesktopShell
+                  ? 'none'
+                  : active
+                    ? '1px solid var(--border-focus)'
+                    : '1px solid var(--border-faint)',
+                background: isDesktopShell
+                  ? active
+                    ? 'hsl(var(--mn-ink) / 0.1)'
+                    : 'hsl(var(--mn-raised))'
+                  : active
+                    ? 'var(--overlay-active)'
+                    : 'var(--cmp-plate-hover, rgba(255,255,255,0.035))',
+                color: isDesktopShell
+                  ? active
+                    ? 'hsl(var(--mn-ink))'
+                    : 'hsl(var(--mn-ink-muted))'
+                  : active
+                    ? 'var(--cmp-ink, var(--text-primary))'
+                    : 'var(--cmp-ink-muted, var(--text-secondary))',
+                fontFamily: isDesktopShell ? 'var(--font-ui)' : 'var(--font-sans)',
+                fontSize: isDesktopShell ? 'var(--text-ui)' : 13.5,
+                fontWeight: active ? 500 : 450,
+                textAlign: 'left',
+                cursor: 'pointer',
+                ...(fullWidth ? { gridColumn: '1 / -1' } : {}),
+              });
+              const commonsActive = isActiveRoute(location.pathname, '/commons');
+              return (
+                <>
+                  <button
+                    type="button"
+                    className="mobile-nav-shortcut"
+                    style={shortcutStyle(true, commonsActive)}
+                    data-active={commonsActive ? 'true' : undefined}
+                    aria-current={commonsActive ? 'page' : undefined}
+                    onClick={() => { visit('/commons'); close(); }}
+                  >
+                    <Compass size={15} strokeWidth={1.6} aria-hidden="true" />
+                    <span>The Commons</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="mobile-nav-shortcut"
+                    style={shortcutStyle(false, isActiveRoute(location.pathname, '/groups'))}
+                    onClick={() => go('/groups')}
+                  >
+                    <MessagesSquare size={15} strokeWidth={1.6} aria-hidden="true" />
+                    <span>Groups</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="mobile-nav-shortcut"
+                    style={shortcutStyle(false, isActiveRoute(location.pathname, '/workspace'))}
+                    onClick={() => go('/workspace')}
+                  >
+                    <FolderCode size={15} strokeWidth={1.6} aria-hidden="true" />
+                    <span>Files</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="mobile-nav-shortcut"
+                    style={shortcutStyle(false, isActiveRoute(location.pathname, '/imessage'))}
+                    onClick={() => go('/imessage')}
+                  >
+                    <MessageSquareText size={15} strokeWidth={1.6} aria-hidden="true" />
+                    <span>iMessage</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="mobile-nav-shortcut"
+                    style={shortcutStyle(false, isActiveRoute(location.pathname, '/settings/help'))}
+                    onClick={() => go('/settings/help')}
+                  >
+                    <HelpCircle size={15} strokeWidth={1.6} aria-hidden="true" />
+                    <span>Help guide</span>
+                  </button>
+                  {showClassicResearch && (
+                    <button
+                      type="button"
+                      className="mobile-nav-shortcut"
+                      style={shortcutStyle(true, isActiveRoute(location.pathname, '/research'))}
+                      onClick={() => go('/research')}
+                    >
+                      <FlaskConical size={15} strokeWidth={1.6} aria-hidden="true" />
+                      <span>Research</span>
+                    </button>
+                  )}
+                </>
+              );
+            })()}
           </div>
 
           <div className="mobile-nav-threads">
@@ -689,7 +763,11 @@ export default function MobileNavDrawer({ previewScope }: { previewScope?: strin
                       style={{ transform: isCollapsed ? 'none' : 'rotate(90deg)' }}
                     />
                   </button>
-                  {!isCollapsed && rows.map(renderThreadRow)}
+                  {!isCollapsed && (
+                    <div className="mobile-nav-disclosure">
+                      {rows.map(renderThreadRow)}
+                    </div>
+                  )}
                 </div>
               );
             })}
@@ -743,15 +821,17 @@ export default function MobileNavDrawer({ previewScope }: { previewScope?: strin
           </div>
 
           <div className="mobile-nav-footer-actions">
-            <button
-              type="button"
-              className="mobile-nav-footer-btn"
-              onClick={toggleAppearance}
-              aria-label={resolvedDark ? 'Switch to Paper mode' : 'Switch to Black mode'}
-              title={resolvedDark ? 'Switch to Paper' : 'Switch to Black'}
-            >
-              {resolvedDark ? <Sun size={18} strokeWidth={1.7} aria-hidden="true" /> : <Moon size={18} strokeWidth={1.7} aria-hidden="true" />}
-            </button>
+            {isDesktopShell && (
+              <button
+                type="button"
+                className="mobile-nav-footer-btn"
+                onClick={toggleAppearance}
+                aria-label={resolvedDark ? 'Switch to Paper mode' : 'Switch to Black mode'}
+                title={resolvedDark ? 'Switch to Paper' : 'Switch to Black'}
+              >
+                {resolvedDark ? <Sun size={18} strokeWidth={1.7} aria-hidden="true" /> : <Moon size={18} strokeWidth={1.7} aria-hidden="true" />}
+              </button>
+            )}
             <button
               type="button"
               className="mobile-nav-footer-btn"

@@ -53,6 +53,10 @@
   --pp-danger-edge: color-mix(in srgb, hsl(var(--destructive)) 24%, transparent);
 }
 
+:root[data-luca-shell]:not(.dark) :is(.poly-auth-page, .poly-connect-page, .poly-legal-page) {
+  --mn-ink-faint: 0 0% 39%;
+}
+
 /* ── Shared focus discipline across standalone public surfaces ─────────── */
 :root[data-luca-shell] :is(
   .poly-auth-page,
@@ -339,6 +343,46 @@
   margin-top: 20px;
 }
 
+:root[data-luca-shell] .poly-auth-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+:root[data-luca-shell] .poly-auth-label {
+  font-family: var(--font-ui);
+  font-size: var(--text-ui);
+  font-weight: var(--w-medium);
+  letter-spacing: -0.003em;
+  color: hsl(var(--mn-ink-muted));
+}
+
+:root[data-luca-shell] .poly-auth-terms {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin-top: 2px;
+  font-family: var(--font-ui);
+  font-size: var(--text-meta);
+  line-height: 1.48;
+  color: hsl(var(--mn-ink-muted));
+  cursor: pointer;
+}
+
+:root[data-luca-shell] .poly-auth-terms input[type="checkbox"] {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  margin-top: 2px;
+  accent-color: hsl(var(--mn-ink));
+  cursor: pointer;
+}
+
+:root[data-luca-shell] .poly-auth-terms a {
+  color: hsl(var(--mn-ink));
+  text-underline-offset: 2px;
+}
+
 :root[data-luca-shell] .poly-auth-input {
   width: 100%;
   height: 42px !important;
@@ -371,12 +415,18 @@
   }
 }
 
-:root[data-luca-shell] .poly-auth-input:focus,
-:root[data-luca-shell] .poly-auth-input:focus-visible {
+:root[data-luca-shell] .poly-auth-input:focus {
   background: var(--pp-field-focus-bg) !important;
   border-color: var(--pp-field-focus-edge) !important;
   box-shadow: var(--pp-focus-ring) !important;
-  outline: none !important;
+}
+
+:root[data-luca-shell] .poly-auth-input:focus-visible {
+  background: var(--pp-field-focus-bg) !important;
+  border-color: hsl(var(--mn-ink) / 0.65) !important;
+  outline: 2px solid hsl(var(--mn-focus)) !important;
+  outline-offset: 2px;
+  box-shadow: none !important;
 }
 
 :root[data-luca-shell] .poly-auth-input:disabled {
@@ -1321,6 +1371,41 @@
   box-sizing: border-box;
 }
 
+:root[data-luca-shell]:not(.dark) .poly-connect-page::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background: color-mix(in srgb, hsl(var(--mn-floor)) 72%, transparent);
+}
+
+:root[data-luca-shell]:not(.dark) .poly-connect-page.connect-page .port-tab {
+  background: color-mix(in srgb, hsl(var(--mn-surface)) 86%, transparent);
+  border: 0.5px solid var(--pp-edge);
+  color: hsl(var(--mn-ink-muted));
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+:root[data-luca-shell]:not(.dark) .poly-connect-page.connect-page .port-tab[aria-selected="true"] {
+  background: hsl(var(--mn-ink));
+  border-color: hsl(var(--mn-ink));
+  color: hsl(var(--mn-surface));
+}
+
+:root[data-luca-shell] .poly-connect-page.connect-page .port-way__kicker {
+  font-size: var(--ch-size-label, var(--text-meta));
+}
+
+:root[data-luca-shell] .poly-connect-page.connect-page .port-way__title {
+  font-size: var(--ch-size-text, var(--text-ui));
+}
+
+:root[data-luca-shell] .poly-connect-page.connect-page .port-way__desc {
+  font-size: var(--ch-size-label, var(--text-meta));
+}
+
 :root[data-luca-shell] .poly-connect-back {
   display: inline-flex;
   align-items: center;
@@ -1524,9 +1609,64 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: 12px;
   padding-bottom: 18px;
   border-bottom: 0.5px solid var(--pp-rule);
+}
+
+:root[data-luca-shell] .poly-legal-topbar__actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+:root[data-luca-shell] .poly-legal-nav-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 12px;
+  border-radius: var(--r-pill);
+  font-family: var(--font-ui);
+  font-size: var(--text-ui);
+  font-weight: var(--w-medium);
+  color: hsl(var(--mn-ink) / 0.82);
+  text-decoration: none;
+  white-space: nowrap;
+  transition:
+    color var(--motion-duration-leave) var(--motion-ease-standard),
+    background-color var(--motion-duration-leave) var(--motion-ease-standard);
+}
+
+:root[data-luca-shell] .poly-legal-cta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 34px;
+  padding: 0 15px;
+  border-radius: var(--r-pill);
+  background: hsl(var(--mn-ink));
+  color: hsl(var(--mn-surface));
+  font-family: var(--font-ui);
+  font-size: var(--text-ui);
+  font-weight: var(--w-medium);
+  line-height: 1;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: opacity var(--motion-duration-leave) var(--motion-ease-standard);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  :root[data-luca-shell] .poly-legal-nav-link:hover {
+    color: hsl(var(--mn-ink));
+    background: hsl(var(--mn-ink) / 0.08);
+  }
+
+  :root[data-luca-shell] .poly-legal-cta:hover {
+    opacity: 0.86;
+  }
 }
 
 :root[data-luca-shell] .poly-legal-brand {
@@ -2549,98 +2689,154 @@
   color: hsl(var(--mn-ink-muted)) !important;
 }
 
-/* ── OnboardingChecklist ───────────────────────────────────────────────── */
-@keyframes poly-public-enter {
-  from {
-    opacity: 0;
-    transform: translateY(4px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
+/* ── Classic shell fallbacks for OAuthConsent local-mind UI & skip link ── */
+:root[data-shell="classic"] .poly-skip-link {
+  position: fixed;
+  top: -64px;
+  left: 12px;
+  z-index: 200;
+  padding: 8px 14px;
+  border-radius: 8px;
+  background: var(--ink, #f4f3f0);
+  color: var(--floor, #08080a);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 500;
+  text-decoration: none;
 }
 
-@keyframes poly-public-pulse {
-  0%, 100% {
-    opacity: 0.48;
-  }
-  50% {
-    opacity: 1;
-  }
+:root[data-shell="classic"] .poly-skip-link:focus-visible {
+  top: 8px;
+  outline: 2px solid var(--blue-accent, #60a5fa);
+  outline-offset: 2px;
 }
 
-:root[data-luca-shell] .onb-checklist {
-  background: var(--pp-fill);
-  border: 0.5px solid var(--pp-edge);
-  border-radius: var(--r-card);
-  padding: 6px 18px;
-  box-shadow: none;
-  opacity: 1;
-  font-family: var(--font-ui);
-  animation: poly-public-enter var(--motion-duration-arrival) var(--motion-ease-arrival) both;
+:root[data-shell="classic"] .poly-classic-auth-input:focus-visible {
+  outline: 2px solid rgba(244, 243, 240, 0.84);
+  outline-offset: 2px;
+  border-color: rgba(244, 243, 240, 0.56) !important;
 }
 
-:root[data-luca-shell] .onb-step {
-  gap: 12px;
-  padding: 11px 0;
-  font-family: var(--font-ui);
-  font-size: var(--text-ui);
-  line-height: 1.4;
-  color: hsl(var(--mn-ink-muted));
+:root[data-shell="classic"] .consent-local-mind {
+  margin: 0 0 14px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 10px;
+  background: rgba(10, 10, 13, 0.55);
+  overflow: hidden;
 }
 
-:root[data-luca-shell] .onb-step + .onb-step {
-  border-top: 0.5px solid var(--pp-rule);
-}
-
-:root[data-luca-shell] .onb-step.active,
-:root[data-luca-shell] .onb-step.done {
-  color: hsl(var(--mn-ink));
-}
-
-:root[data-luca-shell] .onb-step-icon {
-  width: 20px;
-  height: 20px;
-  border: 0.5px solid hsl(var(--mn-border-strong));
+:root[data-shell="classic"] .consent-local-mind__toggle {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  width: 100%;
+  padding: 11px 14px;
+  border: none;
   background: transparent;
-  color: hsl(var(--mn-ink-faint));
-  font-family: var(--font-ui);
-  font-size: var(--text-meta);
-  font-weight: var(--w-medium);
-  font-variant-numeric: tabular-nums;
+  color: var(--text-primary, #f4f3f0);
+  text-align: left;
+  cursor: pointer;
 }
 
-:root[data-luca-shell] .onb-step.done .onb-step-icon {
-  border-color: var(--pp-success-edge);
-  background: var(--pp-success-bg);
-  color: var(--pp-success-ink);
+:root[data-shell="classic"] .consent-local-mind__toggle .consent-check {
+  margin-top: 2px;
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #0e0e11;
 }
 
-:root[data-luca-shell] .onb-step.active .onb-step-icon {
-  border-color: hsl(var(--mn-ink));
+:root[data-shell="classic"] .consent-local-mind__toggle[aria-checked="true"] .consent-check {
+  background: var(--ink, #f4f3f0);
+  border-color: var(--ink, #f4f3f0);
 }
 
-:root[data-luca-shell] .onb-step.active .onb-step-icon::after {
-  background: hsl(var(--mn-ink));
-  animation: poly-public-pulse 1.4s var(--motion-ease-standard) infinite;
+:root[data-shell="classic"] .consent-local-mind__copy {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
 }
 
-:root[data-luca-shell] .onb-step-status {
-  font-family: var(--font-ui);
-  font-size: var(--text-meta);
-  font-weight: var(--w-medium);
-  letter-spacing: 0;
-  text-transform: none;
-  color: hsl(var(--mn-ink-faint));
+:root[data-shell="classic"] .consent-local-mind__title {
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-primary, #f4f3f0);
+  line-height: 1.35;
 }
 
-:root[data-luca-shell] .onb-step.done .onb-step-status {
-  color: var(--pp-success-ink);
+:root[data-shell="classic"] .consent-local-mind__sub {
+  font-family: var(--font-sans);
+  font-size: 11.5px;
+  color: var(--text-tertiary, #8f8c84);
+  line-height: 1.45;
 }
 
-:root[data-luca-shell] .onb-step.active .onb-step-status {
-  color: hsl(var(--mn-ink-muted));
+:root[data-shell="classic"] .consent-local-mind__dials {
+  display: flex;
+  gap: 6px;
+  padding: 0 14px 10px 41px;
+}
+
+:root[data-shell="classic"] .consent-local-mind__dial {
+  appearance: none;
+  height: 28px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: transparent;
+  color: var(--text-secondary, #c2bfb8);
+  font-family: var(--font-sans);
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+:root[data-shell="classic"] .consent-local-mind__dial.is-active {
+  background: var(--ink, #f4f3f0);
+  border-color: var(--ink, #f4f3f0);
+  color: #0e0e11;
+}
+
+:root[data-shell="classic"] .consent-local-mind__dial:focus-visible,
+:root[data-shell="classic"] .consent-local-mind__toggle:focus-visible {
+  outline: 2px solid var(--blue-accent, #60a5fa);
+  outline-offset: 2px;
+}
+
+:root[data-shell="classic"] .consent-local-mind__perms {
+  list-style: none;
+  margin: 0;
+  padding: 0 14px 11px 41px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+:root[data-shell="classic"] .consent-local-mind__perms li {
+  position: relative;
+  padding-left: 11px;
+  font-family: var(--font-sans);
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--text-tertiary, #9c9890);
+}
+
+:root[data-shell="classic"] .consent-local-mind__perms li::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0.6em;
+  width: 3.5px;
+  height: 3.5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.36);
 }
 
 /* ── Mobile (`<= 767px`) — >= 44×44px touch targets & zero 390px overflow ─ */
@@ -2724,6 +2920,8 @@
 
   :root[data-luca-shell] .poly-legal-brand,
   :root[data-luca-shell] .poly-legal-back,
+  :root[data-luca-shell] .poly-legal-nav-link,
+  :root[data-luca-shell] .poly-legal-cta,
   :root[data-luca-shell] .poly-legal-nav a,
   :root[data-luca-shell] .poly-legal-nav [aria-current="page"] {
     min-width: 44px;
@@ -2731,7 +2929,21 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
+  }
+
+  :root[data-luca-shell] .poly-legal-nav a,
+  :root[data-luca-shell] .poly-legal-nav [aria-current="page"] {
     padding-inline: 6px;
+  }
+
+  :root[data-luca-shell] .poly-legal-nav-link {
+    height: 44px;
+    padding-inline: 10px;
+  }
+
+  :root[data-luca-shell] .poly-legal-cta {
+    height: 44px;
+    padding-inline: 14px;
   }
 
   :root[data-luca-shell] .poly-public-profile .frame-main {
@@ -2797,9 +3009,7 @@
     .poly-public-system,
     .poly-public-system *,
     .poly-public-canvas,
-    .poly-public-canvas *,
-    .onb-checklist,
-    .onb-checklist *
+    .poly-public-canvas *
   ) {
     transition: none !important;
     animation: none !important;

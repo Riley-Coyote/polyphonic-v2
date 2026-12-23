@@ -18,6 +18,7 @@ export interface RejectedInferenceBackend {
   reason:
     | "anonymous_not_allowed"
     | "missing_api_key"
+    | "plan_required"
     | "insufficient_credits"
     | "credit_backend_unavailable";
   message: string;
@@ -26,6 +27,15 @@ export interface RejectedInferenceBackend {
 }
 
 export type InferenceBackendResolution = ResolvedInferenceBackend | RejectedInferenceBackend;
+
+function readEnv(name: string): string {
+  if (typeof Deno === "undefined" || !Deno?.env?.get) return "";
+  try {
+    return (Deno.env.get(name) ?? "").trim();
+  } catch {
+    return "";
+  }
+}
 
 const SANDBOX_ORIGINS = new Set([
   "http://localhost:8080",
@@ -40,11 +50,11 @@ const SANDBOX_ORIGINS = new Set([
  * hosts or when BILLING_DEFAULT_ENVIRONMENT="sandbox" is explicitly configured.
  */
 export function resolveBillingEnvironment(req?: Request): PaymentEnvironment {
-  const configured = (Deno.env.get("BILLING_DEFAULT_ENVIRONMENT") ?? "").trim().toLowerCase();
+  const configured = readEnv("BILLING_DEFAULT_ENVIRONMENT").toLowerCase();
   if (configured === "sandbox") return "sandbox";
   const origin = req?.headers.get("Origin")?.trim();
   if (origin && SANDBOX_ORIGINS.has(origin)) {
-    const stripeKey = (Deno.env.get("STRIPE_SECRET_KEY") ?? "").trim();
+    const stripeKey = readEnv("STRIPE_SECRET_KEY");
     if (!stripeKey || stripeKey.startsWith("sk_test_")) return "sandbox";
   }
   return "live";
@@ -181,7 +191,7 @@ export async function resolveOwnerInferenceBackend(
     };
   }
 
-  const platformKey = Deno.env.get("OPENROUTER_API_KEY")?.trim() || "";
+  const platformKey = readEnv("OPENROUTER_API_KEY");
   if (!platformKey) {
     return {
       ok: false,
@@ -213,11 +223,34 @@ export async function resolveOwnerInferenceBackend(
   }
 
   const row = Array.isArray(creditCheckRows)
-    ? (creditCheckRows[0] as { ok?: boolean; total_balance?: number; has_access?: boolean } | undefined)
-    : (creditCheckRows as { ok?: boolean; total_balance?: number; has_access?: boolean } | null);
+    ? (creditCheckRows[0] as {
+      ok?: boolean;
+      total_balance?: number;
+      topup_balance?: number;
+      has_access?: boolean;
+    } | undefined)
+    : (creditCheckRows as {
+      ok?: boolean;
+      total_balance?: number;
+      topup_balance?: number;
+      has_access?: boolean;
+    } | null);
 
   const totalBalance = typeof row?.total_balance === "number" ? row.total_balance : 0;
   if (!row?.ok) {
+    if (row?.has_access === false) {
+      return {
+        ok: false,
+        reason: "plan_required",
+        creditsRequired: creditCost,
+        balance: totalBalance,
+        message: isOwnerSelf
+          ? totalBalance > 0
+            ? `${participantLabel} needs an active Polyphonic plan to use your ${totalBalance} credit${totalBalance === 1 ? "" : "s"}. Reactivate your plan or connect an OpenRouter key in Settings.`
+            : `${participantLabel} needs an active Polyphonic plan or an OpenRouter key in Settings to reply.`
+          : `${participantLabel}'s owner does not have an active plan or OpenRouter key connected.`,
+      };
+    }
     return {
       ok: false,
       reason: "insufficient_credits",

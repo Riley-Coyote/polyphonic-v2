@@ -1524,6 +1524,10 @@
   font-family: var(--font-ui);
 }
 
+:root[data-luca-shell]:not(.dark) :is(.poly-billing-standalone, .poly-credits-page) {
+  --mn-ink-faint: 0 0% 39%;
+}
+
 :root[data-luca-shell] .poly-billing-standalone > canvas[aria-hidden="true"] {
   display: none !important;
 }
@@ -1534,10 +1538,13 @@
 }
 
 :root[data-luca-shell] .poly-billing-standalone .consent-wordmark {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   font-family: var(--font-ui);
-  font-size: var(--text-meta);
-  font-weight: var(--w-semibold);
-  letter-spacing: 0.14em;
+  font-size: var(--text-ui);
+  font-weight: var(--w-medium);
+  letter-spacing: -0.01em;
   color: hsl(var(--mn-ink-muted));
   transition: color var(--motion-duration-leave) var(--motion-ease-standard);
 }
@@ -1574,6 +1581,10 @@
 }
 
 :root[data-luca-shell] .poly-billing-card > div > div > div:first-child {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
   padding: 17px 24px 15px !important;
   border-bottom: 0.5px solid var(--pb-rule) !important;
 }
@@ -1676,6 +1687,7 @@
 
 :root[data-luca-shell] .poly-billing-card .consent-actions button {
   height: 38px;
+  padding: 0 16px;
   border: 0.5px solid var(--pb-edge);
   border-radius: var(--r-pill);
   background: hsl(var(--mn-hover));
@@ -1684,7 +1696,52 @@
   font-size: var(--text-ui);
   font-weight: var(--w-medium);
   box-shadow: none;
+  cursor: pointer;
   transition: background-color var(--motion-duration-leave) var(--motion-ease-standard);
+}
+
+:root[data-luca-shell] .poly-billing-card .consent-actions button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+:root[data-shell="classic"] .poly-skip-link {
+  position: fixed;
+  top: -64px;
+  left: 12px;
+  z-index: 200;
+  padding: 8px 14px;
+  border-radius: 8px;
+  background: var(--ink, #f4f3f0);
+  color: var(--floor, #08080a);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 500;
+  text-decoration: none;
+}
+
+:root[data-shell="classic"] .poly-skip-link:focus-visible {
+  top: 8px;
+  outline: 2px solid var(--blue-accent, #60a5fa);
+  outline-offset: 2px;
+}
+
+:root[data-shell="classic"] .poly-billing-card .consent-retry {
+  height: 38px;
+  padding: 0 16px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text-primary, #f4f3f0);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+:root[data-shell="classic"] .poly-billing-card .consent-retry:disabled {
+  opacity: 0.55;
+  cursor: default;
 }
 
 :root[data-luca-shell]:not(.dark) .poly-billing-card .consent-actions button {

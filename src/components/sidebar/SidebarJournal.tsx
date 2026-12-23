@@ -3,6 +3,8 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import AgentScopeSelect from './AgentScopeSelect';
 import { useAgentScopeStore } from '@/stores/agentScopeStore';
 import { useCognitiveStore } from '@/stores/cognitiveStore';
+import { usePaletteStore } from '@/stores/paletteStore';
+import { formatShortcut } from '@/stores/shellStore';
 import { buildNotebookItems, NOTEBOOK_FILTERS, type NotebookFilter } from '@/lib/notebook';
 
 const SIDEBAR_FILTERS: Array<{ id: NotebookFilter; label: string }> = [
@@ -80,11 +82,17 @@ export default function SidebarJournal() {
       </div>
       <AgentScopeSelect />
 
-      <div className="sidebar-search">
-        <span className="sidebar-search-glyph">⌕</span>
+      <button
+        type="button"
+        className="sidebar-search"
+        style={{ width: 'calc(100% - 24px)', textAlign: 'left', cursor: 'pointer' }}
+        onClick={() => usePaletteStore.getState().setOpen(true)}
+        aria-label={`Search ${surfaceLabel.toLowerCase()}`}
+      >
+        <span className="sidebar-search-glyph" aria-hidden="true">⌕</span>
         <span className="sidebar-search-text">Search {surfaceLabel.toLowerCase()}…</span>
-        <span className="sidebar-search-kbd">⌘K</span>
-      </div>
+        <span className="sidebar-search-kbd" aria-hidden="true">{formatShortcut('⌘K', 'Ctrl+K')}</span>
+      </button>
 
       <div className="sidebar-section-eye">
         {surfaceLabel} <span className="count">{items.length}</span>

@@ -798,7 +798,7 @@ export default function ThreadDetailDrawer({
                 <div className={isDesktopShell ? 'poly-inspector-group' : undefined} style={isDesktopShell ? undefined : { display: 'grid', gap: 6 }}>
                   <div
                     className={isDesktopShell ? 'poly-inspector-sublabel' : undefined}
-                    style={{ color: isDesktopShell ? '#d25555' : 'var(--danger, #ff6b6b)', ...(isDesktopShell ? {} : { fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.08em' }) }}
+                    style={{ color: isDesktopShell ? 'hsl(var(--destructive))' : 'var(--danger, #ff6b6b)', ...(isDesktopShell ? {} : { fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.08em' }) }}
                   >
                     Degraded
                   </div>

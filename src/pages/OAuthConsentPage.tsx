@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Check } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
+import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 import { useAuthStore } from '@/stores/authStore';
 import { useShellVersionStore } from '@/stores/shellVersionStore';
 import { isAnonymousUser } from '@/lib/accessTier';
@@ -61,6 +62,7 @@ export type ConsentState =
   | { kind: 'ask'; details: ConsentAsk };
 
 export default function OAuthConsentPage() {
+  useDocumentTitle('Connect an app');
   const user = useAuthStore((s) => s.user);
   const [params] = useSearchParams();
   const authorizationId = params.get('authorization_id');
@@ -195,17 +197,22 @@ export default function OAuthConsentPage() {
     if (!authorizationId) return;
     setBusy('deny');
     setError('');
-    const { data, error: denyError } = await supabase.auth.oauth.denyAuthorization(
-      authorizationId,
-      { skipBrowserRedirect: true },
-    );
-    if (denyError || !data?.redirect_url) {
+    try {
+      const { data, error: denyError } = await supabase.auth.oauth.denyAuthorization(
+        authorizationId,
+        { skipBrowserRedirect: true },
+      );
+      if (denyError || !data?.redirect_url) {
+        setBusy(null);
+        setError('The request could not be declined. You can close this page; nothing was connected.');
+        return;
+      }
+      setState({ kind: 'returning', appName: state.details.appName });
+      window.location.assign(data.redirect_url);
+    } catch {
       setBusy(null);
       setError('The request could not be declined. You can close this page; nothing was connected.');
-      return;
     }
-    setState({ kind: 'returning', appName: state.details.appName });
-    window.location.assign(data.redirect_url);
   };
 
   return (
@@ -260,6 +267,32 @@ export function ConsentView({
   onRetry?: () => void;
 }) {
   const isDesktopShell = useShellVersionStore((s) => s.version === 'desktop');
+  const cardElRef = useRef<HTMLDivElement>(null);
+
+  const handleDialKeyDown = (
+    e: KeyboardEvent<HTMLButtonElement>,
+    current: 'ask_first' | 'autonomous',
+  ) => {
+    if (!onChangeExternalMindDial) return;
+    const order: ReadonlyArray<'ask_first' | 'autonomous'> = ['ask_first', 'autonomous'];
+    const idx = order.indexOf(current);
+    let nextIdx: number | null = null;
+    if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
+      nextIdx = (idx + 1) % order.length;
+    } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
+      nextIdx = (idx - 1 + order.length) % order.length;
+    } else if (e.key === 'Home') {
+      nextIdx = 0;
+    } else if (e.key === 'End') {
+      nextIdx = order.length - 1;
+    }
+    if (nextIdx === null) return;
+    e.preventDefault();
+    onChangeExternalMindDial(order[nextIdx]);
+    const group = e.currentTarget.closest('[role="radiogroup"]');
+    const radios = group?.querySelectorAll<HTMLButtonElement>('[role="radio"]');
+    radios?.[nextIdx]?.focus();
+  };
   const chosenNativeNames =
     state.kind === 'ask'
       ? state.details.companions
@@ -291,14 +324,17 @@ export function ConsentView({
 
   return (
     <div className="poly-auth-page poly-consent-page relative min-h-screen w-full overflow-x-hidden" style={{ background: 'var(--floor)' }}>
+      <a href="#main-content" className="poly-skip-link">
+        Skip to main content
+      </a>
       {isDesktopShell ? (
         <AlpinePaintingCanvas state="auth" intensity="subtle" />
       ) : (
-        <LandingParticleField state="auth" />
+        <LandingParticleField state="auth" cardRef={cardElRef} />
       )}
 
       <header className="poly-auth-header absolute top-0 left-0 right-0 px-6 md:px-10 py-5" style={{ zIndex: 3 }}>
-        <a href="/" aria-label="Polyphonic" className="poly-auth-wordmark-link consent-wordmark">
+        <Link to="/" aria-label="Polyphonic" className="poly-auth-wordmark-link consent-wordmark">
           {isDesktopShell ? (
             <>
               <PolyphonicMark size={14} strokeWidth={5.5} />
@@ -307,14 +343,16 @@ export function ConsentView({
           ) : (
             'POLYPHONIC'
           )}
-        </a>
+        </Link>
       </header>
 
       <main
+        id="main-content"
+        tabIndex={-1}
         className="poly-auth-main relative min-h-screen w-full flex items-center justify-center px-4 sm:px-6 pt-20 pb-12 [@media(max-height:820px)]:pb-6"
         style={{ zIndex: 1 }}
       >
-        <div className="poly-auth-frame poly-consent-frame relative w-full" style={{ maxWidth: 468 }}>
+        <div ref={cardElRef} className="poly-auth-frame poly-consent-frame relative w-full" style={{ maxWidth: 468 }}>
           <AuthCard>
             {state.kind === 'loading' &&
               (error ? (
@@ -528,8 +566,10 @@ export function ConsentView({
                           type="button"
                           role="radio"
                           aria-checked={externalMindDial === 'ask_first'}
+                          tabIndex={externalMindDial === 'ask_first' ? 0 : -1}
                           className={`consent-local-mind__dial${externalMindDial === 'ask_first' ? ' is-active' : ''}`}
                           onClick={() => onChangeExternalMindDial('ask_first')}
+                          onKeyDown={(e) => handleDialKeyDown(e, 'ask_first')}
                           disabled={busy !== null}
                         >
                           Ask me first
@@ -538,8 +578,10 @@ export function ConsentView({
                           type="button"
                           role="radio"
                           aria-checked={externalMindDial === 'autonomous'}
+                          tabIndex={externalMindDial === 'autonomous' ? 0 : -1}
                           className={`consent-local-mind__dial${externalMindDial === 'autonomous' ? ' is-active' : ''}`}
                           onClick={() => onChangeExternalMindDial('autonomous')}
+                          onKeyDown={(e) => handleDialKeyDown(e, 'autonomous')}
                           disabled={busy !== null}
                         >
                           Autonomous

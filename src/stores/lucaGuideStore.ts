@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { supabase } from '@/integrations/supabase/client';
 import type { LucaGuideAction, LucaGuideContext, LucaGuideMessage } from '@/lib/lucaGuide';
-import { guidePath, routeInfo, sanitizeGuideAction, targetsForPath } from '@/lib/lucaGuide';
+import { guideAgentsPath, guidePath, routeInfo, sanitizeGuideAction, targetsForPath } from '@/lib/lucaGuide';
 import { commonsAccount, isCommonsPreview } from '@/features/commons/session';
 
 interface LucaGuideState {
@@ -144,7 +144,7 @@ function localGuideFallback(content: string, context: LucaGuideContext): { reply
   if (wantsAgent) {
     return {
       reply: "Open Agents to see who’s here or create someone new. You can also talk through the idea with Luca in Chat.",
-      actions: [guideAction('/settings/models', 'Connect OpenRouter'), guideAction('/settings/agents', 'View Agents')],
+      actions: [guideAction('/settings/models', 'Connect OpenRouter'), guideAction(guideAgentsPath(), 'View Agents')],
     };
   }
 
@@ -162,7 +162,7 @@ function localGuideFallback(content: string, context: LucaGuideContext): { reply
         guideAction('/settings/models', 'Connect OpenRouter'),
         guideAction('/journal', 'Open Notebook'),
         guideAction('/memory', 'Open Memory'),
-        guideAction('/settings/agents', 'View Agents'),
+        guideAction(guideAgentsPath(), 'View Agents'),
       ],
     };
   }

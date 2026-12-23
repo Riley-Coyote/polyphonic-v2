@@ -50,8 +50,20 @@ async function ensureSessionUserId(): Promise<string> {
 }
 
 export async function ensureGuideSession(): Promise<void> {
-  clearLandingHandoff();
-  await ensureSessionUserId();
+  try {
+    sessionStorage.removeItem(LANDING_PROMPT_KEY);
+    sessionStorage.removeItem(LANDING_AUTOSEND_KEY);
+    sessionStorage.removeItem(LANDING_HIDDEN_HANDOFF_KEY);
+  } catch {
+    // ignore unavailable storage
+  }
+  setLandingChatTransitionFlag();
+  try {
+    await ensureSessionUserId();
+  } catch (err) {
+    clearLandingChatTransitionFlag();
+    throw err;
+  }
 }
 
 export async function startGuestChat(prompt: string): Promise<string> {
@@ -100,6 +112,14 @@ export function consumeLandingHiddenHandoffFlag(): boolean {
     return flag === '1';
   } catch {
     return false;
+  }
+}
+
+export function setLandingChatTransitionFlag(): void {
+  try {
+    sessionStorage.setItem(LANDING_CHAT_TRANSITION_KEY, '1');
+  } catch {
+    // ignore unavailable storage
   }
 }
 

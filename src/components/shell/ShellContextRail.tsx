@@ -70,6 +70,7 @@ export function ShellContextRail({ children, minStageWidth = 0 }: { children?: R
   const peeking = useShellStore((s) => s.railPeeking);
   const setPeeking = useShellStore((s) => s.setRailPeeking);
   const leaveTimer = useRef<number | null>(null);
+  const dragCleanupRef = useRef<(() => void) | null>(null);
   const asideRef = useRef<HTMLElement>(null);
   const hidden = !open && !peeking;
   const [preferredWidth, setRailWidth] = useState(loadRailWidth);
@@ -96,21 +97,24 @@ export function ShellContextRail({ children, minStageWidth = 0 }: { children?: R
   const onHandlePointerDown = useCallback((e: ReactPointerEvent<HTMLDivElement>) => {
     if (e.button !== 0) return;
     e.preventDefault();
+    dragCleanupRef.current?.();
     const startX = e.clientX;
     const startW = asideRef.current?.getBoundingClientRect().width ?? railWidth;
     setDragging(true);
     document.body.dataset.railResizing = '';
     const move = (ev: PointerEvent) => setRailWidth(Math.min(maxWidth, clampRail(startW + ev.clientX - startX)));
-    const up = () => {
+    const cleanup = () => {
       setDragging(false);
       delete document.body.dataset.railResizing;
       window.removeEventListener('pointermove', move);
-      window.removeEventListener('pointerup', up);
-      window.removeEventListener('pointercancel', up);
+      window.removeEventListener('pointerup', cleanup);
+      window.removeEventListener('pointercancel', cleanup);
+      if (dragCleanupRef.current === cleanup) dragCleanupRef.current = null;
     };
+    dragCleanupRef.current = cleanup;
     window.addEventListener('pointermove', move);
-    window.addEventListener('pointerup', up);
-    window.addEventListener('pointercancel', up);
+    window.addEventListener('pointerup', cleanup);
+    window.addEventListener('pointercancel', cleanup);
   }, [railWidth, maxWidth]);
 
   const onHandleKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
@@ -132,6 +136,7 @@ export function ShellContextRail({ children, minStageWidth = 0 }: { children?: R
 
   useEffect(() => () => {
     if (leaveTimer.current !== null) window.clearTimeout(leaveTimer.current);
+    dragCleanupRef.current?.();
   }, []);
 
   const scheduleClosePeek = () => {

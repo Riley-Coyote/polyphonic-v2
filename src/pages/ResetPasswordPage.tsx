@@ -1,28 +1,44 @@
-import { useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useEffect, useId, useRef, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import { supabase } from '@/integrations/supabase/client';
+import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 import { useShellVersionStore } from '@/stores/shellVersionStore';
 import LandingParticleField, {
   type LandingFieldHandle,
 } from '@/components/LandingParticleField';
 import { AlpinePaintingCanvas } from '@/components/frontdoor/AlpinePaintingCanvas';
 import PolyphonicMark from '@/components/PolyphonicMark';
+import {
+  AuthCard,
+  AuthCardEyebrow,
+  AuthCardSubtitle,
+  AuthCardTitle,
+} from '@/components/auth/AuthCard';
 import '@/styles/shell-public.css';
 
+const RECOVERY_EXCHANGE_TIMEOUT_MS = 4000;
+
+function hasRecoveryUrlParams(): boolean {
+  if (typeof window === 'undefined') return false;
+  const combined = `${window.location.search}${window.location.hash}`;
+  return /(?:[?&](?:code|token_hash)=|[?&#]type=recovery|#.*access_token=)/i.test(combined);
+}
+
 /**
- * Public route. Supabase recovery links land here with a `type=recovery`
- * fragment; the auth client picks up the session automatically. We then
- * collect a new password and call updateUser.
- *
- * Visually aligned with the rest of the auth flow — same glass-tray
- * card, same POLYPHONIC header, same field/button styling, same
- * particle field flowing around the card. A user arriving from a
- * reset email lands in the same visual world they left.
+ * Public route. Supabase recovery links land here with either a PKCE `?code=`
+ * query parameter or a `#access_token=...&type=recovery` fragment; the auth
+ * client exchanges or parses the session asynchronously. We then collect a new
+ * password and call updateUser.
  */
 export default function ResetPasswordPage() {
+  useDocumentTitle('Reset password');
   const isDesktopShell = useShellVersionStore((s) => s.version === 'desktop');
   const navigate = useNavigate();
   const fieldRef = useRef<LandingFieldHandle>(null);
+  const cardElRef = useRef<HTMLDivElement>(null);
+  const redirectTimerRef = useRef<number | null>(null);
+  const passwordId = useId();
+  const confirmId = useId();
   const [ready, setReady] = useState(false);
   const [hasSession, setHasSession] = useState(false);
   const [password, setPassword] = useState('');
@@ -32,17 +48,61 @@ export default function ResetPasswordPage() {
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
+    let active = true;
+    let fallbackTimer: number | undefined;
+    const expectsRecovery = hasRecoveryUrlParams();
+
+    const finish = (authenticated: boolean) => {
+      if (!active) return;
+      if (fallbackTimer !== undefined) {
+        window.clearTimeout(fallbackTimer);
+        fallbackTimer = undefined;
+      }
+      if (authenticated) setHasSession(true);
+      setReady(true);
+    };
+
     const { data: sub } = supabase.auth.onAuthStateChange((event, session) => {
       if (event === 'PASSWORD_RECOVERY' || session) {
-        setHasSession(true);
-        setReady(true);
+        finish(true);
       }
     });
-    supabase.auth.getSession().then(({ data }) => {
-      if (data.session) setHasSession(true);
-      setReady(true);
-    });
-    return () => sub.subscription.unsubscribe();
+
+    void supabase.auth
+      .getSession()
+      .then(({ data }) => {
+        if (!active) return;
+        if (data.session) {
+          finish(true);
+          return;
+        }
+        if (expectsRecovery) {
+          fallbackTimer = window.setTimeout(() => finish(false), RECOVERY_EXCHANGE_TIMEOUT_MS);
+        } else {
+          finish(false);
+        }
+      })
+      .catch(() => {
+        if (expectsRecovery) {
+          fallbackTimer = window.setTimeout(() => finish(false), RECOVERY_EXCHANGE_TIMEOUT_MS);
+        } else {
+          finish(false);
+        }
+      });
+
+    return () => {
+      active = false;
+      if (fallbackTimer !== undefined) window.clearTimeout(fallbackTimer);
+      sub.subscription.unsubscribe();
+    };
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (redirectTimerRef.current !== null) {
+        window.clearTimeout(redirectTimerRef.current);
+      }
+    };
   }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -58,59 +118,63 @@ export default function ResetPasswordPage() {
       return;
     }
     setLoading(true);
-    const { error } = await supabase.auth.updateUser({ password });
-    setLoading(false);
-    if (error) {
-      setError(error.message);
-      return;
+    try {
+      const { error: updateError } = await supabase.auth.updateUser({ password });
+      if (updateError) {
+        setError(updateError.message);
+        return;
+      }
+      fieldRef.current?.ripple();
+      setInfo('Password updated. Redirecting…');
+      redirectTimerRef.current = window.setTimeout(() => {
+        redirectTimerRef.current = null;
+        navigate('/chat', { replace: true });
+      }, 800);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to update password right now.');
+    } finally {
+      setLoading(false);
     }
-    fieldRef.current?.ripple();
-    setInfo('Password updated. Redirecting…');
-    setTimeout(() => navigate('/chat', { replace: true }), 800);
   };
 
   return (
     <div
-      className="poly-auth-page relative h-screen w-screen overflow-hidden"
+      className="poly-auth-page relative min-h-screen w-full overflow-x-hidden overflow-y-auto"
       style={{ background: 'var(--floor)' }}
     >
+      <a href="#main-content" className="poly-skip-link">
+        Skip to main content
+      </a>
       {isDesktopShell ? (
         <AlpinePaintingCanvas state="auth" intensity="subtle" />
       ) : (
-        <LandingParticleField ref={fieldRef} state="auth" />
+        <LandingParticleField ref={fieldRef} state="auth" cardRef={cardElRef} />
       )}
 
-      {/* Top-left chrome wordmark — matches the rest of the auth flow */}
       <header
         className="poly-auth-header absolute top-0 left-0 right-0 px-6 md:px-10 py-5"
         style={{ zIndex: 3 }}
       >
-        <a
-          href="/"
+        <Link
+          to="/"
           aria-label="Polyphonic"
           className="poly-auth-wordmark-link"
-          style={{
-            display: 'inline-block',
-            padding: '4px 0',
-            fontFamily:
-              "-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Helvetica Neue', sans-serif",
-            fontSize: 12,
-            fontWeight: 200,
-            letterSpacing: '0.22em',
-            color: 'var(--text-body)',
-            textDecoration: 'none',
-            transition: 'color 220ms cubic-bezier(0.22,1,0.36,1)',
-          }}
-          onMouseEnter={(e) => {
-            if (isDesktopShell) return;
-            (e.currentTarget as HTMLAnchorElement).style.color =
-              'var(--text-primary)';
-          }}
-          onMouseLeave={(e) => {
-            if (isDesktopShell) return;
-            (e.currentTarget as HTMLAnchorElement).style.color =
-              'var(--text-body)';
-          }}
+          style={
+            isDesktopShell
+              ? undefined
+              : {
+                  display: 'inline-block',
+                  padding: '4px 0',
+                  fontFamily:
+                    "-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Helvetica Neue', sans-serif",
+                  fontSize: 12,
+                  fontWeight: 200,
+                  letterSpacing: '0.22em',
+                  color: 'var(--text-body)',
+                  textDecoration: 'none',
+                  transition: 'color 220ms cubic-bezier(0.22,1,0.36,1)',
+                }
+          }
         >
           {isDesktopShell ? (
             <>
@@ -120,17 +184,20 @@ export default function ResetPasswordPage() {
           ) : (
             'POLYPHONIC'
           )}
-        </a>
+        </Link>
       </header>
 
       <main
-        className="poly-auth-main relative h-full w-full flex items-center justify-center px-6"
+        id="main-content"
+        tabIndex={-1}
+        className="poly-auth-main relative min-h-screen w-full flex items-center justify-center px-6 py-20"
         style={{ zIndex: 1 }}
       >
-        <div className="poly-auth-frame relative w-full" style={{ maxWidth: 420 }}>
-          <Card>
+        <div ref={cardElRef} className="poly-auth-frame relative w-full" style={{ maxWidth: 420 }}>
+          <AuthCard>
             {!ready ? (
               <p
+                role="status"
                 className="poly-auth-quiet"
                 style={{
                   fontFamily: 'var(--font-sans)',
@@ -143,82 +210,97 @@ export default function ResetPasswordPage() {
               </p>
             ) : !hasSession ? (
               <>
-                <CardEyebrow>Recovery link</CardEyebrow>
-                <CardTitle>This link is no longer valid.</CardTitle>
-                <CardSubtitle>
-                  It may have expired or already been used. Request a new one
-                  from the sign-in page.
-                </CardSubtitle>
+                <AuthCardEyebrow>Recovery link</AuthCardEyebrow>
+                <AuthCardTitle>This link is no longer valid.</AuthCardTitle>
+                <AuthCardSubtitle>
+                  It may have expired or already been used. Request a new one from the sign-in page.
+                </AuthCardSubtitle>
                 <div style={{ marginTop: 22 }}>
-                  <a
-                    href="/auth/login"
+                  <Link
+                    to="/auth/login"
                     className="poly-auth-btn poly-auth-btn--primary"
-                    style={primaryButtonStyle}
-                    onMouseEnter={(e) => {
-                      if (isDesktopShell) return;
-                      Object.assign(
-                        (e.currentTarget as HTMLAnchorElement).style,
-                        primaryButtonHover,
-                      );
-                    }}
-                    onMouseLeave={(e) => {
-                      if (isDesktopShell) return;
-                      Object.assign(
-                        (e.currentTarget as HTMLAnchorElement).style,
-                        primaryButtonStyle,
-                      );
-                    }}
+                    style={isDesktopShell ? undefined : primaryButtonStyle}
                   >
                     Back to sign in
-                  </a>
+                  </Link>
                 </div>
               </>
             ) : (
               <>
-                <CardEyebrow>Almost there</CardEyebrow>
-                <CardTitle>Set a new password.</CardTitle>
-                <CardSubtitle>
+                <AuthCardEyebrow>Almost there</AuthCardEyebrow>
+                <AuthCardTitle>Set a new password.</AuthCardTitle>
+                <AuthCardSubtitle>
                   One quick step to keep your account secure.
-                </CardSubtitle>
+                </AuthCardSubtitle>
                 <form
                   onSubmit={handleSubmit}
                   className="poly-auth-form flex flex-col gap-3"
                   style={{ marginTop: 22 }}
                 >
-                  <FieldInput
-                    isDesktopShell={isDesktopShell}
-                    aria-label="New password"
-                    type="password"
-                    placeholder="New password"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    minLength={8}
-                    required
-                    autoComplete="new-password"
-                    autoFocus
-                  />
-                  <FieldInput
-                    isDesktopShell={isDesktopShell}
-                    aria-label="Confirm new password"
-                    type="password"
-                    placeholder="Confirm new password"
-                    value={confirm}
-                    onChange={(e) => setConfirm(e.target.value)}
-                    minLength={8}
-                    required
-                    autoComplete="new-password"
-                  />
+                  <div className="poly-auth-field flex flex-col gap-1.5">
+                    <label
+                      htmlFor={passwordId}
+                      className="poly-auth-label"
+                      style={
+                        isDesktopShell
+                          ? undefined
+                          : { fontFamily: 'var(--font-sans)', fontSize: 12, color: 'var(--text-secondary)' }
+                      }
+                    >
+                      New password
+                    </label>
+                    <FieldInput
+                      isDesktopShell={isDesktopShell}
+                      id={passwordId}
+                      type="password"
+                      placeholder="At least 8 characters"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      minLength={8}
+                      required
+                      autoComplete="new-password"
+                      autoFocus
+                    />
+                  </div>
+                  <div className="poly-auth-field flex flex-col gap-1.5">
+                    <label
+                      htmlFor={confirmId}
+                      className="poly-auth-label"
+                      style={
+                        isDesktopShell
+                          ? undefined
+                          : { fontFamily: 'var(--font-sans)', fontSize: 12, color: 'var(--text-secondary)' }
+                      }
+                    >
+                      Confirm new password
+                    </label>
+                    <FieldInput
+                      isDesktopShell={isDesktopShell}
+                      id={confirmId}
+                      type="password"
+                      placeholder="Re-enter your new password"
+                      value={confirm}
+                      onChange={(e) => setConfirm(e.target.value)}
+                      minLength={8}
+                      required
+                      autoComplete="new-password"
+                    />
+                  </div>
                   {error && (
                     <p
                       role="alert"
                       className="poly-auth-alert poly-auth-alert--error"
-                      style={{
-                        fontFamily: 'var(--font-sans)',
-                        fontSize: 12,
-                        lineHeight: 1.5,
-                        color: '#c97c7c',
-                        margin: 0,
-                      }}
+                      style={
+                        isDesktopShell
+                          ? undefined
+                          : {
+                              fontFamily: 'var(--font-sans)',
+                              fontSize: 12,
+                              lineHeight: 1.5,
+                              color: '#c97c7c',
+                              margin: 0,
+                            }
+                      }
                     >
                       {error}
                     </p>
@@ -227,13 +309,17 @@ export default function ResetPasswordPage() {
                     <p
                       role="status"
                       className="poly-auth-alert poly-auth-alert--success"
-                      style={{
-                        fontFamily: 'var(--font-sans)',
-                        fontSize: 12,
-                        lineHeight: 1.5,
-                        color: 'var(--text-tertiary)',
-                        margin: 0,
-                      }}
+                      style={
+                        isDesktopShell
+                          ? undefined
+                          : {
+                              fontFamily: 'var(--font-sans)',
+                              fontSize: 12,
+                              lineHeight: 1.5,
+                              color: 'var(--text-tertiary)',
+                              margin: 0,
+                            }
+                      }
                     >
                       {info}
                     </p>
@@ -242,32 +328,22 @@ export default function ResetPasswordPage() {
                     type="submit"
                     disabled={loading}
                     className="poly-auth-btn poly-auth-btn--primary"
-                    style={{
-                      ...primaryButtonStyle,
-                      opacity: loading ? 0.55 : 1,
-                      cursor: loading ? 'default' : 'pointer',
-                    }}
-                    onMouseEnter={(e) => {
-                      if (loading || isDesktopShell) return;
-                      Object.assign(
-                        (e.currentTarget as HTMLButtonElement).style,
-                        primaryButtonHover,
-                      );
-                    }}
-                    onMouseLeave={(e) => {
-                      if (isDesktopShell) return;
-                      Object.assign(
-                        (e.currentTarget as HTMLButtonElement).style,
-                        { ...primaryButtonStyle, opacity: loading ? 0.55 : 1 },
-                      );
-                    }}
+                    style={
+                      isDesktopShell
+                        ? undefined
+                        : {
+                            ...primaryButtonStyle,
+                            opacity: loading ? 0.55 : 1,
+                            cursor: loading ? 'default' : 'pointer',
+                          }
+                    }
                   >
                     {loading ? 'Updating…' : 'Update password'}
                   </button>
                 </form>
               </>
             )}
-          </Card>
+          </AuthCard>
         </div>
       </main>
 
@@ -277,162 +353,40 @@ export default function ResetPasswordPage() {
       >
         <div
           className="poly-auth-footer__links flex items-center gap-3"
-          style={{
-            fontFamily: 'var(--font-mono)',
-            fontSize: 10,
-            letterSpacing: 'var(--track-meta)',
-            textTransform: 'uppercase',
-            color: 'var(--text-whisper)',
-          }}
+          style={
+            isDesktopShell
+              ? undefined
+              : {
+                  fontFamily: 'var(--font-mono)',
+                  fontSize: 10,
+                  letterSpacing: 'var(--track-meta)',
+                  textTransform: 'uppercase',
+                  color: 'var(--text-whisper)',
+                }
+          }
         >
-          <a href="/privacy" style={{ color: 'inherit' }}>
+          <Link to="/privacy" style={{ color: 'inherit' }}>
             Privacy
-          </a>
+          </Link>
           <span aria-hidden="true">·</span>
-          <a href="/terms" style={{ color: 'inherit' }}>
+          <Link to="/terms" style={{ color: 'inherit' }}>
             Terms
-          </a>
+          </Link>
+          <span aria-hidden="true">·</span>
+          <Link to="/trust" style={{ color: 'inherit' }}>
+            Trust
+          </Link>
+          <span aria-hidden="true">·</span>
+          <Link to="/credits" style={{ color: 'inherit' }}>
+            Open source
+          </Link>
         </div>
       </footer>
     </div>
   );
 }
 
-/* ───── Card layout (matches AuthShell from LandingPage) ───── */
-
-function Card({ children }: { children: React.ReactNode }) {
-  return (
-    <div
-      className="poly-auth-card"
-      style={{
-        position: 'relative',
-        padding: 6,
-        borderRadius: 22,
-        background:
-          'linear-gradient(180deg, rgba(255,255,255,0.035) 0%, rgba(255,255,255,0.012) 18%, rgba(255,255,255,0.006) 60%, rgba(255,255,255,0.022) 100%)',
-        border: '1px solid rgba(255,255,255,0.045)',
-        boxShadow:
-          'inset 0 1px 0 rgba(255,255,255,0.05), 0 28px 72px -16px rgba(0,0,0,0.6), 0 8px 24px -6px rgba(0,0,0,0.4)',
-        backdropFilter: 'blur(22px)',
-        WebkitBackdropFilter: 'blur(22px)',
-      }}
-    >
-      <div
-        className="poly-auth-card__inner"
-        style={{
-          background:
-            'linear-gradient(180deg, rgba(22,22,26,0.92) 0%, rgba(18,18,22,0.96) 50%, rgba(16,16,20,0.96) 100%)',
-          border: '1px solid rgba(255,255,255,0.055)',
-          borderRadius: 17,
-          padding: '0 0 30px',
-          boxShadow:
-            'inset 0 1px 0 rgba(255,255,255,0.032), inset 0 -1px 0 rgba(255,255,255,0.012)',
-        }}
-      >
-        <div
-          className="poly-auth-card__brand"
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            padding: '20px 0 17px',
-            borderBottom: '1px solid rgba(255,255,255,0.03)',
-            position: 'relative',
-          }}
-        >
-          <span
-            aria-hidden="true"
-            className="poly-auth-card__sheen"
-            style={{
-              position: 'absolute',
-              left: 24,
-              right: 24,
-              bottom: -1,
-              height: 1,
-              background:
-                'linear-gradient(90deg, transparent 0%, rgba(255,255,255,0.07) 25%, rgba(255,255,255,0.07) 75%, transparent 100%)',
-              pointerEvents: 'none',
-            }}
-          />
-          <PolyphonicMark size={14} strokeWidth={6} style={{ color: 'var(--text-soft)', marginRight: 9, flexShrink: 0 }} />
-          <span
-            className="poly-auth-card__wordmark"
-            style={{
-              fontFamily:
-                "-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Helvetica Neue', sans-serif",
-              fontSize: 11.5,
-              fontWeight: 200,
-              letterSpacing: '0.22em',
-              color: 'var(--text-body)',
-            }}
-          >
-            POLYPHONIC
-          </span>
-        </div>
-        <div className="auth-card-body" style={{ padding: '26px 32px 0' }}>{children}</div>
-      </div>
-    </div>
-  );
-}
-
-function CardEyebrow({ children }: { children: React.ReactNode }) {
-  return (
-    <div
-      className="poly-auth-eyebrow"
-      style={{
-        fontFamily: 'var(--font-mono)',
-        fontSize: 10,
-        fontWeight: 500,
-        letterSpacing: 'var(--track-meta)',
-        textTransform: 'uppercase',
-        color: 'var(--text-whisper)',
-        marginBottom: 10,
-      }}
-    >
-      {children}
-    </div>
-  );
-}
-
-function CardTitle({ children }: { children: React.ReactNode }) {
-  return (
-    <h1
-      className="poly-auth-title"
-      style={{
-        fontFamily: 'var(--font-sans)',
-        fontSize: 24,
-        fontWeight: 450,
-        letterSpacing: '-0.018em',
-        lineHeight: 1.2,
-        color: 'var(--ink)',
-        margin: 0,
-      }}
-    >
-      {children}
-    </h1>
-  );
-}
-
-function CardSubtitle({ children }: { children: React.ReactNode }) {
-  return (
-    <p
-      className="poly-auth-subtitle"
-      style={{
-        fontFamily: 'var(--font-sans)',
-        fontSize: 13.5,
-        lineHeight: 1.55,
-        color: 'var(--text-body)',
-        marginTop: 9,
-        marginBottom: 0,
-        maxWidth: 360,
-      }}
-    >
-      {children}
-    </p>
-  );
-}
-
-/* ───── Inputs + button (mirror LandingPage's primitives) ───── */
+/* ───── Input + button primitives (Classic fallback when desktop shell is off) ───── */
 
 function FieldInput(
   props: React.InputHTMLAttributes<HTMLInputElement> & { isDesktopShell: boolean },
@@ -442,23 +396,27 @@ function FieldInput(
     <input
       {...rest}
       className="poly-auth-input"
-      style={{
-        width: '100%',
-        height: 44,
-        padding: '0 15px',
-        background: 'rgba(10, 10, 13, 0.55)',
-        border: '1px solid rgba(255, 255, 255, 0.07)',
-        borderRadius: 10,
-        outline: 'none',
-        fontFamily: 'var(--font-sans)',
-        fontSize: 14,
-        fontWeight: 400,
-        letterSpacing: 'var(--track-body)',
-        color: 'var(--text-primary)',
-        transition:
-          'border-color 220ms cubic-bezier(0.22,1,0.36,1), background 220ms cubic-bezier(0.22,1,0.36,1), box-shadow 220ms cubic-bezier(0.22,1,0.36,1)',
-        ...style,
-      }}
+      style={
+        isDesktopShell
+          ? style
+          : {
+              width: '100%',
+              height: 44,
+              padding: '0 15px',
+              background: 'rgba(10, 10, 13, 0.55)',
+              border: '1px solid rgba(255, 255, 255, 0.07)',
+              borderRadius: 10,
+              outline: 'none',
+              fontFamily: 'var(--font-sans)',
+              fontSize: 14,
+              fontWeight: 400,
+              letterSpacing: 'var(--track-body)',
+              color: 'var(--text-primary)',
+              transition:
+                'border-color 220ms cubic-bezier(0.22,1,0.36,1), background 220ms cubic-bezier(0.22,1,0.36,1), box-shadow 220ms cubic-bezier(0.22,1,0.36,1)',
+              ...style,
+            }
+      }
       onFocus={(e) => {
         if (!isDesktopShell) {
           const el = e.currentTarget as HTMLInputElement;
@@ -502,11 +460,4 @@ const primaryButtonStyle: React.CSSProperties = {
     'inset 0 1px 0 rgba(255,255,255,0.7), 0 1px 0 rgba(0,0,0,0.4), 0 8px 20px -8px rgba(0,0,0,0.6)',
   transition:
     'transform 220ms cubic-bezier(0.22,1,0.36,1), box-shadow 220ms cubic-bezier(0.22,1,0.36,1), background 220ms cubic-bezier(0.22,1,0.36,1)',
-};
-
-const primaryButtonHover: React.CSSProperties = {
-  transform: 'translateY(-0.5px)',
-  background: 'linear-gradient(180deg, #faf9f6 0%, #f0eee9 100%)',
-  boxShadow:
-    'inset 0 1px 0 rgba(255,255,255,0.85), 0 1px 0 rgba(0,0,0,0.4), 0 12px 28px -10px rgba(0,0,0,0.65)',
 };

@@ -50,9 +50,9 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
           alignItems: 'center',
           justifyContent: 'center',
           padding: 24,
-          background: 'var(--mn-bg, var(--floor, #000000))',
-          color: 'var(--mn-ink, var(--text-body, #f2f2f2))',
-          fontFamily: 'var(--mn-font-sans, var(--font-sans, -apple-system, BlinkMacSystemFont, sans-serif))',
+          background: 'var(--floor, #000000)',
+          color: 'var(--text-primary, #f2f2f2)',
+          fontFamily: 'var(--font-ui, var(--font-sans, -apple-system, BlinkMacSystemFont, sans-serif))',
         }}
       >
         <div style={{ maxWidth: 420, textAlign: 'center' }}>
@@ -61,7 +61,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
               fontSize: 12,
               fontWeight: 500,
               letterSpacing: '0.02em',
-              color: 'var(--mn-ink-muted, var(--text-ghost, rgba(242, 242, 242, 0.54)))',
+              color: 'var(--text-tertiary, rgba(242, 242, 242, 0.62))',
               marginBottom: 10,
             }}
           >
@@ -73,7 +73,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
               fontWeight: 500,
               letterSpacing: '-0.022em',
               margin: '0 0 10px 0',
-              color: 'var(--mn-ink, var(--text-primary, #f2f2f2))',
+              color: 'var(--text-primary, #f2f2f2)',
             }}
           >
             Something went wrong.
@@ -82,7 +82,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
             style={{
               fontSize: 14,
               lineHeight: 1.55,
-              color: 'var(--mn-ink-secondary, var(--text-secondary, rgba(242, 242, 242, 0.7)))',
+              color: 'var(--text-secondary, rgba(242, 242, 242, 0.74))',
               margin: '0 0 24px 0',
             }}
           >
@@ -93,10 +93,10 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
             onClick={this.handleReload}
             style={{
               padding: '10px 22px',
-              background: 'var(--mn-ink, var(--text-primary, #f2f2f2))',
+              background: 'var(--text-primary, #f2f2f2)',
               border: 'none',
               borderRadius: 999,
-              color: 'var(--mn-bg, var(--floor, #000000))',
+              color: 'var(--floor, #000000)',
               fontFamily: 'inherit',
               fontSize: 13.5,
               fontWeight: 500,

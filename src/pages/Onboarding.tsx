@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, Bot, Brain, Check, CheckCircle2, KeyRound, MessageCircle, NotebookPen, Sparkles, Upload } from 'lucide-react';
+import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 import EchoField from '@/components/EchoField';
 import ConnectOpenRouter from '@/components/ConnectOpenRouter';
 import AlpinePaintingCanvas from '@/components/frontdoor/AlpinePaintingCanvas';
@@ -206,7 +207,7 @@ function handleRadioKeyDown<T extends string>(
   if (nextIndex === null) return;
   e.preventDefault();
   onSelect(items[nextIndex].id);
-  const group = e.currentTarget.parentElement;
+  const group = e.currentTarget.closest('[role="radiogroup"]');
   const buttons = group?.querySelectorAll<HTMLButtonElement>('[role="radio"]');
   buttons?.[nextIndex]?.focus();
 }
@@ -243,6 +244,7 @@ function isFastDirectIntent(intent: OnboardingIntent): boolean {
 }
 
 export default function Onboarding() {
+  useDocumentTitle('Welcome');
   const navigate = useNavigate();
   const user = useAuthStore((s) => s.user);
   const createThread = useThreadStore((s) => s.createThread);
@@ -286,8 +288,10 @@ export default function Onboarding() {
         : 'Guided'
   ), [comfort, expectations]);
 
+  const userId = user?.id ?? null;
+
   useEffect(() => {
-    if (!user) {
+    if (!userId) {
       setCheckingKey(false);
       setKeyPreview(null);
       return;
@@ -308,7 +312,7 @@ export default function Onboarding() {
         if (!canceled) setCheckingKey(false);
       });
     return () => { canceled = true; };
-  }, [user?.id]);
+  }, [userId]);
 
   const toggleExpectation = (id: OnboardingExpectation) => {
     setExpectations((current) => {
@@ -469,32 +473,48 @@ export default function Onboarding() {
     }
   };
 
+  const startingModelLabel = getChatModelLabel(startingModel);
+  const startingCompanionLabel = startingCompanion === 'anima' ? 'Anima' : 'Luca';
+  const freeCreditsReady = Boolean(freeSummary?.credit_chat_available && (freeSummary?.total_balance ?? 0) > 0);
+  const openGuideFromConnect = () => {
+    if (!user) {
+      navigate('/chat?guide=1', { replace: true });
+      return;
+    }
+    void continueToGuide();
+  };
+
   if (isDesktopShell) {
-    const desktopTotalSteps = fastDirectIntent ? (requiresConnectStep ? 2 : 1) : 4;
+    const desktopTotalSteps = fastDirectIntent
+      ? (requiresConnectStep ? 2 : 1)
+      : (requiresConnectStep ? 5 : 4);
     const desktopStepNumber = fastDirectIntent
       ? (step === 'intent' ? 1 : 2)
-      : (step === 'intent' ? 1 : step === 'comfort' ? 2 : step === 'expectations' ? 3 : 4);
+      : step === 'intent'
+        ? 1
+        : step === 'comfort'
+          ? 2
+          : step === 'expectations'
+            ? 3
+            : step === 'connect'
+              ? 4
+              : requiresConnectStep
+                ? 5
+                : 4;
     const desktopSegments = Array.from({ length: desktopTotalSteps }, (_, i) => i + 1);
     const selectedIntent = DESKTOP_INTENTS.find((item) => item.id === intent) ?? DESKTOP_INTENTS[0];
     const selectedComfort = DESKTOP_COMFORT.find((item) => item.id === comfort) ?? DESKTOP_COMFORT[1];
     const selectedRoots = DESKTOP_EXPECTATIONS.filter((item) => expectations.includes(item.id)).map(
       (item) => item.title,
     );
-    const startingModelLabel = getChatModelLabel(startingModel);
-    const startingCompanionLabel = startingCompanion === 'anima' ? 'Anima' : 'Luca';
     const paintingState =
       step === 'connect' ? 'auth' : step === 'handoff' ? 'focus' : 'idle';
-    const freeCreditsReady = Boolean(freeSummary?.credit_chat_available && (freeSummary?.total_balance ?? 0) > 0);
-    const openGuideFromConnect = () => {
-      if (!user) {
-        navigate('/chat?guide=1', { replace: true });
-        return;
-      }
-      void continueToGuide();
-    };
 
     return (
       <div className="poly-ob" data-onboarding-step={step}>
+        <a href="#main-content" className="poly-skip-link">
+          Skip to main content
+        </a>
         <AlpinePaintingCanvas state={paintingState} intensity="subtle" />
 
         <header className="poly-ob-header">
@@ -523,7 +543,7 @@ export default function Onboarding() {
           </span>
         </header>
 
-        <main className="poly-ob-main" aria-labelledby="onboarding-title">
+        <main id="main-content" tabIndex={-1} className="poly-ob-main" aria-labelledby="onboarding-title">
           <section
             className="poly-ob-shell"
             aria-label={`Onboarding step ${desktopStepNumber} of ${desktopTotalSteps}`}
@@ -881,11 +901,14 @@ export default function Onboarding() {
 
   return (
     <div className="onb-shell onb-shell-v2">
+      <a href="#main-content" className="poly-skip-link">
+        Skip to main content
+      </a>
       <div className="onb-field" aria-hidden="true">
         <EchoField size={220} particleCount={9000} state={step === 'handoff' ? 'thinking' : 'idle'} />
       </div>
 
-      <main className="onb-vessel" aria-labelledby="onboarding-title">
+      <main id="main-content" tabIndex={-1} className="onb-vessel" aria-labelledby="onboarding-title">
         <div className="onb-dialogue">
           <div className="onb-speaker">{requiresOpenRouter ? 'luca' : 'polyphonic guide'}</div>
           <h1 id="onboarding-title">Let us make the app fit the kind of entity you want to build.</h1>
@@ -906,35 +929,75 @@ export default function Onboarding() {
           {step === 'intent' && (
             <>
               <h2>What are we doing first?</h2>
-              <div className="onb-option-grid">
-                {INTENTS.map(({ id, title, body, icon: Icon }) => (
+              <div className="onb-option-grid" role="radiogroup" aria-label="What are we doing first?">
+                {INTENTS.map(({ id, title, body, icon: Icon }, idx) => (
                   <button
                     key={id}
                     type="button"
+                    role="radio"
+                    aria-checked={intent === id}
+                    tabIndex={intent === id ? 0 : -1}
                     className="onb-choice"
                     data-active={intent === id ? 'true' : undefined}
                     onClick={() => setIntent(id)}
+                    onKeyDown={(e) => handleRadioKeyDown(e, INTENTS, idx, (next) => setIntent(next as OnboardingIntent))}
                   >
-                    <Icon size={18} strokeWidth={1.6} />
+                    <Icon size={18} strokeWidth={1.6} aria-hidden="true" />
                     <span>{title}</span>
                     <small>{body}</small>
                   </button>
                 ))}
               </div>
+              {intent === 'chat_models' && (
+                <div className="onb-starter-chips" role="group" aria-label="Choose a starting model">
+                  {STARTER_MODELS.map((model) => (
+                    <button
+                      key={model.id}
+                      type="button"
+                      className="onb-starter-chip"
+                      data-selected={startingModel === model.id ? 'true' : undefined}
+                      aria-pressed={startingModel === model.id}
+                      onClick={() => setStartingModel(model.id)}
+                    >
+                      {model.label}
+                    </button>
+                  ))}
+                </div>
+              )}
+              {intent === 'talk_residents' && (
+                <div className="onb-starter-chips" role="group" aria-label="Choose Luca or Anima">
+                  {STARTER_COMPANIONS.map((companion) => (
+                    <button
+                      key={companion.id}
+                      type="button"
+                      className="onb-starter-chip"
+                      data-selected={startingCompanion === companion.id ? 'true' : undefined}
+                      aria-pressed={startingCompanion === companion.id}
+                      onClick={() => setStartingCompanion(companion.id)}
+                    >
+                      {companion.label}
+                    </button>
+                  ))}
+                </div>
+              )}
             </>
           )}
 
           {step === 'comfort' && (
             <>
               <h2>How much interface do you want at first?</h2>
-              <div className="onb-option-list">
-                {COMFORT.map(({ id, title, body }) => (
+              <div className="onb-option-list" role="radiogroup" aria-label="How much interface do you want at first?">
+                {COMFORT.map(({ id, title, body }, idx) => (
                   <button
                     key={id}
                     type="button"
+                    role="radio"
+                    aria-checked={comfort === id}
+                    tabIndex={comfort === id ? 0 : -1}
                     className="onb-choice onb-choice-row"
                     data-active={comfort === id ? 'true' : undefined}
                     onClick={() => setComfort(id)}
+                    onKeyDown={(e) => handleRadioKeyDown(e, COMFORT, idx, (next) => setComfort(next as TechnicalComfort))}
                   >
                     <span>{title}</span>
                     <small>{body}</small>
@@ -952,6 +1015,8 @@ export default function Onboarding() {
                   <button
                     key={id}
                     type="button"
+                    role="checkbox"
+                    aria-checked={expectations.includes(id)}
                     className="onb-choice"
                     data-active={expectations.includes(id) ? 'true' : undefined}
                     onClick={() => toggleExpectation(id)}
@@ -988,7 +1053,13 @@ export default function Onboarding() {
               <div className="onb-connect-head">
                 <KeyRound size={18} strokeWidth={1.7} />
                 <div>
-                  <h2>Connect OpenRouter before Luca begins.</h2>
+                  <h2>
+                    {intent === 'chat_models'
+                      ? `Connect OpenRouter to start with ${startingModelLabel}.`
+                      : intent === 'talk_residents'
+                        ? `Connect OpenRouter to talk with ${startingCompanionLabel}.`
+                        : 'Connect OpenRouter before Luca begins.'}
+                  </h2>
                   <p>
                     Your agent conversations run through your own OpenRouter account.
                     This keeps model access under your control and lets Luca use the full Polyphonic substrate.
@@ -1017,6 +1088,27 @@ export default function Onboarding() {
                 The popup lets you sign in or create an OpenRouter account without leaving Polyphonic.
                 If you only want to explore first, go back and choose “Look around first.”
               </p>
+
+              <div className="onb-connect-alts">
+                {!openRouterConnected && freeCreditsReady && (
+                  <button
+                    type="button"
+                    className="onb-link"
+                    onClick={() => void continueToFreeCredits()}
+                    disabled={loading}
+                  >
+                    Start free with {freeSummary?.total_balance} credits
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="onb-link"
+                  onClick={openGuideFromConnect}
+                  disabled={loading}
+                >
+                  Or look around with Guide
+                </button>
+              </div>
             </div>
           )}
 

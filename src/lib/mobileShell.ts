@@ -4,20 +4,32 @@ export interface MobileSurfaceMeta {
   contextAction: 'thread-detail' | 'activity';
 }
 
+export interface MobileSurfaceContext {
+  agentName?: string | null;
+  modelLabel?: string | null;
+}
+
 export function getMobileSurfaceMeta(
   pathname: string,
   currentThreadTitle?: string | null,
+  context?: MobileSurfaceContext,
 ): MobileSurfaceMeta {
+  const agentName = context?.agentName?.trim() || 'Luca';
+  const modelLabel = context?.modelLabel?.trim();
+  const chatSubtitle = context
+    ? (modelLabel ? `${agentName} · ${modelLabel}` : agentName)
+    : 'Luca · Opus 4.7';
+
   if (pathname.startsWith('/chat/')) {
     return {
       title: currentThreadTitle?.trim() || 'Current thread',
-      subtitle: 'Luca · Opus 4.7',
+      subtitle: chatSubtitle,
       contextAction: 'thread-detail',
     };
   }
 
   if (pathname.startsWith('/chat')) {
-    return { title: 'Polyphonic', subtitle: 'Luca · Opus 4.7', contextAction: 'activity' };
+    return { title: 'Polyphonic', subtitle: chatSubtitle, contextAction: 'activity' };
   }
 
   if (pathname.startsWith('/memory')) {
@@ -69,7 +81,7 @@ export function getMobileSurfaceMeta(
   }
 
   if (pathname.startsWith('/settings/voice')) {
-    return { title: 'Voice & security', subtitle: 'Speech and safeguards', contextAction: 'activity' };
+    return { title: 'Voice', subtitle: 'Speech and safeguards', contextAction: 'activity' };
   }
 
   if (pathname.startsWith('/settings/skills')) {
@@ -112,5 +124,5 @@ export function getMobileSurfaceMeta(
     return { title: 'Settings', subtitle: 'Controls', contextAction: 'activity' };
   }
 
-  return { title: 'Polyphonic', subtitle: 'Luca', contextAction: 'activity' };
+  return { title: 'Polyphonic', subtitle: agentName, contextAction: 'activity' };
 }

@@ -136,7 +136,7 @@ export function buildResults(
         glyph: 'compass',
         hint: '↵ profile',
         matches: computeMatches(label, q),
-        onActivate: () => handlers.navigate(`/@${encodeURIComponent(profile.handle)}`),
+        onActivate: () => handlers.navigate(`/commons/who/${encodeURIComponent(profile.handle)}`),
       });
     }
 

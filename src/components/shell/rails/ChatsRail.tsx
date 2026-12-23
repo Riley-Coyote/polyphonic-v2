@@ -50,6 +50,7 @@ import { buildMindBranches, resolveThreadMindId } from '@/lib/railMindGrouping';
 import { AgentOrb } from '../AgentOrb';
 import { ShellMarksLayer } from '../ShellMarks';
 import { RailFold } from '@/components/shell/rails/RailFold';
+import ThreadDeleteDialog from '@/components/sidebar/ThreadDeleteDialog';
 
 const MIND_PREVIEW_LIMIT = 6;
 const VISIBLE_MINDS_LIMIT = 4;
@@ -221,7 +222,6 @@ function RailThreadRow({
               <button
                 type="button"
                 className="luca-rail-row-action"
-                tabIndex={-1}
                 aria-label={`Open ${label} in split pane`}
                 onClick={(e) => {
                   e.stopPropagation();
@@ -239,7 +239,6 @@ function RailThreadRow({
               <button
                 type="button"
                 className="luca-rail-row-action"
-                tabIndex={-1}
                 aria-label={`More actions for ${label}`}
                 onClick={(e) => e.stopPropagation()}
               >
@@ -335,7 +334,6 @@ function ArchivedThreadRow({
                 <button
                   type="button"
                   className="luca-rail-row-action"
-                  tabIndex={-1}
                   aria-label={`Actions for archived chat ${label}`}
                   onClick={(e) => e.stopPropagation()}
                 >
@@ -397,19 +395,14 @@ export function ChatsRail() {
   const updateThreadTitle = useThreadStore((s) => s.updateThreadTitle);
   const updateThreadPinned = useThreadStore((s) => s.updateThreadPinned);
   const updateThreadArchived = useThreadStore((s) => s.updateThreadArchived);
-  const deleteThread = useThreadStore((s) => s.deleteThread);
 
   const projects = useProjectStore((s) => s.projects);
   const loadProjects = useProjectStore((s) => s.loadProjects);
 
   const rooms = useGroupRoomStore((s) => s.rooms);
-  const membersByRoom = useGroupRoomStore((s) => s.membersByRoom);
-  const messagesByRoom = useGroupRoomStore((s) => s.messagesByRoom);
   const loadRooms = useGroupRoomStore((s) => s.loadRooms);
-  const subscribeAllRooms = useGroupRoomStore((s) => s.subscribeAllRooms);
   const createRoom = useGroupRoomStore((s) => s.createRoom);
   const roomUnreadSummary = useGroupRoomStore((s) => s.roomUnreadSummary);
-  const totalUnmutedUnreadCount = useGroupRoomStore((s) => s.totalUnmutedUnreadCount);
 
   const agents = useAgentScopeStore((s) => s.availableAgents);
   const activeAgentScopeId = useAgentScopeStore((s) => s.activeAgentId);
@@ -428,35 +421,13 @@ export function ChatsRail() {
   const [newGroupTitle, setNewGroupTitle] = useState('');
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameDraft, setRenameDraft] = useState('');
+  const [pendingDeleteThread, setPendingDeleteThread] = useState<Thread | null>(null);
 
   useEffect(() => {
     void loadThreads();
     void loadProjects();
     if (user?.id) void loadRooms(user.id);
   }, [loadThreads, loadProjects, loadRooms, user?.id]);
-
-  // Keep inactive group rooms' unread badges and timestamps updating live.
-  useEffect(() => {
-    if (!user?.id) return undefined;
-    return subscribeAllRooms(user.id);
-  }, [subscribeAllRooms, user?.id]);
-
-  // Reflect unmuted unread count quietly in the browser tab title.
-  const totalUnread = useMemo(
-    () => (user?.id ? totalUnmutedUnreadCount(user.id) : 0),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [membersByRoom, messagesByRoom, rooms, totalUnmutedUnreadCount, user?.id],
-  );
-
-  useEffect(() => {
-    if (typeof document === 'undefined') return undefined;
-    const base = document.title.replace(/^\(\d+\+?\)\s+/, '');
-    const badge = totalUnread > 99 ? '99+' : String(totalUnread);
-    document.title = totalUnread > 0 ? `(${badge}) ${base}` : base;
-    return () => {
-      document.title = document.title.replace(/^\(\d+\+?\)\s+/, '');
-    };
-  }, [totalUnread, location.pathname]);
 
   useEffect(() => {
     if (!showArchived || !user?.id) {
@@ -548,11 +519,8 @@ export function ChatsRail() {
   }, [loadThreads, updateThreadArchived]);
 
   const handleDelete = useCallback((thread: Thread) => {
-    const isViewing = location.pathname === `/chat/${thread.id}`;
-    setArchived((prev) => prev.filter((item) => item.id !== thread.id));
-    void deleteThread(thread.id);
-    if (isViewing) navigate('/chat');
-  }, [deleteThread, location.pathname, navigate]);
+    setPendingDeleteThread(thread);
+  }, []);
 
   const onChatHome = location.pathname === '/chat';
   const activeGroupId = location.pathname.startsWith('/groups/')
@@ -667,7 +635,31 @@ export function ChatsRail() {
   const handleRailKeyDown = useCallback((e: React.KeyboardEvent<HTMLDivElement>) => {
     const target = e.target as HTMLElement | null;
     if (!target || target.tagName === 'INPUT' || target.tagName === 'TEXTAREA') return;
+
+    // Support ArrowLeft/ArrowRight stepping between a row's primary button and its inline actions.
+    const rowContainer = target.closest<HTMLElement>('.luca-rail-session, .luca-rail-row--split');
     const item = target.closest<HTMLElement>('[data-rail-item="true"]');
+    if (!item && rowContainer && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+      const rowActions = Array.from(
+        rowContainer.querySelectorAll<HTMLElement>('.luca-rail-chevron, .luca-rail-row-add, .luca-rail-row-action'),
+      );
+      const actionIdx = rowActions.indexOf(target);
+      if (actionIdx !== -1) {
+        if (e.key === 'ArrowLeft') {
+          e.preventDefault();
+          if (actionIdx > 0) {
+            rowActions[actionIdx - 1].focus();
+          } else {
+            rowContainer.querySelector<HTMLElement>('[data-rail-item="true"]')?.focus();
+          }
+        } else if (e.key === 'ArrowRight' && actionIdx < rowActions.length - 1) {
+          e.preventDefault();
+          rowActions[actionIdx + 1].focus();
+        }
+        return;
+      }
+    }
+
     if (!item) return;
 
     const items = getVisibleRailItems();
@@ -698,9 +690,19 @@ export function ChatsRail() {
       if (e.key === 'ArrowRight' && !currentlyExpanded) {
         e.preventDefault();
         setExpandedState(expandKey, true);
+        return;
       } else if (e.key === 'ArrowLeft' && currentlyExpanded) {
         e.preventDefault();
         setExpandedState(expandKey, false);
+        return;
+      }
+    }
+
+    if (e.key === 'ArrowRight' && rowContainer) {
+      const firstAction = rowContainer.querySelector<HTMLElement>('.luca-rail-row-action, .luca-rail-row-add');
+      if (firstAction) {
+        e.preventDefault();
+        firstAction.focus();
       }
     }
   }, [getVisibleRailItems, setRovingTabStop, setExpandedState]);
@@ -793,7 +795,6 @@ export function ChatsRail() {
             <button
               type="button"
               className="luca-rail-chevron"
-              tabIndex={-1}
               data-expanded={isExpanded ? 'true' : 'false'}
               aria-expanded={isExpanded}
               aria-label={isExpanded ? `Collapse ${branch.name}` : `Expand ${branch.name}`}
@@ -817,7 +818,6 @@ export function ChatsRail() {
                 <button
                   type="button"
                   className="luca-rail-row-add"
-                  tabIndex={-1}
                   aria-label={`New chat with ${branch.name}`}
                   onClick={(e) => {
                     e.stopPropagation();
@@ -910,7 +910,6 @@ export function ChatsRail() {
                   type="button"
                   className="luca-rail-section-add"
                   data-active={filterOpen ? 'true' : undefined}
-                  tabIndex={-1}
                   aria-label={filterOpen ? 'Close filter' : 'Filter list'}
                   onClick={() => {
                     setFilterOpen((v) => !v);
@@ -933,7 +932,6 @@ export function ChatsRail() {
                 <button
                   type="button"
                   className="luca-rail-section-add"
-                  tabIndex={-1}
                   aria-label="New chat"
                   onClick={() => handleStartDraft()}
                 >
@@ -1029,7 +1027,6 @@ export function ChatsRail() {
               <button
                 type="button"
                 className="luca-rail-section-add"
-                tabIndex={-1}
                 aria-label="New group room"
                 onClick={() => setCreatingGroup((v) => !v)}
               >
@@ -1133,7 +1130,6 @@ export function ChatsRail() {
                       <button
                         type="button"
                         className="luca-rail-row-add"
-                        tabIndex={-1}
                         aria-label={`Open ${title} in split pane`}
                         onClick={() => openInSecondaryPane('group', room.id, title)}
                       >
@@ -1169,9 +1165,8 @@ export function ChatsRail() {
               <button
                 type="button"
                 className="luca-rail-section-add"
-                tabIndex={-1}
                 aria-label="New project"
-                onClick={() => navigate('/projects')}
+                onClick={() => navigate('/projects?new=1')}
               >
                 <Plus size={14} strokeWidth={1.75} aria-hidden="true" />
               </button>
@@ -1226,7 +1221,6 @@ export function ChatsRail() {
                     <button
                       type="button"
                       className="luca-rail-chevron"
-                      tabIndex={-1}
                       data-expanded={isExpanded ? 'true' : 'false'}
                       aria-expanded={isExpanded}
                       aria-label={isExpanded ? `Collapse ${project.name}` : `Expand ${project.name}`}
@@ -1249,7 +1243,6 @@ export function ChatsRail() {
                         <button
                           type="button"
                           className="luca-rail-row-add"
-                          tabIndex={-1}
                           aria-label={`New chat in ${project.name}`}
                           onClick={(e) => {
                             e.stopPropagation();
@@ -1344,6 +1337,20 @@ export function ChatsRail() {
           </div>
         ) : null}
       </div>
+
+      {pendingDeleteThread ? (
+        <ThreadDeleteDialog
+          open
+          onOpenChange={(nextOpen) => {
+            if (!nextOpen) setPendingDeleteThread(null);
+          }}
+          thread={pendingDeleteThread}
+          onDeleted={(deletedId) => {
+            setArchived((prev) => prev.filter((item) => item.id !== deletedId));
+            setPendingDeleteThread(null);
+          }}
+        />
+      ) : null}
     </div>
   );
 }

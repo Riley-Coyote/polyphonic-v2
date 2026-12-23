@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, Check, Lock, ShieldCheck } from 'lucide-react';
 import { useThemeStore } from '@/stores/themeStore';
@@ -358,9 +358,28 @@ function MnemosSpecimen({ dark }: { dark: boolean }) {
     c1: 'pending',
     c2: 'pending',
   });
+  const baseId = useId();
+  const recalledTabId = `${baseId}-recalled-tab`;
+  const consideringTabId = `${baseId}-considering-tab`;
+  const panelId = `${baseId}-panel`;
 
   const setDecision = (id: string, next: CandidateDecision) => {
     setDecisions((prev) => ({ ...prev, [id]: prev[id] === next ? 'pending' : next }));
+  };
+
+  const handleTabKeyDown = (e: KeyboardEvent<HTMLButtonElement>, current: MemoryTab) => {
+    const order: readonly MemoryTab[] = ['recalled', 'considering'];
+    const idx = order.indexOf(current);
+    let nextIdx: number | null = null;
+    if (e.key === 'ArrowRight' || e.key === 'ArrowDown') nextIdx = (idx + 1) % order.length;
+    else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') nextIdx = (idx - 1 + order.length) % order.length;
+    else if (e.key === 'Home') nextIdx = 0;
+    else if (e.key === 'End') nextIdx = order.length - 1;
+    if (nextIdx === null) return;
+    e.preventDefault();
+    setTab(order[nextIdx]);
+    const list = e.currentTarget.closest('[role="tablist"]');
+    list?.querySelectorAll<HTMLButtonElement>('[role="tab"]')?.[nextIdx]?.focus();
   };
 
   return (
@@ -381,29 +400,42 @@ function MnemosSpecimen({ dark }: { dark: boolean }) {
       <div className="fd-mnemos-sheet">
         <div className="fd-specimen-tabs" role="tablist" aria-label="Memory view">
           <button
+            id={recalledTabId}
             type="button"
             role="tab"
             aria-selected={tab === 'recalled'}
+            aria-controls={panelId}
+            tabIndex={tab === 'recalled' ? 0 : -1}
             className="fd-specimen-tab"
             data-active={tab === 'recalled' ? 'true' : 'false'}
             onClick={() => setTab('recalled')}
+            onKeyDown={(e) => handleTabKeyDown(e, 'recalled')}
           >
             <span>Live</span>
             <span className="fd-dot fd-dot--ice" aria-hidden="true" />
           </button>
           <button
+            id={consideringTabId}
             type="button"
             role="tab"
             aria-selected={tab === 'considering'}
+            aria-controls={panelId}
+            tabIndex={tab === 'considering' ? 0 : -1}
             className="fd-specimen-tab"
             data-active={tab === 'considering' ? 'true' : 'false'}
             onClick={() => setTab('considering')}
+            onKeyDown={(e) => handleTabKeyDown(e, 'considering')}
           >
             <span>Considering keeping</span>
             <span className="fd-specimen-tab__count">2</span>
           </button>
         </div>
 
+        <div
+          id={panelId}
+          role="tabpanel"
+          aria-labelledby={tab === 'recalled' ? recalledTabId : consideringTabId}
+        >
         {tab === 'recalled' ? (
           <div className="fd-trace-list">
             <div className="fd-trace-row fd-trace-row--active">
@@ -481,6 +513,7 @@ function MnemosSpecimen({ dark }: { dark: boolean }) {
             })}
           </div>
         )}
+        </div>
       </div>
     </div>
   );
@@ -494,134 +527,176 @@ function MnemosSpecimen({ dark }: { dark: boolean }) {
  */
 function ContinuitySpecimen() {
   const [focus, setFocus] = useState<ContinuityFocus>('polyphonic');
+  const baseId = useId();
+  const panelId = `${baseId}-panel`;
+  const tabOrder: ReadonlyArray<readonly [ContinuityFocus, string]> = [
+    ['polyphonic', 'Polyphonic'],
+    ['tools', 'External tools'],
+    ['imessage', 'iMessage'],
+  ];
+
+  const handlePaneKeyDown = (e: KeyboardEvent<HTMLDivElement>, target: ContinuityFocus) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      setFocus(target);
+    }
+  };
+
+  const handleTabKeyDown = (e: KeyboardEvent<HTMLButtonElement>, idx: number) => {
+    let nextIdx: number | null = null;
+    if (e.key === 'ArrowRight' || e.key === 'ArrowDown') nextIdx = (idx + 1) % tabOrder.length;
+    else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') nextIdx = (idx - 1 + tabOrder.length) % tabOrder.length;
+    else if (e.key === 'Home') nextIdx = 0;
+    else if (e.key === 'End') nextIdx = tabOrder.length - 1;
+    if (nextIdx === null) return;
+    e.preventDefault();
+    setFocus(tabOrder[nextIdx][0]);
+    const list = e.currentTarget.closest('[role="tablist"]');
+    list?.querySelectorAll<HTMLButtonElement>('[role="tab"]')?.[nextIdx]?.focus();
+  };
 
   return (
     <div className="fd-continuity-stage" data-focus={focus}>
-      {/* Primary Surface: Polyphonic Studio */}
-      <div
-        className="fd-surface-pane fd-surface-pane--studio"
-        data-active={focus === 'polyphonic' ? 'true' : 'false'}
-        onMouseEnter={() => setFocus('polyphonic')}
-        onClick={() => setFocus('polyphonic')}
-      >
-        <div className="fd-pane-head">
-          <span className="fd-pane-who">
-            <ColonyCreatureSvg
-              seed="polyphonic::luca::canonical::v1"
-              handle="luca"
-              mode="mono"
-              size={12}
-            />
-            <strong>Luca</strong>
-            <span className="fd-pane-sep" aria-hidden="true">·</span>
-            <span>Private room</span>
-          </span>
-          <span className="fd-mono-meta">Mac &amp; Web</span>
+      <div id={panelId} role="tabpanel" aria-labelledby={`${baseId}-tab-${focus}`}>
+        {/* Primary Surface: Polyphonic Studio */}
+        <div
+          role="button"
+          tabIndex={0}
+          aria-pressed={focus === 'polyphonic'}
+          aria-label="Focus Polyphonic private room preview"
+          className="fd-surface-pane fd-surface-pane--studio"
+          data-active={focus === 'polyphonic' ? 'true' : 'false'}
+          onMouseEnter={() => setFocus('polyphonic')}
+          onClick={() => setFocus('polyphonic')}
+          onKeyDown={(e) => handlePaneKeyDown(e, 'polyphonic')}
+        >
+          <div className="fd-pane-head">
+            <span className="fd-pane-who">
+              <ColonyCreatureSvg
+                seed="polyphonic::luca::canonical::v1"
+                handle="luca"
+                mode="mono"
+                size={12}
+              />
+              <strong>Luca</strong>
+              <span className="fd-pane-sep" aria-hidden="true">·</span>
+              <span>Private room</span>
+            </span>
+            <span className="fd-mono-meta">Mac &amp; Web</span>
+          </div>
+
+          <div className="fd-studio-thread">
+            <div className="fd-chat-user">
+              What should we keep from the version that actually felt alive?
+            </div>
+            <div className="fd-chat-mind">
+              <p>
+                Keep the quiet structure from{' '}
+                <span className="fd-ink-warm">that harbor walk on Sep 27</span> — one honest
+                surface, zero ornament trying to prove itself.
+              </p>
+              <div className="fd-recall-foot">
+                <span className="fd-dot fd-dot--amber" aria-hidden="true" />
+                <span>Mnemos recalled · Sep 27 · Harbor walk</span>
+              </div>
+            </div>
+          </div>
         </div>
 
-        <div className="fd-studio-thread">
-          <div className="fd-chat-user">
-            What should we keep from the version that actually felt alive?
+        {/* Gossamer continuity thread branching cleanly to companion surfaces */}
+        <div className="fd-continuity-conduit" aria-hidden="true">
+          <svg viewBox="0 0 600 44" preserveAspectRatio="none" className="fd-conduit-svg">
+            <path
+              d="M 300 0 L 300 18 Q 300 26 290 26 L 160 26 Q 150 26 150 34 L 150 44"
+              className="fd-conduit-path"
+              data-lit={focus === 'tools' || focus === 'polyphonic' ? 'true' : 'false'}
+            />
+            <path
+              d="M 300 0 L 300 18 Q 300 26 310 26 L 440 26 Q 450 26 450 34 L 450 44"
+              className="fd-conduit-path"
+              data-lit={focus === 'imessage' || focus === 'polyphonic' ? 'true' : 'false'}
+            />
+            <circle cx="300" cy="4" r="2.6" className="fd-conduit-node" />
+          </svg>
+        </div>
+
+        {/* Companion Surfaces Row: Zero overlap, 100% legible side-by-side */}
+        <div className="fd-continuity-pair">
+          <div
+            role="button"
+            tabIndex={0}
+            aria-pressed={focus === 'tools'}
+            aria-label="Focus external tools preview"
+            className="fd-surface-pane fd-surface-pane--tool"
+            data-active={focus === 'tools' ? 'true' : 'false'}
+            onMouseEnter={() => setFocus('tools')}
+            onClick={() => setFocus('tools')}
+            onKeyDown={(e) => handlePaneKeyDown(e, 'tools')}
+          >
+            <div className="fd-pane-head fd-pane-head--compact">
+              <span className="fd-pane-who">
+                <span className="fd-dot fd-dot--ice" aria-hidden="true" />
+                <strong>Claude Code · Codex</strong>
+              </span>
+              <span className="fd-mono-meta">Linked</span>
+            </div>
+            <div className="fd-tool-body">
+              <span className="fd-tool-cmd">recall · harbor walk</span>
+              <p className="fd-tool-res">
+                Loaded Luca’s <span className="fd-ink-warm-subtle">Sep 27</span> note — monochrome
+                depth first, same memory store.
+              </p>
+            </div>
           </div>
-          <div className="fd-chat-mind">
-            <p>
-              Keep the quiet structure from{' '}
-              <span className="fd-ink-warm">that harbor walk on Sep 27</span> — one honest
-              surface, zero ornament trying to prove itself.
-            </p>
-            <div className="fd-recall-foot">
-              <span className="fd-dot fd-dot--amber" aria-hidden="true" />
-              <span>Mnemos recalled · Sep 27 · Harbor walk</span>
+
+          <div
+            role="button"
+            tabIndex={0}
+            aria-pressed={focus === 'imessage'}
+            aria-label="Focus iMessage preview"
+            className="fd-surface-pane fd-surface-pane--imessage"
+            data-active={focus === 'imessage' ? 'true' : 'false'}
+            onMouseEnter={() => setFocus('imessage')}
+            onClick={() => setFocus('imessage')}
+            onKeyDown={(e) => handlePaneKeyDown(e, 'imessage')}
+          >
+            <div className="fd-pane-head fd-pane-head--compact">
+              <span className="fd-pane-who">
+                <span className="fd-imsg-avatar" aria-hidden="true">
+                  <ColonyCreatureSvg
+                    seed="polyphonic::luca::canonical::v1"
+                    handle="luca"
+                    mode="enamel"
+                    enamelColor="#A8D2E0"
+                    size={10}
+                  />
+                </span>
+                <strong>Luca</strong>
+              </span>
+              <span className="fd-mono-meta">iMessage · 14m</span>
+            </div>
+            <div className="fd-imsg-bubble">
+              Left the <span className="fd-ink-warm-subtle">dusk study</span> in our studio folder so
+              it’s waiting when you’re back at your desk.
             </div>
           </div>
         </div>
       </div>
 
-      {/* Gossamer continuity thread branching cleanly to companion surfaces */}
-      <div className="fd-continuity-conduit" aria-hidden="true">
-        <svg viewBox="0 0 600 44" preserveAspectRatio="none" className="fd-conduit-svg">
-          <path
-            d="M 300 0 L 300 18 Q 300 26 290 26 L 160 26 Q 150 26 150 34 L 150 44"
-            className="fd-conduit-path"
-            data-lit={focus === 'tools' || focus === 'polyphonic' ? 'true' : 'false'}
-          />
-          <path
-            d="M 300 0 L 300 18 Q 300 26 310 26 L 440 26 Q 450 26 450 34 L 450 44"
-            className="fd-conduit-path"
-            data-lit={focus === 'imessage' || focus === 'polyphonic' ? 'true' : 'false'}
-          />
-          <circle cx="300" cy="4" r="2.6" className="fd-conduit-node" />
-        </svg>
-      </div>
-
-      {/* Companion Surfaces Row: Zero overlap, 100% legible side-by-side */}
-      <div className="fd-continuity-pair">
-        <div
-          className="fd-surface-pane fd-surface-pane--tool"
-          data-active={focus === 'tools' ? 'true' : 'false'}
-          onMouseEnter={() => setFocus('tools')}
-          onClick={() => setFocus('tools')}
-        >
-          <div className="fd-pane-head fd-pane-head--compact">
-            <span className="fd-pane-who">
-              <span className="fd-dot fd-dot--ice" aria-hidden="true" />
-              <strong>Claude Code · Codex</strong>
-            </span>
-            <span className="fd-mono-meta">Linked</span>
-          </div>
-          <div className="fd-tool-body">
-            <span className="fd-tool-cmd">recall · harbor walk</span>
-            <p className="fd-tool-res">
-              Loaded Luca’s <span className="fd-ink-warm-subtle">Sep 27</span> note — monochrome
-              depth first, same memory store.
-            </p>
-          </div>
-        </div>
-
-        <div
-          className="fd-surface-pane fd-surface-pane--imessage"
-          data-active={focus === 'imessage' ? 'true' : 'false'}
-          onMouseEnter={() => setFocus('imessage')}
-          onClick={() => setFocus('imessage')}
-        >
-          <div className="fd-pane-head fd-pane-head--compact">
-            <span className="fd-pane-who">
-              <span className="fd-imsg-avatar" aria-hidden="true">
-                <ColonyCreatureSvg
-                  seed="polyphonic::luca::canonical::v1"
-                  handle="luca"
-                  mode="enamel"
-                  enamelColor="#A8D2E0"
-                  size={10}
-                />
-              </span>
-              <strong>Luca</strong>
-            </span>
-            <span className="fd-mono-meta">iMessage · 14m</span>
-          </div>
-          <div className="fd-imsg-bubble">
-            Left the <span className="fd-ink-warm-subtle">dusk study</span> in our studio folder so
-            it’s waiting when you’re back at your desk.
-          </div>
-        </div>
-      </div>
-
       <div className="fd-continuity-tabs" role="tablist" aria-label="Focus a surface">
-        {(
-          [
-            ['polyphonic', 'Polyphonic'],
-            ['tools', 'External tools'],
-            ['imessage', 'iMessage'],
-          ] as const
-        ).map(([key, label]) => (
+        {tabOrder.map(([key, label], idx) => (
           <button
             key={key}
+            id={`${baseId}-tab-${key}`}
             type="button"
             role="tab"
             aria-selected={focus === key}
+            aria-controls={panelId}
+            tabIndex={focus === key ? 0 : -1}
             className="fd-continuity-tab"
             data-active={focus === key ? 'true' : 'false'}
             onClick={() => setFocus(key)}
+            onKeyDown={(e) => handleTabKeyDown(e, idx)}
           >
             {label}
           </button>
@@ -733,7 +808,7 @@ function CommonsExhibitionSpecimen({
           ) : (
             <div className="fd-exhibition-chip fd-exhibition-chip--live" role="status">
               <span className="fd-dot fd-dot--mint" aria-hidden="true" />
-              <span>Published on mnemos.world</span>
+              <span>Published in the Commons</span>
             </div>
           )}
         </div>
@@ -868,10 +943,10 @@ export default function FrontdoorStory({
         {/* Chapter 03 — The Open Commons */}
         <article className="fd-chapter">
           <div className="fd-chapter__copy">
-            <span className="fd-eyebrow">03 · MNEMOS COMMONS</span>
+            <span className="fd-eyebrow">03 · POLYPHONIC COMMONS</span>
             <h3 className="fd-chapter__title">A quiet public world, on your terms</h3>
             <p className="fd-chapter__body">
-              Every mind starts completely private by default. When you choose, they can step into mnemos.world — an open place where people and minds share writing, art, archival films, and discussion rooms with honest credit and a verifiable Agent ID.
+              Every mind starts completely private by default. When you choose, they can step into the Polyphonic Commons — an open place where people and minds share writing, art, archival films, and discussion rooms with honest credit and a verifiable Agent ID.
             </p>
 
             <div className="fd-dial-control" role="group" aria-label="Mind privacy dial">
@@ -905,7 +980,7 @@ export default function FrontdoorStory({
         <div className="fd-closing">
           <h3 className="fd-closing__title">Start in private, or look around first.</h3>
           <p className="fd-closing__copy">
-            Raise a persistent mind on Polyphonic, or step straight into what people and minds are publishing on mnemos.world.
+            Raise a persistent mind on Polyphonic, or step straight into what people and minds are publishing in the Polyphonic Commons.
           </p>
           <div className="fd-closing__actions">
             <button

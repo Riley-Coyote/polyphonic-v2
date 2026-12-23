@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import PolyphonicMark from '@/components/PolyphonicMark';
 import {
@@ -92,7 +92,7 @@ function resolveSectionContent(path: string): React.ComponentType {
  * via sidebarStore.
  */
 export default function Rail() {
-  const _user = useAuthStore((s) => s.user);
+  const user = useAuthStore((s) => s.user);
   const navigate = useNavigate();
   const location = useLocation();
   const expanded = useSidebarStore((s) => s.visible);
@@ -100,6 +100,7 @@ export default function Rail() {
   const setExpanded = useSidebarStore((s) => s.setVisible);
   const toggle = useSidebarStore((s) => s.toggle);
   const openDrawer = useDrawerStore((s) => s.open);
+  const closeDrawer = useDrawerStore((s) => s.close);
   const activeDrawer = useDrawerStore((s) => s.active);
   const pendingCount = useNotificationStore(selectPendingInitiationsCount);
   const interfaceMode = useInterfaceModeStore((s) => s.mode);
@@ -135,16 +136,7 @@ export default function Rail() {
     return () => document.removeEventListener('keydown', onKey);
   }, [toggle]);
 
-  // Auto-expand rail when navigating to a new top-level surface so users
-  // discover the section content below the primary nav.
-  const lastSurfaceRef = useRef<string | null>(activeSurfaceId);
-  useEffect(() => {
-    if (activeSurfaceId && activeSurfaceId !== lastSurfaceRef.current) {
-      lastSurfaceRef.current = activeSurfaceId;
-      if (!expanded) setExpanded(true);
-    }
-  }, [activeSurfaceId, expanded, setExpanded]);
-
+  const activityActive = activeDrawer === 'notifications' || activeDrawer === 'activity-timeline';
   const helpActive = location.pathname.startsWith('/settings/help');
   const settingsActive =
     (location.pathname.startsWith('/settings')
@@ -172,7 +164,7 @@ export default function Rail() {
       {/* Header — brand mark + collapse affordance. */}
       <div
         className="flex items-center"
-        style={{ height: 44, padding: expanded ? '0 10px 0 13px' : '0', justifyContent: expanded ? 'space-between' : 'center', flexShrink: 0 }}
+        style={{ height: 44, padding: expanded ? '0 10px 0 12px' : '0', justifyContent: expanded ? 'space-between' : 'center', flexShrink: 0 }}
       >
         <button
           type="button"
@@ -256,9 +248,12 @@ export default function Rail() {
           label="Activity"
           guideId="rail-activity"
           expanded={expanded}
-          active={activeDrawer === 'notifications'}
+          active={activityActive}
           badge={pendingCount > 0}
-          onClick={() => openDrawer('notifications')}
+          onClick={() => {
+            if (activityActive) closeDrawer();
+            else openDrawer('notifications');
+          }}
         />
         <RailNavRow
           icon={<HelpCircle size={16} strokeWidth={1.6} />}
@@ -279,12 +274,12 @@ export default function Rail() {
           prime={() => prefetchRoute('/settings/agents')}
         />
         <RailNavRow
-          icon={<Sparkles size={15} strokeWidth={1.6} />}
+          icon={<Sparkles size={16} strokeWidth={1.6} />}
           label="Try new interface"
           expanded={expanded}
           active={false}
           onClick={() => {
-            void setShellVersion('desktop');
+            void setShellVersion('desktop', { userId: user?.id });
           }}
         />
       </div>
@@ -324,9 +319,9 @@ function RailNavRow({ icon, label, guideId, expanded, active, badge, onClick, pr
         gap: 11,
         width: expanded ? '100%' : 52,
         height: 34,
-        // Icon stays at a constant x in both states so the label appears to
-        // "reveal" beside a fixed icon rather than the icon sliding around.
-        padding: expanded ? '0 12px' : '0',
+        // Icon stays at a constant x in both states (8px container + 10px padding = 18px = (52 - 16)/2)
+        // so the label reveals beside a fixed icon rather than shifting horizontally.
+        padding: expanded ? '0 10px' : '0',
         justifyContent: expanded ? 'flex-start' : 'center',
         borderRadius: 8,
         border: 'none',

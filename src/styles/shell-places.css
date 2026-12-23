@@ -698,6 +698,16 @@
   background: hsl(var(--mn-ink) / 0.08);
 }
 
+@media (max-width: 389px) {
+  :root[data-luca-shell] .poly-mobile-tabbar {
+    margin-left: 10px;
+    margin-right: 10px;
+  }
+  :root[data-luca-shell] .poly-mobile-tabbar__btn {
+    padding: 0 4px;
+  }
+}
+
 @media (max-width: 767px), (pointer: coarse) {
   :root[data-luca-shell] .poly-mobile-subtab,
   :root[data-luca-shell] .poly-mobile-tabbar__btn,

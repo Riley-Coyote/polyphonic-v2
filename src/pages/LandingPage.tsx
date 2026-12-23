@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { useNavigate, useSearchParams, Link } from 'react-router-dom';
+import { Navigate, useLocation, useNavigate, useSearchParams, Link } from 'react-router-dom';
 import PolyphonicMark from '@/components/PolyphonicMark';
+import { AuthCard, AuthCardEyebrow, AuthCardSubtitle, AuthCardTitle } from '@/components/auth/AuthCard';
+import { AppleGlyph, GoogleGlyph } from '@/components/auth/OAuthGlyphs';
+import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 import { supabase } from '@/integrations/supabase/client';
 import {
   authRedirectTo,
@@ -10,8 +13,17 @@ import {
   signInWithMicrosoft,
   signInWithGitHub,
 } from '@/lib/authFlow';
-import { ensureGuideSession } from '@/lib/guestChat';
+import {
+  clearLandingChatTransitionFlag,
+  ensureGuideSession,
+  LANDING_HIDDEN_HANDOFF_KEY,
+  LANDING_PROMPT_KEY,
+  setLandingChatTransitionFlag,
+} from '@/lib/guestChat';
+import { useAuthStore } from '@/stores/authStore';
 import { useLucaGuideStore } from '@/stores/lucaGuideStore';
+import { useShellVersionStore } from '@/stores/shellVersionStore';
+import { useThemeStore } from '@/stores/themeStore';
 import { isAnonymousUser } from '@/lib/accessTier';
 import { useSidebarStore } from '@/stores/sidebarStore';
 import AlpinePaintingCanvas, {
@@ -51,9 +63,10 @@ import '@/styles/shell-frontdoor.css';
 
 type Mode = 'idle' | 'composer' | 'signin' | 'signup' | 'forgot' | 'sent';
 
-const PROMPT_HANDOFF_KEY = 'polyphonic_landing_prompt';
 const FADE_MS = 260;
 const CHAT_HANDOFF_MIN_MS = 1250;
+const AUTH_ROUTE_PATHS = new Set(['/auth/login', '/auth/signup', '/login', '/signup']);
+const FRONTDOOR_ROUTE_PATHS = new Set(['/', '/auth/login', '/auth/signup', '/login', '/signup']);
 const DESKTOP_STARTERS = [
   'How is this different from regular chat?',
   'How does living memory work?',
@@ -62,6 +75,16 @@ const DESKTOP_STARTERS = [
 
 interface LandingPageProps {
   initialMode?: Mode;
+}
+
+function buildAuthModeQuery(searchParams: URLSearchParams): string {
+  const next = new URLSearchParams();
+  const nextVal = searchParams.get('next');
+  const fromVal = searchParams.get('from');
+  if (nextVal) next.set('next', nextVal);
+  if (fromVal) next.set('from', fromVal);
+  const str = next.toString();
+  return str ? `?${str}` : '';
 }
 
 function readingLogin(path: string) {
@@ -78,24 +101,32 @@ function localReadingLogin(path: string) {
 
 export default function LandingPage({ initialMode = 'idle' }: LandingPageProps) {
   const [searchParams] = useSearchParams();
+  const location = useLocation();
   const navigate = useNavigate();
+  const user = useAuthStore((s) => s.user);
+  const authLoading = useAuthStore((s) => s.loading);
+  const shellVersion = useShellVersionStore((s) => s.version);
+  const resolvedDark = useThemeStore((s) => s.resolvedDark);
   const authNextPath = safeAuthNextPath(searchParams.get('next'), '/commons');
   const fromMnemos = searchParams.get('from') === 'mnemos';
   const setSidebarVisible = useSidebarStore((s) => s.setVisible);
   const setGuideOpen = useLucaGuideStore((s) => s.setOpen);
   const sendGuideMessage = useLucaGuideStore((s) => s.send);
-  const isDesktopShell = searchParams.get('ui') !== 'classic';
+  const isDesktopShell = shellVersion === 'desktop' && searchParams.get('ui') !== 'classic';
 
-  // Ensure the Study 03 front door always receives desktop token variables cleanly,
-  // even when a returning browser still has `classic` cached for in-app chat.
+  // Ensure the desktop front door never renders with a mixed data-shell="classic"
+  // + data-luca-shell token state; restore via themeStore on cleanup if adjusted.
   useEffect(() => {
     if (!isDesktopShell) return undefined;
     const root = document.documentElement;
-    const prevShell = root.getAttribute('data-luca-shell');
-    if (prevShell === null) {
-      root.setAttribute('data-luca-shell', 'desktop');
+    const hadClassic = root.getAttribute('data-shell') === 'classic';
+    const hadDesktopAttr = root.hasAttribute('data-luca-shell');
+    if (hadClassic || !hadDesktopAttr) {
+      root.setAttribute('data-shell', 'desktop');
+      root.setAttribute('data-luca-shell', '');
+      root.style.removeProperty('background-color');
       return () => {
-        root.removeAttribute('data-luca-shell');
+        useThemeStore.getState().applyCurrentToDom();
       };
     }
     return undefined;
@@ -107,9 +138,22 @@ export default function LandingPage({ initialMode = 'idle' }: LandingPageProps) 
   const [composerLaunching, setComposerLaunching] = useState(false);
   const [commonsHovered, setCommonsHovered] = useState(false);
 
+  const pageTitle =
+    mode === 'signin'
+      ? 'Sign in'
+      : mode === 'signup'
+        ? 'Create account'
+        : mode === 'forgot'
+          ? 'Reset password'
+          : mode === 'sent'
+            ? 'Check your email'
+            : 'Polyphonic';
+  useDocumentTitle(pageTitle, { bare: pageTitle === 'Polyphonic' });
+
   const fieldRef = useRef<LandingFieldHandle>(null);
   const fadeTimerRef = useRef<number | null>(null);
   const shellRef = useRef<HTMLDivElement>(null);
+  const mountedRef = useRef(true);
   /** The actual card element on screen — composer or auth card. The
    *  particle field reads its bounding box every frame so the
    *  exclusion rectangle conforms to the card's exact size. */
@@ -136,28 +180,53 @@ export default function LandingPage({ initialMode = 'idle' }: LandingPageProps) 
       : 'auth';
 
   useEffect(() => {
+    mountedRef.current = true;
     return () => {
+      mountedRef.current = false;
       if (fadeTimerRef.current !== null) {
         window.clearTimeout(fadeTimerRef.current);
       }
     };
   }, []);
 
-  // ?mode= URL param — used by /auth/login (signin) and /auth/signup
-  // (signup) routes that render this same component.
+  // Sync mode state when route prop (initialMode) or ?mode= param changes
+  // (e.g. /auth/login <-> /auth/signup transitions on the mounted instance).
   useEffect(() => {
     const m = searchParams.get('mode') as Mode | null;
     if (m && (m === 'idle' || m === 'composer' || m === 'signin' || m === 'signup' || m === 'forgot')) {
       setMode(m);
+      setTransitioning(false);
+      return;
     }
-  }, [searchParams]);
+    setMode(initialMode);
+    setTransitioning(false);
+  }, [initialMode, searchParams]);
+
+  const canSyncUrl =
+    FRONTDOOR_ROUTE_PATHS.has(location.pathname) &&
+    searchParams.get('surface')?.trim().toLowerCase() !== 'polyphonic';
+
+  const syncModeUrl = useCallback(
+    (next: Mode) => {
+      if (!canSyncUrl) return;
+      const query = buildAuthModeQuery(searchParams);
+      if (next === 'signin' && location.pathname !== '/auth/login' && location.pathname !== '/login') {
+        navigate(`/auth/login${query}`);
+      } else if (next === 'signup' && location.pathname !== '/auth/signup' && location.pathname !== '/signup') {
+        navigate(`/auth/signup${query}`);
+      } else if (next === 'idle' && location.pathname !== '/') {
+        navigate('/');
+      }
+    },
+    [canSyncUrl, location.pathname, navigate, searchParams],
+  );
 
   // Card content swap — the composer card visually never disappears;
   // only auth states (signin/signup/forgot/sent) trigger a cross-fade
   // because the card content is changing entirely. idle ↔ composer is
   // the same card, just with a different field around it.
   const goTo = useCallback(
-    (next: Mode) => {
+    (next: Mode, opts?: { scrollTop?: boolean }) => {
       if (next === mode) return;
       const isCardSwap =
         (mode !== 'idle' && mode !== 'composer') ||
@@ -169,14 +238,22 @@ export default function LandingPage({ initialMode = 'idle' }: LandingPageProps) 
         setTransitioning(true);
         fadeTimerRef.current = window.setTimeout(() => {
           fadeTimerRef.current = null;
+          if (!mountedRef.current) return;
+          if (opts?.scrollTop && shellRef.current) {
+            shellRef.current.scrollTop = 0;
+          }
           setMode(next);
-          requestAnimationFrame(() => setTransitioning(false));
+          syncModeUrl(next);
+          requestAnimationFrame(() => {
+            if (mountedRef.current) setTransitioning(false);
+          });
         }, FADE_MS);
       } else {
         setMode(next);
+        syncModeUrl(next);
       }
     },
-    [mode]
+    [mode, syncModeUrl],
   );
 
   const handleComposerSubmit = useCallback(
@@ -185,25 +262,32 @@ export default function LandingPage({ initialMode = 'idle' }: LandingPageProps) 
       if (!trimmed || composerLaunching) return;
       setComposerError('');
       setComposerLaunching(true);
+      setLandingChatTransitionFlag();
       const startedAt = performance.now();
       fieldRef.current?.beginHandoff();
       try {
         await ensureGuideSession();
-        const elapsed = performance.now() - startedAt;
-        const remaining = CHAT_HANDOFF_MIN_MS - elapsed;
-        if (remaining > 0) {
-          await new Promise((resolve) => window.setTimeout(resolve, remaining));
+        if (!mountedRef.current) return;
+        if (!isDesktopShell) {
+          const elapsed = performance.now() - startedAt;
+          const remaining = CHAT_HANDOFF_MIN_MS - elapsed;
+          if (remaining > 0) {
+            await new Promise((resolve) => window.setTimeout(resolve, remaining));
+          }
+          if (!mountedRef.current) return;
         }
         setSidebarVisible(false);
         setGuideOpen(true);
         void sendGuideMessage(trimmed, { path: '/chat', search: '?guide=1' });
         navigate('/chat?guide=1');
       } catch (err) {
+        clearLandingChatTransitionFlag();
+        if (!mountedRef.current) return;
         setComposerError(err instanceof Error ? err.message : 'Could not open the Polyphonic Guide right now.');
         setComposerLaunching(false);
       }
     },
-    [composerLaunching, navigate, sendGuideMessage, setGuideOpen, setSidebarVisible]
+    [composerLaunching, isDesktopShell, navigate, sendGuideMessage, setGuideOpen, setSidebarVisible],
   );
 
   // Trigger composer state on first focus. Stays in composer state once
@@ -213,6 +297,10 @@ export default function LandingPage({ initialMode = 'idle' }: LandingPageProps) 
       setMode('composer');
     }
   }, [mode]);
+
+  if (!authLoading && user && !isAnonymousUser(user) && AUTH_ROUTE_PATHS.has(location.pathname)) {
+    return <Navigate to={authNextPath} replace />;
+  }
 
   const isComposerMode = mode === 'idle' || mode === 'composer';
   // The card always renders; only its CONTENT swaps for auth states.
@@ -228,6 +316,9 @@ export default function LandingPage({ initialMode = 'idle' }: LandingPageProps) 
         data-landing-mode={mode}
         data-field-state={fieldState}
       >
+        <a href="#main-content" className="poly-skip-link">
+          Skip to main content
+        </a>
         <div className={`poly-fd-fold${isComposerMode ? ' poly-fd-fold--scrollable' : ''}`}>
           <AlpinePaintingCanvas
             contained={isComposerMode}
@@ -244,7 +335,7 @@ export default function LandingPage({ initialMode = 'idle' }: LandingPageProps) 
             onCommonsHoverChange={setCommonsHovered}
           />
 
-          <main className={`poly-fd-main${isComposerMode ? '' : ' poly-fd-main--auth'}`}>
+          <main id="main-content" tabIndex={-1} className={`poly-fd-main${isComposerMode ? '' : ' poly-fd-main--auth'}`}>
             {isComposerMode && (
               <ComposerHeading
                 transitioning={transitioning}
@@ -271,6 +362,7 @@ export default function LandingPage({ initialMode = 'idle' }: LandingPageProps) 
                   onCommonsHoverChange={setCommonsHovered}
                   submitting={composerLaunching}
                   error={composerError}
+                  resolvedDark={resolvedDark}
                 />
               )}
               {mode === 'signin' && (
@@ -325,8 +417,7 @@ export default function LandingPage({ initialMode = 'idle' }: LandingPageProps) 
           <>
             <FrontdoorStory
               onOpenSignup={() => {
-                shellRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
-                goTo('signup');
+                goTo('signup', { scrollTop: true });
               }}
             />
             <FootnoteLinks desktop />
@@ -346,11 +437,16 @@ export default function LandingPage({ initialMode = 'idle' }: LandingPageProps) 
       data-landing-mode={mode}
       data-field-state={fieldState}
     >
+      <a href="#main-content" className="poly-skip-link">
+        Skip to main content
+      </a>
       <LandingParticleField ref={fieldRef} state={fieldState} cardRef={cardElRef} />
 
       <Chrome mode={mode} goTo={goTo} />
 
       <main
+        id="main-content"
+        tabIndex={-1}
         className="relative h-full w-full flex flex-col items-center justify-center px-6"
         style={{ zIndex: 1 }}
       >
@@ -421,6 +517,13 @@ function Chrome({
       ? 'New here'
       : null;
 
+  const rightActionMobileLabel =
+    mode === 'idle' || mode === 'composer' || mode === 'signup'
+      ? 'Sign in'
+      : mode === 'signin' || mode === 'forgot'
+      ? 'Sign up'
+      : null;
+
   const onRight = () => {
     if (mode === 'idle' || mode === 'composer') goTo('signin');
     else if (mode === 'signup') goTo('signin');
@@ -469,7 +572,8 @@ function Chrome({
               onClick={onRight}
               className="poly-fd-nav-cta"
             >
-              {rightActionLabel}
+              <span className="poly-fd-nav-cta__full">{rightActionLabel}</span>
+              <span className="poly-fd-nav-cta__short" aria-hidden="true">{rightActionMobileLabel}</span>
             </button>
           )}
         </div>
@@ -664,6 +768,12 @@ function FootnoteLinks({ desktop = false }: { desktop?: boolean }) {
           <span className="poly-fd-footer__sep" aria-hidden="true">
             ·
           </span>
+          <Link to="/credits" className="poly-fd-footer__link">
+            Open source
+          </Link>
+          <span className="poly-fd-footer__sep" aria-hidden="true">
+            ·
+          </span>
           <Link to="/commons" className="poly-fd-footer__link">
             Commons
           </Link>
@@ -693,6 +803,14 @@ function FootnoteLinks({ desktop = false }: { desktop?: boolean }) {
         <Link to="/terms" className="hover:underline">
           Terms
         </Link>
+        <span aria-hidden="true">·</span>
+        <Link to="/trust" className="hover:underline">
+          Trust
+        </Link>
+        <span aria-hidden="true">·</span>
+        <Link to="/credits" className="hover:underline">
+          Open source
+        </Link>
       </div>
     </footer>
   );
@@ -711,12 +829,14 @@ function DesktopLandingComposer({
   onCommonsHoverChange,
   submitting = false,
   error = '',
+  resolvedDark = true,
 }: {
   onSubmit: (text: string) => void | Promise<void>;
   onFocus?: () => void;
   onCommonsHoverChange?: (hovered: boolean) => void;
   submitting?: boolean;
   error?: string;
+  resolvedDark?: boolean;
 }) {
   const [text, setText] = useState('');
   const [multiline, setMultiline] = useState(false);
@@ -812,7 +932,11 @@ function DesktopLandingComposer({
           onFocus={() => onCommonsHoverChange?.(true)}
           onBlur={() => onCommonsHoverChange?.(false)}
         >
-          <PolyphonicMark size={14} className="poly-fd-commons-cta__mark" />
+          <PolyphonicMark
+            size={14}
+            variant={resolvedDark ? 'light' : 'dark'}
+            className="poly-fd-commons-cta__mark"
+          />
           <span>Browse Commons</span>
           <ArrowRight size={14} strokeWidth={1.85} aria-hidden="true" />
         </Link>
@@ -1049,122 +1173,12 @@ function AuthShell({
     );
   }
   return (
-    <div
-      style={{
-        position: 'relative',
-        padding: 6,
-        borderRadius: 22,
-        background:
-          'linear-gradient(180deg, rgba(255,255,255,0.035) 0%, rgba(255,255,255,0.012) 18%, rgba(255,255,255,0.006) 60%, rgba(255,255,255,0.022) 100%)',
-        border: '1px solid rgba(255,255,255,0.045)',
-        boxShadow:
-          'inset 0 1px 0 rgba(255,255,255,0.05), 0 28px 72px -16px rgba(0,0,0,0.6), 0 8px 24px -6px rgba(0,0,0,0.4)',
-        backdropFilter: 'blur(22px)',
-        WebkitBackdropFilter: 'blur(22px)',
-      }}
-    >
-      <div
-        style={{
-          background:
-            'linear-gradient(180deg, rgba(22,22,26,0.92) 0%, rgba(18,18,22,0.96) 50%, rgba(16,16,20,0.96) 100%)',
-          border: '1px solid rgba(255,255,255,0.055)',
-          borderRadius: 17,
-          padding: '0 0 30px',
-          boxShadow:
-            'inset 0 1px 0 rgba(255,255,255,0.032), inset 0 -1px 0 rgba(255,255,255,0.012)',
-        }}
-      >
-        {/* Card header — Polyphonic wordmark, separated from body by a
-            fading hairline ribbon. */}
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            padding: '20px 0 17px',
-            borderBottom: '1px solid rgba(255,255,255,0.03)',
-            position: 'relative',
-          }}
-        >
-          {/* Hairline gradient accent: the bottom border softens to
-              transparent at both ends, like a ribbon under the header. */}
-          <span
-            aria-hidden="true"
-            style={{
-              position: 'absolute',
-              left: 24,
-              right: 24,
-              bottom: -1,
-              height: 1,
-              background:
-                'linear-gradient(90deg, transparent 0%, rgba(255,255,255,0.07) 25%, rgba(255,255,255,0.07) 75%, transparent 100%)',
-              pointerEvents: 'none',
-            }}
-          />
-          <PolyphonicMark size={14} strokeWidth={6} style={{ color: 'var(--text-soft)', marginRight: 9, flexShrink: 0 }} />
-          <span
-            style={{
-              fontFamily:
-                "-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Helvetica Neue', sans-serif",
-              fontSize: 11.5,
-              fontWeight: 200,
-              letterSpacing: '0.22em',
-              color: 'var(--text-body)',
-            }}
-          >
-            POLYPHONIC
-          </span>
-        </div>
-
-        {/* Card body */}
-        <div style={{ padding: '26px 32px 0' }}>
-          {eyebrow && (
-            <div
-              style={{
-                fontFamily: 'var(--font-mono)',
-                fontSize: 10,
-                fontWeight: 500,
-                letterSpacing: 'var(--track-meta)',
-                textTransform: 'uppercase',
-                color: 'var(--text-whisper)',
-                marginBottom: 10,
-              }}
-            >
-              {eyebrow}
-            </div>
-          )}
-          <h1
-            style={{
-              fontFamily: 'var(--font-sans)',
-              fontSize: 24,
-              fontWeight: 450,
-              letterSpacing: '-0.018em',
-              lineHeight: 1.2,
-              color: 'var(--ink)',
-              margin: 0,
-            }}
-          >
-            {title}
-          </h1>
-          {subtitle && (
-            <p
-              style={{
-                fontFamily: 'var(--font-sans)',
-                fontSize: 13.5,
-                lineHeight: 1.55,
-                color: 'var(--text-body)',
-                marginTop: 9,
-                marginBottom: 0,
-                maxWidth: 360,
-              }}
-            >
-              {subtitle}
-            </p>
-          )}
-          <div style={{ marginTop: 24 }}>{children}</div>
-        </div>
-      </div>
-    </div>
+    <AuthCard>
+      {eyebrow && <AuthCardEyebrow>{eyebrow}</AuthCardEyebrow>}
+      <AuthCardTitle>{title}</AuthCardTitle>
+      {subtitle && <AuthCardSubtitle>{subtitle}</AuthCardSubtitle>}
+      <div style={{ marginTop: 24 }}>{children}</div>
+    </AuthCard>
   );
 }
 
@@ -1482,48 +1496,6 @@ function InfoLine({ children, desktop = false }: { children: React.ReactNode; de
   );
 }
 
-const GoogleGlyph = (
-  <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-    <path
-      d="M14.7 8.16c0-.5-.04-.97-.13-1.43H8v2.7h3.78a3.23 3.23 0 0 1-1.4 2.12v1.76h2.27c1.32-1.22 2.08-3.02 2.08-5.15z"
-      fill="#4285F4"
-    />
-    <path
-      d="M8 15c1.89 0 3.48-.63 4.64-1.69l-2.26-1.76c-.63.42-1.43.67-2.38.67-1.83 0-3.38-1.24-3.94-2.9H1.72v1.82A7 7 0 0 0 8 15z"
-      fill="#34A853"
-    />
-    <path
-      d="M4.06 9.32a4.2 4.2 0 0 1 0-2.65V4.85H1.72a7 7 0 0 0 0 6.3l2.34-1.83z"
-      fill="#FBBC05"
-    />
-    <path
-      d="M8 4.07c1.04 0 1.96.36 2.69 1.06l2.01-2A7 7 0 0 0 8 1a7 7 0 0 0-6.28 3.85l2.34 1.83C4.62 5.31 6.18 4.07 8 4.07z"
-      fill="#EA4335"
-    />
-  </svg>
-);
-
-const AppleGlyph = (
-  <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
-    <path d="M11.95 8.42c-.02-1.85 1.51-2.74 1.58-2.78a3.4 3.4 0 0 0-2.66-1.44c-1.13-.12-2.21.66-2.78.66s-1.46-.65-2.4-.63a3.55 3.55 0 0 0-3 1.83c-1.29 2.23-.33 5.5.92 7.3.62.88 1.34 1.86 2.29 1.83.92-.04 1.27-.59 2.38-.59s1.43.59 2.4.57c.99-.02 1.62-.9 2.22-1.78a7.83 7.83 0 0 0 1-2.07 3.4 3.4 0 0 1-2.05-3.1zM10.13 3.13a3.27 3.27 0 0 0 .77-2.4 3.32 3.32 0 0 0-2.16 1.12 3.13 3.13 0 0 0-.79 2.31 2.74 2.74 0 0 0 2.18-1.03z" />
-  </svg>
-);
-
-const MicrosoftGlyph = (
-  <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
-    <rect x="1" y="1" width="6.5" height="6.5" fill="#F25022" />
-    <rect x="8.5" y="1" width="6.5" height="6.5" fill="#7FBA00" />
-    <rect x="1" y="8.5" width="6.5" height="6.5" fill="#00A4EF" />
-    <rect x="8.5" y="8.5" width="6.5" height="6.5" fill="#FFB900" />
-  </svg>
-);
-
-const GitHubGlyph = (
-  <svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
-    <path d="M8 0C3.58 0 0 3.58 0 8a8 8 0 0 0 5.47 7.59c.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2 .37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.41 7.41 0 0 1 2-.27c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8z" />
-  </svg>
-);
-
 /* ──────────────────────────────────────────────────────────────────────
  * Sign In
  * ────────────────────────────────────────────────────────────────────── */
@@ -1554,10 +1526,15 @@ function SignInCard({
     e.preventDefault();
     setError('');
     setLoading(true);
-    const { error } = await supabase.auth.signInWithPassword({ email, password });
-    setLoading(false);
-    if (error) setError(error.message);
-    else navigate(authNextPath);
+    try {
+      const { error: signInError } = await supabase.auth.signInWithPassword({ email, password });
+      if (signInError) setError(signInError.message);
+      else navigate(authNextPath);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to sign in right now. Try again.');
+    } finally {
+      setLoading(false);
+    }
   };
 
   const oauth = useOAuthHandlers({ setError, setLoading, navigate, authNextPath });
@@ -1750,7 +1727,10 @@ function SignUpCard({
 
   const stashedPrompt = useMemo(() => {
     try {
-      return sessionStorage.getItem(PROMPT_HANDOFF_KEY) || '';
+      if (sessionStorage.getItem(LANDING_HIDDEN_HANDOFF_KEY) === '1') {
+        return '';
+      }
+      return sessionStorage.getItem(LANDING_PROMPT_KEY) || '';
     } catch {
       return '';
     }
@@ -1760,7 +1740,7 @@ function SignUpCard({
     e.preventDefault();
     setError('');
     if (!acceptedTerms) {
-      setError('Please accept the terms to continue.');
+      setError('Please accept the Terms and Privacy Policy to continue.');
       return;
     }
     if (password.length < 8) {
@@ -1768,24 +1748,37 @@ function SignUpCard({
       return;
     }
     setLoading(true);
-    const currentSession = (await supabase.auth.getSession()).data.session;
-    const currentUser = currentSession?.user;
-    const { error } = currentUser && isAnonymousUser(currentUser)
-      ? await supabase.auth.updateUser(
-          { email, password },
-          { emailRedirectTo: authRedirectTo(authNextPath) },
-        )
-      : await supabase.auth.signUp({
-          email,
-          password,
-          options: { emailRedirectTo: authRedirectTo(authNextPath) },
-        });
-    setLoading(false);
-    if (error) setError(error.message);
-    else goTo('sent');
+    try {
+      const currentSession = (await supabase.auth.getSession()).data.session;
+      const currentUser = currentSession?.user;
+      const { error: signupError } = currentUser && isAnonymousUser(currentUser)
+        ? await supabase.auth.updateUser(
+            { email, password },
+            { emailRedirectTo: authRedirectTo(authNextPath) },
+          )
+        : await supabase.auth.signUp({
+            email,
+            password,
+            options: { emailRedirectTo: authRedirectTo(authNextPath) },
+          });
+      if (signupError) setError(signupError.message);
+      else goTo('sent');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to create your account right now.');
+    } finally {
+      setLoading(false);
+    }
   };
 
   const oauth = useOAuthHandlers({ setError, setLoading, navigate, authNextPath });
+
+  const handleOAuthWithTerms = (providerFn: () => void) => {
+    if (!acceptedTerms) {
+      setError('Please accept the Terms and Privacy Policy to continue.');
+      return;
+    }
+    providerFn();
+  };
 
   const subtitle = stashedPrompt
     ? `We saved your message — finish setup to continue with Luca.`
@@ -1851,7 +1844,10 @@ function SignUpCard({
               type="checkbox"
               className="poly-fd-terms__check"
               checked={acceptedTerms}
-              onChange={(e) => setAcceptedTerms(e.target.checked)}
+              onChange={(e) => {
+                setAcceptedTerms(e.target.checked);
+                if (e.target.checked) setError('');
+              }}
             />
             <span>
               I agree to the{' '}
@@ -1873,8 +1869,8 @@ function SignUpCard({
 
           <Divider desktop />
 
-          <OAuthButton desktop glyph={GoogleGlyph} label="Continue with Google" onClick={oauth.google} disabled={loading} />
-          <OAuthButton desktop glyph={AppleGlyph} label="Continue with Apple" onClick={oauth.apple} disabled={loading} />
+          <OAuthButton desktop glyph={GoogleGlyph} label="Continue with Google" onClick={() => handleOAuthWithTerms(oauth.google)} disabled={loading} />
+          <OAuthButton desktop glyph={AppleGlyph} label="Continue with Apple" onClick={() => handleOAuthWithTerms(oauth.apple)} disabled={loading} />
         </form>
 
         <p className="poly-fd-switch">
@@ -1998,8 +1994,8 @@ function SignUpCard({
 
         <Divider />
 
-        <OAuthButton glyph={GoogleGlyph} label="Continue with Google" onClick={oauth.google} disabled={loading} />
-        <OAuthButton glyph={AppleGlyph} label="Continue with Apple" onClick={oauth.apple} disabled={loading} />
+        <OAuthButton glyph={GoogleGlyph} label="Continue with Google" onClick={() => handleOAuthWithTerms(oauth.google)} disabled={loading} />
+        <OAuthButton glyph={AppleGlyph} label="Continue with Apple" onClick={() => handleOAuthWithTerms(oauth.apple)} disabled={loading} />
       </form>
 
       <p
@@ -2052,12 +2048,17 @@ function ForgotCard({ goTo, desktop = false }: { goTo: (m: Mode) => void; deskto
       return;
     }
     setLoading(true);
-    const { error } = await supabase.auth.resetPasswordForEmail(email, {
-      redirectTo: authRedirectTo('/reset-password'),
-    });
-    setLoading(false);
-    if (error) console.warn('[reset]', error.message);
-    setInfo('If that email exists, a reset link is on its way.');
+    try {
+      const { error: resetError } = await supabase.auth.resetPasswordForEmail(email, {
+        redirectTo: authRedirectTo('/reset-password'),
+      });
+      if (resetError) console.warn('[reset]', resetError.message);
+      setInfo('If that email exists, a reset link is on its way.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to send reset link right now.');
+    } finally {
+      setLoading(false);
+    }
   };
 
   if (desktop) {
@@ -2241,13 +2242,20 @@ function useOAuthHandlers({
     ) => {
       setError('');
       setLoading(true);
-      const { error, redirected } = await fn();
-      if (error) {
-        setError(error);
-        setLoading(false);
-        return;
+      let redirected = false;
+      try {
+        const res = await fn();
+        redirected = res.redirected;
+        if (res.error) {
+          setError(res.error);
+          return;
+        }
+        if (!redirected && navigate) navigate(authNextPath);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Unable to continue sign-in right now.');
+      } finally {
+        if (!redirected) setLoading(false);
       }
-      if (!redirected && navigate) navigate(authNextPath);
     },
     [setError, setLoading, navigate, authNextPath]
   );

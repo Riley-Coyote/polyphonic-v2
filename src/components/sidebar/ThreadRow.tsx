@@ -45,7 +45,7 @@ export default function ThreadRow({ thread, active, onClick }: Props) {
   return (
     <>
       <div
-        className="thread-row group flex items-center gap-2.5 cursor-pointer"
+        className="thread-row group flex items-center gap-2.5"
         style={{
           padding: '7px 12px',
           borderRadius: 8,
@@ -53,9 +53,6 @@ export default function ThreadRow({ thread, active, onClick }: Props) {
           opacity: active ? 1 : opacityMap[heat] || 0.82,
           transition: 'background var(--dur-fast) var(--ease-out), opacity var(--dur-normal) var(--ease-out)',
           position: 'relative',
-        }}
-        onClick={() => {
-          if (!renaming) onClick();
         }}
         onMouseEnter={(e) => {
           if (!active) (e.currentTarget as HTMLDivElement).style.background = 'var(--overlay-hover)';
@@ -95,22 +92,26 @@ export default function ThreadRow({ thread, active, onClick }: Props) {
             }}
           />
         ) : (
-          <span
-            className="flex-1 truncate"
+          <button
+            type="button"
+            onClick={onClick}
+            aria-current={active ? 'page' : undefined}
+            className="flex-1 truncate text-left bg-transparent border-0 p-0 cursor-pointer"
             style={{
               fontFamily: 'var(--font-sans)',
               fontSize: 14,
               fontWeight: active ? 'var(--weight-medium)' : 'var(--weight-book)',
               letterSpacing: 'var(--track-body)',
               color: active ? 'var(--text-primary)' : 'var(--text-body)',
+              minWidth: 0,
             }}
           >
             {thread.title || 'New conversation'}
-          </span>
+          </button>
         )}
 
         {thread.starred && !renaming && (
-          <Star size={11} className="shrink-0" style={{ color: 'var(--text-tertiary)' }} fill="currentColor" />
+          <Star size={11} className="shrink-0" aria-hidden="true" style={{ color: 'var(--text-tertiary)' }} fill="currentColor" />
         )}
 
         {!renaming && (

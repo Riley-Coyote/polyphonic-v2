@@ -33,6 +33,7 @@ import { useLucaGuideStore } from '@/stores/lucaGuideStore';
 import { useSidebarStore } from '@/stores/sidebarStore';
 import { useThreadStore } from '@/stores/threadStore';
 import { getInterfaceModePolicy, shouldDefaultSidebarVisible, type InterfaceMode } from '@/lib/interfaceMode';
+import { clearLandingChatTransitionFlag } from '@/lib/guestChat';
 import {
   GUIDE_DRAWER_TARGETS,
   getGuideNavTargets,
@@ -94,7 +95,10 @@ export default function LucaGuideOverlay() {
   const mobile = useIsMobile();
   const hiddenOnChatRoute = isChatRoute(location.pathname) && !guideAllowedOnChat(location.search);
   useEffect(() => {
-    if (guideAllowedOnChat(location.search)) setOpen(true);
+    if (guideAllowedOnChat(location.search)) {
+      clearLandingChatTransitionFlag();
+      setOpen(true);
+    }
     if (hiddenOnChatRoute) {
       setOpen(false);
       clearHighlight();

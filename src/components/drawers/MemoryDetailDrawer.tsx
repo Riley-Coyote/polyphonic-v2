@@ -67,6 +67,7 @@ export default function MemoryDetailDrawer() {
   const open = useDrawerStore((s) => s.open);
   const isDesktopShell = useShellVersionStore((s) => s.version) === 'desktop';
   const payload = useDrawerStore((s) => s.payload) as MemoryDetailPayload | null;
+  const availableAgents = useAgentScopeStore((s) => s.availableAgents);
   const engramId = payload?.engramId;
   const [showAgentSensory, setShowAgentSensory] = useState(false);
 
@@ -127,7 +128,6 @@ export default function MemoryDetailDrawer() {
   const sourceThread = (ctx.thread_id as string | undefined) ?? (ctx.source_thread as string | undefined) ?? null;
   // Engrams are stored with a top-level agent_id; resolve to the human-readable
   // name via availableAgents so custom agents don't get mislabeled as "Luca".
-  const availableAgents = useAgentScopeStore.getState().availableAgents;
   const agentId = engram.agent_id || (ctx.agent as string | undefined) || 'luca';
   const agent = availableAgents.find((a) => a.id === agentId)?.name || agentId;
   const titleText = engram.content.length > 140

@@ -15,6 +15,12 @@ export interface LinkedAccount {
 
 export const LINKED_SERVICE_NAMES: Record<LinkedConnector, string> = { github: 'GitHub', x: 'X' };
 
+export function linkedAccountChannelName(connector: LinkedConnector): string {
+  return `polyphonic.linked-account.${connector}`;
+}
+
+const LINK_POPUP_TIMEOUT_MS = 5 * 60 * 1000;
+
 async function call<T>(name: string, body: Record<string, unknown>): Promise<T> {
   const { data, error } = await supabase.functions.invoke(name, { body });
   if (error) {
@@ -31,41 +37,82 @@ async function call<T>(name: string, body: Record<string, unknown>): Promise<T> 
 
 function waitForLinkPopup(popup: Window, connector: LinkedConnector) {
   return new Promise<void>((resolve, reject) => {
-    const onMessage = (event: MessageEvent) => {
-      const type = event.data?.type;
+    let channel: BroadcastChannel | undefined;
+    let settled = false;
+
+    const cleanup = () => {
+      window.removeEventListener('message', onMessage);
+      window.clearInterval(poll);
+      window.clearTimeout(timeout);
+      channel?.close();
+    };
+
+    const handlePayload = (data: { type?: unknown; connectorId?: unknown; code?: unknown; reason?: unknown } | null) => {
+      if (settled || !data) return;
+      const type = data.type;
       if (
-        event.origin !== window.location.origin
-        || event.source !== popup
-        || event.data?.connectorId !== connector
-        || (type !== 'appUserConnectorOAuthComplete' && type !== 'appUserConnectorOAuthFailed'
+        data.connectorId !== connector
+        || (type !== 'appUserConnectorOAuthComplete'
+          && type !== 'appUserConnectorOAuthFailed'
           && type !== 'appUserConnectorOAuthCode')
       ) return;
+      settled = true;
       cleanup();
       if (type === 'appUserConnectorOAuthCode') {
         // The window hands back a single-use code; this page is the signed-in one, so it finishes the link.
-        const code = typeof event.data?.code === 'string' ? event.data.code : '';
+        const code = typeof data.code === 'string' ? data.code : '';
         call('app-user-oauth-complete', { connector, code })
           .then(() => resolve(), (error) => reject(error))
-          .finally(() => popup.close());
+          .finally(() => {
+            try { popup.close(); } catch { /* already closed */ }
+          });
         return;
       }
       if (type === 'appUserConnectorOAuthComplete') {
         resolve();
         return;
       }
-      popup.close();
-      reject(new Error(event.data?.reason ?? 'The account was not linked.'));
+      try { popup.close(); } catch { /* already closed */ }
+      reject(new Error(typeof data.reason === 'string' ? data.reason : 'The account was not linked.'));
     };
+
+    const onMessage = (event: MessageEvent) => {
+      if (event.origin !== window.location.origin || event.source !== popup) return;
+      handlePayload(event.data);
+    };
+
     window.addEventListener('message', onMessage);
-    const poll = window.setInterval(() => {
-      if (!popup.closed) return;
-      cleanup();
-      reject(new Error('The window was closed before linking finished.'));
-    }, 500);
-    function cleanup() {
-      window.removeEventListener('message', onMessage);
-      window.clearInterval(poll);
+
+    // Some identity providers (GitHub, X) sever window.opener via COOP. A same-origin
+    // BroadcastChannel receives completion from LinkedAccountReturn even when opener is null.
+    try {
+      channel = new BroadcastChannel(linkedAccountChannelName(connector));
+      channel.onmessage = (event) => handlePayload(event.data);
+    } catch {
+      /* postMessage remains available */
     }
+
+    const poll = window.setInterval(() => {
+      if (settled) return;
+      try {
+        // COOP can report a still-open popup as closed; keep the channel alive when present.
+        if (!channel && popup.closed) {
+          settled = true;
+          cleanup();
+          reject(new Error('The window was closed before linking finished.'));
+        }
+      } catch {
+        /* Cross-origin popup is expected during authorization. */
+      }
+    }, 500);
+
+    const timeout = window.setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      try { popup.close(); } catch { /* ignore */ }
+      reject(new Error('Linking timed out. Please try again.'));
+    }, LINK_POPUP_TIMEOUT_MS);
   });
 }
 
@@ -110,6 +157,9 @@ export const useLinkedAccountsStore = create<LinkedAccountsState>((set, get) => 
   },
 
   connect: async (connector) => {
+    if (get().busy) {
+      throw new Error('Another account link is already in progress.');
+    }
     const popup = window.open('', 'polyphonic-link-account', 'width=600,height=720');
     if (!popup) throw new Error('Your browser blocked the window. Allow pop-ups and try again.');
     set({ busy: connector });

@@ -54,7 +54,7 @@ export function MobileBottomBar({ navigation }: { navigation?: ShellNavigation }
             aria-current={isCurrent ? 'page' : undefined}
             onClick={() => { if (!isCurrent) visit(tab.path); }}
           >
-            <Icon size={19} strokeWidth={isCurrent ? 1.9 : 1.55} />
+            <Icon size={19} strokeWidth={isCurrent ? 1.9 : 1.55} aria-hidden="true" />
             <span>{tab.label}</span>
           </button>
         );

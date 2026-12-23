@@ -79,7 +79,14 @@ const AgentDialogueDrawer = lazy(() => import("./components/drawers/AgentDialogu
 const SubAgentOverlay = lazy(() => import("./components/subagents/SubAgentOverlay"));
 const PermissionModal = lazy(() => import("./components/permissions/PermissionModal"));
 
-const queryClient = new QueryClient();
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      staleTime: 60_000,
+      refetchOnWindowFocus: false,
+    },
+  },
+});
 
 const DesktopShellFrame = lazy(() =>
   import("./components/shell/DesktopShellFrame").then((m) => ({ default: m.DesktopShellFrame })),
@@ -326,7 +333,7 @@ function RouteFallback() {
     return (
       <div
         className="flex h-screen items-center justify-center"
-        style={{ background: 'var(--mn-bg, var(--bg-deep))', color: 'var(--mn-ink-muted, var(--text-tertiary))' }}
+        style={{ background: 'var(--floor, var(--bg-deep))', color: 'var(--text-tertiary)' }}
         aria-label="Loading page"
       >
         <BusyMark accessibleName="Loading Polyphonic" delayMs={LOADING_REVEAL_DELAY_MS} />
@@ -428,40 +435,45 @@ export function AppShell({ children, commons = false, navigation, sidebar, overl
   const threadCount = useThreadStore((s) => s.threads.length);
   const isMobile = useIsMobile();
 
+  const userId = user?.id ?? null;
+
   useEffect(() => {
-    if (!user) return;
+    if (!userId) return;
+    const currentUser = useAuthStore.getState().user;
+    if (!currentUser) return;
     let cancelled = false;
     void (async () => {
       // Load settings first so both shell opt-in status and the adopted landing
       // agent are known before revealing the shell frame or seeding scopes.
       let loadedOk = false;
       try {
-        await loadSettings(user.id);
+        await loadSettings(userId);
         loadedOk = true;
       } catch {
         loadedOk = false;
       }
       if (cancelled) return;
+      const latestUser = useAuthStore.getState().user ?? currentUser;
       const settings = useSettingsStore.getState();
       resolveShellForUser({
-        userId: user.id,
+        userId,
         rawPrefs: loadedOk ? settings.onboarding_preferences : null,
         settingsLoaded: loadedOk && settings.loaded,
-        userCreatedAt: user.created_at,
+        userCreatedAt: latestUser.created_at,
         onboardingCompletedAt: loadedOk ? settings.onboarding_completed_at : null,
         threadCount: useThreadStore.getState().threads.length,
-        isAnonymous: isAnonymousUser(user),
+        isAnonymous: isAnonymousUser(latestUser),
       });
       if (!loadedOk) return;
       const scopedAgent = settings.last_chat_target_kind === 'agent'
         ? settings.last_chat_target_id
         : settings.landing_agent_id;
-      await loadAgentScopes(user.id, scopedAgent);
+      await loadAgentScopes(userId, scopedAgent);
     })();
     return () => { cancelled = true; };
-  }, [user, loadSettings, loadAgentScopes, resolveShellForUser]);
+  }, [userId, loadSettings, loadAgentScopes, resolveShellForUser]);
 
-  const portraitUserId = user?.id;
+  const portraitUserId = userId;
   useEffect(() => {
     if (!portraitUserId) {
       resetPortraitGate();
@@ -471,17 +483,17 @@ export function AppShell({ children, commons = false, navigation, sidebar, overl
   }, [portraitUserId, checkPortraitGate, resetPortraitGate]);
 
   useEffect(() => {
-    if (user && tokenGateStatus === 'unknown') {
+    if (userId && tokenGateStatus === 'unknown') {
       void hydrateTokenGate();
     }
-  }, [user, tokenGateStatus, hydrateTokenGate]);
+  }, [userId, tokenGateStatus, hydrateTokenGate]);
 
   useEffect(() => {
-    if (!user) return;
-    loadNotifications(user.id);
-    const unsub = subscribeNotifications(user.id);
+    if (!userId) return;
+    loadNotifications(userId);
+    const unsub = subscribeNotifications(userId);
     return unsub;
-  }, [user, loadNotifications, subscribeNotifications]);
+  }, [userId, loadNotifications, subscribeNotifications]);
 
   useEffect(() => {
     if (!isCommonsPreview && location.pathname.startsWith('/settings')) {
@@ -836,12 +848,11 @@ function CommonsRoute() {
     return <Navigate to={'/auth/login?next=' + encodeURIComponent(location.pathname + location.search + location.hash)} replace />;
   }
   if (!member && location.pathname.replace(/\/+$/, '') === '/commons/invitation') return <InvitationEntry />;
-  // A visitor reads the member Commons. Its own pages (Inbox, Drafts, a private room) open the
-  // feed with the join sheet, so only an account without a Commons profile goes elsewhere.
-  if (user && !member && (location.pathname === '/commons/library/write' || location.pathname.startsWith('/commons/inbox') || location.pathname.startsWith('/commons/rooms/private/'))) {
+  // A visitor reads the member Commons. Its own pages (Drafts, Write) open the feed with the join
+  // sheet, so only guest inbox/private rooms without a Commons profile redirect to Groups.
+  if (user && !member && !isMnemosSurface() && (location.pathname.startsWith('/commons/inbox') || location.pathname.startsWith('/commons/rooms/private/'))) {
     return <Navigate to="/groups" replace />;
   }
-  if (user && !member && location.pathname.includes('/work/')) return <PublicStudioRoute mode="view" />;
   // A signed-in guest gets the Commons in the app's frame, drawn once by the Commons itself.
   return user ? (
     <AppShell commons>
@@ -872,6 +883,11 @@ function PublicStudioRoute({ mode }: { mode: 'view' | 'edit' }) {
     );
   }
   return <PublicProfileView mode="view" />;
+}
+
+function CommonsNewsSlugRedirect() {
+  const { slug } = useParams();
+  return <Navigate to={slug ? `/commons/attention/${encodeURIComponent(slug)}` : '/commons/attention'} replace />;
 }
 
 function AtHandlePublicRoute({ mode }: { mode: 'view' | 'edit' }) {
@@ -909,28 +925,36 @@ const App = () => (
                 <Route path="/living-ink" element={<LivingInkShowcasePage />} />
                 {/* The Commons — publicly viewable on the open web, native inside AppShell when signed in */}
                 <Route path="/commons" element={<CommonsRoute />} />
+                <Route path="/commons/feed" element={<Navigate to="/commons" replace />} />
                 <Route path="/commons/attention" element={<CommonsRoute />} />
                 <Route path="/commons/attention/:slug" element={<CommonsRoute />} />
+                <Route path="/commons/news" element={<Navigate to="/commons/attention" replace />} />
+                <Route path="/commons/news/:slug" element={<CommonsNewsSlugRedirect />} />
                 <Route path="/attention" element={<Navigate to="/commons/attention" replace />} />
                 <Route path="/commons/rooms" element={<CommonsRoute />} />
                 <Route path="/commons/rooms/:roomSlug" element={<CommonsRoute />} />
                 <Route path="/commons/rooms/:roomSlug/t/:roomThreadId" element={<CommonsRoute />} />
                 <Route path="/commons/people" element={<CommonsRoute />} />
+                <Route path="/commons/profiles" element={<Navigate to="/commons/people" replace />} />
                 <Route path="/commons/works" element={<CommonsRoute />} />
                 <Route path="/commons/films" element={<CommonsRoute />} />
                 <Route path="/commons/films/:postId" element={<CommonsRoute />} />
                 <Route path="/commons/following" element={<CommonsRoute />} />
                 <Route path="/commons/inbox" element={<CommonsRoute />} />
+                <Route path="/commons/chat" element={<Navigate to="/commons/inbox" replace />} />
                 <Route path="/commons/invitation" element={<CommonsRoute />} />
                 <Route path="/commons/inbox/:conversationId" element={<CommonsRoute />} />
                 <Route path="/commons/rooms/private/:conversationId" element={<CommonsRoute />} />
                 <Route path="/commons/review" element={<CommonsRoute />} />
+                <Route path="/commons/drafts" element={<Navigate to="/commons/review" replace />} />
                 <Route path="/commons/library" element={<CommonsRoute />} />
                 <Route path="/commons/library/write" element={<CommonsRoute />} />
                 <Route path="/commons/saved" element={<CommonsRoute />} />
                 <Route path="/commons/claim" element={<LegacyClaimPage />} />
                 <Route path="/commons/post/:postId" element={<CommonsRoute />} />
+                <Route path="/commons/who/:handle/work/:itemId" element={<CommonsRoute />} />
                 <Route path="/commons/who/:handle" element={<CommonsRoute />} />
+                <Route path="/commons/*" element={<Navigate to="/commons" replace />} />
                 {/* Legacy mnemos.world bookmarks land seamlessly in the new Commons */}
                 <Route path="/read" element={<CommonsRoute />} />
                 <Route path="/read/*" element={<CommonsRoute />} />
@@ -948,7 +972,6 @@ const App = () => (
                 <Route path="/u/:handle/work/:itemId" element={<PublicStudioRoute mode="view" />} />
                 <Route path="/u/:handle" element={<PublicStudioRoute mode="view" />} />
                 <Route path="/u/:handle/edit" element={<PublicStudioRoute mode="edit" />} />
-                <Route path="/commons/who/:handle/work/:itemId" element={<CommonsRoute />} />
                 <Route path="/settings/public-profile" element={<ProtectedRoute><AppShell><PublicProfileSettings /></AppShell></ProtectedRoute>} />
                 <Route path="/chat" element={<ProtectedRoute skipTokenGate><AppShell><ShellSplitWrapper primaryLabel="Luca"><ChatView /></ShellSplitWrapper></AppShell></ProtectedRoute>} />
                 <Route path="/chat/credits" element={<ProtectedRoute skipTokenGate><AppShell><AccountCreditChatPage /></AppShell></ProtectedRoute>} />

@@ -1,7 +1,8 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import type { PaletteResult, Glyph } from '@/stores/paletteStore';
 
 interface Props {
+  listboxId?: string;
   groups: { label: string; items: PaletteResult[] }[];
   highlightedId: string | null;
   query?: string;
@@ -38,7 +39,12 @@ function renderTitleWithMatches(title: string, matches: [number, number][] | und
   return out;
 }
 
-export default function PaletteResults({ groups, highlightedId, query, onHover, onActivate }: Props) {
+export default function PaletteResults({ listboxId = 'poly-palette-listbox', groups, highlightedId, query, onHover, onActivate }: Props) {
+  useEffect(() => {
+    if (!highlightedId || typeof document === 'undefined') return;
+    document.getElementById(`palette-option-${highlightedId}`)?.scrollIntoView({ block: 'nearest' });
+  }, [highlightedId]);
+
   const visibleGroups = groups.filter((g) => g.items.length > 0);
   if (visibleGroups.length === 0) {
     const trimmed = query?.trim();
@@ -57,13 +63,14 @@ export default function PaletteResults({ groups, highlightedId, query, onHover, 
   }
 
   return (
-    <div className="palette-body" role="listbox" aria-label="Search results">
+    <div id={listboxId} className="palette-body" role="listbox" aria-label="Search results">
       {visibleGroups.map((g) => (
         <div key={g.label} className="palette-group">
           <div className="palette-group-label">{g.label}</div>
           {g.items.map((r) => (
             <button
               key={r.id}
+              id={`palette-option-${r.id}`}
               type="button"
               role="option"
               aria-selected={r.id === highlightedId}

@@ -269,8 +269,15 @@ export function ShellPlaces({ navigation }: { navigation?: ShellNavigation }) {
               data-guide-id="rail-settings"
               aria-current={activePlace === 'settings' ? 'page' : undefined}
               aria-label="Settings"
-              onClick={() => navigate('/settings/appearance')}
-              onPointerEnter={navigation ? undefined : () => prefetchRoute('/settings/general')}
+              onClick={() => {
+                if (activePlace === 'settings') {
+                  if (!railOpen) setRailOpen(true);
+                  return;
+                }
+                visit('/settings/appearance');
+              }}
+              onPointerEnter={navigation ? undefined : () => prefetchRoute('/settings/appearance')}
+              onFocus={navigation ? undefined : () => prefetchRoute('/settings/appearance')}
             >
               <Settings aria-hidden="true" />
             </button>
@@ -400,7 +407,7 @@ export function ShellPlaces({ navigation }: { navigation?: ShellNavigation }) {
               data-testid="shell-switch-classic"
               onClick={() => {
                 setMenuOpen(false);
-                void setShellVersion('classic');
+                void setShellVersion('classic', { userId: user?.id });
               }}
             >
               <History size={15} strokeWidth={1.7} aria-hidden="true" />

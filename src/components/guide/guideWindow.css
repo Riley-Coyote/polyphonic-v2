@@ -783,7 +783,10 @@
   display: grid;
   place-items: center;
   cursor: pointer;
-  background: var(--surface-2);
+  background: var(--surface-3, #17171a);
+  border: 1px solid var(--border, rgba(255, 255, 255, 0.1));
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
   box-shadow: var(--shadow-panel);
 }
 .luca-guide-launcher:focus-visible {

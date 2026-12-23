@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import '@/styles/shell-frame.css';
 import '@/styles/shell-chat.css';
@@ -8,10 +8,12 @@ import '@/styles/shell-media.css';
 import '@/styles/shell-overlays.css';
 import '@/styles/shell-motion.css';
 import { TooltipProvider } from '@/components/ui/tooltip';
+import { useAuthStore } from '@/stores/authStore';
 import { useSidebarStore } from '@/stores/sidebarStore';
 import { useShellStore, type LipOverride } from '@/stores/shellStore';
 import { usePaletteStore } from '@/stores/paletteStore';
-import { useDrawerStore } from '@/stores/drawerStore';
+import { useDrawerStore, type DrawerKey } from '@/stores/drawerStore';
+import { useGroupRoomStore } from '@/stores/groupRoomStore';
 import { useLiveMindStore } from '@/stores/liveMindStore';
 import { useThreadStore } from '@/stores/threadStore';
 import { useViewTabStore } from '@/stores/viewTabStore';
@@ -19,6 +21,49 @@ import { ShellLip, fallbackTitleForRoute } from './ShellLip';
 import { ShellPlaces, type ShellNavigation } from './ShellPlaces';
 import { ShellContextRail } from './ShellContextRail';
 import { useShellTabSync } from './useShellTabSync';
+
+function dockedWidthForDrawer(active: DrawerKey): number {
+  if (!active || active === 'notifications' || active === 'activity-timeline') return 0;
+  switch (active) {
+    case 'live-mind':
+      return 432;
+    case 'continuity-trace':
+      return 396;
+    case 'thread-detail':
+      return 378;
+    case 'observer':
+      return 360;
+    case 'agent-dialogue':
+      return 380;
+    case 'memory-detail':
+      return 344;
+    default:
+      return 378;
+  }
+}
+
+const THREAD_SCOPED_DRAWERS = new Set<Exclude<DrawerKey, null>>([
+  'thread-detail',
+  'observer',
+  'continuity-trace',
+  'agent-dialogue',
+  'live-mind',
+]);
+
+function isThreadDrawerRoute(pathname: string): boolean {
+  return pathname.startsWith('/chat') || pathname.startsWith('/groups') || pathname.startsWith('/group');
+}
+
+function isMemoryDrawerRoute(pathname: string): boolean {
+  return (
+    pathname.startsWith('/memory')
+    || pathname.startsWith('/mind')
+    || pathname.startsWith('/journal')
+    || pathname.startsWith('/notebook')
+    || pathname.startsWith('/chat')
+    || pathname.startsWith('/agents')
+  );
+}
 
 export interface DesktopShellFrameProps {
   children: React.ReactNode;
@@ -58,9 +103,17 @@ export function DesktopShellFrame({
   const navigate = useNavigate();
   const location = useLocation();
   const shellRef = useRef<HTMLDivElement | null>(null);
+  const rightSlotRef = useRef<HTMLDivElement | null>(null);
+  const userId = useAuthStore((s) => s.user?.id ?? null);
   const railOpen = useSidebarStore((s) => s.visible);
   const setRailVisible = useSidebarStore((s) => s.setVisible);
   const toggleRail = useSidebarStore((s) => s.toggle);
+  const activeDrawer = useDrawerStore((s) => s.active);
+  const rooms = useGroupRoomStore((s) => s.rooms);
+  const membersByRoom = useGroupRoomStore((s) => s.membersByRoom);
+  const messagesByRoom = useGroupRoomStore((s) => s.messagesByRoom);
+  const totalUnmutedUnreadCount = useGroupRoomStore((s) => s.totalUnmutedUnreadCount);
+  const subscribeAllRooms = useGroupRoomStore((s) => s.subscribeAllRooms);
   const splitEnabled = useShellStore((s) => s.split.enabled);
   const splitFocusedPane = useShellStore((s) => s.split.focusedPane);
   const splitSecondaryTitle = useShellStore((s) => s.split.secondaryTitle);
@@ -74,11 +127,101 @@ export function DesktopShellFrame({
   const profileTab = useViewTabStore((s) => s.profileTab);
   const activeMindName = useLiveMindStore((s) => s.activeContext?.agentName ?? null);
   const prevSplitRef = useRef(splitEnabled);
+  const prevPathnameRef = useRef(location.pathname);
   const [keyboardOpen, setKeyboardOpen] = useState(false);
+  const [isWideDesktop, setIsWideDesktop] = useState<boolean>(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return true;
+    return window.matchMedia('(min-width: 1080px)').matches;
+  });
 
   useShellTabSync();
 
-  // Keep browser document.title aligned with the active route / lip title.
+  // Keep inactive group rooms' unread badges and title prefix live across all routes.
+  useEffect(() => {
+    if (frameless || !userId) return undefined;
+    return subscribeAllRooms(userId);
+  }, [frameless, subscribeAllRooms, userId]);
+
+  const totalUnread = useMemo(
+    () => (userId ? totalUnmutedUnreadCount(userId) : 0),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [membersByRoom, messagesByRoom, rooms, totalUnmutedUnreadCount, userId],
+  );
+
+  // Track wide desktop breakpoint (>= 1080px) matching DrawerRouter's docked-right placement.
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return undefined;
+    const mql = window.matchMedia('(min-width: 1080px)');
+    const sync = () => setIsWideDesktop(mql.matches);
+    sync();
+    mql.addEventListener('change', sync);
+    return () => mql.removeEventListener('change', sync);
+  }, []);
+
+  // Auto-collapse the 220px context rail on narrow tablet widths (768-1023px) so the stage stays roomy.
+  useEffect(() => {
+    if (frameless || isMobile || typeof window === 'undefined' || !window.matchMedia) return undefined;
+    const mql = window.matchMedia('(max-width: 1023px)');
+    if (mql.matches) setRailVisible(false);
+    const onChange = (event: MediaQueryListEvent) => {
+      if (event.matches) setRailVisible(false);
+    };
+    mql.addEventListener('change', onChange);
+    return () => mql.removeEventListener('change', onChange);
+  }, [frameless, isMobile, setRailVisible]);
+
+  // Keep ShellStore.rightCardWidth synchronized whenever an inspector docks on the right,
+  // aligning ShellLip title/actions, light-mode shadow, and FAB clearance.
+  useEffect(() => {
+    const desktopView = !frameless && !isMobile;
+    const expectedWidth = desktopView && isWideDesktop ? dockedWidthForDrawer(activeDrawer) : 0;
+
+    const readDockedSlotWidth = (): number => {
+      const slot = rightSlotRef.current;
+      if (!slot || !desktopView || !isWideDesktop) return 0;
+      const card = slot.querySelector<HTMLElement>('.drawer--docked-right');
+      if (!card) return expectedWidth;
+      if (card.dataset.state === 'closing') return 0;
+      const inlineW = parseFloat(card.style.width);
+      if (Number.isFinite(inlineW) && inlineW > 0) return Math.round(inlineW);
+      const rectW = Math.round(card.getBoundingClientRect().width);
+      return rectW > 0 ? rectW : expectedWidth;
+    };
+
+    const syncWidth = () => {
+      useShellStore.getState().setRightCardWidth(readDockedSlotWidth());
+    };
+
+    syncWidth();
+    const slot = rightSlotRef.current;
+    if (!slot || !desktopView || typeof MutationObserver === 'undefined') {
+      return () => {
+        useShellStore.getState().setRightCardWidth(0);
+      };
+    }
+    const mo = new MutationObserver(syncWidth);
+    mo.observe(slot, { childList: true, attributes: true, subtree: true, attributeFilter: ['data-state', 'style'] });
+    return () => {
+      mo.disconnect();
+      useShellStore.getState().setRightCardWidth(0);
+    };
+  }, [activeDrawer, frameless, isMobile, isWideDesktop]);
+
+  // Close route-scoped drawers when navigating away to an unrelated place.
+  useEffect(() => {
+    const prev = prevPathnameRef.current;
+    prevPathnameRef.current = location.pathname;
+    if (frameless || prev === location.pathname) return;
+    const currentDrawer = useDrawerStore.getState().active;
+    if (!currentDrawer) return;
+    if (THREAD_SCOPED_DRAWERS.has(currentDrawer) && !isThreadDrawerRoute(location.pathname)) {
+      useDrawerStore.getState().close();
+    } else if (currentDrawer === 'memory-detail' && !isMemoryDrawerRoute(location.pathname)) {
+      useDrawerStore.getState().close();
+    }
+  }, [frameless, location.pathname]);
+
+  // Keep browser document.title aligned with the active route / lip title + unmuted unread count.
   useEffect(() => {
     if (heading || frameless) return;
     const isSplitRoute =
@@ -99,8 +242,10 @@ export function DesktopShellFrame({
         ? splitSecondaryTitle
         : lipTitle
     )?.trim() || chatFallback;
-    document.title = raw && raw !== 'Polyphonic' ? `${raw} — Polyphonic` : 'Polyphonic';
-  }, [location.pathname, lipTitle, activeMindName, splitEnabled, splitFocusedPane, splitSecondaryTitle, memoryTab, mnemosMode, mindTab, profileTab, heading, frameless]);
+    const baseTitle = raw && raw !== 'Polyphonic' ? `${raw} — Polyphonic` : 'Polyphonic';
+    const badge = totalUnread > 99 ? '99+' : String(totalUnread);
+    document.title = totalUnread > 0 ? `(${badge}) ${baseTitle}` : baseTitle;
+  }, [location.pathname, lipTitle, activeMindName, splitEnabled, splitFocusedPane, splitSecondaryTitle, memoryTab, mnemosMode, mindTab, profileTab, heading, frameless, totalUnread]);
 
   // Auto-collapse the 220px context rail when entering desktop split view so
   // both conversation panes keep full reading measure (matching Mac beta.14).
@@ -183,7 +328,18 @@ export function DesktopShellFrame({
         || target?.tagName === 'SELECT'
         || target?.isContentEditable;
 
+      const hasOpenDialog = (): boolean =>
+        Boolean(useLiveMindStore.getState().expandedMind)
+        || Boolean(
+          document.querySelector(
+            '[role="dialog"]:not([aria-hidden="true"]):not(.palette), [role="alertdialog"]:not([aria-hidden="true"])',
+          ),
+        );
+      const hasBlockingOverlay = (): boolean =>
+        usePaletteStore.getState().open || hasOpenDialog();
+
       if (mod && !e.altKey && !e.shiftKey && lowerKey === 'k') {
+        if (hasOpenDialog()) return;
         e.preventDefault();
         e.stopImmediatePropagation();
         const ps = usePaletteStore.getState();
@@ -191,12 +347,14 @@ export function DesktopShellFrame({
         return;
       }
       if (mod && !e.altKey && !e.shiftKey && lowerKey === 'n') {
+        if (hasBlockingOverlay()) return;
         e.preventDefault();
         useThreadStore.getState().setCurrentThread(null);
         navigate('/chat');
         return;
       }
       if (mod && e.shiftKey && !e.altKey && (lowerKey === 'o' || e.code === 'KeyO')) {
+        if (hasBlockingOverlay()) return;
         e.preventDefault();
         const ds = useDrawerStore.getState();
         if (ds.active === 'observer') ds.close();
@@ -204,6 +362,7 @@ export function DesktopShellFrame({
         return;
       }
       if (mod && e.altKey && !e.shiftKey && (lowerKey === 'i' || e.code === 'KeyI')) {
+        if (hasBlockingOverlay()) return;
         e.preventDefault();
         const ds = useDrawerStore.getState();
         const tid = useThreadStore.getState().currentThreadId ?? undefined;
@@ -212,6 +371,7 @@ export function DesktopShellFrame({
         return;
       }
       if (e.key === 'F6' && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        if (hasBlockingOverlay()) return;
         const rail = document.querySelector<HTMLElement>('.poly-rail-inner');
         const main = document.getElementById('poly-main-stage');
         const drawer = document.querySelector<HTMLElement>('.drawer[data-open="true"]');
@@ -232,11 +392,13 @@ export function DesktopShellFrame({
         return;
       }
       if (mod && e.key === '\\') {
+        if (hasBlockingOverlay()) return;
         e.preventDefault();
         toggleRail();
         return;
       }
       if (mod && e.key === ',') {
+        if (hasBlockingOverlay()) return;
         e.preventDefault();
         navigate('/settings/appearance');
         return;
@@ -245,6 +407,7 @@ export function DesktopShellFrame({
         (e.metaKey && !e.altKey && !e.ctrlKey && e.key === '[')
         || (e.altKey && !e.metaKey && !e.ctrlKey && !e.shiftKey && e.key === 'ArrowLeft');
       if (!inEditable && isBack) {
+        if (hasBlockingOverlay()) return;
         if (historyIndex > 0) {
           e.preventDefault();
           stepHistory(-1);
@@ -256,6 +419,7 @@ export function DesktopShellFrame({
         (e.metaKey && !e.altKey && !e.ctrlKey && e.key === ']')
         || (e.altKey && !e.metaKey && !e.ctrlKey && !e.shiftKey && e.key === 'ArrowRight');
       if (!inEditable && isForward) {
+        if (hasBlockingOverlay()) return;
         if (historyIndex >= 0 && historyIndex < historyLen - 1) {
           e.preventDefault();
           stepHistory(1);
@@ -272,10 +436,16 @@ export function DesktopShellFrame({
         && location.pathname.startsWith('/settings')
       ) {
         const hasOverlay =
-          Boolean(target?.closest('[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]'))
+          usePaletteStore.getState().open
+          || Boolean(useLiveMindStore.getState().expandedMind)
+          || Boolean(
+            target?.closest(
+              '[role="dialog"]:not([aria-hidden="true"]), [role="alertdialog"]:not([aria-hidden="true"]), [role="menu"]:not([aria-hidden="true"]), [role="listbox"]:not([aria-hidden="true"])',
+            ),
+          )
           || Boolean(
             document.querySelector(
-              '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], [data-radix-popper-content-wrapper]',
+              '[role="dialog"]:not([aria-hidden="true"]), [role="alertdialog"]:not([aria-hidden="true"]), [role="menu"]:not([aria-hidden="true"]), [role="listbox"]:not([aria-hidden="true"]), [data-radix-popper-content-wrapper]',
             ),
           );
         if (!hasOverlay) {
@@ -323,7 +493,7 @@ export function DesktopShellFrame({
             </Stage>
           </div>
           {desktop ? (
-            <div id="poly-right-inspector-slot" className="poly-right-inspector-slot" />
+            <div ref={rightSlotRef} id="poly-right-inspector-slot" className="poly-right-inspector-slot" />
           ) : null}
         </div>
 

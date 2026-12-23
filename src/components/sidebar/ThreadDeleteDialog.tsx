@@ -1,4 +1,4 @@
-import { useNavigate, useParams } from 'react-router-dom';
+import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -16,18 +16,21 @@ interface Props {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   thread: Thread;
+  onDeleted?: (threadId: string) => void;
 }
 
-export default function ThreadDeleteDialog({ open, onOpenChange, thread }: Props) {
+export default function ThreadDeleteDialog({ open, onOpenChange, thread, onDeleted }: Props) {
   const deleteThread = useThreadStore((s) => s.deleteThread);
   const navigate = useNavigate();
+  const location = useLocation();
   const params = useParams();
   const { toast } = useToast();
 
   const onConfirm = async () => {
     try {
-      const isCurrent = params.threadId === thread.id;
+      const isCurrent = params.threadId === thread.id || location.pathname === `/chat/${thread.id}`;
       await deleteThread(thread.id);
+      onDeleted?.(thread.id);
       onOpenChange(false);
       if (isCurrent) navigate('/chat');
     } catch (e) {

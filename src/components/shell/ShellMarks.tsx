@@ -58,6 +58,9 @@ export function ShellMarksLayer({
     if (!layer || !parent) return;
 
     let pendingRaf = 0;
+    let trackRaf = 0;
+    let trackUntil = 0;
+
     const sync = () => {
       pendingRaf = 0;
       const group = groupRef.current;
@@ -77,23 +80,58 @@ export function ShellMarksLayer({
       pendingRaf = requestAnimationFrame(sync);
     };
 
+    const trackFold = () => {
+      trackRaf = 0;
+      sync();
+      const hasAnimatingFold = Boolean(
+        parent.querySelector('[data-fold="opening"], [data-fold="closing"]'),
+      );
+      if (hasAnimatingFold || performance.now() < trackUntil) {
+        trackRaf = requestAnimationFrame(trackFold);
+      }
+    };
+
+    const kickFoldTrack = () => {
+      trackUntil = Math.max(trackUntil, performance.now() + 280);
+      if (!trackRaf) trackRaf = requestAnimationFrame(trackFold);
+    };
+
+    const onTransitionOrAnimEnd = () => {
+      scheduleSync();
+    };
+
     sync();
     scheduleSync();
+    if (parent.querySelector('[data-fold="opening"], [data-fold="closing"]')) {
+      kickFoldTrack();
+    }
+
     const ro = new ResizeObserver(scheduleSync);
     ro.observe(parent);
 
-    const mo = new MutationObserver(scheduleSync);
+    const mo = new MutationObserver(() => {
+      scheduleSync();
+      if (parent.querySelector('[data-fold="opening"], [data-fold="closing"]')) {
+        kickFoldTrack();
+      }
+    });
     mo.observe(parent, {
       subtree: true,
       childList: true,
       attributes: true,
-      attributeFilter: ['data-current', 'data-active'],
+      attributeFilter: ['data-current', 'data-active', 'data-fold'],
     });
+
+    parent.addEventListener('transitionend', onTransitionOrAnimEnd, true);
+    parent.addEventListener('animationend', onTransitionOrAnimEnd, true);
 
     return () => {
       if (pendingRaf) cancelAnimationFrame(pendingRaf);
+      if (trackRaf) cancelAnimationFrame(trackRaf);
       ro.disconnect();
       mo.disconnect();
+      parent.removeEventListener('transitionend', onTransitionOrAnimEnd, true);
+      parent.removeEventListener('animationend', onTransitionOrAnimEnd, true);
     };
   }, [selector, watchKey, material]);
 

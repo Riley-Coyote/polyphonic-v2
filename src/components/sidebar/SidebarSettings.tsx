@@ -10,12 +10,15 @@ interface Entry {
   key: string;
   label: string;
   path: string;
+  match?: string[];
   /** When true, only render in studio mode. */
   studioOnly?: boolean;
 }
 
 const AGENTS_GROUP: Entry[] = [
-  { key: 'agents', label: 'Agents', path: '/settings/agents' },
+  { key: 'agents', label: 'Agents', path: '/settings/agents', match: ['/settings/agents', '/agents'] },
+  { key: 'mail', label: 'Agent Mail', path: '/settings/mail' },
+  { key: 'imessage', label: 'iMessage', path: '/imessage' },
 ];
 
 const SYSTEM_GROUP: Entry[] = [
@@ -23,9 +26,10 @@ const SYSTEM_GROUP: Entry[] = [
   { key: 'models', label: 'Models', path: '/settings/models' },
   { key: 'connected-apps', label: 'Connected apps', path: '/settings/connected-apps' },
   { key: 'appearance', label: 'Appearance', path: '/settings/appearance' },
+  { key: 'public-profile', label: 'Public profile', path: '/settings/public-profile' },
   { key: 'skills', label: 'Self-model', path: '/settings/skills', studioOnly: true },
   { key: 'routines', label: 'Routines', path: '/settings/routines', studioOnly: true },
-  { key: 'voice', label: 'Voice & security', path: '/settings/voice', studioOnly: true },
+  { key: 'voice', label: 'Voice', path: '/settings/voice', studioOnly: true },
   { key: 'local-runtime', label: 'Local runtime', path: '/settings/local-runtime', studioOnly: true },
   { key: 'portability', label: 'Import & export', path: '/settings/portability' },
   { key: 'account', label: 'Account & preferences', path: '/settings/account' },
@@ -60,8 +64,10 @@ export default function SidebarSettings() {
   const interfaceMode = useInterfaceModeStore((s) => s.mode);
   const studioMode = shouldShowStudioNavigation(interfaceMode);
 
-  const isActive = (entryPath: string) =>
-    path === entryPath || path.startsWith(entryPath + '/');
+  const isActive = (entry: Entry) => {
+    const candidates = entry.match ?? [entry.path];
+    return candidates.some((entryPath) => path === entryPath || path.startsWith(entryPath + '/'));
+  };
 
   useEffect(() => {
     prefetchCoreSettingsRoutes();
@@ -85,7 +91,7 @@ export default function SidebarSettings() {
           <SidebarRow
             key={e.key}
             label={e.label}
-            active={isActive(e.path)}
+            active={isActive(e)}
             onClick={() => navigate(e.path)}
             onFocus={prime(e.path)}
             onPointerDown={prime(e.path)}
@@ -98,7 +104,7 @@ export default function SidebarSettings() {
           <SidebarRow
             key={e.key}
             label={e.label}
-            active={isActive(e.path)}
+            active={isActive(e)}
             onClick={() => navigate(e.path)}
             onFocus={prime(e.path)}
             onPointerDown={prime(e.path)}
@@ -113,7 +119,7 @@ export default function SidebarSettings() {
               <SidebarRow
                 key={e.key}
                 label={e.label}
-                active={isActive(e.path)}
+                active={isActive(e)}
                 onClick={() => navigate(e.path)}
                 onFocus={prime(e.path)}
                 onPointerDown={prime(e.path)}

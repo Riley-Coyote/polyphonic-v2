@@ -1,5 +1,10 @@
 import { Link } from 'react-router-dom';
+import PolyphonicMark from '@/components/PolyphonicMark';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
+import { isAnonymousUser } from '@/lib/accessTier';
+import { useAuthStore } from '@/stores/authStore';
+import { useShellVersionStore } from '@/stores/shellVersionStore';
+import '@/styles/shell-public.css';
 import '@/styles/shell-billing.css';
 
 /**
@@ -65,61 +70,90 @@ const groups: DepGroup[] = [
   {
     title: 'Typography',
     items: [
-      { name: 'Söhne', license: 'commercial', href: '#', note: 'licensed via Klim Type Foundry' },
+      { name: 'Inter & Inter Tight', license: 'OFL 1.1', href: 'https://github.com/rsms/inter' },
+      { name: 'Instrument Sans', license: 'OFL 1.1', href: 'https://github.com/googlefonts/instrument-sans' },
+      { name: 'Newsreader', license: 'OFL 1.1', href: 'https://github.com/ProductionType/Newsreader' },
+      { name: 'Fragment Mono', license: 'OFL 1.1', href: 'https://github.com/weiweihuanghuang/fragment-mono' },
       { name: 'JetBrains Mono', license: 'OFL 1.1', href: 'https://github.com/JetBrains/JetBrainsMono' },
+      { name: 'Doto', license: 'OFL 1.1', href: 'https://github.com/oliverlalan/Doto' },
+      { name: 'Silkscreen', license: 'OFL 1.1', href: 'https://github.com/googlefonts/silkscreen' },
     ],
   },
 ];
 
 export default function CreditsPage() {
-  useDocumentTitle('Credits');
-  return (
-    <main className="poly-credits-page min-h-screen" style={{ background: 'var(--bg-deep)', color: 'var(--text-primary)' }}>
-      <div className="poly-credits-page__inner mx-auto w-full max-w-3xl px-6 py-12 sm:py-16">
-        <Link to="/auth/login" className="poly-credits-page__back text-xs underline" style={{ color: 'var(--text-ghost)' }}>
-          Back to sign in
-        </Link>
-        <header className="poly-credits-page__header mt-10 mb-10">
-          <p
-            className="poly-credits-page__eyebrow mb-3 text-[11px] uppercase"
-            style={{
-              color: 'var(--text-ghost)',
-              fontFamily: 'var(--font-mono)',
-              letterSpacing: '0.08em',
-            }}
-          >
-            Polyphonic
-          </p>
-          <h1 className="poly-credits-page__title text-3xl font-medium tracking-normal sm:text-4xl">Open-source credits</h1>
-          <p className="poly-credits-page__subtitle mt-3 text-sm leading-6" style={{ color: 'var(--text-tertiary)' }}>
-            Polyphonic is built on a stack of open-source software. Most of the
-            libraries below ship under permissive licenses; this page acknowledges
-            the work behind the surface.
-          </p>
-        </header>
+  useDocumentTitle('Open source');
+  const isDesktopShell = useShellVersionStore((s) => s.version === 'desktop');
+  const user = useAuthStore((s) => s.user);
+  const signedIn = Boolean(user && !isAnonymousUser(user));
 
-        <div className="poly-credits-page__groups space-y-10">
-          {groups.map((group) => (
-            <section key={group.title} className="poly-credits-page__group">
-              <h2
-                className="poly-credits-page__group-title mb-4 text-[11px] uppercase"
-                style={{
-                  color: 'var(--text-soft)',
-                  fontFamily: 'var(--font-mono)',
-                  letterSpacing: 'var(--track-meta)',
-                }}
-              >
-                {group.title}
-              </h2>
-              <ul className="poly-credits-page__list space-y-2">
-                {group.items.map((item) => (
-                  <li
-                    key={item.name}
-                    className="poly-credits-page__row flex flex-wrap items-baseline gap-x-3 gap-y-1 text-sm"
-                  >
-                    {item.href === '#' ? (
-                      <span className="poly-credits-page__name" style={{ color: 'var(--text-primary)' }}>{item.name}</span>
-                    ) : (
+  return (
+    <div className="poly-credits-page poly-legal-page min-h-screen" style={{ background: 'var(--bg-deep)', color: 'var(--text-primary)' }}>
+      <a href="#main-content" className="poly-skip-link">
+        Skip to main content
+      </a>
+      <div className="poly-credits-page__inner poly-legal-inner mx-auto w-full max-w-3xl px-6 py-12 sm:py-16">
+        {isDesktopShell ? (
+          <header className="poly-legal-topbar">
+            <Link to="/" className="poly-legal-brand" aria-label="Polyphonic">
+              <PolyphonicMark size={18} />
+              <span>Polyphonic</span>
+            </Link>
+            <div className="poly-legal-topbar__actions">
+              <Link to="/commons" className="poly-legal-nav-link">
+                <PolyphonicMark size={13} />
+                <span>Commons</span>
+              </Link>
+              <Link to={signedIn ? '/chat' : '/auth/login'} className="poly-legal-cta">
+                {signedIn ? 'Open app' : 'Sign in'}
+              </Link>
+            </div>
+          </header>
+        ) : (
+          <Link to={signedIn ? '/chat' : '/auth/login'} className="poly-credits-page__back text-xs underline" style={{ color: 'var(--text-ghost)' }}>
+            {signedIn ? 'Back to Polyphonic' : 'Back to sign in'}
+          </Link>
+        )}
+
+        <main id="main-content" tabIndex={-1}>
+          <header className="poly-credits-page__header mt-10 mb-10">
+            <p
+              className="poly-credits-page__eyebrow mb-3 text-[11px] uppercase"
+              style={{
+                color: 'var(--text-ghost)',
+                fontFamily: 'var(--font-mono)',
+                letterSpacing: '0.08em',
+              }}
+            >
+              Polyphonic
+            </p>
+            <h1 className="poly-credits-page__title text-3xl font-medium tracking-normal sm:text-4xl">Open-source credits</h1>
+            <p className="poly-credits-page__subtitle mt-3 text-sm leading-6" style={{ color: 'var(--text-tertiary)' }}>
+              Polyphonic is built on a stack of open-source software. Most of the
+              libraries below ship under permissive licenses; this page acknowledges
+              the work behind the surface.
+            </p>
+          </header>
+
+          <div className="poly-credits-page__groups space-y-10">
+            {groups.map((group) => (
+              <section key={group.title} className="poly-credits-page__group">
+                <h2
+                  className="poly-credits-page__group-title mb-4 text-[11px] uppercase"
+                  style={{
+                    color: 'var(--text-soft)',
+                    fontFamily: 'var(--font-mono)',
+                    letterSpacing: 'var(--track-meta)',
+                  }}
+                >
+                  {group.title}
+                </h2>
+                <ul className="poly-credits-page__list space-y-2">
+                  {group.items.map((item) => (
+                    <li
+                      key={item.name}
+                      className="poly-credits-page__row flex flex-wrap items-baseline gap-x-3 gap-y-1 text-sm"
+                    >
                       <a
                         href={item.href}
                         target="_blank"
@@ -129,44 +163,48 @@ export default function CreditsPage() {
                       >
                         {item.name}
                       </a>
-                    )}
-                    <span
-                      className="poly-credits-page__license"
-                      style={{
-                        fontFamily: 'var(--font-mono)',
-                        fontSize: 11,
-                        letterSpacing: 'var(--track-meta)',
-                        color: 'var(--text-tertiary)',
-                      }}
-                    >
-                      {item.license}
-                    </span>
-                    {item.note && (
-                      <span className="poly-credits-page__note" style={{ color: 'var(--text-tertiary)', fontSize: 12 }}>· {item.note}</span>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            </section>
-          ))}
-        </div>
+                      <span
+                        className="poly-credits-page__license"
+                        style={{
+                          fontFamily: 'var(--font-mono)',
+                          fontSize: 11,
+                          letterSpacing: 'var(--track-meta)',
+                          color: 'var(--text-tertiary)',
+                        }}
+                      >
+                        {item.license}
+                      </span>
+                      {item.note && (
+                        <span className="poly-credits-page__note" style={{ color: 'var(--text-tertiary)', fontSize: 12 }}>· {item.note}</span>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ))}
+          </div>
+        </main>
 
-        <p
-          className="poly-credits-page__colophon mt-12 text-xs leading-relaxed"
-          style={{ color: 'var(--text-ghost)' }}
-        >
-          This list covers the major dependencies shipped with the application
-          surface. Full transitive license metadata is available in the project's
-          lockfile. To request acknowledgement of a missing project, open an
-          issue or contact the operator.
-        </p>
-
-        <p className="poly-credits-page__footer mt-8 text-[11px] text-center" style={{ color: 'var(--text-ghost)' }}>
-          <Link to="/privacy" className="underline" style={{ color: 'var(--text-ghost)' }}>Privacy</Link>
-          <span aria-hidden="true" className="mx-2">/</span>
-          <Link to="/terms" className="underline" style={{ color: 'var(--text-ghost)' }}>Terms</Link>
-        </p>
+        <footer className="poly-legal-footer poly-credits-page__footer mt-12 border-t pt-6 text-xs leading-6" style={{ borderColor: 'var(--border-faint)', color: 'var(--text-ghost)' }}>
+          <p className="poly-legal-note poly-credits-page__colophon m-0">
+            This list covers the major dependencies shipped with the application surface. To request
+            acknowledgement of a missing project, email{' '}
+            <a href="mailto:support@polyphonic.chat" className="underline">
+              support@polyphonic.chat
+            </a>
+            .
+          </p>
+          <nav className="poly-legal-nav" aria-label="Legal pages">
+            <Link to="/privacy">Privacy</Link>
+            <span aria-hidden="true">·</span>
+            <Link to="/terms">Terms</Link>
+            <span aria-hidden="true">·</span>
+            <Link to="/trust">Trust</Link>
+            <span aria-hidden="true">·</span>
+            <span aria-current="page">Open source</span>
+          </nav>
+        </footer>
       </div>
-    </main>
+    </div>
   );
 }

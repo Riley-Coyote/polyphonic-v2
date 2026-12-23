@@ -98,6 +98,7 @@ export function useFloatingWindow({ visible, exiting, finishExit }: WindowContro
   const present = visible || exiting;
   useLayoutEffect(() => {
     const panel = ref.current;
+    if (!panel) return;
     panel.inert = exiting;
     if (!exiting) return;
     // A sheet let go below its last stop arrives here already off the screen; the stylesheet takes

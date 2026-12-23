@@ -27,9 +27,13 @@ import {
   type ThoughtInitiation,
   type ActivityEntry,
 } from '@/stores/notificationStore';
+import { useAuthStore } from '@/stores/authStore';
 import { useDrawerStore } from '@/stores/drawerStore';
 import { useAgentScopeStore } from '@/stores/agentScopeStore';
+import { usePermissionModalStore } from '@/stores/permissionModalStore';
 import { useShellVersionStore } from '@/stores/shellVersionStore';
+import { useThreadStore } from '@/stores/threadStore';
+import { supabase } from '@/integrations/supabase/client';
 
 export interface NotificationsDrawerProps {
   previewAgentName?: string;
@@ -231,18 +235,41 @@ function NotifGlyph({ agent, label, permission }: { agent: string; label: string
   );
 }
 
+type PermissionResolution = {
+  decision: 'approved' | 'denied';
+  remember: boolean;
+};
+
+function readPersistedPermissionResolution(item: NormalItem): PermissionResolution | null {
+  if (item.kind !== 'activity') return null;
+  const content = (item.raw as ActivityEntry).content;
+  if (!content) return null;
+  const status = content.permission_status;
+  if (status === 'approved' || status === 'denied') {
+    return {
+      decision: status,
+      remember: Boolean(content.permission_remember),
+    };
+  }
+  return null;
+}
+
 function DesktopNotifCard({
   item,
   isRead,
   rationale,
+  permissionResolution,
   onOpenThread,
   onDismiss,
+  onResolvePermission,
 }: {
   item: NormalItem;
   isRead: boolean;
   rationale: string | null;
+  permissionResolution: PermissionResolution | null;
   onOpenThread: (item: NormalItem) => void;
   onDismiss: (item: NormalItem) => void;
+  onResolvePermission: (item: NormalItem, decision: 'approved' | 'denied', remember: boolean) => void;
 }) {
   const [rationaleOpen, setRationaleOpen] = useState(false);
   const isPermission = item.category === 'permissions';
@@ -332,9 +359,25 @@ function DesktopNotifCard({
         )}
         {isPermission && (
           <div className="notif-actions" onClick={(e) => e.stopPropagation()}>
-            <Pill variant="primary" size="xs">Approve</Pill>
-            <Pill variant="secondary" size="xs">Always for thread</Pill>
-            <Pill variant="ghost" size="xs" onClick={() => onDismiss(item)}>Deny</Pill>
+            {permissionResolution ? (
+              <span className="notif-meta-row" role="status">
+                {permissionResolution.decision === 'approved'
+                  ? (permissionResolution.remember ? 'Always allowed for thread' : 'Approved')
+                  : 'Denied'}
+              </span>
+            ) : (
+              <>
+                <Pill variant="primary" size="xs" onClick={() => onResolvePermission(item, 'approved', false)}>
+                  Approve
+                </Pill>
+                <Pill variant="secondary" size="xs" onClick={() => onResolvePermission(item, 'approved', true)}>
+                  Always for thread
+                </Pill>
+                <Pill variant="ghost" size="xs" onClick={() => onResolvePermission(item, 'denied', false)}>
+                  Deny
+                </Pill>
+              </>
+            )}
           </div>
         )}
       </div>
@@ -352,6 +395,7 @@ export default function NotificationsDrawer({
   onOpenThreadOverride,
 }: NotificationsDrawerProps = {}) {
   const navigate = useNavigate();
+  const user = useAuthStore((s) => s.user);
   const isPreview = previewInitiations !== undefined || previewActivity !== undefined;
   const isDesktopShell = useShellVersionStore((s) => s.version) === 'desktop' || isPreview;
   const storeClose = useDrawerStore((s) => s.close);
@@ -370,6 +414,7 @@ export default function NotificationsDrawer({
   const [previewFilter, setPreviewFilter] = useState<NotificationFilter>('all');
   const [previewReadIds, setPreviewReadIds] = useState<Set<string>>(() => new Set());
   const [previewDismissedIds, setPreviewDismissedIds] = useState<Set<string>>(() => new Set());
+  const [resolvedPermissions, setResolvedPermissions] = useState<Record<string, PermissionResolution>>({});
 
   const filter = isPreview ? previewFilter : storeFilter;
   const setFilter = isPreview ? setPreviewFilter : storeSetFilter;
@@ -507,8 +552,105 @@ export default function NotificationsDrawer({
         navigate(`/groups/${roomId}`);
         return;
       }
+      const threadId = content && typeof content.thread_id === 'string' ? content.thread_id : null;
+      if (threadId) {
+        navigate(`/chat/${threadId}`);
+        return;
+      }
     }
     navigate('/chat');
+  };
+
+  const commitPermissionResolution = async (
+    item: NormalItem,
+    decision: 'approved' | 'denied',
+    remember: boolean,
+  ) => {
+    setResolvedPermissions((prev) => ({ ...prev, [item.id]: { decision, remember } }));
+    markRead(item.id);
+    if (isPreview) return;
+
+    if (item.kind === 'initiation') {
+      void updateInitiationStatus(item.id, decision === 'approved' ? 'delivered' : 'dismissed');
+      return;
+    }
+
+    const activity = item.raw as ActivityEntry;
+    const content = (activity.content ?? {}) as Record<string, unknown>;
+    const resolvedAt = new Date().toISOString();
+    const messageId = typeof content.message_id === 'string' ? content.message_id : null;
+
+    if (messageId && user?.id) {
+      const threadStore = useThreadStore.getState();
+      const loadedMsg = threadStore.messages.find((m) => m.id === messageId);
+      const currentMeta = ((loadedMsg?.metadata as Record<string, unknown> | null) ?? {});
+      const nextMeta = {
+        ...currentMeta,
+        permission_status: decision,
+        permission_remember: remember,
+        permission_resolved_at: resolvedAt,
+        permission_error: null,
+      };
+      if (loadedMsg) {
+        threadStore.patchMessage(messageId, { metadata: nextMeta });
+      }
+      try {
+        await supabase
+          .from('messages')
+          .update({ metadata: nextMeta })
+          .eq('id', messageId)
+          .eq('user_id', user.id);
+      } catch (err) {
+        console.warn('[notifications] failed to persist permission message decision', err);
+      }
+    }
+
+    if (user?.id) {
+      const nextContent = {
+        ...content,
+        permission_status: decision,
+        permission_remember: remember,
+        permission_resolved_at: resolvedAt,
+      };
+      try {
+        await supabase
+          .from('entity_activity_log')
+          .update({ content: nextContent })
+          .eq('id', activity.id)
+          .eq('user_id', user.id);
+      } catch (err) {
+        console.warn('[notifications] failed to persist permission activity decision', err);
+      }
+    }
+  };
+
+  const handleResolvePermission = (
+    item: NormalItem,
+    decision: 'approved' | 'denied',
+    remember: boolean,
+  ) => {
+    const content = item.kind === 'activity'
+      ? ((item.raw as ActivityEntry).content ?? null)
+      : null;
+    const isDestructive = Boolean(content?.destructive);
+    if (!isPreview && decision === 'approved' && isDestructive) {
+      const rawAffected = Array.isArray(content?.affected) ? content.affected : [];
+      const affected = rawAffected
+        .filter((entry): entry is { label: string; destructive?: boolean } =>
+          Boolean(entry && typeof entry === 'object' && typeof (entry as { label?: unknown }).label === 'string'),
+        );
+      usePermissionModalStore.getState().requestDestructive({
+        title: item.target || 'Approve permission request',
+        subtitle: item.snippet || `${item.actor} requested approval for a sensitive action.`,
+        affected,
+        confirmLabel: remember ? 'Always approve' : 'Approve',
+        onConfirm: () => {
+          void commitPermissionResolution(item, 'approved', remember);
+        },
+      });
+      return;
+    }
+    void commitPermissionResolution(item, decision, remember);
   };
 
   const handleDismiss = (item: NormalItem) => {
@@ -555,7 +697,8 @@ export default function NotificationsDrawer({
 
   const renderCard = (item: NormalItem) => {
     const isPermission = item.category === 'permissions';
-    const isRead = readIds.has(item.id) || item.status === 'delivered';
+    const permissionResolution = resolvedPermissions[item.id] ?? readPersistedPermissionResolution(item);
+    const isRead = readIds.has(item.id) || item.status === 'delivered' || Boolean(permissionResolution);
     const rationale = extractRationale(item);
 
     if (isDesktopShell) {
@@ -565,8 +708,10 @@ export default function NotificationsDrawer({
           item={item}
           isRead={isRead}
           rationale={rationale}
+          permissionResolution={permissionResolution}
           onOpenThread={handleOpenThread}
           onDismiss={handleDismiss}
+          onResolvePermission={handleResolvePermission}
         />
       );
     }
@@ -575,7 +720,15 @@ export default function NotificationsDrawer({
       <article
         key={item.id}
         className={`notif-card${isRead ? ' notif-card--read' : ''}`}
+        tabIndex={0}
         onClick={() => markRead(item.id)}
+        onKeyDown={(e) => {
+          if (e.target !== e.currentTarget) return;
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            markRead(item.id);
+          }
+        }}
       >
         <NotifGlyph agent={item.agentId} label={item.actor} permission={isPermission} />
         <div className="notif-main">
@@ -591,13 +744,29 @@ export default function NotificationsDrawer({
           )}
           {rationale && <RationaleToggle rationale={rationale} desktop={false} />}
           {isPermission ? (
-            <div className="notif-actions">
-              <Pill variant="primary" size="xs">Approve</Pill>
-              <Pill variant="secondary" size="xs">Always for thread</Pill>
-              <Pill variant="ghost" size="xs" onClick={() => handleDismiss(item)}>Deny</Pill>
+            <div className="notif-actions" onClick={(e) => e.stopPropagation()}>
+              {permissionResolution ? (
+                <span className="notif-meta-row" role="status">
+                  {permissionResolution.decision === 'approved'
+                    ? (permissionResolution.remember ? 'Always allowed for thread' : 'Approved')
+                    : 'Denied'}
+                </span>
+              ) : (
+                <>
+                  <Pill variant="primary" size="xs" onClick={() => handleResolvePermission(item, 'approved', false)}>
+                    Approve
+                  </Pill>
+                  <Pill variant="secondary" size="xs" onClick={() => handleResolvePermission(item, 'approved', true)}>
+                    Always for thread
+                  </Pill>
+                  <Pill variant="ghost" size="xs" onClick={() => handleResolvePermission(item, 'denied', false)}>
+                    Deny
+                  </Pill>
+                </>
+              )}
             </div>
           ) : item.kind === 'initiation' && item.status !== 'delivered' ? (
-            <div className="notif-actions">
+            <div className="notif-actions" onClick={(e) => e.stopPropagation()}>
               <Pill variant="primary" size="xs" onClick={() => handleOpenThread(item)}>Open thread</Pill>
               <Pill variant="ghost" size="xs" onClick={() => handleDismiss(item)}>Dismiss</Pill>
             </div>

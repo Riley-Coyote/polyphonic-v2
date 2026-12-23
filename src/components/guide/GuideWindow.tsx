@@ -132,11 +132,14 @@ export function WindowLog({
   }, [last, visible, onUnread]);
   useLayoutEffect(() => {
     if (!visible) return;
+    const logEl = log.current;
+    const contentEl = content.current;
+    if (!logEl || !contentEl) return;
     const observer = new ResizeObserver(() => {
       if (pin.current) follow();
     });
-    observer.observe(log.current);
-    observer.observe(content.current);
+    observer.observe(logEl);
+    observer.observe(contentEl);
     return () => observer.disconnect();
   }, [visible]);
   return (

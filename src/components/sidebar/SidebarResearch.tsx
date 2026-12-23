@@ -1,6 +1,7 @@
 import { useNavigate } from 'react-router-dom';
 import { Beaker, Database, Gauge, SearchCheck } from 'lucide-react';
 import { getWellCatalogStats } from '@/lib/theWellCatalog';
+import { useShellStore } from '@/stores/shellStore';
 
 const STARTER_QUERIES = [
   'smallest first probe',
@@ -11,7 +12,13 @@ const STARTER_QUERIES = [
 
 export default function SidebarResearch() {
   const navigate = useNavigate();
+  const seedResearchQuery = useShellStore((s) => s.seedResearchQuery);
   const stats = getWellCatalogStats();
+
+  const runStarterQuery = (query: string) => {
+    seedResearchQuery(query);
+    navigate(`/research?q=${encodeURIComponent(query)}`);
+  };
 
   return (
     <div className="r2-sidebar">
@@ -49,11 +56,11 @@ export default function SidebarResearch() {
       </div>
       <div className="sidebar-list" style={{ flex: '0 0 auto' }}>
         {STARTER_QUERIES.map((query) => (
-          <button key={query} type="button" className="sidebar-item" onClick={() => navigate('/research')}>
+          <button key={query} type="button" className="sidebar-item" onClick={() => runStarterQuery(query)}>
             <span className="sidebar-item-name">
               <span className="sidebar-item-glyph">·</span>{query}
             </span>
-            <span className="sidebar-item-meta"><SearchCheck size={12} /></span>
+            <span className="sidebar-item-meta"><SearchCheck size={12} aria-hidden="true" /></span>
           </button>
         ))}
       </div>

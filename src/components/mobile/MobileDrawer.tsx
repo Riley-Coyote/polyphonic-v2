@@ -1,4 +1,4 @@
-import React, { useCallback, useRef } from 'react';
+import React, { useCallback, useEffect, useRef } from 'react';
 import { useDialogFocus } from '@/hooks/useDialogFocus';
 import { useMobileShellStore } from '@/stores/mobileShellStore';
 
@@ -25,6 +25,13 @@ export default function MobileDrawer({ threads, onSelect }: Props) {
     onEscape: handleEscape,
   });
 
+  useEffect(() => {
+    const el = drawerRef.current;
+    if (!el) return;
+    if (!open) el.setAttribute('inert', '');
+    else el.removeAttribute('inert');
+  }, [open]);
+
   return (
     <>
       <div
@@ -37,11 +44,12 @@ export default function MobileDrawer({ threads, onSelect }: Props) {
         ref={drawerRef}
         className="m-drawer"
         data-open={open ? 'true' : undefined}
-        role="dialog"
+        role={open ? 'dialog' : undefined}
         aria-modal={open ? 'true' : undefined}
         aria-hidden={!open}
         aria-label="Threads"
         tabIndex={-1}
+        style={!open ? { visibility: 'hidden', pointerEvents: 'none' } : undefined}
       >
         <div className="m-drawer-header">Threads</div>
         <div className="m-drawer-body">

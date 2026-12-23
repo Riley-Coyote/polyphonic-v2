@@ -5,6 +5,8 @@ import { useViewTabStore, MemoryTab } from '@/stores/viewTabStore';
 import { useMemoryCandidatesStore } from '@/stores/memoryCandidatesStore';
 import { useAgentScopeStore } from '@/stores/agentScopeStore';
 import { useInterfaceModeStore } from '@/stores/interfaceModeStore';
+import { usePaletteStore } from '@/stores/paletteStore';
+import { formatShortcut } from '@/stores/shellStore';
 import { shouldShowStudioNavigation } from '@/lib/interfaceMode';
 import AgentScopeSelect from './AgentScopeSelect';
 
@@ -76,11 +78,17 @@ export default function SidebarMemory() {
       </div>
       <AgentScopeSelect />
 
-      <div className="sidebar-search">
-        <span className="sidebar-search-glyph">⌕</span>
+      <button
+        type="button"
+        className="sidebar-search"
+        style={{ width: 'calc(100% - 24px)', textAlign: 'left', cursor: 'pointer' }}
+        onClick={() => usePaletteStore.getState().setOpen(true)}
+        aria-label="Search the memory substrate"
+      >
+        <span className="sidebar-search-glyph" aria-hidden="true">⌕</span>
         <span className="sidebar-search-text">Search the substrate…</span>
-        <span className="sidebar-search-kbd">⌘K</span>
-      </div>
+        <span className="sidebar-search-kbd" aria-hidden="true">{formatShortcut('⌘K', 'Ctrl+K')}</span>
+      </button>
 
       <div className="sidebar-section-eye">
         Sections <span className="count">{items.length}</span>

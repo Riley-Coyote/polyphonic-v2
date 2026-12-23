@@ -42,8 +42,8 @@ export function fallbackTitleForRoute(
     return { title: 'Commons' };
   }
   if (pathname.startsWith('/research')) return { title: 'The Deep Well' };
-  if (pathname.startsWith('/workspace')) return { parent: 'Research', title: 'Workspace files' };
-  if (pathname.startsWith('/checkpoints')) return { parent: 'Research', title: 'Checkpoints' };
+  if (pathname.startsWith('/workspace')) return { title: 'Workspace files' };
+  if (pathname.startsWith('/checkpoints')) return { title: 'Checkpoints' };
   if (pathname === '/profile') return { parent: 'You', title: tabs.profileTab };
   if (pathname === '/settings/public-profile') return { parent: 'Settings', title: 'Public profile' };
   if (pathname.startsWith('/profile/identity')) return { parent: 'Agents', title: 'Identity' };
@@ -134,14 +134,20 @@ export function ShellLip({ override }: { override?: LipOverride }) {
     isSplitRoute && split.focusedPane === 'secondary';
 
   // Measure left (history + collapsed toggle) and right (actions) slots so centered title clears both cleanly.
+  // In split mode `.luca-lip-actions` renders on the far right outside `.luca-lip-pane-span`, so the primary
+  // (left) half-pane only needs to clear history controls while the secondary (right) half-pane only clears actions.
   useEffect(() => {
     const measure = () => {
       const leftWidth = showingSecondaryTitle
         ? 0
         : (historyRef.current?.getBoundingClientRect().width ?? 0) + (railOpen ? 0 : 32);
-      const rightWidth = actionsRef.current?.getBoundingClientRect().width ?? 0;
+      const rightWidth = isSplitRoute && !showingSecondaryTitle
+        ? 0
+        : (actionsRef.current?.getBoundingClientRect().width ?? 0);
       const slotWidth = Math.max(leftWidth, rightWidth);
-      const nextRoom = Math.max(100, Math.ceil(slotWidth + 20));
+      const minRoom = isSplitRoute ? 40 : 100;
+      const pad = isSplitRoute ? 12 : 20;
+      const nextRoom = Math.max(minRoom, Math.ceil(slotWidth + pad));
       setNameRoom((prev) => (prev === nextRoom ? prev : nextRoom));
     };
     measure();
@@ -149,7 +155,7 @@ export function ShellLip({ override }: { override?: LipOverride }) {
     if (historyRef.current) ro.observe(historyRef.current);
     if (actionsRef.current) ro.observe(actionsRef.current);
     return () => ro.disconnect();
-  }, [railOpen, showingSecondaryTitle, lip.presenceNode, lip.actionsNode, split.secondaryKind, split.secondaryId]);
+  }, [railOpen, isSplitRoute, showingSecondaryTitle, lip.presenceNode, lip.actionsNode, split.secondaryKind, split.secondaryId]);
 
   const handleOpenSecondaryFull = useCallback(() => {
     if (split.secondaryKind === 'thread' && split.secondaryId) {

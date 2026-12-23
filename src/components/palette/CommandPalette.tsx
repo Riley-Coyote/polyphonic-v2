@@ -1,21 +1,25 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { usePaletteStore, type PaletteResult, type Scope } from '@/stores/paletteStore';
 import { buildResults, buildQuickActions, getScopeCounts, searchLiveMessages } from '@/lib/paletteSearch';
 import { useDrawerStore } from '@/stores/drawerStore';
 import { useThreadStore } from '@/stores/threadStore';
 import { useAuthStore } from '@/stores/authStore';
+import { formatShortcut } from '@/stores/shellStore';
+import { useShellVersionStore } from '@/stores/shellVersionStore';
 import { useDialogFocus } from '@/hooks/useDialogFocus';
 import PaletteResults from './PaletteResults';
 
-const SCOPE_TABS: { value: Scope; label: string; kbd: string }[] = [
-  { value: 'all', label: 'All', kbd: '⌘1' },
-  { value: 'threads', label: 'Chats', kbd: '⌘2' },
-  { value: 'messages', label: 'Messages', kbd: '⌘3' },
-  { value: 'commons', label: 'Commons', kbd: '⌘4' },
-  { value: 'memory', label: 'Memory', kbd: '⌘5' },
-  { value: 'settings', label: 'Settings', kbd: '⌘6' },
+const PALETTE_LISTBOX_ID = 'poly-palette-listbox';
+
+const SCOPE_TABS: { value: Scope; label: string; index: number }[] = [
+  { value: 'all', label: 'All', index: 1 },
+  { value: 'threads', label: 'Chats', index: 2 },
+  { value: 'messages', label: 'Messages', index: 3 },
+  { value: 'commons', label: 'Commons', index: 4 },
+  { value: 'memory', label: 'Memory', index: 5 },
+  { value: 'settings', label: 'Settings', index: 6 },
 ];
 
 export default function CommandPaletteV2() {
@@ -33,22 +37,32 @@ export default function CommandPaletteV2() {
   const clearRecent = usePaletteStore((s) => s.clearRecent);
 
   const navigate = useNavigate();
+  const location = useLocation();
   const user = useAuthStore((s) => s.user);
+  const isDesktopShell = useShellVersionStore((s) => s.version) === 'desktop';
   const openDrawer = useDrawerStore((s) => s.open);
-  const createThread = useThreadStore((s) => s.createThread);
+  const setCurrentThread = useThreadStore((s) => s.setCurrentThread);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const paletteRef = useRef<HTMLDivElement | null>(null);
+  const prevPathRef = useRef(location.pathname);
 
   const handlers = useMemo(() => ({
     navigate,
-    openSettings: () => navigate('/settings/agents'),
+    openSettings: () => navigate(isDesktopShell ? '/settings/appearance' : '/settings/agents'),
     openDrawer,
-    createThread: async () => {
-      if (!user) return navigate('/chat');
-      const id = await createThread(user.id);
-      navigate(`/chat/${id}`);
+    createThread: () => {
+      setCurrentThread(null);
+      navigate('/chat');
     },
-  }), [navigate, openDrawer, createThread, user]);
+  }), [navigate, isDesktopShell, openDrawer, setCurrentThread]);
+
+  // Close the palette cleanly whenever the active route changes.
+  useEffect(() => {
+    if (prevPathRef.current !== location.pathname) {
+      prevPathRef.current = location.pathname;
+      if (usePaletteStore.getState().open) setOpen(false);
+    }
+  }, [location.pathname, setOpen]);
 
   const closePalette = useCallback(() => {
     pushRecent(usePaletteStore.getState().query);
@@ -62,17 +76,25 @@ export default function CommandPaletteV2() {
     onEscape: closePalette,
   });
 
-  // Global ⌘K listener + scope hotkeys
+  // Global ⌘K / Ctrl+K listener + scope hotkeys
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
+      if (e.defaultPrevented) return;
       const meta = e.metaKey || e.ctrlKey;
-      if (meta && e.key.toLowerCase() === 'k') {
+      if (meta && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'k') {
+        const hasOtherModal = Boolean(
+          document.querySelector(
+            '[role="dialog"]:not([aria-hidden="true"]):not(.palette), [role="alertdialog"]:not([aria-hidden="true"])',
+          ),
+        );
+        if (hasOtherModal) return;
         e.preventDefault();
+        e.stopImmediatePropagation();
         setOpen(!usePaletteStore.getState().open);
         return;
       }
       if (!usePaletteStore.getState().open) return;
-      if (meta && ['1', '2', '3', '4', '5', '6'].includes(e.key)) {
+      if (meta && !e.altKey && !e.shiftKey && ['1', '2', '3', '4', '5', '6'].includes(e.key)) {
         e.preventDefault();
         const target = SCOPE_TABS[parseInt(e.key, 10) - 1];
         if (target) setScope(target.value);
@@ -198,7 +220,10 @@ export default function CommandPaletteV2() {
     closePalette();
   };
 
-  if (!open) return createPortal(<div className="palette-backdrop" />, document.body);
+  if (!open) return null;
+
+  const activeDescendantId = highlighted ? `palette-option-${highlighted.id}` : undefined;
+  const scopeRangeKbd = formatShortcut('⌘1–6', 'Ctrl+1–6');
 
   return createPortal(
     <>
@@ -212,6 +237,11 @@ export default function CommandPaletteV2() {
           <input
             ref={inputRef}
             className="palette-search-input"
+            role="combobox"
+            aria-expanded={open}
+            aria-controls={PALETTE_LISTBOX_ID}
+            aria-autocomplete="list"
+            aria-activedescendant={activeDescendantId}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={handleKeyDown}
@@ -234,7 +264,7 @@ export default function CommandPaletteV2() {
             >
               {t.label}
               <span className="palette-scope-count">{counts[t.value]}</span>
-              <span className="palette-scope-kbd">{t.kbd}</span>
+              <span className="palette-scope-kbd">{formatShortcut(`⌘${t.index}`, `Ctrl+${t.index}`)}</span>
             </button>
           ))}
         </div>
@@ -264,6 +294,7 @@ export default function CommandPaletteV2() {
         )}
 
         <PaletteResults
+          listboxId={PALETTE_LISTBOX_ID}
           groups={groups}
           highlightedId={highlighted?.id ?? null}
           query={query}
@@ -278,7 +309,7 @@ export default function CommandPaletteV2() {
           <div className="palette-footer-group palette-footer-hints">
             <span><span className="palette-footer-kbd">↑↓</span> Navigate</span>
             <span><span className="palette-footer-kbd">↵</span> Select</span>
-            <span><span className="palette-footer-kbd">⌘1–6</span> Scope</span>
+            <span><span className="palette-footer-kbd">{scopeRangeKbd}</span> Scope</span>
           </div>
           <div className="palette-footer-group palette-footer-count">
             <span>

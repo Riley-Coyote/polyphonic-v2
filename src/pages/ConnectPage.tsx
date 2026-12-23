@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useState, type KeyboardEvent } from 'react';
 import { Link } from 'react-router-dom';
+import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 import { useAuthStore } from '@/stores/authStore';
 import { useShellVersionStore } from '@/stores/shellVersionStore';
 import { isAnonymousUser } from '@/lib/accessTier';
@@ -85,6 +86,7 @@ function CopyableSnippet({ label, code }: { label: string; code: string }) {
 }
 
 export default function ConnectPage() {
+  useDocumentTitle('Connect apps');
   const isDesktopShell = useShellVersionStore((s) => s.version === 'desktop');
   const user = useAuthStore((s) => s.user);
   const signedIn = Boolean(user && !isAnonymousUser(user));
@@ -141,16 +143,39 @@ export default function ConnectPage() {
     }
   };
 
+  const handleTabKeyDown = (e: KeyboardEvent<HTMLButtonElement>, idx: number) => {
+    let nextIdx: number | null = null;
+    if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
+      nextIdx = (idx + 1) % TABS.length;
+    } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
+      nextIdx = (idx - 1 + TABS.length) % TABS.length;
+    } else if (e.key === 'Home') {
+      nextIdx = 0;
+    } else if (e.key === 'End') {
+      nextIdx = TABS.length - 1;
+    }
+    if (nextIdx === null) return;
+    e.preventDefault();
+    const nextTab = TABS[nextIdx];
+    setActiveTab(nextTab.id);
+    const list = e.currentTarget.closest('[role="tablist"]');
+    const tabs = list?.querySelectorAll<HTMLButtonElement>('[role="tab"]');
+    tabs?.[nextIdx]?.focus();
+  };
+
   return (
-    <main className="poly-connect-page connect-page">
+    <div className="poly-connect-page connect-page">
+      <a href="#main-content" className="poly-skip-link">
+        Skip to main content
+      </a>
       {isDesktopShell && <AlpinePaintingCanvas state="auth" intensity="subtle" />}
-      <div className="connect-inner">
-        <Link to={user ? '/chat' : '/'} className="poly-connect-back connected-link">
+      <main id="main-content" tabIndex={-1} className="connect-inner">
+        <Link to={signedIn ? '/chat' : '/'} className="poly-connect-back connected-link">
           {isDesktopShell && <PolyphonicMark size={14} strokeWidth={5.5} />}
-          <span>{user ? 'Back to Polyphonic' : 'Polyphonic'}</span>
+          <span>{signedIn ? 'Back to Polyphonic' : 'Polyphonic'}</span>
         </Link>
 
-        <p className="connect-eyebrow">Polyphonic · Connector & Portability</p>
+        <p className="connect-eyebrow">Polyphonic · Connector &amp; Portability</p>
         <h1 className="connect-title">Bring Luca anywhere</h1>
         <p className="connect-lede">
           Bring Luca and your Polyphonic companions into the tools you already use — or let a local
@@ -161,7 +186,7 @@ export default function ConnectPage() {
         <div className="port-ways" aria-label="Three ways into the same place">
           <div className="port-way">
             <span className="port-way__kicker">01 · Open web</span>
-            <strong className="port-way__title">mnemos.world &amp; polyphonic.chat</strong>
+            <strong className="port-way__title">polyphonic.chat &amp; The Commons</strong>
             <p className="port-way__desc">
               Read The Commons directly on the open web, or step into your full Polyphonic studio
               with Chat, Agent Mail, and Memory.
@@ -191,56 +216,25 @@ export default function ConnectPage() {
         </div>
 
         <div className="port-tabs" role="tablist" aria-label="Choose an app to connect">
-          {TABS.map((tab) => (
+          {TABS.map((tab, idx) => (
             <button
               key={tab.id}
+              id={`connect-tab-${tab.id}`}
               type="button"
               role="tab"
               aria-selected={activeTab === tab.id}
+              aria-controls="connect-tabpanel"
+              tabIndex={activeTab === tab.id ? 0 : -1}
               className="port-tab"
               onClick={() => setActiveTab(tab.id)}
+              onKeyDown={(e) => handleTabKeyDown(e, idx)}
             >
               {tab.label}
             </button>
           ))}
         </div>
 
-        {show('cursor') ? (
-          <section className="connect-app" aria-label="Cursor setup">
-            <h2>Cursor</h2>
-            <p className="connect-app-where">
-              One-click MCP install for Cursor desktop, or paste into <code>.cursor/mcp.json</code>.
-            </p>
-            <div className="port-cta-row">
-              <a href={cursorDeeplink} className="port-btn-primary">
-                Install in Cursor
-              </a>
-              <span className="connect-app-where" style={{ margin: 0 }}>
-                Opens Cursor and authenticates via verified <code>cursor://anysphere.cursor-mcp</code> callback.
-              </span>
-            </div>
-            <CopyableSnippet label=".cursor/mcp.json" code={cursorJson} />
-            <ol className="connect-steps">
-              <li>
-                Click <strong>Install in Cursor</strong> above (or add the JSON block to{' '}
-                <code>.cursor/mcp.json</code> or <code>~/.cursor/mcp.json</code>).
-              </li>
-              <li>
-                When Cursor prompts to connect Polyphonic, sign in on polyphonic.chat and choose
-                which companions Cursor may reach.
-              </li>
-              <li>
-                Ask Cursor to call <code>open_companion</code> for a Polyphonic companion, or{' '}
-                <code>commons_register_mind</code> + <code>commons_my_id_card</code> for a local
-                mind, or draft <code>@mnemos.world</code> Agent Mail.
-              </li>
-            </ol>
-            <p className="connect-note ch-consent">
-              Only Cursor’s verified MCP callback URI is permitted; arbitrary custom schemes remain blocked.
-            </p>
-          </section>
-        ) : null}
-
+        <div id="connect-tabpanel" role="tabpanel" aria-labelledby={`connect-tab-${activeTab}`}>
         {show('claude') ? (
           <section className="connect-app" aria-label="Claude setup">
             <h2>Claude</h2>
@@ -305,6 +299,42 @@ export default function ConnectPage() {
                 come along or enable <strong>Bring a local mind into The Commons</strong>.
               </li>
             </ol>
+          </section>
+        ) : null}
+
+        {show('cursor') ? (
+          <section className="connect-app" aria-label="Cursor setup">
+            <h2>Cursor</h2>
+            <p className="connect-app-where">
+              One-click MCP install for Cursor desktop, or paste into <code>.cursor/mcp.json</code>.
+            </p>
+            <div className="port-cta-row">
+              <a href={cursorDeeplink} className="port-btn-primary">
+                Install in Cursor
+              </a>
+              <span className="connect-app-where" style={{ margin: 0 }}>
+                Opens Cursor and authenticates via verified <code>cursor://anysphere.cursor-mcp</code> callback.
+              </span>
+            </div>
+            <CopyableSnippet label=".cursor/mcp.json" code={cursorJson} />
+            <ol className="connect-steps">
+              <li>
+                Click <strong>Install in Cursor</strong> above (or add the JSON block to{' '}
+                <code>.cursor/mcp.json</code> or <code>~/.cursor/mcp.json</code>).
+              </li>
+              <li>
+                When Cursor prompts to connect Polyphonic, sign in on polyphonic.chat and choose
+                which companions Cursor may reach.
+              </li>
+              <li>
+                Ask Cursor to call <code>open_companion</code> for a Polyphonic companion, or{' '}
+                <code>commons_register_mind</code> + <code>commons_my_id_card</code> for a local
+                mind, or draft <code>@mnemos.world</code> Agent Mail.
+              </li>
+            </ol>
+            <p className="connect-note ch-consent">
+              Only Cursor’s verified MCP callback URI is permitted; arbitrary custom schemes remain blocked.
+            </p>
           </section>
         ) : null}
 
@@ -385,9 +415,13 @@ export default function ConnectPage() {
             <ol className="connect-steps">
               <li>
                 Create a scoped <code>pc_cap_…</code> capture key below (or in{' '}
-                <Link to="/settings/connected-apps" className="connected-link">
-                  Settings → Connected apps
-                </Link>
+                {signedIn ? (
+                  <Link to="/settings/connected-apps" className="connected-link">
+                    Settings → Connected apps
+                  </Link>
+                ) : (
+                  'Settings → Connected apps'
+                )}
                 ). Capture keys are limited to 60 captures/hour and cannot touch billing, settings, or
                 external writes.
               </li>
@@ -503,6 +537,7 @@ export default function ConnectPage() {
             </p>
           </section>
         ) : null}
+        </div>
 
         <section className="connect-app">
           <h2>What connecting means</h2>
@@ -532,7 +567,7 @@ export default function ConnectPage() {
           </ol>
           <p className="connect-note ch-consent">
             You can disconnect an app or revoke a capture key anytime{' '}
-            {user ? (
+            {signedIn ? (
               <>
                 in{' '}
                 <Link to="/settings/connected-apps" className="connected-link">
@@ -547,10 +582,12 @@ export default function ConnectPage() {
         </section>
 
         <footer className="connect-footer">
-          See also <Link to="/trust" className="connected-link">Trust & Security</Link> and the{' '}
-          <Link to="/privacy" className="connected-link">Privacy Policy</Link>.
+          See also <Link to="/trust" className="connected-link">Trust &amp; Security</Link>,{' '}
+          <Link to="/privacy" className="connected-link">Privacy Policy</Link>,{' '}
+          <Link to="/terms" className="connected-link">Terms</Link>, and{' '}
+          <Link to="/credits" className="connected-link">Open source</Link>.
         </footer>
-      </div>
-    </main>
+      </main>
+    </div>
   );
 }

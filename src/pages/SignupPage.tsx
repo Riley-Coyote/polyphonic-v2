@@ -1,29 +1,27 @@
-import { useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { useId, useState } from 'react';
+import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { supabase } from '@/integrations/supabase/client';
 import { authRedirectTo, safeAuthNextPath, signInWithGoogle, signInWithApple } from '@/lib/authFlow';
+import { isAnonymousUser } from '@/lib/accessTier';
+import { useDocumentTitle } from '@/hooks/useDocumentTitle';
+import { useAuthStore } from '@/stores/authStore';
 import { useShellVersionStore } from '@/stores/shellVersionStore';
 import { AlpinePaintingCanvas } from '@/components/frontdoor/AlpinePaintingCanvas';
 import PolyphonicMark from '@/components/PolyphonicMark';
 import { AuthCard, AuthCardEyebrow, AuthCardSubtitle, AuthCardTitle } from '@/components/auth/AuthCard';
+import { AppleGlyph, GoogleGlyph } from '@/components/auth/OAuthGlyphs';
 import '@/styles/shell-public.css';
 
-const GoogleMark = (
-  <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
-    <path d="M14.7 8.16c0-.5-.04-.97-.13-1.43H8v2.7h3.78a3.23 3.23 0 0 1-1.4 2.12v1.76h2.27c1.32-1.22 2.08-3.02 2.08-5.15zM8 15c1.89 0 3.48-.63 4.64-1.69l-2.26-1.76c-.63.42-1.43.67-2.38.67-1.83 0-3.38-1.24-3.94-2.9H1.72v1.82A7 7 0 0 0 8 15zM4.06 9.32a4.2 4.2 0 0 1 0-2.65V4.85H1.72a7 7 0 0 0 0 6.3l2.34-1.83zM8 4.07c1.04 0 1.96.36 2.69 1.06l2.01-2A7 7 0 0 0 8 1a7 7 0 0 0-6.28 3.85l2.34 1.83C4.62 5.31 6.18 4.07 8 4.07z" />
-  </svg>
-);
-
-const AppleMark = (
-  <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
-    <path d="M11.95 8.42c-.02-1.85 1.51-2.74 1.58-2.78a3.4 3.4 0 0 0-2.66-1.44c-1.13-.12-2.21.66-2.78.66s-1.46-.65-2.4-.63a3.55 3.55 0 0 0-3 1.83c-1.29 2.23-.33 5.5.92 7.3.62.88 1.34 1.86 2.29 1.83.92-.04 1.27-.59 2.38-.59s1.43.59 2.4.57c.99-.02 1.62-.9 2.22-1.78a7.83 7.83 0 0 0 1-2.07 3.4 3.4 0 0 1-2.05-3.1zM10.13 3.13a3.27 3.27 0 0 0 .77-2.4 3.32 3.32 0 0 0-2.16 1.12 3.13 3.13 0 0 0-.79 2.31 2.74 2.74 0 0 0 2.18-1.03z" />
-  </svg>
-);
-
 export default function SignupPage() {
+  useDocumentTitle('Create account');
   const isDesktopShell = useShellVersionStore((s) => s.version === 'desktop');
+  const user = useAuthStore((s) => s.user);
+  const authLoading = useAuthStore((s) => s.loading);
+  const emailId = useId();
+  const passwordId = useId();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [sent, setSent] = useState(false);
@@ -33,45 +31,92 @@ export default function SignupPage() {
   const nextPath = safeAuthNextPath(rawNext);
   const loginLink = rawNext ? `/auth/login?next=${encodeURIComponent(nextPath)}` : '/auth/login';
 
+  if (!authLoading && user && !isAnonymousUser(user)) {
+    return <Navigate to={nextPath} replace />;
+  }
+
   const handleSignup = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
+    if (!acceptedTerms) {
+      setError('Please accept the Terms and Privacy Policy to continue.');
+      return;
+    }
+    if (password.length < 8) {
+      setError('Password must be at least 8 characters.');
+      return;
+    }
     setLoading(true);
-    const { error } = await supabase.auth.signUp({
-      email,
-      password,
-      options: { emailRedirectTo: authRedirectTo(nextPath) },
-    });
-    if (error) setError(error.message);
-    else setSent(true);
-    setLoading(false);
+    try {
+      const currentSession = (await supabase.auth.getSession()).data.session;
+      const currentUser = currentSession?.user;
+      const { error: signupError } =
+        currentUser && isAnonymousUser(currentUser)
+          ? await supabase.auth.updateUser(
+              { email, password },
+              { emailRedirectTo: authRedirectTo(nextPath) },
+            )
+          : await supabase.auth.signUp({
+              email,
+              password,
+              options: { emailRedirectTo: authRedirectTo(nextPath) },
+            });
+      if (signupError) setError(signupError.message);
+      else setSent(true);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to create your account right now.');
+    } finally {
+      setLoading(false);
+    }
   };
 
   const handleGoogle = async () => {
     setError('');
-    setLoading(true);
-    const { error, redirected } = await signInWithGoogle(nextPath);
-    if (error) {
-      setError(error);
-      setLoading(false);
+    if (!acceptedTerms) {
+      setError('Please accept the Terms and Privacy Policy to continue.');
       return;
     }
-    if (!redirected) {
-      navigate(nextPath);
+    setLoading(true);
+    let redirected = false;
+    try {
+      const res = await signInWithGoogle(nextPath);
+      redirected = res.redirected;
+      if (res.error) {
+        setError(res.error);
+        return;
+      }
+      if (!redirected) {
+        navigate(nextPath);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to continue with Google right now.');
+    } finally {
+      if (!redirected) setLoading(false);
     }
   };
 
   const handleApple = async () => {
     setError('');
-    setLoading(true);
-    const { error, redirected } = await signInWithApple(nextPath);
-    if (error) {
-      setError(error);
-      setLoading(false);
+    if (!acceptedTerms) {
+      setError('Please accept the Terms and Privacy Policy to continue.');
       return;
     }
-    if (!redirected) {
-      navigate(nextPath);
+    setLoading(true);
+    let redirected = false;
+    try {
+      const res = await signInWithApple(nextPath);
+      redirected = res.redirected;
+      if (res.error) {
+        setError(res.error);
+        return;
+      }
+      if (!redirected) {
+        navigate(nextPath);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to continue with Apple right now.');
+    } finally {
+      if (!redirected) setLoading(false);
     }
   };
 
@@ -79,6 +124,9 @@ export default function SignupPage() {
     if (isDesktopShell) {
       return (
         <div className="poly-auth-page">
+          <a href="#main-content" className="poly-skip-link">
+            Skip to main content
+          </a>
           <AlpinePaintingCanvas state="auth" intensity="subtle" />
           <header className="poly-auth-header">
             <Link to="/" aria-label="Polyphonic" className="poly-auth-wordmark-link">
@@ -86,7 +134,7 @@ export default function SignupPage() {
               <span>Polyphonic</span>
             </Link>
           </header>
-          <main className="poly-auth-main">
+          <main id="main-content" tabIndex={-1} className="poly-auth-main">
             <div className="poly-auth-frame">
               <AuthCard>
                 <AuthCardEyebrow>Confirm your email</AuthCardEyebrow>
@@ -106,21 +154,26 @@ export default function SignupPage() {
               <span aria-hidden="true">·</span>
               <Link to="/terms">Terms</Link>
               <span aria-hidden="true">·</span>
-              <Link to="/credits">Credits</Link>
+              <Link to="/trust">Trust</Link>
+              <span aria-hidden="true">·</span>
+              <Link to="/credits">Open source</Link>
             </div>
           </footer>
         </div>
       );
     }
     return (
-      <div className="flex items-center justify-center h-screen" style={{ background: 'var(--bg-deep)' }}>
-        <div className="w-full max-w-sm p-8 text-center">
-          <p className="text-sm mb-2" style={{ color: 'var(--text-primary)' }}>Check your email</p>
+      <div className="flex items-center justify-center min-h-screen" style={{ background: 'var(--bg-deep)' }}>
+        <a href="#main-content" className="poly-skip-link">
+          Skip to main content
+        </a>
+        <main id="main-content" tabIndex={-1} className="w-full max-w-sm p-8 text-center">
+          <h1 className="text-sm mb-2 font-medium" style={{ color: 'var(--text-primary)' }}>Check your email</h1>
           <p className="text-xs" style={{ color: 'var(--text-tertiary)' }}>We sent a confirmation link to {email}</p>
           <Link to={loginLink} className="block mt-6 text-xs underline" style={{ color: 'var(--text-ghost)' }}>
             Back to sign in
           </Link>
-        </div>
+        </main>
       </div>
     );
   }
@@ -128,6 +181,9 @@ export default function SignupPage() {
   if (isDesktopShell) {
     return (
       <div className="poly-auth-page">
+        <a href="#main-content" className="poly-skip-link">
+          Skip to main content
+        </a>
         <AlpinePaintingCanvas state="auth" intensity="subtle" />
 
         <header className="poly-auth-header">
@@ -137,7 +193,7 @@ export default function SignupPage() {
           </Link>
         </header>
 
-        <main className="poly-auth-main">
+        <main id="main-content" tabIndex={-1} className="poly-auth-main">
           <div className="poly-auth-frame">
             <AuthCard>
               <AuthCardEyebrow>Get started</AuthCardEyebrow>
@@ -147,31 +203,59 @@ export default function SignupPage() {
               </AuthCardSubtitle>
 
               <form onSubmit={handleSignup} className="poly-auth-form">
-                <input
-                  aria-label="Email"
-                  type="email"
-                  placeholder="Email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  className="poly-auth-input"
-                  autoComplete="email"
-                  required
-                />
-                <input
-                  aria-label="Password"
-                  type="password"
-                  placeholder="Password (min 8 chars)"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  className="poly-auth-input"
-                  minLength={8}
-                  autoComplete="new-password"
-                  required
-                />
+                <div className="poly-auth-field">
+                  <label htmlFor={emailId} className="poly-auth-label">
+                    Email
+                  </label>
+                  <input
+                    id={emailId}
+                    type="email"
+                    placeholder="you@example.com"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    className="poly-auth-input"
+                    autoComplete="email"
+                    required
+                  />
+                </div>
+                <div className="poly-auth-field">
+                  <label htmlFor={passwordId} className="poly-auth-label">
+                    Password
+                  </label>
+                  <input
+                    id={passwordId}
+                    type="password"
+                    placeholder="At least 8 characters"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    className="poly-auth-input"
+                    minLength={8}
+                    autoComplete="new-password"
+                    required
+                  />
+                </div>
+
+                <label className="poly-auth-terms">
+                  <input
+                    type="checkbox"
+                    checked={acceptedTerms}
+                    onChange={(e) => {
+                      setAcceptedTerms(e.target.checked);
+                      if (e.target.checked) setError('');
+                    }}
+                  />
+                  <span>
+                    I agree to the{' '}
+                    <Link to="/terms" className="underline">Terms</Link>{' '}
+                    and{' '}
+                    <Link to="/privacy" className="underline">Privacy Policy</Link>.
+                  </span>
+                </label>
+
                 {error && <p role="alert" className="poly-auth-alert poly-auth-alert--error">{error}</p>}
                 <button
                   type="submit"
-                  disabled={loading}
+                  disabled={loading || !acceptedTerms}
                   className="poly-auth-btn poly-auth-btn--primary"
                 >
                   {loading ? 'Creating…' : 'Create account'}
@@ -192,7 +276,7 @@ export default function SignupPage() {
                   aria-label="Continue with Google"
                   className="poly-auth-btn poly-auth-btn--secondary"
                 >
-                  {GoogleMark}
+                  {GoogleGlyph}
                   Continue with Google
                 </button>
                 <button
@@ -202,7 +286,7 @@ export default function SignupPage() {
                   aria-label="Continue with Apple"
                   className="poly-auth-btn poly-auth-btn--secondary"
                 >
-                  {AppleMark}
+                  {AppleGlyph}
                   Continue with Apple
                 </button>
               </div>
@@ -221,7 +305,9 @@ export default function SignupPage() {
             <span aria-hidden="true">·</span>
             <Link to="/terms">Terms</Link>
             <span aria-hidden="true">·</span>
-            <Link to="/credits">Credits</Link>
+            <Link to="/trust">Trust</Link>
+            <span aria-hidden="true">·</span>
+            <Link to="/credits">Open source</Link>
           </div>
         </footer>
       </div>
@@ -229,33 +315,85 @@ export default function SignupPage() {
   }
 
   return (
-    <div className="flex items-center justify-center h-screen" style={{ background: 'var(--bg-deep)' }}>
-      <div className="w-full max-w-sm p-8">
-        <div className="flex items-center gap-3 mb-8">
-          <div className="w-7 h-7 rounded-full flex items-center justify-center text-xs"
-            style={{ background: 'var(--bg-surface)', border: '1px solid var(--border)', color: 'var(--text-secondary)' }}>
-            L
-          </div>
-          <span className="text-sm font-medium" style={{ color: 'var(--text-secondary)', letterSpacing: '0.02em' }}>Create account</span>
+    <div className="flex items-center justify-center min-h-screen" style={{ background: 'var(--bg-deep)' }}>
+      <a href="#main-content" className="poly-skip-link">
+        Skip to main content
+      </a>
+      <main id="main-content" tabIndex={-1} className="w-full max-w-sm p-8">
+        <div className="flex items-center gap-2.5 mb-8">
+          <PolyphonicMark size={18} />
+          <h1 className="text-sm font-medium m-0" style={{ color: 'var(--text-primary)', letterSpacing: '0.02em' }}>
+            Polyphonic — Create account
+          </h1>
         </div>
 
         <form onSubmit={handleSignup} className="flex flex-col gap-4">
-          <input aria-label="Email" type="email" placeholder="Email" value={email} onChange={(e) => setEmail(e.target.value)}
-            className="w-full h-10 px-3.5 text-sm rounded-[var(--radius-md)] outline-none"
-            style={{ background: 'var(--bg-void)', border: '1px solid var(--border)', color: 'var(--text-primary)', fontFamily: 'var(--font-sans)' }}
-            autoComplete="email"
-            required />
-          <input aria-label="Password" type="password" placeholder="Password (min 8 chars)" value={password} onChange={(e) => setPassword(e.target.value)}
-            className="w-full h-10 px-3.5 text-sm rounded-[var(--radius-md)] outline-none"
-            style={{ background: 'var(--bg-void)', border: '1px solid var(--border)', color: 'var(--text-primary)', fontFamily: 'var(--font-sans)' }}
-            minLength={8}
-            autoComplete="new-password"
-            required />
-          {error && <p className="text-xs" style={{ color: '#c97c7c' }}>{error}</p>}
-          <button type="submit" disabled={loading}
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor={emailId} className="text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
+              Email
+            </label>
+            <input
+              id={emailId}
+              type="email"
+              placeholder="you@example.com"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              className="poly-classic-auth-input w-full h-10 px-3.5 text-sm rounded-[var(--radius-md)] transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)]"
+              style={{ background: 'var(--bg-void)', border: '1px solid var(--border)', color: 'var(--text-primary)', fontFamily: 'var(--font-sans)' }}
+              autoComplete="email"
+              required
+            />
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor={passwordId} className="text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
+              Password
+            </label>
+            <input
+              id={passwordId}
+              type="password"
+              placeholder="At least 8 characters"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              className="poly-classic-auth-input w-full h-10 px-3.5 text-sm rounded-[var(--radius-md)] transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)]"
+              style={{ background: 'var(--bg-void)', border: '1px solid var(--border)', color: 'var(--text-primary)', fontFamily: 'var(--font-sans)' }}
+              minLength={8}
+              autoComplete="new-password"
+              required
+            />
+          </div>
+
+          <label className="flex items-start gap-2.5 text-xs cursor-pointer" style={{ color: 'var(--text-secondary)' }}>
+            <input
+              type="checkbox"
+              checked={acceptedTerms}
+              onChange={(e) => {
+                setAcceptedTerms(e.target.checked);
+                if (e.target.checked) setError('');
+              }}
+              style={{ marginTop: 2, accentColor: 'var(--ink)' }}
+            />
+            <span>
+              I agree to the{' '}
+              <Link to="/terms" className="underline" style={{ color: 'var(--text-primary)' }}>Terms</Link>{' '}
+              and{' '}
+              <Link to="/privacy" className="underline" style={{ color: 'var(--text-primary)' }}>Privacy Policy</Link>.
+            </span>
+          </label>
+
+          {error && <p role="alert" className="text-xs" style={{ color: '#c97c7c' }}>{error}</p>}
+          <button
+            type="submit"
+            disabled={loading || !acceptedTerms}
             className="h-10 text-sm font-medium rounded-[var(--radius-md)] cursor-pointer"
-            style={{ background: 'var(--bg-surface-hover)', border: '1px solid var(--border-strong)', color: 'var(--text-primary)', fontFamily: 'var(--font-sans)' }}>
-            {loading ? 'Creating...' : 'Create account'}
+            style={{
+              background: 'var(--bg-surface-hover)',
+              border: '1px solid var(--border-strong)',
+              color: 'var(--text-primary)',
+              fontFamily: 'var(--font-sans)',
+              opacity: loading || !acceptedTerms ? 0.55 : 1,
+            }}
+          >
+            {loading ? 'Creating…' : 'Create account'}
           </button>
         </form>
 
@@ -274,7 +412,7 @@ export default function SignupPage() {
           onClick={handleGoogle}
           disabled={loading}
           aria-label="Continue with Google"
-          className="h-10 w-full text-sm font-medium rounded-[var(--radius-md)] cursor-pointer flex items-center justify-center gap-2"
+          className="h-10 w-full text-sm font-medium rounded-[var(--radius-md)] cursor-pointer flex items-center justify-center gap-2.5"
           style={{
             background: 'var(--bg-void)',
             border: '1px solid var(--border)',
@@ -283,21 +421,7 @@ export default function SignupPage() {
             opacity: loading ? 0.55 : 1,
           }}
         >
-          <span
-            aria-hidden="true"
-            className="flex items-center justify-center"
-            style={{
-              width: 18,
-              height: 18,
-              borderRadius: '50%',
-              border: '1px solid var(--border)',
-              color: 'var(--text-secondary)',
-              fontFamily: 'var(--font-mono)',
-              fontSize: 11,
-            }}
-          >
-            G
-          </span>
+          {GoogleGlyph}
           Continue with Google
         </button>
 
@@ -306,7 +430,7 @@ export default function SignupPage() {
           onClick={handleApple}
           disabled={loading}
           aria-label="Continue with Apple"
-          className="h-10 w-full mt-3 text-sm font-medium rounded-[var(--radius-md)] cursor-pointer flex items-center justify-center gap-2"
+          className="h-10 w-full mt-3 text-sm font-medium rounded-[var(--radius-md)] cursor-pointer flex items-center justify-center gap-2.5"
           style={{
             background: 'var(--bg-void)',
             border: '1px solid var(--border)',
@@ -315,21 +439,7 @@ export default function SignupPage() {
             opacity: loading ? 0.55 : 1,
           }}
         >
-          <span
-            aria-hidden="true"
-            className="flex items-center justify-center"
-            style={{
-              width: 18,
-              height: 18,
-              borderRadius: '50%',
-              border: '1px solid var(--border)',
-              color: 'var(--text-secondary)',
-              fontFamily: 'var(--font-mono)',
-              fontSize: 11,
-            }}
-          >
-            A
-          </span>
+          {AppleGlyph}
           Continue with Apple
         </button>
 
@@ -337,14 +447,16 @@ export default function SignupPage() {
           Already have an account?{' '}
           <Link to={loginLink} className="underline" style={{ color: 'var(--text-tertiary)' }}>Sign in</Link>
         </p>
-        <p className="mt-4 text-[11px] text-center" style={{ color: 'var(--text-ghost)' }}>
+        <footer className="mt-4 text-[11px] text-center" style={{ color: 'var(--text-ghost)' }}>
           <Link to="/privacy" className="underline" style={{ color: 'var(--text-ghost)' }}>Privacy</Link>
-          <span aria-hidden="true" className="mx-2">/</span>
+          <span aria-hidden="true" className="mx-2">·</span>
           <Link to="/terms" className="underline" style={{ color: 'var(--text-ghost)' }}>Terms</Link>
-          <span aria-hidden="true" className="mx-2">/</span>
-          <Link to="/credits" className="underline" style={{ color: 'var(--text-ghost)' }}>Credits</Link>
-        </p>
-      </div>
+          <span aria-hidden="true" className="mx-2">·</span>
+          <Link to="/trust" className="underline" style={{ color: 'var(--text-ghost)' }}>Trust</Link>
+          <span aria-hidden="true" className="mx-2">·</span>
+          <Link to="/credits" className="underline" style={{ color: 'var(--text-ghost)' }}>Open source</Link>
+        </footer>
+      </main>
     </div>
   );
 }

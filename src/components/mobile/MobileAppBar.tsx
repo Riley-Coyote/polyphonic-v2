@@ -82,13 +82,6 @@ export default function MobileAppBar() {
     [currentThreadId, routeThreadId, threads],
   );
 
-  const baseMeta = getMobileSurfaceMeta(location.pathname, threadTitle);
-  const studioNavigation = shouldShowStudioNavigation(interfaceMode);
-  const meta = !studioNavigation && location.pathname.startsWith('/journal')
-    ? { ...baseMeta, title: 'Notebook', subtitle: 'Inner life and creations' }
-    : !studioNavigation && location.pathname.startsWith('/projects')
-      ? { ...baseMeta, title: 'Create', subtitle: 'Artifacts and work' }
-      : baseMeta;
   const isChatSurface = location.pathname.startsWith('/chat');
   const threadMetadataPending = isChatSurface && !!routeThreadId && !currentThread;
   const connectedChatActive = isChatSurface && isConnectedChat(currentThread);
@@ -104,6 +97,16 @@ export default function MobileAppBar() {
   const selectedChatModel = currentThread?.selected_model || (pendingModelTarget ? lastTarget.id : defaultModel) || DEFAULT_CHAT_MODEL;
   const classicChatActive = isChatSurface && threadRuntimeMode === 'classic';
   const activeAgentName = availableAgents.find((agent) => agent.id === runtimeAgentId)?.name || 'Luca';
+  const baseMeta = getMobileSurfaceMeta(location.pathname, threadTitle, {
+    agentName: activeAgentName,
+    modelLabel: getChatModelLabel(selectedChatModel),
+  });
+  const studioNavigation = shouldShowStudioNavigation(interfaceMode);
+  const meta = !studioNavigation && location.pathname.startsWith('/journal')
+    ? { ...baseMeta, title: 'Notebook', subtitle: 'Inner life and creations' }
+    : !studioNavigation && location.pathname.startsWith('/projects')
+      ? { ...baseMeta, title: 'Create', subtitle: 'Artifacts and work' }
+      : baseMeta;
   const activeThreadId = routeThreadId || currentThreadId;
   const activeChatTarget: ChatTarget = classicChatActive
     ? { kind: 'model', id: selectedChatModel }
@@ -228,8 +231,38 @@ export default function MobileAppBar() {
     openContextDrawer('notifications');
   };
 
+  const needsMobileHeading =
+    isChatSurface
+    || location.pathname.startsWith('/groups')
+    || location.pathname.startsWith('/group')
+    || location.pathname.startsWith('/memory')
+    || location.pathname.startsWith('/mind')
+    || location.pathname.startsWith('/journal')
+    || location.pathname.startsWith('/notebook')
+    || location.pathname.startsWith('/canvas');
+  const accessibleHeading = threadMetadataPending
+    ? 'Loading conversation'
+    : isChatSurface
+      ? (cleanThreadTitle || `${activeResponderName} conversation`)
+      : meta.title;
+  const rendersVisibleStaticTitle =
+    !(isDesktopShell && isEmptyNewChat)
+    && !suppressTitleInDesktopShell
+    && !showAgentPicker;
+  const rendersVisibleAgentSurface =
+    !rendersVisibleStaticTitle
+    && !suppressTitleInDesktopShell
+    && !(isDesktopShell && isEmptyNewChat)
+    && showAgentPicker
+    && !isChatSurface;
+  const TitleHeadingTag = needsMobileHeading ? 'h1' : 'div';
+
   return (
     <header className="mobile-app-bar" data-surface={isChatSurface ? 'chat' : undefined}>
+      {needsMobileHeading && !rendersVisibleStaticTitle && !rendersVisibleAgentSurface ? (
+        <h1 className="sr-only">{accessibleHeading}</h1>
+      ) : null}
+
       <button
         type="button"
         className="mobile-bar-button"
@@ -239,7 +272,7 @@ export default function MobileAppBar() {
         <Menu size={22} strokeWidth={1.8} aria-hidden="true" />
       </button>
 
-      <div className="mobile-bar-title" aria-live="polite">
+      <div className="mobile-bar-title">
         {isDesktopShell && isEmptyNewChat ? (
           <span className="poly-mobile-brand-lockup" aria-label="Polyphonic">
             <PolyphonicMark size={18} />
@@ -256,14 +289,31 @@ export default function MobileAppBar() {
               />
             </div>
             {!isChatSurface && (
-              <div className="mobile-bar-agent-surface">{meta.title}</div>
+              <TitleHeadingTag
+                className="mobile-bar-agent-surface"
+                style={needsMobileHeading ? { margin: 0, fontWeight: 'inherit', fontSize: 'inherit' } : undefined}
+              >
+                {meta.title}
+              </TitleHeadingTag>
             )}
           </div>
         ) : (
-          <div className="mobile-bar-title-main">{title}</div>
+          <TitleHeadingTag
+            className="mobile-bar-title-main"
+            aria-live="polite"
+            style={needsMobileHeading ? { margin: 0, fontWeight: 'inherit', fontSize: 'inherit' } : undefined}
+          >
+            {title}
+          </TitleHeadingTag>
         )}
         {subtitle ? (
-          <div className="mobile-bar-title-sub" style={connectedChatActive ? { display: 'block', marginTop: 3 } : undefined}>{subtitle}</div>
+          <div
+            className="mobile-bar-title-sub"
+            aria-live="polite"
+            style={connectedChatActive ? { display: 'block', marginTop: 3 } : undefined}
+          >
+            {subtitle}
+          </div>
         ) : null}
       </div>
 

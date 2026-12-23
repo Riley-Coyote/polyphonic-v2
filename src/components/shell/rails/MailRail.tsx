@@ -294,7 +294,7 @@ export default function MailRail() {
                 <span className="luca-rail-label">{folder.label}</span>
                 {count > 0 ? (
                   <span
-                    className={`luca-rail-count${highlight ? ' mail-rail__count--accent' : ''}`}
+                    className={`luca-rail-meta${highlight ? ' mail-rail__count--accent' : ''}`}
                   >
                     {count}
                   </span>
@@ -371,7 +371,7 @@ export default function MailRail() {
                           <span className="luca-rail-label">{folder.label}</span>
                           {count > 0 ? (
                             <span
-                              className={`luca-rail-count${highlight ? ' mail-rail__count--accent' : ''}`}
+                              className={`luca-rail-meta${highlight ? ' mail-rail__count--accent' : ''}`}
                             >
                               {count}
                             </span>

@@ -255,9 +255,17 @@ export function routeInfo(path: string): Pick<LucaGuideContext, 'pageTitle' | 'r
   };
 }
 
+export function guideAgentsPath(): string {
+  return useShellVersionStore.getState().version === 'desktop' ? '/agents' : '/settings/agents';
+}
+
 export function getGuideNavTargets(): LucaGuideTarget[] {
-  if (isPortraitGuideTargetVisible()) return GUIDE_NAV_TARGETS;
-  return GUIDE_NAV_TARGETS.filter((target) => target.id !== '/profile');
+  const agentsPath = guideAgentsPath();
+  const mapped = GUIDE_NAV_TARGETS.map((target) =>
+    target.id === '/settings/agents' ? { ...target, id: agentsPath } : target,
+  );
+  if (isPortraitGuideTargetVisible()) return mapped;
+  return mapped.filter((target) => target.id !== '/profile');
 }
 
 export function targetsForPath(path: string): LucaGuideTarget[] {
@@ -271,7 +279,10 @@ export function targetsForPath(path: string): LucaGuideTarget[] {
   return [...globalTargets, ...pageTargets];
 }
 
-const ALLOWED_NAV_PATHS = new Set(GUIDE_NAV_TARGETS.map((target) => target.id));
+const ALLOWED_NAV_PATHS = new Set([
+  ...GUIDE_NAV_TARGETS.map((target) => target.id),
+  '/agents',
+]);
 const ALLOWED_DRAWERS = new Set<Exclude<DrawerKey, null>>([
   'notifications',
   'activity-timeline',
@@ -285,7 +296,9 @@ export function sanitizeGuideAction(action: LucaGuideAction): LucaGuideAction | 
   if (action.type === 'navigate') {
     if (!ALLOWED_NAV_PATHS.has(target)) return null;
     if (target === '/profile' && !showPortrait) return null;
-    return { ...action, target };
+    const resolvedTarget =
+      target === '/settings/agents' || target === '/agents' ? guideAgentsPath() : target;
+    return { ...action, target: resolvedTarget };
   }
   if (action.type === 'open_drawer') {
     if (!ALLOWED_DRAWERS.has(target as Exclude<DrawerKey, null>)) return null;
