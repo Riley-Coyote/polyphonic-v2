@@ -230,7 +230,7 @@ export default function EmojiReactionDrawer({
               </button>
             ) : null}
             {searchResults.length > 0 ? (
-              <div className="poly-emoji-drawer__grid" role="grid" aria-label="Matching emojis">
+              <div className="poly-emoji-drawer__grid" role="group" aria-label="Matching emojis">
                 {searchResults.map((item) => {
                   const active = isSelectedEmoji(item.emoji);
                   return (

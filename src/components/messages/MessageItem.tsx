@@ -27,6 +27,7 @@ const LazyInlineMindMailCards = lazy(() => import('@/features/mind-mail/InlineMi
 const LazyInlineCommonsCards = lazy(() => import('@/features/commons/components/InlineCommonsCards'));
 import CodePreviewCard from '@/components/attachments/CodePreviewCard';
 import ArtifactChip from '@/components/canvas/ArtifactChip';
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { AgentFace } from '@/components/shell/AgentFace';
 import { HarnessLogo, harnessHasLogo, harnessIdFromRuntimeId } from '@/components/shell/HarnessLogo';
 import { arrivalRef, type ArrivalKind } from '@/hooks/useMessageArrival';
@@ -94,9 +95,10 @@ interface Props {
    *  decide whether an artifact created between this and the next message
    *  should attach here. Primitive string keeps React.memo effective. */
   nextCreatedAt: string | null;
-  /** Whether this is the last message in the thread (for orphan-artifact
-   *  attachment fallback). */
-  isLast: boolean;
+  /** @deprecated Unused internally; kept optional for legacy callers/tests. */
+  isLast?: boolean;
+  /** Precomputed flag from ChatView to avoid O(N^2) per-message message-list scans. */
+  hasMultipleAssistantVoices?: boolean;
   /** Phrases echoed by assistant replies answering this user message. */
   inkHeard?: readonly InkHeard[] | null;
   /** True for messages before the user's latest turn (wet ink has dried). */
@@ -133,6 +135,7 @@ interface Props {
 function MessageItemImpl({
   messageId,
   nextCreatedAt,
+  hasMultipleAssistantVoices: hasMultipleAssistantVoicesProp,
   inkHeard,
   inkAnswered,
   arrival,
@@ -144,7 +147,7 @@ function MessageItemImpl({
   canRegenerate = false,
   findActive = false,
 }: Props) {
-  const msg = useThreadStore((s) => s.messages.find((m) => m.id === messageId));
+  const msg = useThreadStore((s) => s.messagesById?.[messageId] ?? s.messages.find((m) => m.id === messageId));
   const toggleMessageTapback = useThreadStore((s) => s.toggleMessageTapback);
   const selfUserId = useAuthStore((s) => s.user?.id ?? 'local-user');
   const showThinking = useSettingsStore((s) => s.show_thinking);
@@ -152,9 +155,12 @@ function MessageItemImpl({
   const agents = useAgentSettingsStore((s) => s.agents);
   const currentThreadId = useThreadStore((s) => s.currentThreadId);
   const currentThread = useThreadStore((s) =>
-    s.currentThreadId ? s.threads.find((t) => t.id === s.currentThreadId) : null,
+    s.currentThreadId
+      ? (s.threadsById?.[s.currentThreadId] ?? s.threads.find((t) => t.id === s.currentThreadId) ?? null)
+      : null,
   );
-  const hasMultipleAssistantVoices = useThreadStore((s) => {
+  const computedMultipleVoices = useThreadStore((s) => {
+    if (hasMultipleAssistantVoicesProp !== undefined) return false;
     const seen = new Set<string>();
     for (const m of s.messages) {
       if (m.role !== 'assistant') continue;
@@ -173,6 +179,7 @@ function MessageItemImpl({
     }
     return false;
   });
+  const hasMultipleAssistantVoices = hasMultipleAssistantVoicesProp ?? computedMultipleVoices;
   const isDesktopShell = useShellVersionStore((s) => s.version === 'desktop');
   const livingInkMode = useThemeStore((s) => s.livingInkMode);
   const openDrawer = useDrawerStore((s) => s.open);
@@ -187,6 +194,11 @@ function MessageItemImpl({
   const [copied, setCopied] = useState(false);
   const [replayable, setReplayable] = useState(false);
   const copyTimerRef = useRef<number | null>(null);
+  const mountedFreshness = useMemo(() => {
+    if (!msg?.created_at) return false;
+    const parsed = Date.parse(msg.created_at);
+    return Number.isFinite(parsed) && Date.now() - parsed < 90_000;
+  }, [msg?.created_at]);
 
   useEffect(() => () => {
     if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
@@ -463,7 +475,7 @@ function MessageItemImpl({
           freshFade={
             msg.role === 'assistant' &&
             !inkAnswered &&
-            (Boolean(arrival) || Date.now() - Date.parse(msg.created_at) < 90_000)
+            (Boolean(arrival) || mountedFreshness)
           }
           suppressArtifactFences
         />
@@ -502,8 +514,12 @@ function MessageItemImpl({
                       const d = att.descriptor;
                       if ((d.kind === 'image' || d.kind === 'video') && d.preview?.url) {
                         const rawDuration = d.metadata?.duration ?? d.metadata?.durationSeconds ?? d.metadata?.duration_seconds;
+                        const summaryText = d.derivatives?.find((item) => item.kind === 'summary')?.text || undefined;
+                        const transcriptText = d.derivatives?.find((item) => item.kind === 'transcript')?.text || undefined;
                         return {
                           id: d.id,
+                          attachmentId: d.id,
+                          expiresAt: d.preview.expiresAt,
                           kind: d.kind,
                           src: d.preview.url,
                           poster: d.preview.thumbnailUrl,
@@ -517,6 +533,8 @@ function MessageItemImpl({
                           height: typeof d.metadata?.height === 'number' ? d.metadata.height : undefined,
                           durationHint: typeof rawDuration === 'number' && rawDuration > 0 ? rawDuration : undefined,
                           storagePath: typeof meta.storage_path === 'string' ? meta.storage_path : undefined,
+                          summaryText,
+                          transcriptText,
                         };
                       }
                       return null;
@@ -666,7 +684,6 @@ function MessageItemImpl({
             placement="inline"
             align="left"
             onToggleKind={handleTapback}
-            onOpenPicker={toggleTapbackOpen}
           />
         )}
 
@@ -682,90 +699,178 @@ function MessageItemImpl({
               />
             ) : null}
             {isDesktopShell ? (
-              <button
-                type="button"
-                className="msg-trace-button"
-                data-active={tapbackOpen ? 'true' : undefined}
-                aria-expanded={tapbackOpen}
-                onClick={toggleTapbackOpen}
-                title="Add tapback reaction"
-                aria-label="Add tapback reaction"
-              >
-                <SmilePlus size={12} strokeWidth={1.7} aria-hidden="true" />
-                <span>React</span>
-              </button>
-            ) : null}
-            {onReply ? (
-              <button
-                type="button"
-                className="msg-trace-button"
-                onClick={triggerReply}
-                title="Reply to this message"
-                aria-label="Reply to this message"
-              >
-                <CornerUpLeft size={12} strokeWidth={1.7} aria-hidden="true" />
-                <span>Reply</span>
-              </button>
-            ) : null}
-            <button
-              type="button"
-              className="msg-trace-button"
-              data-confirmed={copied ? 'true' : undefined}
-              onClick={handleCopy}
-              title={copied ? 'Copied plain text' : 'Copy message'}
-              aria-label={copied ? 'Copied message' : 'Copy message'}
-            >
-              <span className="poly-confirm-icon" key={copied ? 'check' : 'copy'}>
-                {copied ? (
-                  <Check size={12} strokeWidth={1.7} aria-hidden="true" />
-                ) : (
-                  <Copy size={12} strokeWidth={1.7} aria-hidden="true" />
-                )}
-              </span>
-              <span>{copied ? 'Copied' : 'Copy'}</span>
-            </button>
-            {canRegenerate && onRegenerate ? (
-              <button
-                type="button"
-                className="msg-trace-button"
-                onClick={() => onRegenerate(msg.id)}
-                title="Regenerate response"
-                aria-label="Regenerate response"
-              >
-                <RotateCw size={12} strokeWidth={1.7} aria-hidden="true" />
-                <span>Regenerate</span>
-              </button>
-            ) : null}
-            {replayable ? (
-              <button
-                type="button"
-                className="msg-trace-button"
-                onClick={() => replayLivingInk(msg.id)}
-                title="Replay ink"
-                aria-label="Replay living ink for this response"
-              >
-                <RotateCcw size={12} strokeWidth={1.7} aria-hidden="true" />
-                <span>Replay ink</span>
-              </button>
-            ) : null}
-            <button
-              type="button"
-              className="msg-trace-button"
-              data-active={isDesktopShell && isTraceOpen ? 'true' : undefined}
-              aria-pressed={isDesktopShell ? isTraceOpen : undefined}
-              onClick={() => {
-                if (isDesktopShell && isTraceOpen) {
-                  closeDrawer();
-                  return;
-                }
-                openDrawer('continuity-trace', { messageId: msg.id, threadId: msg.thread_id });
-              }}
-              title={isDesktopShell && isTraceOpen ? 'Close Continuity Trace' : 'Open Continuity Trace'}
-              aria-label={isDesktopShell && isTraceOpen ? 'Close Continuity Trace for this response' : 'Open Continuity Trace for this response'}
-            >
-              <Activity size={12} strokeWidth={1.7} aria-hidden="true" />
-              <span>Trace</span>
-            </button>
+              <TooltipProvider delayDuration={350}>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <button
+                      type="button"
+                      className="poly-user-action-btn msg-action-icon-btn"
+                      data-active={tapbackOpen ? 'true' : undefined}
+                      aria-expanded={tapbackOpen}
+                      onClick={toggleTapbackOpen}
+                      aria-label="Add tapback reaction"
+                    >
+                      <SmilePlus size={13} strokeWidth={1.7} aria-hidden="true" />
+                    </button>
+                  </TooltipTrigger>
+                  <TooltipContent side="bottom">React</TooltipContent>
+                </Tooltip>
+                {onReply ? (
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <button
+                        type="button"
+                        className="poly-user-action-btn msg-action-icon-btn"
+                        onClick={triggerReply}
+                        aria-label="Reply to this message"
+                      >
+                        <CornerUpLeft size={13} strokeWidth={1.7} aria-hidden="true" />
+                      </button>
+                    </TooltipTrigger>
+                    <TooltipContent side="bottom">Reply</TooltipContent>
+                  </Tooltip>
+                ) : null}
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <button
+                      type="button"
+                      className="poly-user-action-btn msg-action-icon-btn"
+                      data-confirmed={copied ? 'true' : undefined}
+                      onClick={handleCopy}
+                      aria-label={copied ? 'Copied message' : 'Copy message'}
+                    >
+                      <span className="poly-confirm-icon" key={copied ? 'check' : 'copy'}>
+                        {copied ? (
+                          <Check size={13} strokeWidth={1.8} aria-hidden="true" />
+                        ) : (
+                          <Copy size={13} strokeWidth={1.7} aria-hidden="true" />
+                        )}
+                      </span>
+                    </button>
+                  </TooltipTrigger>
+                  <TooltipContent side="bottom">{copied ? 'Copied' : 'Copy'}</TooltipContent>
+                </Tooltip>
+                {canRegenerate && onRegenerate ? (
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <button
+                        type="button"
+                        className="poly-user-action-btn msg-action-icon-btn"
+                        onClick={() => onRegenerate(msg.id)}
+                        aria-label="Regenerate response"
+                      >
+                        <RotateCw size={13} strokeWidth={1.7} aria-hidden="true" />
+                      </button>
+                    </TooltipTrigger>
+                    <TooltipContent side="bottom">Regenerate</TooltipContent>
+                  </Tooltip>
+                ) : null}
+                {replayable ? (
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <button
+                        type="button"
+                        className="poly-user-action-btn msg-action-icon-btn"
+                        onClick={() => replayLivingInk(msg.id)}
+                        aria-label="Replay living ink for this response"
+                      >
+                        <RotateCcw size={13} strokeWidth={1.7} aria-hidden="true" />
+                      </button>
+                    </TooltipTrigger>
+                    <TooltipContent side="bottom">Replay ink</TooltipContent>
+                  </Tooltip>
+                ) : null}
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <button
+                      type="button"
+                      className="poly-user-action-btn msg-action-icon-btn"
+                      data-active={isTraceOpen ? 'true' : undefined}
+                      aria-pressed={isTraceOpen}
+                      onClick={() => {
+                        if (isTraceOpen) {
+                          closeDrawer();
+                          return;
+                        }
+                        openDrawer('continuity-trace', { messageId: msg.id, threadId: msg.thread_id });
+                      }}
+                      aria-label={isTraceOpen ? 'Close Continuity Trace for this response' : 'Open Continuity Trace for this response'}
+                    >
+                      <Activity size={13} strokeWidth={1.7} aria-hidden="true" />
+                    </button>
+                  </TooltipTrigger>
+                  <TooltipContent side="bottom">{isTraceOpen ? 'Close trace' : 'Continuity trace'}</TooltipContent>
+                </Tooltip>
+              </TooltipProvider>
+            ) : (
+              <>
+                {onReply ? (
+                  <button
+                    type="button"
+                    className="msg-trace-button"
+                    onClick={triggerReply}
+                    title="Reply to this message"
+                    aria-label="Reply to this message"
+                  >
+                    <CornerUpLeft size={12} strokeWidth={1.7} aria-hidden="true" />
+                    <span>Reply</span>
+                  </button>
+                ) : null}
+                <button
+                  type="button"
+                  className="msg-trace-button"
+                  data-confirmed={copied ? 'true' : undefined}
+                  onClick={handleCopy}
+                  title={copied ? 'Copied plain text' : 'Copy message'}
+                  aria-label={copied ? 'Copied message' : 'Copy message'}
+                >
+                  <span className="poly-confirm-icon" key={copied ? 'check' : 'copy'}>
+                    {copied ? (
+                      <Check size={12} strokeWidth={1.7} aria-hidden="true" />
+                    ) : (
+                      <Copy size={12} strokeWidth={1.7} aria-hidden="true" />
+                    )}
+                  </span>
+                  <span>{copied ? 'Copied' : 'Copy'}</span>
+                </button>
+                {canRegenerate && onRegenerate ? (
+                  <button
+                    type="button"
+                    className="msg-trace-button"
+                    onClick={() => onRegenerate(msg.id)}
+                    title="Regenerate response"
+                    aria-label="Regenerate response"
+                  >
+                    <RotateCw size={12} strokeWidth={1.7} aria-hidden="true" />
+                    <span>Regenerate</span>
+                  </button>
+                ) : null}
+                {replayable ? (
+                  <button
+                    type="button"
+                    className="msg-trace-button"
+                    onClick={() => replayLivingInk(msg.id)}
+                    title="Replay ink"
+                    aria-label="Replay living ink for this response"
+                  >
+                    <RotateCcw size={12} strokeWidth={1.7} aria-hidden="true" />
+                    <span>Replay ink</span>
+                  </button>
+                ) : null}
+                <button
+                  type="button"
+                  className="msg-trace-button"
+                  onClick={() => {
+                    openDrawer('continuity-trace', { messageId: msg.id, threadId: msg.thread_id });
+                  }}
+                  title="Open Continuity Trace"
+                  aria-label="Open Continuity Trace for this response"
+                >
+                  <Activity size={12} strokeWidth={1.7} aria-hidden="true" />
+                  <span>Trace</span>
+                </button>
+              </>
+            )}
             {omitDesktopAssistantHead && showHarnessLogo ? (
               <HarnessLogo
                 harness={assistantHarness}
@@ -868,7 +973,7 @@ const MessageItem = React.memo(
   (prev, next) =>
     prev.messageId === next.messageId &&
     prev.nextCreatedAt === next.nextCreatedAt &&
-    prev.isLast === next.isLast &&
+    prev.hasMultipleAssistantVoices === next.hasMultipleAssistantVoices &&
     prev.inkAnswered === next.inkAnswered &&
     prev.onRetryFailed === next.onRetryFailed &&
     prev.onReply === next.onReply &&

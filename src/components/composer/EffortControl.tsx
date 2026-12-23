@@ -82,15 +82,25 @@ export default function EffortControl({
   const menuItemRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const fieldRef = useRef<ReturnType<typeof mountPhosphorEffort> | null>(null);
   const lastCommitRef = useRef<ReasoningEffort | null>(null);
+  const selectedRef = useRef<ReasoningEffort>(value);
+  const valueRef = useRef<ReasoningEffort>(value);
+  const onChangeRef = useRef(onChange);
+  onChangeRef.current = onChange;
 
   const selected = valueAtPosition(position, choices) ?? value;
+  selectedRef.current = selected;
+  valueRef.current = value;
+
+  useEffect(() => {
+    if (!supported && open) setOpen(false);
+  }, [supported, open]);
 
   // Keep slider synced to the committed value whenever closed or prop updates.
   useEffect(() => {
     setPosition(positionForValue(value, choices));
   }, [value, choices, open]);
 
-  // Position the portal popover cleanly above the trigger chip.
+  // Position the portal popover cleanly above (or flipped below) the trigger chip.
   useLayoutEffect(() => {
     if (!open || !triggerRef.current || !popRef.current) return;
     const place = () => {
@@ -111,7 +121,11 @@ export default function EffortControl({
         pillRect && pillRect.height > 0 && pillRect.bottom <= tRect.top + 8 && tRect.top - pillRect.bottom < 48
           ? pillRect.top
           : tRect.top;
-      const top = Math.max(8, anchorTop - height - 10);
+      const spaceAbove = anchorTop - 10;
+      const spaceBelow = window.innerHeight - tRect.bottom - 10;
+      const top = spaceAbove >= height + 8 || spaceAbove >= spaceBelow
+        ? Math.max(8, anchorTop - height - 10)
+        : Math.min(window.innerHeight - height - 8, tRect.bottom + 10);
       const rawLeft = tRect.left + tRect.width / 2 - width / 2;
       const clampedLeft = Math.max(
         8,
@@ -119,12 +133,21 @@ export default function EffortControl({
       );
       setPopPos({ top, left: clampedLeft });
     };
+    let rafId = 0;
+    const schedulePlace = () => {
+      if (rafId) return;
+      rafId = window.requestAnimationFrame(() => {
+        rafId = 0;
+        place();
+      });
+    };
     place();
-    window.addEventListener('resize', place);
-    window.addEventListener('scroll', place, true);
+    window.addEventListener('resize', schedulePlace);
+    window.addEventListener('scroll', schedulePlace, true);
     return () => {
-      window.removeEventListener('resize', place);
-      window.removeEventListener('scroll', place, true);
+      if (rafId) window.cancelAnimationFrame(rafId);
+      window.removeEventListener('resize', schedulePlace);
+      window.removeEventListener('scroll', schedulePlace, true);
     };
   }, [open]);
 
@@ -178,13 +201,17 @@ export default function EffortControl({
     }
   }, [open]);
 
-  // Outside click and document-level Escape close popover cleanly.
+  // Outside click commits any arrow-previewed choice and closes; Escape cancels cleanly.
   useEffect(() => {
     if (!open) return undefined;
     const onDocMouse = (e: MouseEvent) => {
       const target = e.target as Node;
       if (wrapRef.current?.contains(target)) return;
       if (popRef.current?.contains(target)) return;
+      if (supported && selectedRef.current !== valueRef.current && selectedRef.current !== lastCommitRef.current) {
+        lastCommitRef.current = selectedRef.current;
+        onChangeRef.current(selectedRef.current);
+      }
       setOpen(false);
     };
     const onDocKey = (e: KeyboardEvent) => {
@@ -200,7 +227,7 @@ export default function EffortControl({
       document.removeEventListener('mousedown', onDocMouse);
       document.removeEventListener('keydown', onDocKey);
     };
-  }, [open]);
+  }, [open, supported]);
 
   const closeAndReturnFocus = () => {
     setOpen(false);
@@ -253,13 +280,13 @@ export default function EffortControl({
         ref={triggerRef}
         type="button"
         className={`cmp-ctl effort-trigger${open ? ' open' : ''}`}
-        disabled={disabled}
-        title={disabled ? disabledTitle : undefined}
+        disabled={!supported}
+        title={!supported ? (disabledTitle || `Thinking effort is fixed at ${committedLabel}`) : undefined}
         aria-label={`Thinking effort: ${committedLabel}`}
         aria-haspopup="dialog"
         aria-expanded={open}
         onClick={() => {
-          if (disabled) return;
+          if (!supported) return;
           setPosition(positionForValue(value, choices));
           setOpen((v) => !v);
         }}
@@ -402,6 +429,14 @@ export default function EffortControl({
                       onClick={() => {
                         commitChoice(choice);
                         closeAndReturnFocus();
+                      }}
+                      onBlur={(event) => {
+                        if (event.relatedTarget && popRef.current?.contains(event.relatedTarget as Node)) {
+                          return;
+                        }
+                        if (selectedRef.current !== valueRef.current && selectedRef.current !== lastCommitRef.current) {
+                          commitChoice(selectedRef.current);
+                        }
                       }}
                       onKeyDown={(event) => {
                         const key = event.key;

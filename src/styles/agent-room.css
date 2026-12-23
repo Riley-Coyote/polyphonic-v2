@@ -2083,7 +2083,7 @@
     padding: 9px 10px;
   }
 
-  [data-luca-shell] .poly-agent-room__sheet-title {
+  [data-luca-shell] .poly-agent-room__sheet-head {
     font-size: 0.6875rem;
   }
 
@@ -2122,6 +2122,12 @@
 
   [data-luca-shell] .poly-agent-room__mobile-card-bar {
     display: inline-flex;
+  }
+
+  [data-luca-shell] .poly-agent-room__tabs {
+    padding-right: 28px;
+    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 32px), transparent 100%);
+    mask-image: linear-gradient(to right, #000 calc(100% - 32px), transparent 100%);
   }
 
   [data-luca-shell] .poly-agent-room__gallery-grid {
@@ -2459,6 +2465,11 @@
 
 /* Ensure strictly one settings button appears on phone when the top bar provides one */
 @media (max-width: 767px) {
+  [data-luca-shell] .poly-agent-room__inner,
+  [data-luca-shell] .poly-agents-roster__inner {
+    padding-bottom: calc(124px + env(safe-area-inset-bottom, 0px));
+  }
+
   :root[data-luca-shell]:has(.poly-mobile-head-btn[aria-label="Settings"]) .poly-agent-room__btn--configure {
     display: none;
   }
@@ -2560,6 +2571,19 @@
 
   [data-luca-shell] .poly-agent-room__studio-input {
     font-size: var(--text-reading);
+  }
+}
+
+@media (max-width: 420px) {
+  [data-luca-shell] .poly-agent-room__section-head {
+    gap: 4px 10px;
+  }
+
+  [data-luca-shell] .poly-agent-room__switch {
+    gap: 8px;
+    max-width: 100%;
+    padding-right: 4px;
+    box-sizing: border-box;
   }
 }
 

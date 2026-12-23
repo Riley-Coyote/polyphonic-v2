@@ -20,7 +20,7 @@
 
 import type { CompanionRoleBadge } from '@/lib/identity';
 import { fingerprintFromSeed } from '@/lib/identity';
-import { getChatModelLabel } from '@/lib/chatRuntime';
+import { getChatModelLabel, normalizeChatModelId } from '@/lib/chatRuntime';
 import { isModelMindConfig } from '@/lib/modelMinds';
 import type { SketchbookLineageRef } from '@/components/agents/SketchbookLightbox';
 
@@ -249,16 +249,19 @@ const MODEL_LABEL_MAP: Record<string, string> = {
 export function formatModelDisplay(model?: string | null): string {
   const raw = (model || '').trim();
   if (!raw) return 'Default model';
-  const catalogLabel = getChatModelLabel(raw);
-  if (catalogLabel && catalogLabel !== raw) return catalogLabel;
+  const normalized = normalizeChatModelId(raw);
+  const catalogLabel = getChatModelLabel(normalized);
+  if (catalogLabel && catalogLabel !== normalized) return catalogLabel;
+  if (MODEL_LABEL_MAP[normalized]) return MODEL_LABEL_MAP[normalized];
   if (MODEL_LABEL_MAP[raw]) return MODEL_LABEL_MAP[raw];
-  const tail = raw.includes('/') ? raw.slice(raw.indexOf('/') + 1) : raw;
+  const tail = normalized.includes('/') ? normalized.slice(normalized.indexOf('/') + 1) : normalized;
   return tail
     .replace(/-preview$/i, '')
+    .replace(/(\d)-(\d)/g, '$1.$2')
     .split('-')
     .map((part) => {
       if (!part) return '';
-      if (/^(gpt|o\d|v\d)$/i.test(part)) return part.toUpperCase();
+      if (/^(gpt|glm|o\d|v\d)$/i.test(part)) return part.toUpperCase();
       if (/^\d/.test(part)) return part;
       return part[0].toUpperCase() + part.slice(1);
     })
@@ -601,7 +604,7 @@ export async function loadAgentsRoster(userId: string): Promise<AgentsRosterItem
           imessageLinked: Boolean(linked),
           hasWebConfig: true,
         }),
-        model: cfg.model || 'anthropic/claude-opus-4-7',
+        model: cfg.model || 'anthropic/claude-opus-5.5',
         modelDisplay: formatModelDisplay(cfg.model),
         status: 'resting',
         glyphSeed,
@@ -819,7 +822,7 @@ export async function loadAgentRoomData(
 
   const name = config?.name || linkedIMessage?.display_name || (agentId === 'luca' ? 'Luca' : agentId);
   const role = config?.role || (agentId === 'luca' ? 'resident companion' : linkedIMessage ? 'iMessage mind' : 'custom');
-  const model = config?.model || (config || agentId === 'luca' ? 'anthropic/claude-opus-4-7' : '');
+  const model = config?.model || (config || agentId === 'luca' ? 'anthropic/claude-opus-5.5' : '');
   const hatchedDate = config?.created_at || linkedIMessage?.created_at || new Date().toISOString();
   const glyphSeed = linkedIMessage?.glyph_seed || `${userId}:${agentId}`;
 
@@ -1867,7 +1870,7 @@ const SAMPLE_ROSTER_PRESETS: Array<{
     name: 'Luca',
     role: 'Resident',
     roleBadge: 'RESIDENT',
-    model: 'anthropic/claude-opus-4-7',
+    model: 'anthropic/claude-opus-5.5',
     status: 'working',
     imessageLinked: true,
     seed: 'polyphonic:sample:luca:0e756a',

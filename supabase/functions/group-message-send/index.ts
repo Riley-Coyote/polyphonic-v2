@@ -222,8 +222,9 @@ Deno.serve(async (req) => {
     if (agentsError) throw agentsError;
     const activeAgents: GroupAgentRow[] = [...((agentsRaw ?? []) as GroupAgentRow[])];
     const activeHumanCount = Math.max(1, (activeMembersRaw ?? []).length);
-    const storedReplyMode: GroupReplyMode = normalizeReplyMode(body.reply_mode)
-      ?? normalizeReplyMode((roomRow as { reply_mode?: unknown } | null)?.reply_mode)
+    const storedReplyMode: GroupReplyMode =
+      normalizeReplyMode((roomRow as { reply_mode?: unknown } | null)?.reply_mode)
+      ?? normalizeReplyMode(body.reply_mode)
       ?? "auto";
     const effectiveReplyMode: Exclude<GroupReplyMode, "auto"> = storedReplyMode === "auto"
       ? (activeHumanCount <= 1 ? "natural" : "mentions")
@@ -417,6 +418,20 @@ Deno.serve(async (req) => {
       const { error: mentionError } = await ctx.admin.from("group_message_mentions").insert(mentionRows);
       if (mentionError) throw mentionError;
     }
+
+    // Supersede any stale queued jobs from earlier turns in this room so they
+    // never linger as permanent typing indicators across refreshes.
+    const supersededAt = new Date().toISOString();
+    await ctx.admin
+      .from("group_agent_jobs")
+      .update({
+        status: "canceled",
+        completed_at: supersededAt,
+        error: null,
+      })
+      .eq("room_id", roomId)
+      .eq("status", "queued")
+      .then(() => {}, () => {});
 
     const jobs: unknown[] = [];
     for (let idx = 0; idx < matchedAgents.length; idx += 1) {

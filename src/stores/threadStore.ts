@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { supabase } from '@/integrations/supabase/client';
+import { useStreamBufferStore } from '@/stores/streamBufferStore';
 import {
   defaultRuntimeForAgent,
   normalizeThreadRuntimeMode,
@@ -71,8 +72,10 @@ export interface CreateThreadOptions {
 
 interface ThreadState {
   threads: Thread[];
+  threadsById: Record<string, Thread>;
   currentThreadId: string | null;
   messages: Message[];
+  messagesById: Record<string, Message>;
   isStreaming: boolean;
   streamingContent: string;
   streamingThinking: string;
@@ -117,6 +120,32 @@ const CONTENT_DEDUPE_WINDOW_MS = 240_000;
 const STREAM_STUB_DEDUPE_WINDOW_MS = 240_000;
 export const MESSAGE_PAGE_SIZE = 80;
 let activeMessageLoadRequest = 0;
+let inFlightThreadsLoad: Promise<boolean> | null = null;
+
+function indexThreads(threads: Thread[]): Record<string, Thread> {
+  const byId: Record<string, Thread> = Object.create(null);
+  for (const t of threads) {
+    if (t?.id) byId[t.id] = t;
+  }
+  return byId;
+}
+
+function indexMessages(messages: Message[]): Record<string, Message> {
+  const byId: Record<string, Message> = Object.create(null);
+  for (const m of messages) {
+    if (m?.id) byId[m.id] = m;
+  }
+  return byId;
+}
+
+export const mergeRealtimeMessageUpdate = (existing: Message[], row: Message): Message[] => {
+  if (!row?.id) return existing;
+  const idx = existing.findIndex((m) => m.id === row.id);
+  if (idx < 0) return existing;
+  const next = existing.slice();
+  next[idx] = { ...existing[idx], ...row };
+  return next;
+};
 
 const isLocalStreamStub = (message: Pick<Message, 'metadata'>) =>
   message.metadata?.local_stream_stub === true;
@@ -228,8 +257,10 @@ export const mergeRealtimeMessage = (existing: Message[], row: Message): Message
 
 export const useThreadStore = create<ThreadState>((set, get) => ({
   threads: [],
+  threadsById: Object.create(null),
   currentThreadId: null,
   messages: [],
+  messagesById: Object.create(null),
   isStreaming: false,
   streamingContent: '',
   streamingThinking: '',
@@ -238,40 +269,65 @@ export const useThreadStore = create<ThreadState>((set, get) => ({
   realtimeDegraded: false,
 
   loadThreads: async (onFailure) => {
-    const { data } = await supabase
-      .from('threads')
-      .select('*')
-      .eq('archived', false)
-      .order('updated_at', { ascending: false });
-    if (data) set({ threads: dedupeThreadsById(data as Thread[]) });
-    else onFailure?.();
+    if (!inFlightThreadsLoad) {
+      inFlightThreadsLoad = (async () => {
+        try {
+          const { data, error } = await supabase
+            .from('threads')
+            .select('*')
+            .eq('archived', false)
+            .order('updated_at', { ascending: false });
+          if (data && !error) {
+            const threads = dedupeThreadsById(data as Thread[]);
+            set({ threads, threadsById: indexThreads(threads) });
+            return true;
+          }
+          return false;
+        } catch {
+          return false;
+        } finally {
+          inFlightThreadsLoad = null;
+        }
+      })();
+    }
+    const ok = await inFlightThreadsLoad;
+    if (!ok) onFailure?.();
   },
 
-  setCurrentThread: (id) => set((state) => (
-    state.currentThreadId === id
-      ? { currentThreadId: id }
-      : {
-          currentThreadId: id,
-          messages: [],
-          hasOlderMessages: false,
-          loadingOlderMessages: false,
-        }
-  )),
+  setCurrentThread: (id) => {
+    useStreamBufferStore.getState().reset();
+    set((state) => (
+      state.currentThreadId === id
+        ? { currentThreadId: id }
+        : {
+            currentThreadId: id,
+            messages: [],
+            messagesById: Object.create(null),
+            hasOlderMessages: false,
+            loadingOlderMessages: false,
+          }
+    ));
+  },
 
   loadMessages: async (threadId, onFailure) => {
     const requestId = ++activeMessageLoadRequest;
     set({ loadingOlderMessages: false });
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from('messages')
       .select('*')
       .eq('thread_id', threadId)
       .or('agent.is.null,and(agent.neq.guardian,agent.neq.observer)')
       .order('created_at', { ascending: false })
+      .order('id', { ascending: false })
       .limit(MESSAGE_PAGE_SIZE + 1);
     if (requestId !== activeMessageLoadRequest || get().currentThreadId !== threadId) return;
-    if (!data) return onFailure?.();
+    if (!data || error) return onFailure?.();
     const page = normalizeMessagePage(data as Message[]);
-    set({ messages: page.messages, hasOlderMessages: page.hasOlder });
+    set({
+      messages: page.messages,
+      messagesById: indexMessages(page.messages),
+      hasOlderMessages: page.hasOlder,
+    });
   },
 
   loadOlderMessages: async (threadId) => {
@@ -282,20 +338,35 @@ export const useThreadStore = create<ThreadState>((set, get) => ({
 
     set({ loadingOlderMessages: true });
     try {
-      const { data } = await supabase
+      // Composite (created_at, id) pagination via `.lte('created_at', ...)` +
+      // secondary `id` ordering prevents skipping same-millisecond ties while
+      // keeping the agent `.or(...)` filter intact.
+      const { data, error } = await supabase
         .from('messages')
         .select('*')
         .eq('thread_id', threadId)
         .or('agent.is.null,and(agent.neq.guardian,agent.neq.observer)')
-        .lt('created_at', oldest.created_at)
+        .lte('created_at', oldest.created_at)
         .order('created_at', { ascending: false })
-        .limit(MESSAGE_PAGE_SIZE + 1);
-      if (!data || get().currentThreadId !== threadId) return;
-      const page = normalizeMessagePage(data as Message[]);
-      set((current) => ({
-        messages: dedupeMessagesForDisplay([...page.messages, ...current.messages]),
-        hasOlderMessages: page.hasOlder,
-      }));
+        .order('id', { ascending: false })
+        .limit(MESSAGE_PAGE_SIZE + 12);
+      if (!data || error || get().currentThreadId !== threadId) return;
+      const existingIds = new Set(get().messages.map((m) => m.id));
+      const strictlyOlder = (data as Message[]).filter((row) => {
+        if (!row?.id || existingIds.has(row.id)) return false;
+        if (row.created_at < oldest.created_at) return true;
+        if (row.created_at === oldest.created_at) return row.id < oldest.id;
+        return false;
+      });
+      const page = normalizeMessagePage(strictlyOlder);
+      set((current) => {
+        const merged = dedupeMessagesForDisplay([...page.messages, ...current.messages]);
+        return {
+          messages: merged,
+          messagesById: indexMessages(merged),
+          hasOlderMessages: page.hasOlder,
+        };
+      });
     } finally {
       if (get().currentThreadId === threadId) set({ loadingOlderMessages: false });
     }
@@ -342,7 +413,9 @@ export const useThreadStore = create<ThreadState>((set, get) => ({
         for (const row of incoming) {
           next = mergeRealtimeMessage(next, row);
         }
-        return next === state.messages ? state : { messages: next };
+        return next === state.messages
+          ? state
+          : { messages: next, messagesById: indexMessages(next) };
       });
     } catch {
       // Quietly retry on next reconnect / visibility event.
@@ -351,32 +424,47 @@ export const useThreadStore = create<ThreadState>((set, get) => ({
 
   subscribeMessages: (threadId) => {
     let wasDegraded = false;
-    const channel = supabase
-      .channel(`thread-messages-${threadId}`)
-      .on(
-        'postgres_changes',
-        { event: 'INSERT', schema: 'public', table: 'messages', filter: `thread_id=eq.${threadId}` },
-        (payload) => {
-          const row = payload.new as Message;
-          if (!row?.id || row.thread_id !== threadId || get().currentThreadId !== threadId) return;
-          if (row.agent === 'guardian' || row.agent === 'observer') return;
-          const existing = get().messages;
-          const next = mergeRealtimeMessage(existing, row);
-          if (next !== existing) set({ messages: next });
-        },
-      )
-      .subscribe((status) => {
-        if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
-          wasDegraded = true;
-          set({ realtimeDegraded: true });
-        } else if (status === 'SUBSCRIBED') {
-          set({ realtimeDegraded: false });
-          if (wasDegraded) {
-            wasDegraded = false;
-            void get().syncLatestMessages(threadId);
-          }
+    const channel = supabase.channel(`thread-messages-${threadId}`);
+    const afterInsert = channel.on(
+      'postgres_changes',
+      { event: 'INSERT', schema: 'public', table: 'messages', filter: `thread_id=eq.${threadId}` },
+      (payload) => {
+        const row = payload.new as Message;
+        if (!row?.id || row.thread_id !== threadId || get().currentThreadId !== threadId) return;
+        if (row.agent === 'guardian' || row.agent === 'observer') return;
+        const existing = get().messages;
+        const next = mergeRealtimeMessage(existing, row);
+        if (next !== existing) set({ messages: next, messagesById: indexMessages(next) });
+      },
+    );
+    const subscribeTarget =
+      typeof afterInsert?.on === 'function'
+        ? afterInsert.on(
+            'postgres_changes',
+            { event: 'UPDATE', schema: 'public', table: 'messages', filter: `thread_id=eq.${threadId}` },
+            (payload) => {
+              const row = payload.new as Message;
+              if (!row?.id || row.thread_id !== threadId || get().currentThreadId !== threadId) return;
+              if (row.agent === 'guardian' || row.agent === 'observer') return;
+              const existing = get().messages;
+              const next = mergeRealtimeMessageUpdate(existing, row);
+              if (next !== existing) set({ messages: next, messagesById: indexMessages(next) });
+            },
+          )
+        : afterInsert;
+
+    subscribeTarget.subscribe((status) => {
+      if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+        wasDegraded = true;
+        set({ realtimeDegraded: true });
+      } else if (status === 'SUBSCRIBED') {
+        set({ realtimeDegraded: false });
+        if (wasDegraded) {
+          wasDegraded = false;
+          void get().syncLatestMessages(threadId);
         }
-      });
+      }
+    });
     return () => {
       set({ realtimeDegraded: false });
       supabase.removeChannel(channel);
@@ -420,13 +508,18 @@ export const useThreadStore = create<ThreadState>((set, get) => ({
     }
     if (data) {
       const thread = data as Thread;
-      set((s) => ({
-        threads: dedupeThreadsById([thread, ...s.threads]),
-        currentThreadId: thread.id,
-        messages: [],
-        hasOlderMessages: false,
-        loadingOlderMessages: false,
-      }));
+      set((s) => {
+        const threads = dedupeThreadsById([thread, ...s.threads]);
+        return {
+          threads,
+          threadsById: indexThreads(threads),
+          currentThreadId: thread.id,
+          messages: [],
+          messagesById: Object.create(null),
+          hasOlderMessages: false,
+          loadingOlderMessages: false,
+        };
+      });
       return thread.id;
     }
     throw new Error('Failed to create thread: Supabase returned no thread');
@@ -462,54 +555,62 @@ export const useThreadStore = create<ThreadState>((set, get) => ({
       id: msg.id ?? crypto.randomUUID(),
       created_at: msg.created_at ?? new Date().toISOString(),
     };
-    set({ messages: [...existing, message] });
+    const nextMessages = [...existing, message];
+    set({ messages: nextMessages, messagesById: indexMessages(nextMessages) });
   },
 
   patchMessage: (id, patch) => {
-    set((s) => ({
-      messages: s.messages.map((m) => (m.id === id ? { ...m, ...patch } : m)),
-    }));
+    set((s) => {
+      const nextMessages = s.messages.map((m) => (m.id === id ? { ...m, ...patch } : m));
+      return { messages: nextMessages, messagesById: indexMessages(nextMessages) };
+    });
   },
 
   editMessage: async (messageId, nextContent, actorUserId) => {
     const trimmed = nextContent.trim();
     if (!messageId || !trimmed || !actorUserId) return false;
-    const target = get().messages.find((m) => m.id === messageId);
+    const prevMessages = get().messages;
+    const target = get().messagesById[messageId] ?? prevMessages.find((m) => m.id === messageId);
     if (!target || target.role !== 'user') return false;
     const editedAt = new Date().toISOString();
     const nextMetadata = {
       ...(target.metadata ?? {}),
       edited_at: editedAt,
     };
-    set((s) => ({
-      messages: s.messages.map((m) =>
-        m.id === messageId ? { ...m, content: trimmed, metadata: nextMetadata } : m,
-      ),
-    }));
+    const nextMessages = prevMessages.map((m) =>
+      m.id === messageId ? { ...m, content: trimmed, metadata: nextMetadata } : m,
+    );
+    set({ messages: nextMessages, messagesById: indexMessages(nextMessages) });
     if (messageId.startsWith('local-') || messageId.startsWith('optimistic:') || messageId.startsWith('guest-')) {
       return true;
     }
     try {
-      await supabase
+      const { error } = await supabase
         .from('messages')
         .update({ content: trimmed, metadata: nextMetadata })
         .eq('id', messageId)
         .eq('user_id', actorUserId);
+      if (error) {
+        set({ messages: prevMessages, messagesById: indexMessages(prevMessages) });
+        return false;
+      }
     } catch {
-      // Keep optimistic edit smoothly in memory.
+      set({ messages: prevMessages, messagesById: indexMessages(prevMessages) });
+      return false;
     }
     return true;
   },
 
   removeMessage: (id) => {
-    set((s) => ({
-      messages: s.messages.filter((m) => m.id !== id),
-    }));
+    set((s) => {
+      const nextMessages = s.messages.filter((m) => m.id !== id);
+      return { messages: nextMessages, messagesById: indexMessages(nextMessages) };
+    });
   },
 
   toggleMessageTapback: async (messageId, kind, actorUserId, actorLabel) => {
     if (!messageId || !actorUserId) return;
-    const target = get().messages.find((m) => m.id === messageId);
+    const target = get().messagesById[messageId] ?? get().messages.find((m) => m.id === messageId);
     if (!target) return;
 
     const currentTapbacks = resolveMessageTapbacks(messageId, target.metadata);
@@ -517,9 +618,10 @@ export const useThreadStore = create<ThreadState>((set, get) => ({
     const nextMetadata = withTapbacksMetadata(target.metadata, nextTapbacks);
 
     writeLocalTapbacks(messageId, nextTapbacks);
-    set((s) => ({
-      messages: s.messages.map((m) => (m.id === messageId ? { ...m, metadata: nextMetadata } : m)),
-    }));
+    set((s) => {
+      const nextMessages = s.messages.map((m) => (m.id === messageId ? { ...m, metadata: nextMetadata } : m));
+      return { messages: nextMessages, messagesById: indexMessages(nextMessages) };
+    });
 
     // Skip DB update for local/guest/unsaved IDs.
     if (messageId.startsWith('local-') || messageId.startsWith('optimistic:') || messageId.startsWith('guest-')) {
@@ -545,24 +647,35 @@ export const useThreadStore = create<ThreadState>((set, get) => ({
   setStreamingThinking: (t) => set({ streamingThinking: t }),
 
   updateThreadTitle: async (threadId, title) => {
-    await supabase.from('threads').update({ title }).eq('id', threadId);
-    set((s) => ({
-      threads: s.threads.map((t) => (t.id === threadId ? { ...t, title } : t)),
-    }));
+    const { error } = await supabase.from('threads').update({ title }).eq('id', threadId);
+    if (error) {
+      console.error('[threadStore] updateThreadTitle failed', error);
+      return;
+    }
+    set((s) => {
+      const threads = s.threads.map((t) => (t.id === threadId ? { ...t, title } : t));
+      return { threads, threadsById: indexThreads(threads) };
+    });
   },
 
   updateThreadPinned: async (threadId, pinned) => {
-    await supabase.from('threads').update({ pinned }).eq('id', threadId);
-    set((s) => ({
-      threads: s.threads.map((t) => (t.id === threadId ? { ...t, pinned } : t)),
-    }));
+    const { error } = await supabase.from('threads').update({ pinned }).eq('id', threadId);
+    if (error) {
+      console.error('[threadStore] updateThreadPinned failed', error);
+      return;
+    }
+    set((s) => {
+      const threads = s.threads.map((t) => (t.id === threadId ? { ...t, pinned } : t));
+      return { threads, threadsById: indexThreads(threads) };
+    });
   },
 
   updateThreadAgent: async (threadId, agentId) => {
-    if (get().threads.find((thread) => thread.id === threadId)?.provider_connection_id != null) {
+    const current = get().threadsById[threadId] ?? get().threads.find((thread) => thread.id === threadId);
+    if (current?.provider_connection_id != null) {
       throw new Error('Start a new connected conversation to choose another resident.');
     }
-    await supabase
+    const { error } = await supabase
       .from('threads')
       .update({
         agent_id: agentId,
@@ -572,21 +685,27 @@ export const useThreadStore = create<ThreadState>((set, get) => ({
         selected_model: null,
       })
       .eq('id', threadId);
-    set((s) => ({
-      threads: s.threads.map((t) => (
+    if (error) {
+      console.error('[threadStore] updateThreadAgent failed', error);
+      return;
+    }
+    set((s) => {
+      const threads: Thread[] = s.threads.map((t) => (
         t.id === threadId
-          ? { ...t, agent_id: agentId, primary_agent_id: agentId, participating_agent_ids: [agentId], runtime_mode: 'agent', selected_model: null }
+          ? { ...t, agent_id: agentId, primary_agent_id: agentId, participating_agent_ids: [agentId], runtime_mode: 'agent' as ThreadRuntimeMode, selected_model: null }
           : t
-      )),
-    }));
+      ));
+      return { threads, threadsById: indexThreads(threads) };
+    });
   },
 
   updateThreadSelectedModel: async (threadId, modelId) => {
-    if (get().threads.find((thread) => thread.id === threadId)?.provider_connection_id != null) {
+    const current = get().threadsById[threadId] ?? get().threads.find((thread) => thread.id === threadId);
+    if (current?.provider_connection_id != null) {
       throw new Error('Start a new connected conversation to choose another model.');
     }
     const nextAgentId = modelId ? resolveModelMindId(modelId) : 'luca';
-    await supabase
+    const { error } = await supabase
       .from('threads')
       .update({
         agent_id: nextAgentId,
@@ -596,8 +715,12 @@ export const useThreadStore = create<ThreadState>((set, get) => ({
         runtime_mode: 'classic',
       })
       .eq('id', threadId);
-    set((s) => ({
-      threads: s.threads.map((t) => (
+    if (error) {
+      console.error('[threadStore] updateThreadSelectedModel failed', error);
+      return;
+    }
+    set((s) => {
+      const threads: Thread[] = s.threads.map((t) => (
         t.id === threadId
           ? {
               ...t,
@@ -605,43 +728,88 @@ export const useThreadStore = create<ThreadState>((set, get) => ({
               primary_agent_id: nextAgentId,
               participating_agent_ids: [nextAgentId],
               selected_model: modelId,
-              runtime_mode: 'classic',
+              runtime_mode: 'classic' as ThreadRuntimeMode,
             }
           : t
-      )),
-    }));
+      ));
+      return { threads, threadsById: indexThreads(threads) };
+    });
   },
 
   updateThreadProject: async (threadId, projectId) => {
-    await supabase.from('threads').update({ project_id: projectId }).eq('id', threadId);
-    set((s) => ({
-      threads: s.threads.map((t) => (t.id === threadId ? { ...t, project_id: projectId } : t)),
-    }));
+    const { error } = await supabase.from('threads').update({ project_id: projectId }).eq('id', threadId);
+    if (error) {
+      console.error('[threadStore] updateThreadProject failed', error);
+      return;
+    }
+    set((s) => {
+      const threads = s.threads.map((t) => (t.id === threadId ? { ...t, project_id: projectId } : t));
+      return { threads, threadsById: indexThreads(threads) };
+    });
   },
 
   updateThreadStarred: async (threadId, starred) => {
-    await supabase.from('threads').update({ starred }).eq('id', threadId);
-    set((s) => ({
-      threads: s.threads.map((t) => (t.id === threadId ? { ...t, starred } : t)),
-    }));
+    const { error } = await supabase.from('threads').update({ starred }).eq('id', threadId);
+    if (error) {
+      console.error('[threadStore] updateThreadStarred failed', error);
+      return;
+    }
+    set((s) => {
+      const threads = s.threads.map((t) => (t.id === threadId ? { ...t, starred } : t));
+      return { threads, threadsById: indexThreads(threads) };
+    });
   },
 
   updateThreadArchived: async (threadId, archived) => {
-    await supabase.from('threads').update({ archived }).eq('id', threadId);
-    set((s) => ({
-      threads: archived
+    const { error } = await supabase.from('threads').update({ archived }).eq('id', threadId);
+    if (error) {
+      console.error('[threadStore] updateThreadArchived failed', error);
+      return;
+    }
+    set((s) => {
+      const threads = archived
         ? s.threads.filter((t) => t.id !== threadId)
-        : s.threads.map((t) => (t.id === threadId ? { ...t, archived } : t)),
-      currentThreadId: archived && s.currentThreadId === threadId ? null : s.currentThreadId,
-    }));
+        : s.threads.map((t) => (t.id === threadId ? { ...t, archived } : t));
+      return {
+        threads,
+        threadsById: indexThreads(threads),
+        currentThreadId: archived && s.currentThreadId === threadId ? null : s.currentThreadId,
+      };
+    });
   },
 
   deleteThread: async (threadId) => {
-    await supabase.from('threads').delete().eq('id', threadId);
-    set((s) => ({
-      threads: s.threads.filter((t) => t.id !== threadId),
-      currentThreadId: s.currentThreadId === threadId ? null : s.currentThreadId,
-      messages: s.currentThreadId === threadId ? [] : s.messages,
-    }));
+    const { error } = await supabase.from('threads').delete().eq('id', threadId);
+    if (error) {
+      console.error('[threadStore] deleteThread failed', error);
+      return;
+    }
+    set((s) => {
+      const threads = s.threads.filter((t) => t.id !== threadId);
+      const deletingActive = s.currentThreadId === threadId;
+      return {
+        threads,
+        threadsById: indexThreads(threads),
+        currentThreadId: deletingActive ? null : s.currentThreadId,
+        messages: deletingActive ? [] : s.messages,
+        messagesById: deletingActive ? Object.create(null) : s.messagesById,
+      };
+    });
   },
 }));
+
+// Keep O(1) lookup maps in sync if external callers (like sessionReset or tests)
+// invoke `useThreadStore.setState({ messages, threads })`, and clear the isolated
+// stream buffer whenever the session resets.
+useThreadStore.subscribe((state, prev) => {
+  if (!state.isStreaming && state.currentThreadId === null && state.messages.length === 0) {
+    const buf = useStreamBufferStore.getState();
+    if (buf.content || buf.thinking) buf.reset();
+  }
+  if (state.messages !== prev.messages && state.messagesById === prev.messagesById) {
+    useThreadStore.setState({ messagesById: indexMessages(state.messages) });
+  }
+  if (state.threads !== prev.threads && state.threadsById === prev.threadsById) {
+    useThreadStore.setState({ threadsById: indexThreads(state.threads) });
+  }
+});

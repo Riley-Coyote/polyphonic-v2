@@ -417,11 +417,10 @@ export default function VideoPlayer({
   }
 
   const barVisible =
-    isTouch
-    || scrubbing
+    scrubbing
     || focusedWithin
     || (hasStarted && !playing)
-    || (hovered && (!playing || controlsActive));
+    || (isTouch ? (!playing || controlsActive) : (hovered && (!playing || controlsActive)));
   const showCenterPlay = !playing && (!hasStarted || variant === 'inline');
   const tipRatio = hoverRatio !== null ? hoverRatio : scrubbing ? progressRatio : null;
   const effectiveMuted = isMuted || volume === 0;
@@ -481,6 +480,15 @@ export default function VideoPlayer({
         muted={isMuted}
         onClick={(e) => {
           e.stopPropagation();
+          if (isTouch && playing) {
+            if (controlsActive) {
+              clearHideTimer();
+              setControlsActive(false);
+            } else {
+              bumpActivity();
+            }
+            return;
+          }
           togglePlay();
         }}
         onDoubleClick={(e) => {
@@ -655,8 +663,8 @@ export default function VideoPlayer({
           type="button"
           className="poly-video__btn poly-video__rate"
           onClick={cycleRate}
-          aria-label="Playback speed"
-          title="Playback speed"
+          aria-label={`Playback speed: ${playbackRate}x`}
+          title={`Playback speed (${playbackRate}×)`}
         >
           {playbackRate}×
         </button>

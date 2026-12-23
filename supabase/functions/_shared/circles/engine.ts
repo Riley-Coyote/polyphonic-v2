@@ -13,6 +13,11 @@
  */
 
 import { assertCompleteAutonomousContent } from "../autonomous-generation.ts";
+import {
+  chargeOwnerCredits,
+  resolveOwnerInferenceBackend,
+  type ResolvedInferenceBackend,
+} from "../credit-runtime.ts";
 import { findCirclePreset } from "./presets.ts";
 import {
   buildCirclePromptBlock,
@@ -50,6 +55,7 @@ export interface CircleWrapSynthesis {
 export interface WrapCircleSessionDeps {
   db: CircleDbClient;
   now?: Date;
+  req?: Request;
   resolveApiKey?: (userId: string) => Promise<string | null>;
   callWrapModel?: (params: {
     apiKey: string;
@@ -362,15 +368,44 @@ export async function wrapCircleSession(
   const labelOf = buildSpeakerDirectory(activeMembers, activeAgents);
   const activeAgentKeys = new Set(activeAgents.map((a) => castKey(a.owner_user_id, a.agent_id)));
 
-  // Determine BYOK API key for wrap synthesis (optional — falls back cleanly if unavailable)
-  const apiKey = await (deps.resolveApiKey
-    ? deps.resolveApiKey(input.wrappedByUserId)
-    : typeof db.rpc === "function"
-      ? db.rpc("decrypt_user_api_key", { p_user_id: input.wrappedByUserId })
-        .then(({ data }) => (typeof data === "string" && data.trim() ? data.trim() : null))
-      : Promise.resolve(null));
+  // Resolve BYOK key OR paid Polyphonic account-credit backend for wrap synthesis
+  // (falls back cleanly to deterministic room-only summary if neither is available).
+  let apiKey: string | null = null;
+  let resolvedCreditBackend: ResolvedInferenceBackend | null = null;
+
+  if (deps.resolveApiKey) {
+    apiKey = await deps.resolveApiKey(input.wrappedByUserId);
+  } else if (typeof db.rpc === "function") {
+    const maybeAdmin = db as unknown as { auth?: { admin?: { getUserById?: unknown } } };
+    if (typeof maybeAdmin?.auth?.admin?.getUserById === "function") {
+      try {
+        const backend = await resolveOwnerInferenceBackend(db as any, {
+          ownerUserId: input.wrappedByUserId,
+          modelId: DEFAULT_CIRCLE_WRAP_MODEL,
+          req: deps.req,
+          participantLabel: "Circle wrap",
+          isOwnerSelf: true,
+        });
+        if (backend.ok) {
+          apiKey = backend.apiKey;
+          resolvedCreditBackend = backend;
+        }
+      } catch (err) {
+        console.warn("[circles] inference backend resolution failed; falling back to BYOK lookup:", err);
+      }
+    }
+    if (!apiKey) {
+      apiKey = await db
+        .rpc("decrypt_user_api_key", { p_user_id: input.wrappedByUserId })
+        .then(
+          ({ data }) => (typeof data === "string" && data.trim() ? data.trim() : null),
+          () => null,
+        );
+    }
+  }
 
   let synthesis: CircleWrapSynthesis;
+  let usedLlmSynthesis = false;
 
   if (apiKey && visibleMessages.length > 0) {
     const roleMap = new Map(castRoles.map((r) => [castKey(r.owner_user_id, r.agent_id), r]));
@@ -414,6 +449,7 @@ export async function wrapCircleSession(
         open_threads: (modelOut.open_threads ?? []).map((t) => t.trim().slice(0, 300)).filter(Boolean).slice(0, 8),
         peer_impressions: Array.isArray(modelOut.peer_impressions) ? modelOut.peer_impressions : [],
       };
+      usedLlmSynthesis = true;
     } catch (err) {
       console.warn("[circles] wrap model failed; using deterministic room-only summary:", err);
       synthesis = buildDeterministicFallbackWrap(session, visibleMessages, labelOf);
@@ -445,6 +481,29 @@ export async function wrapCircleSession(
   }
   if (!updatedSession) {
     throw new Error("This circle session was already wrapped.");
+  }
+
+  // Charge account credits idempotently only after LLM wrap synthesis AND atomic DB save succeed.
+  if (
+    usedLlmSynthesis
+    && resolvedCreditBackend?.billingSource === "account_credits"
+    && resolvedCreditBackend.environment
+    && resolvedCreditBackend.creditCost > 0
+  ) {
+    await chargeOwnerCredits(db as any, {
+      ownerUserId: input.wrappedByUserId,
+      environment: resolvedCreditBackend.environment,
+      turnId: `circle-wrap:${session.id}`,
+      cost: resolvedCreditBackend.creditCost,
+      breakdown: {
+        source: "circle_wrap",
+        room_id: input.roomId,
+        session_id: session.id,
+        model: DEFAULT_CIRCLE_WRAP_MODEL,
+      },
+    }).catch((err) => {
+      console.warn("[circles] credit charge after wrap failed:", err);
+    });
   }
 
   // Clear current_session_id if it points to this wrapped session
@@ -515,7 +574,8 @@ export async function wrapCircleSession(
 export interface OpenScheduledSessionDeps {
   db: CircleDbClient;
   now?: Date;
-  hasOwnerByokKey: (ownerUserId: string) => Promise<boolean>;
+  hasOwnerByokKey?: (ownerUserId: string) => Promise<boolean>;
+  hasOwnerInferenceAccess?: (ownerUserId: string) => Promise<boolean | { ok: boolean; reason?: string }>;
   insertSystemMessage: (roomId: string, content: string, metadata?: Record<string, unknown>) => Promise<void>;
   notifyRoom: (
     roomId: string,
@@ -564,14 +624,26 @@ export async function openScheduledCircleSession(
     return { roomId: profile.room_id, opened: false, skipped: true, reason: "room_inactive" };
   }
 
-  // BYOK gate
-  const hasKey = await deps.hasOwnerByokKey(room.owner_user_id);
-  if (!hasKey) {
+  // Inference access gate (supports both BYOK keys and paid Polyphonic account credits)
+  let canInfer = false;
+  let deniedReason = "missing_api_key";
+  if (deps.hasOwnerInferenceAccess) {
+    const access = await deps.hasOwnerInferenceAccess(room.owner_user_id);
+    if (typeof access === "boolean") {
+      canInfer = access;
+    } else {
+      canInfer = Boolean(access?.ok);
+      if (access?.reason) deniedReason = access.reason;
+    }
+  } else if (deps.hasOwnerByokKey) {
+    canInfer = await deps.hasOwnerByokKey(room.owner_user_id);
+  }
+  if (!canInfer) {
     await db
       .from("circle_profiles")
       .update({ next_session_at: nextSessionAt, lease_until: null, updated_at: nowIso })
       .eq("room_id", profile.room_id);
-    return { roomId: profile.room_id, opened: false, skipped: true, reason: "missing_api_key", nextSessionAt };
+    return { roomId: profile.room_id, opened: false, skipped: true, reason: deniedReason, nextSessionAt };
   }
 
   // Do not stack a duplicate open session

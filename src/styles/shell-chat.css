@@ -650,19 +650,24 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: 8px 16px 0;
-  background: transparent;
+  padding: 8px 16px 20px;
+  background: linear-gradient(
+    to bottom,
+    hsl(var(--mn-surface)) 0%,
+    hsl(var(--mn-surface) / 0.94) 58%,
+    hsl(var(--mn-surface) / 0) 100%
+  );
   pointer-events: none;
   user-select: none;
   -webkit-user-select: none;
 }
 
 :root[data-luca-shell] .poly-companion-dock--compact {
-  padding: 0 12px 0;
+  padding: 0 12px 14px;
 }
 
 :root[data-luca-shell] .poly-companion-dock--orb-only {
-  padding-bottom: 0;
+  padding-bottom: 14px;
 }
 
 :root[data-luca-shell] .poly-companion-dock__trigger {
@@ -844,7 +849,7 @@
 }
 
 :root[data-luca-shell] .poly-shell[data-mobile="true"] [data-luca-top-edge]:has(> .poly-companion-dock) .poly-companion-dock {
-  padding: 0 14px 0;
+  padding: 0 14px 14px;
 }
 
 :root[data-luca-shell] .poly-shell[data-mobile="true"] [data-luca-top-edge]:has(> .poly-companion-dock) .chat-message-column {
@@ -862,6 +867,10 @@
   margin: 0 auto;
   padding: 36px 28px 128px !important;
   box-sizing: border-box;
+}
+
+:root[data-luca-shell] .poly-shell .chat-view:has(.composer-key-warning) .chat-message-column {
+  padding-bottom: 188px !important;
 }
 
 :root[data-luca-shell] .poly-shell .cmp {
@@ -1120,7 +1129,11 @@
   font-weight: var(--w-regular);
   letter-spacing: 0;
   font-variant-numeric: tabular-nums;
-  color: hsl(var(--mn-ink-faint));
+  color: hsl(var(--mn-ink-muted));
+}
+
+:root[data-luca-shell]:not(.dark) .poly-shell .msg-user-footer__time {
+  color: hsl(var(--mn-ink) / 0.68);
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -1288,15 +1301,18 @@
   align-items: center;
   padding: 3px 10px;
   border-radius: 999px;
+  border: 1px solid hsl(var(--mn-ink) / 0.08);
   font-family: var(--font-ui);
   font-size: var(--type-label-size, 0.75rem);
   font-weight: 500;
   line-height: 1rem;
   color: hsl(var(--mn-ink-muted));
-  background-color: transparent;
-  -webkit-backdrop-filter: blur(0px);
-  backdrop-filter: blur(0px);
-  transition: background-color var(--motion-duration-fast) var(--motion-ease-give);
+  background-color: hsl(var(--mn-surface) / 0.94);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  transition:
+    background-color var(--motion-duration-fast) var(--motion-ease-give),
+    border-color var(--motion-duration-fast) var(--motion-ease-give);
 }
 
 :root[data-luca-shell] :is(
@@ -1305,9 +1321,10 @@
   [data-day-stuck] > .luca-day-label,
   .luca-day-label[data-stuck]
 ) {
-  background-color: color-mix(in srgb, var(--mn-plate-strong) 96%, transparent);
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
+  background-color: hsl(var(--mn-surface) / 0.96);
+  border-color: hsl(var(--mn-ink) / 0.12);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
 }
 
 /* Floating scroll-to-bottom pill above overlay composer dock */
@@ -1463,11 +1480,47 @@
 :root[data-luca-shell] .poly-shell .msg-actions {
   position: relative;
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 2px;
+  max-width: 100%;
   margin-top: 6px;
-  margin-left: -8px;
+  margin-left: -4px;
   transition: opacity var(--motion-duration-leave) var(--motion-ease-give);
+}
+
+:root[data-luca-shell] .poly-shell .msg-action-icon-btn[data-active="true"] {
+  background: hsl(var(--mn-ink) / 0.09);
+  color: hsl(var(--mn-ink));
+}
+
+@media (max-width: 767px), (pointer: coarse) {
+  :root[data-luca-shell] .poly-shell .msg-action-icon-btn,
+  :root[data-luca-shell] .poly-shell .poly-user-action-btn,
+  :root[data-luca-shell] .poly-shell .cmp-send {
+    position: relative;
+  }
+
+  :root[data-luca-shell] .poly-shell .msg-action-icon-btn::after,
+  :root[data-luca-shell] .poly-shell .poly-user-action-btn::after,
+  :root[data-luca-shell] .poly-shell .cmp-send::after {
+    content: "";
+    position: absolute;
+    inset: 50% auto auto 50%;
+    width: 44px;
+    height: 44px;
+    transform: translate(-50%, -50%);
+  }
+
+  :root[data-luca-shell] .poly-shell .msg-actions {
+    gap: 10px;
+  }
+
+  :root[data-luca-shell] .poly-companion-dock__trigger {
+    min-width: 44px;
+    min-height: 44px;
+    justify-content: center;
+  }
 }
 
 /* The streaming reply holds the room its saved row's actions will take (one
@@ -3130,6 +3183,9 @@
 @media (max-width: 767px) {
   :root[data-luca-shell] .poly-shell .chat-message-column {
     padding: 8px 16px 124px !important;
+  }
+  :root[data-luca-shell] .poly-shell .chat-view:has(.composer-key-warning) .chat-message-column {
+    padding-bottom: 240px !important;
   }
   :root[data-luca-shell] .poly-shell .chat-message-column:has(> .poly-companion-head) {
     padding-top: 28px !important;

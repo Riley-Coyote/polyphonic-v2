@@ -1,5 +1,5 @@
 import { getCorsHeaders, handleCorsPreflightIfNeeded } from "../_shared/cors.ts";
-import { ValidationError, wrapHandler } from "../_shared/errors.ts";
+import { AppError, ValidationError, wrapHandler } from "../_shared/errors.ts";
 import {
   jsonResponse,
   loadActiveMember,
@@ -121,65 +121,84 @@ Deno.serve(async (req) => {
       || (typeof snapshot.handle === "string" && snapshot.handle.trim())
       || "Member";
 
-    const { data: message, error: messageError } = await ctx.admin
-      .from("group_messages")
-      .select("*")
-      .eq("room_id", roomId)
-      .eq("id", messageId)
-      .maybeSingle();
-    if (messageError) throw messageError;
-    if (!message) throw new ValidationError("Message was not found.");
-    if (
-      !actorMember
-      || (!actorMember.can_see_history_before_join
-        && new Date(message.created_at).getTime() < new Date(actorMember.joined_at).getTime())
-    ) {
-      throw new ValidationError("Message was not found.");
-    }
-    if (message.state === "deleted") {
-      throw new ValidationError("Cannot react to a deleted message.");
-    }
+    const MAX_MESSAGE_CAS_ATTEMPTS = 5;
 
-    const currentMetadata = (message.metadata && typeof message.metadata === "object"
-      ? message.metadata
-      : {}) as Record<string, unknown>;
-    const currentTapbacks = normalizeTapbacks(currentMetadata.tapbacks);
-    const existingIndex = currentTapbacks.findIndex(
-      (entry) => entry.actorId === ctx.userId && entry.kind === kind,
-    );
-
-    let nextTapbacks: StoredTapback[];
-    if (existingIndex >= 0) {
-      nextTapbacks = currentTapbacks.filter((_, idx) => idx !== existingIndex);
-    } else {
-      const actorCount = currentTapbacks.filter((entry) => entry.actorId === ctx.userId).length;
-      if (actorCount >= MAX_REACTIONS_PER_ACTOR) {
-        throw new ValidationError("Maximum reactions reached for this message.");
+    for (let attempt = 0; attempt < MAX_MESSAGE_CAS_ATTEMPTS; attempt += 1) {
+      const { data: message, error: messageError } = await ctx.admin
+        .from("group_messages")
+        .select("*")
+        .eq("room_id", roomId)
+        .eq("id", messageId)
+        .maybeSingle();
+      if (messageError) throw messageError;
+      if (!message) throw new ValidationError("Message was not found.");
+      if (
+        !actorMember
+        || (!actorMember.can_see_history_before_join
+          && new Date(message.created_at).getTime() < new Date(actorMember.joined_at).getTime())
+      ) {
+        throw new ValidationError("Message was not found.");
       }
-      nextTapbacks = [
-        ...currentTapbacks,
-        {
-          kind,
-          actorId: ctx.userId,
-          actorLabel,
-          at: new Date().toISOString(),
-        },
-      ];
+      if (message.state === "deleted") {
+        throw new ValidationError("Cannot react to a deleted message.");
+      }
+
+      const currentMetadata = (
+        message.metadata && typeof message.metadata === "object" && !Array.isArray(message.metadata)
+          ? message.metadata
+          : {}
+      ) as Record<string, unknown>;
+      const currentTapbacks = normalizeTapbacks(currentMetadata.tapbacks);
+      const existingIndex = currentTapbacks.findIndex(
+        (entry) => entry.actorId === ctx.userId && entry.kind === kind,
+      );
+
+      const nowIso = new Date().toISOString();
+      let nextTapbacks: StoredTapback[];
+      if (existingIndex >= 0) {
+        nextTapbacks = currentTapbacks.filter((_, idx) => idx !== existingIndex);
+      } else {
+        const actorCount = currentTapbacks.filter((entry) => entry.actorId === ctx.userId).length;
+        if (actorCount >= MAX_REACTIONS_PER_ACTOR) {
+          throw new ValidationError("Maximum reactions reached for this message.");
+        }
+        nextTapbacks = [
+          ...currentTapbacks,
+          {
+            kind,
+            actorId: ctx.userId,
+            actorLabel,
+            at: nowIso,
+          },
+        ];
+      }
+
+      let updateQuery = ctx.admin
+        .from("group_messages")
+        .update({
+          metadata: {
+            ...currentMetadata,
+            tapbacks: nextTapbacks,
+          },
+          updated_at: nowIso,
+        })
+        .eq("id", messageId)
+        .eq("room_id", roomId)
+        .neq("state", "deleted");
+
+      if (typeof message.updated_at === "string" && message.updated_at.length > 0) {
+        updateQuery = updateQuery.eq("updated_at", message.updated_at);
+      } else {
+        updateQuery = updateQuery.is("updated_at", null);
+      }
+
+      const { data: updated, error: updateError } = await updateQuery.select("*").maybeSingle();
+      if (updateError) throw updateError;
+      if (updated) {
+        return jsonResponse({ message: updated }, corsHeaders);
+      }
     }
 
-    const { data: updated, error: updateError } = await ctx.admin
-      .from("group_messages")
-      .update({
-        metadata: {
-          ...currentMetadata,
-          tapbacks: nextTapbacks,
-        },
-      })
-      .eq("id", messageId)
-      .select("*")
-      .single();
-    if (updateError) throw updateError;
-
-    return jsonResponse({ message: updated }, corsHeaders);
+    throw new AppError("conflict", "Message was updated concurrently. Please retry.", 409);
   })(req);
 });

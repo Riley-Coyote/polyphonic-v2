@@ -202,24 +202,91 @@ export function buildStandaloneHtmlDoc(source: string): string {
   return `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; font-src data:; base-uri 'none'; form-action 'none'">` + source;
 }
 
+const HTML5_COMMENT_RE = /^<!--(?:>|->|[\s\S]*?--!?>)/;
+const HTML5_PREAMBLE_TAG_RE =
+  /^<(html|head)(?:\s+[a-zA-Z_:][a-zA-Z0-9_.:-]*(?:\s*=\s*(?:"[^"<>]*"|'[^'<>]*'|[^\s"'=<>`]+))?)*\s*>/i;
+
+/** Scan strictly through the WHATWG HTML5 document preamble (whitespace,
+ *  HTML5 comments including `<!-->`, `<!--->`, `--!>`, DOCTYPE terminating on
+ *  the first `>`, and strictly well-formed `<html>`/`<head>` tags) so CSP is
+ *  always installed strictly BEFORE any malformed tag, text, or `<script>`. */
+function injectCspIntoFullDoc(html: string, cspMeta: string): string {
+  const len = html.length;
+  let i = 0;
+  let doctypeEnd = -1;
+  let htmlEnd = -1;
+
+  while (i < len) {
+    while (i < len && /\s/.test(html[i])) i += 1;
+    if (i >= len) break;
+
+    if (html[i] !== '<') break;
+    const rest = html.slice(i);
+
+    if (rest.startsWith('<!--')) {
+      const m = HTML5_COMMENT_RE.exec(rest);
+      if (!m) break;
+      i += m[0].length;
+      continue;
+    }
+
+    if (/^<!doctype\b/i.test(rest)) {
+      // HTML5 §13.2.5.60: `>` unconditionally terminates DOCTYPE (never quote-skip).
+      const gt = html.indexOf('>', i + 9);
+      if (gt < 0) break;
+      const end = gt + 1;
+      if (doctypeEnd === -1) doctypeEnd = end;
+      i = end;
+      continue;
+    }
+
+    const tagMatch = HTML5_PREAMBLE_TAG_RE.exec(rest);
+    if (tagMatch) {
+      const end = i + tagMatch[0].length;
+      if (tagMatch[1].toLowerCase() === 'head') {
+        return html.slice(0, end) + cspMeta + html.slice(end);
+      }
+      if (htmlEnd === -1) htmlEnd = end;
+      i = end;
+      continue;
+    }
+
+    // Any other or malformed tag ends the preamble immediately so CSP is
+    // installed at `htmlEnd` / `doctypeEnd` / `0` strictly before it.
+    break;
+  }
+
+  if (htmlEnd !== -1) {
+    return html.slice(0, htmlEnd) + `<head>${cspMeta}</head>` + html.slice(htmlEnd);
+  }
+  if (doctypeEnd !== -1) {
+    return html.slice(0, doctypeEnd) + cspMeta + html.slice(doctypeEnd);
+  }
+  return cspMeta + html;
+}
+
 /** Build the iframe srcDoc for an HTML or SVG artifact. Full documents get
- *  Tailwind + the error overlay injected into <head>; fragments are wrapped. */
+ *  HTML_CSP + Tailwind + the error overlay injected into <head>; fragments are wrapped. */
 export function buildHtmlDoc(content: string): string {
   const isFullDoc = /<html[\s>]/i.test(content) || /<!doctype/i.test(content);
+  const cspMeta = '<meta http-equiv="Content-Security-Policy" content="' + HTML_CSP + '">';
   const headInject =
     '<script src="' + TAILWIND_SRC + '"></script>' +
     "<style>" + OVERLAY_CSS + "</style>" +
     "<script>" + COMMON_HEAD_JS + "</script>";
 
   if (isFullDoc) {
-    if (/<\/head>/i.test(content)) return content.replace(/<\/head>/i, headInject + "</head>");
-    if (/<body[^>]*>/i.test(content)) return content.replace(/(<body[^>]*>)/i, "$1" + headInject);
-    return headInject + content;
+    const withCsp = injectCspIntoFullDoc(content, cspMeta);
+    if (/<\/head>/i.test(withCsp)) return withCsp.replace(/<\/head>/i, headInject + "</head>");
+    if (/<body[^>]*>/i.test(withCsp)) return withCsp.replace(/(<body[^>]*>)/i, "$1" + headInject);
+    return withCsp.includes(cspMeta)
+      ? withCsp.replace(cspMeta, cspMeta + headInject)
+      : cspMeta + headInject + withCsp;
   }
   return (
     "<!doctype html><html><head><meta charset=\"utf-8\">" +
     "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">" +
-    '<meta http-equiv="Content-Security-Policy" content="' + HTML_CSP + '">' +
+    cspMeta +
     headInject +
     "</head><body style=\"margin:0;font-family:system-ui,-apple-system,sans-serif\">" +
     content +

@@ -1,5 +1,5 @@
 import { getCorsHeaders, handleCorsPreflightIfNeeded } from "../_shared/cors.ts";
-import { ForbiddenError, ValidationError, wrapHandler } from "../_shared/errors.ts";
+import { AppError, ForbiddenError, ValidationError, wrapHandler } from "../_shared/errors.ts";
 import {
   insertSystemMessage,
   jsonResponse,
@@ -121,11 +121,14 @@ Deno.serve(async (req) => {
       if (targetUserId === ctx.userId) throw new ValidationError("Use leave to remove yourself.");
       const { data: target } = await ctx.admin
         .from("group_room_members")
-        .select("role")
+        .select("role, state")
         .eq("room_id", roomId)
         .eq("user_id", targetUserId)
         .maybeSingle();
-      if (target?.role === "owner") throw new ForbiddenError("The room owner cannot be removed.");
+      if (!target || target.state !== "active") {
+        throw new ValidationError("That member is not active in this room.");
+      }
+      if (target.role === "owner") throw new ForbiddenError("The room owner cannot be removed.");
 
       const now = new Date().toISOString();
       const { data: member, error } = await ctx.admin
@@ -133,9 +136,13 @@ Deno.serve(async (req) => {
         .update({ state: "removed", left_at: now })
         .eq("room_id", roomId)
         .eq("user_id", targetUserId)
+        .eq("state", "active")
         .select("*")
-        .single();
+        .maybeSingle();
       if (error) throw error;
+      if (!member) {
+        throw new ValidationError("That member is no longer active in this room.");
+      }
       await ctx.admin
         .from("group_room_agents")
         .update({ state: "removed", removed_at: now })
@@ -207,40 +214,85 @@ Deno.serve(async (req) => {
         .select("*")
         .single();
       if (error) throw error;
+      if (nextMode !== "roundtable") {
+        await ctx.admin
+          .from("group_agent_jobs")
+          .update({ status: "canceled", completed_at: new Date().toISOString(), error: null })
+          .eq("room_id", roomId)
+          .eq("status", "queued")
+          .then(() => {}, () => {});
+      }
       return jsonResponse({ room }, corsHeaders);
+    }
+
+    if (action === "cancel_queued_jobs") {
+      const isRoomManager = actorMember.role === "owner" || actorMember.role === "admin";
+      let query = ctx.admin
+        .from("group_agent_jobs")
+        .update({ status: "canceled", completed_at: new Date().toISOString(), error: null })
+        .eq("room_id", roomId)
+        .eq("status", "queued");
+      if (!isRoomManager) {
+        query = query.eq("requester_user_id", ctx.userId);
+      }
+      const { data: canceledJobs, error } = await query.select("*");
+      if (error) throw error;
+      return jsonResponse({ canceled_jobs: canceledJobs ?? [] }, corsHeaders);
     }
 
     if (action === "edit_message") {
       const messageId = requireString(body.message_id, "message_id");
       const nextContent = requireString(body.content, "content").slice(0, 16000);
-      const { data: existing, error: fetchError } = await ctx.admin
-        .from("group_messages")
-        .select("*")
-        .eq("room_id", roomId)
-        .eq("id", messageId)
-        .maybeSingle();
-      if (fetchError) throw fetchError;
-      if (!existing || existing.state !== "visible") {
-        throw new ValidationError("Message was not found.");
+      const MAX_MESSAGE_CAS_ATTEMPTS = 5;
+
+      for (let attempt = 0; attempt < MAX_MESSAGE_CAS_ATTEMPTS; attempt += 1) {
+        const { data: existing, error: fetchError } = await ctx.admin
+          .from("group_messages")
+          .select("*")
+          .eq("room_id", roomId)
+          .eq("id", messageId)
+          .maybeSingle();
+        if (fetchError) throw fetchError;
+        if (!existing || existing.state !== "visible") {
+          throw new ValidationError("Message was not found.");
+        }
+        if (existing.sender_user_id !== ctx.userId || existing.role !== "user") {
+          throw new ForbiddenError("You can only edit your own messages.");
+        }
+
+        const currentMetadata = existing.metadata && typeof existing.metadata === "object" && !Array.isArray(existing.metadata)
+          ? (existing.metadata as Record<string, unknown>)
+          : {};
+        const editedAt = new Date().toISOString();
+
+        let updateQuery = ctx.admin
+          .from("group_messages")
+          .update({
+            content: nextContent,
+            metadata: {
+              ...currentMetadata,
+              edited_at: editedAt,
+            },
+            updated_at: editedAt,
+          })
+          .eq("id", messageId)
+          .eq("room_id", roomId)
+          .eq("state", "visible");
+
+        if (typeof existing.updated_at === "string" && existing.updated_at.length > 0) {
+          updateQuery = updateQuery.eq("updated_at", existing.updated_at);
+        } else {
+          updateQuery = updateQuery.is("updated_at", null);
+        }
+
+        const { data: message, error: updateError } = await updateQuery.select("*").maybeSingle();
+        if (updateError) throw updateError;
+        if (message) {
+          return jsonResponse({ message }, corsHeaders);
+        }
       }
-      if (existing.sender_user_id !== ctx.userId || existing.role !== "user") {
-        throw new ForbiddenError("You can only edit your own messages.");
-      }
-      const editedAt = new Date().toISOString();
-      const { data: message, error: updateError } = await ctx.admin
-        .from("group_messages")
-        .update({
-          content: nextContent,
-          metadata: {
-            ...(existing.metadata ?? {}),
-            edited_at: editedAt,
-          },
-        })
-        .eq("id", messageId)
-        .select("*")
-        .single();
-      if (updateError) throw updateError;
-      return jsonResponse({ message }, corsHeaders);
+
+      throw new AppError("conflict", "Message was updated concurrently. Please retry.", 409);
     }
 
     throw new ValidationError("Unsupported member action.");

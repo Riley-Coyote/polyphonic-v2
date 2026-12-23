@@ -5,6 +5,7 @@ import RichBody from '@/components/rich/RichBody';
 import CodeBlock from '@/components/rich/CodeBlock';
 import type { Artifact } from '@/stores/artifactStore';
 import { useAuthStore } from '@/stores/authStore';
+import { useThemeStore } from '@/stores/themeStore';
 import { buildHtmlDoc, buildReactRuntimeDoc, buildStandaloneHtmlDoc } from './artifactRuntime';
 import SimulationCard from '@/components/simulations/SimulationCard';
 import PublishArtifactToWorksModal from '@/components/commons/PublishArtifactToWorksModal';
@@ -31,6 +32,7 @@ export interface RuntimeMessage {
 function MermaidView({ source }: { source: string }) {
   const ref = useRef<HTMLDivElement>(null);
   const [error, setError] = useState<string | null>(null);
+  const resolvedDark = useThemeStore((s) => s.resolvedDark);
 
   useEffect(() => {
     let cancelled = false;
@@ -38,7 +40,13 @@ function MermaidView({ source }: { source: string }) {
     (async () => {
       try {
         const m = (await import('mermaid')).default;
-        m.initialize({ startOnLoad: false, theme: 'dark', securityLevel: 'strict', fontFamily: 'JetBrains Mono, monospace' });
+        m.initialize({
+          startOnLoad: false,
+          theme: resolvedDark ? 'dark' : 'neutral',
+          securityLevel: 'strict',
+          suppressErrorRendering: true,
+          fontFamily: 'JetBrains Mono, monospace',
+        });
         const id = `mmd-${Math.random().toString(36).slice(2, 9)}`;
         const { svg } = await m.render(id, source);
         if (!cancelled && ref.current) ref.current.innerHTML = svg;
@@ -47,7 +55,7 @@ function MermaidView({ source }: { source: string }) {
       }
     })();
     return () => { cancelled = true; };
-  }, [source]);
+  }, [source, resolvedDark]);
 
   if (error) {
     return (
@@ -110,6 +118,14 @@ export default function ArtifactRenderer({
   const [copied, setCopied] = useState(false);
   const [publishOpen, setPublishOpen] = useState(false);
   const iframeRef = useRef<HTMLIFrameElement>(null);
+  const copyTimerRef = useRef<number | null>(null);
+  const resolvedDark = useThemeStore((s) => s.resolvedDark);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+    };
+  }, []);
 
   const ext = EXT_FOR_KIND[artifact.kind] || 'txt';
   const lang = LANG_FOR_KIND[artifact.kind] || 'text';
@@ -135,7 +151,11 @@ export default function ArtifactRenderer({
     try {
       await navigator.clipboard.writeText(artifact.content);
       setCopied(true);
-      setTimeout(() => setCopied(false), 1400);
+      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = window.setTimeout(() => {
+        copyTimerRef.current = null;
+        setCopied(false);
+      }, 1400);
     } catch { /* no-op */ }
   };
   const download = () => {
@@ -170,6 +190,11 @@ export default function ArtifactRenderer({
     if (isFrameKind) {
       const srcDoc = artifact.kind === 'react' ? buildReactRuntimeDoc(artifact.content)
         : standaloneHtml ? buildStandaloneHtmlDoc(artifact.content) : buildHtmlDoc(artifact.content);
+      const iframeBg = artifact.kind === 'svg'
+        ? 'var(--surface-1)'
+        : chrome === 'floating'
+          ? (resolvedDark ? '#050608' : 'var(--surface-1, #ffffff)')
+          : '#fff';
       return (
         <iframe
           ref={iframeRef}
@@ -182,7 +207,7 @@ export default function ArtifactRenderer({
             width: '100%',
             height: frameHeight,
             border: 'none',
-            background: chrome === 'floating' ? '#050608' : '#fff',
+            background: iframeBg,
             display: 'block',
           }}
         />
@@ -193,7 +218,7 @@ export default function ArtifactRenderer({
         {artifact.content}
       </pre>
     );
-  }, [view, artifact, fill, compact, chrome, iframeKey, lang, frameHeight, codeMaxHeight, isFrameKind, inCanvas, standaloneHtml]);
+  }, [view, artifact, fill, compact, chrome, iframeKey, lang, frameHeight, codeMaxHeight, isFrameKind, inCanvas, standaloneHtml, resolvedDark]);
 
   const canRefresh = view === 'preview' && isFrameKind;
 
@@ -206,7 +231,7 @@ export default function ArtifactRenderer({
           width: '100%',
           height: fill ? '100%' : undefined,
           overflow: 'hidden',
-          background: '#050608',
+          background: resolvedDark ? '#050608' : 'var(--surface-1, #ffffff)',
           display: 'flex',
           flexDirection: 'column',
         }}
@@ -289,12 +314,42 @@ export default function ArtifactRenderer({
           )}
         </div>
         <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-          <div role="tablist" style={{ display: 'inline-flex', background: 'var(--surface-2)', border: '1px solid var(--border-subtle)', borderRadius: 999, padding: 2, marginRight: 6 }}>
-            <button type="button" onClick={() => setView('preview')} className={`code-icon-btn${view === 'preview' ? ' is-on' : ''}`} style={{ height: 20, padding: '0 8px' }} aria-pressed={view === 'preview'}>
-              <Eye size={11} /><span className="code-copy-label">preview</span>
+          <div role="tablist" aria-label="Artifact view" style={{ display: 'inline-flex', background: 'var(--surface-2)', border: '1px solid var(--border-subtle)', borderRadius: 999, padding: 2, marginRight: 6 }}>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={view === 'preview'}
+              tabIndex={view === 'preview' ? 0 : -1}
+              onClick={() => setView('preview')}
+              onKeyDown={(e) => {
+                if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+                  e.preventDefault();
+                  setView('code');
+                  (e.currentTarget.nextElementSibling as HTMLElement | null)?.focus();
+                }
+              }}
+              className={`code-icon-btn${view === 'preview' ? ' is-on' : ''}`}
+              style={{ height: 20, padding: '0 8px' }}
+            >
+              <Eye size={11} aria-hidden="true" /><span className="code-copy-label">preview</span>
             </button>
-            <button type="button" onClick={() => setView('code')} className={`code-icon-btn${view === 'code' ? ' is-on' : ''}`} style={{ height: 20, padding: '0 8px' }} aria-pressed={view === 'code'}>
-              <Code2 size={11} /><span className="code-copy-label">code</span>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={view === 'code'}
+              tabIndex={view === 'code' ? 0 : -1}
+              onClick={() => setView('code')}
+              onKeyDown={(e) => {
+                if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+                  e.preventDefault();
+                  setView('preview');
+                  (e.currentTarget.previousElementSibling as HTMLElement | null)?.focus();
+                }
+              }}
+              className={`code-icon-btn${view === 'code' ? ' is-on' : ''}`}
+              style={{ height: 20, padding: '0 8px' }}
+            >
+              <Code2 size={11} aria-hidden="true" /><span className="code-copy-label">code</span>
             </button>
           </div>
           {canPublishToWorks && (

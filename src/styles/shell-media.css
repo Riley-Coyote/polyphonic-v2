@@ -953,13 +953,19 @@
   height: 3px;
   border-radius: var(--r-pill);
   background: rgb(255 255 255 / 0.24);
-  transition: height var(--motion-duration-instant) var(--motion-ease-give);
+  transform-origin: center;
+  transition: transform var(--motion-duration-instant) var(--motion-ease-give);
 }
 
-:root[data-luca-shell] .poly-video__scrub:hover .poly-video__scrub-rail,
 :root[data-luca-shell] .poly-video__scrub:focus-visible .poly-video__scrub-rail,
 :root[data-luca-shell] .poly-video[data-scrubbing="true"] .poly-video__scrub-rail {
-  height: 5px;
+  transform: scaleY(1.667);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  :root[data-luca-shell] .poly-video__scrub:hover .poly-video__scrub-rail {
+    transform: scaleY(1.667);
+  }
 }
 
 :root[data-luca-shell] .poly-video__scrub:focus-visible .poly-video__scrub-rail {
@@ -988,14 +994,24 @@
   border-radius: var(--r-pill);
   background: rgb(255 255 255);
   box-shadow: 0 1px 4px rgb(0 0 0 / 0.45);
-  transform: translate(-50%, -50%) scale(0);
-  transition: transform var(--motion-duration-instant) var(--motion-ease-give);
+  opacity: 0;
+  transform: translate(-50%, -50%) scale(0.75);
+  transition:
+    opacity 120ms ease-out,
+    transform 120ms ease-out;
 }
 
-:root[data-luca-shell] .poly-video__scrub:hover .poly-video__scrub-thumb,
 :root[data-luca-shell] .poly-video__scrub:focus-visible .poly-video__scrub-thumb,
 :root[data-luca-shell] .poly-video[data-scrubbing="true"] .poly-video__scrub-thumb {
+  opacity: 1;
   transform: translate(-50%, -50%) scale(1);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  :root[data-luca-shell] .poly-video__scrub:hover .poly-video__scrub-thumb {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
 }
 
 :root[data-luca-shell] .poly-video__scrub-tip {
@@ -1051,11 +1067,18 @@
     margin var(--motion-duration-fast) var(--motion-ease-standard);
 }
 
-:root[data-luca-shell] .poly-video__vol:hover .poly-video__vol-wrap,
 :root[data-luca-shell] .poly-video__vol:focus-within .poly-video__vol-wrap {
   width: 58px;
   margin-right: 4px;
   opacity: 1;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  :root[data-luca-shell] .poly-video__vol:hover .poly-video__vol-wrap {
+    width: 58px;
+    margin-right: 4px;
+    opacity: 1;
+  }
 }
 
 :root[data-luca-shell] .poly-video__vol-slider {
@@ -1540,7 +1563,7 @@
 :root[data-luca-shell] .poly-lightbox {
   position: fixed;
   inset: 0;
-  z-index: 1220;
+  z-index: calc(var(--z-lightbox, 1000) + 220);
   display: flex;
   flex-direction: column;
   background: var(--poly-lb-backdrop);

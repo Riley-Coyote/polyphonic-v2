@@ -27,46 +27,68 @@ interface Props {
 
 export function VoicePicker({ value, onChange }: Props) {
   const [testing, setTesting] = useState<string | null>(null);
+  const [testError, setTestError] = useState<{ id: string; message: string } | null>(null);
 
   const handleTest = async (id: string) => {
     setTesting(id);
+    setTestError(null);
     try {
       await speak('Hello. This is how I sound when speaking your replies aloud.', id);
     } catch (err) {
-      console.error('voice test failed', err);
+      const message = err instanceof Error && err.message ? err.message : 'Could not play voice preview.';
+      setTestError({ id, message });
     } finally {
       setTesting(null);
     }
   };
 
   return (
-    <div className="voice-picker">
+    <div className="voice-picker" role="list" aria-label="Voices">
       {ELEVENLABS_VOICES.map((v) => {
         const selected = v.id === value;
+        const rowError = testError?.id === v.id ? testError.message : null;
         return (
           <div
             key={v.id}
+            role="listitem"
             className={`voice-picker-row${selected ? ' selected' : ''}`}
-            onClick={() => onChange(v.id)}
-            role="button"
-            aria-pressed={selected}
-            tabIndex={0}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault();
-                onChange(v.id);
-              }
-            }}
           >
-            <div className="voice-picker-info">
-              <div className="voice-picker-name">{v.name}</div>
-              <div className="voice-picker-tone">{v.tone}</div>
-            </div>
+            <button
+              type="button"
+              className="voice-picker-info"
+              aria-pressed={selected}
+              onClick={() => onChange(v.id)}
+              style={{
+                flex: 1,
+                textAlign: 'left',
+                background: 'transparent',
+                border: 'none',
+                padding: 0,
+                cursor: 'pointer',
+                color: 'inherit',
+                font: 'inherit',
+              }}
+            >
+              <span className="voice-picker-name">{v.name}</span>
+              <span className="voice-picker-tone">{v.tone}</span>
+              {rowError ? (
+                <span
+                  role="alert"
+                  style={{
+                    fontSize: 11,
+                    color: 'var(--red-accent, hsl(0 70% 50%))',
+                    marginTop: 2,
+                  }}
+                >
+                  {rowError}
+                </span>
+              ) : null}
+            </button>
             <button
               type="button"
               className="voice-picker-test"
               aria-label={`Preview ${v.name} voice`}
-              onClick={(e) => { e.stopPropagation(); void handleTest(v.id); }}
+              onClick={() => void handleTest(v.id)}
               disabled={testing !== null}
             >
               {testing === v.id ? 'Playing…' : 'Test'}

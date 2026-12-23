@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Maximize2, Download, ImageOff } from 'lucide-react';
 import { useShellVersionStore } from '@/stores/shellVersionStore';
 import MediaLightbox, { type MediaLightboxItem } from './MediaLightbox';
@@ -30,6 +30,11 @@ export default function ImageCard({ src, alt, agent, storagePath, revisedPrompt,
   const [open, setOpen] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [errored, setErrored] = useState(false);
+
+  useEffect(() => {
+    setLoaded(false);
+    setErrored(false);
+  }, [src]);
 
   const lightboxItems = useMemo<MediaLightboxItem[]>(() => {
     if (!src) return [];
@@ -158,29 +163,54 @@ export default function ImageCard({ src, alt, agent, storagePath, revisedPrompt,
 
   return (
     <>
-      <button
-        type="button"
+      <div
         className="img-card"
         data-agent={agent}
-        onClick={handleOpen}
-        aria-label={`Open ${alt || 'image'} in fullscreen`}
         title={revisedPrompt || alt || 'View image'}
       >
-        {!loaded && <div className="img-card-shimmer" aria-hidden="true" />}
-        <img
-          src={src}
-          alt={alt || ''}
-          loading="lazy"
-          decoding="async"
-          onLoad={() => setLoaded(true)}
-          onError={() => setErrored(true)}
-          style={{ opacity: loaded ? 1 : 0 }}
-        />
-        <div className="img-card-overlay" aria-hidden="true">
-          <span className="img-card-chip"><Maximize2 size={12} /> expand</span>
-          <span className="img-card-chip" onClick={handleQuickDownload} role="button"><Download size={12} /> save</span>
+        <button
+          type="button"
+          onClick={handleOpen}
+          aria-label={`Open ${alt || 'image'} in fullscreen`}
+          style={{
+            display: 'block',
+            width: '100%',
+            padding: 0,
+            border: 'none',
+            background: 'transparent',
+            cursor: 'zoom-in',
+          }}
+        >
+          {!loaded && <div className="img-card-shimmer" aria-hidden="true" />}
+          <img
+            src={src}
+            alt={alt || ''}
+            loading="lazy"
+            decoding="async"
+            onLoad={() => setLoaded(true)}
+            onError={() => setErrored(true)}
+            style={{ opacity: loaded ? 1 : 0 }}
+          />
+        </button>
+        <div className="img-card-overlay">
+          <button
+            type="button"
+            className="img-card-chip"
+            onClick={handleOpen}
+            aria-label={`Expand ${alt || 'image'}`}
+          >
+            <Maximize2 size={12} aria-hidden="true" /> expand
+          </button>
+          <button
+            type="button"
+            className="img-card-chip"
+            onClick={handleQuickDownload}
+            aria-label={`Download ${alt || 'image'}`}
+          >
+            <Download size={12} aria-hidden="true" /> save
+          </button>
         </div>
-      </button>
+      </div>
       {!onOpen && (
         <MediaLightbox
           open={open}

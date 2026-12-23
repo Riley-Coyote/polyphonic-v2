@@ -311,10 +311,29 @@ export function calculateRoomUnreadSummary(
   };
 }
 
+const STALE_QUEUED_JOB_MS = 120_000;
+
 export function isQueuedGroupAgentJob(job: GroupAgentJob): boolean {
   return job.status === 'queued';
 }
 
-export function shouldShowGroupJobUnderMessage(job: GroupAgentJob, messageId: string): boolean {
-  return job.trigger_message_id === messageId && job.status !== 'complete';
+export function isRunningGroupAgentJob(job: GroupAgentJob): boolean {
+  return job.status === 'running';
+}
+
+export function isStaleQueuedGroupAgentJob(job: GroupAgentJob, nowMs = Date.now()): boolean {
+  if (job.status !== 'queued') return false;
+  const ts = Date.parse(job.updated_at || job.created_at);
+  return Number.isFinite(ts) && nowMs - ts > STALE_QUEUED_JOB_MS;
+}
+
+export function shouldShowGroupJobUnderMessage(
+  job: GroupAgentJob,
+  messageId: string,
+  nowMs = Date.now(),
+): boolean {
+  if (job.trigger_message_id !== messageId) return false;
+  if (job.status === 'complete' || job.status === 'canceled') return false;
+  if (isStaleQueuedGroupAgentJob(job, nowMs)) return false;
+  return true;
 }

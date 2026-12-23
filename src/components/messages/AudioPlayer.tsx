@@ -299,8 +299,8 @@ export default function AudioPlayer({
           type="button"
           className="poly-audio__speed"
           onClick={cycleRate}
-          aria-label="Playback speed"
-          title="Playback speed"
+          aria-label={`Playback speed: ${playbackRate}x`}
+          title={`Playback speed (${playbackRate}×)`}
         >
           {playbackRate}×
         </button>

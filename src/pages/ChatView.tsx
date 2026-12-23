@@ -4,6 +4,7 @@ import { useLocation, useNavigate, useParams, useSearchParams } from 'react-rout
 import { splitCitation, splitReading, withCitation, type CompactChat, type PreviewChat } from '@/components/chat/compactChat';
 import { useQuery } from '@tanstack/react-query';
 import { useThreadStore } from '@/stores/threadStore';
+import { useStreamBufferStore } from '@/stores/streamBufferStore';
 import { ChatTargetPicker, type ChatTarget } from '@/components/composer/ChatTargetPicker';
 import { ObserverEyeChip } from '@/components/composer/ObserverEyeChip';
 import ModesDropdown from '@/components/composer/ModesDropdown';
@@ -49,7 +50,7 @@ import { useSidebarStore } from '@/stores/sidebarStore';
 import { useLucaGuideStore } from '@/stores/lucaGuideStore';
 
 import EchoField from '@/components/EchoField';
-import ExpressiveField from '@/components/ExpressiveField';
+const LazyExpressiveField = React.lazy(() => import('@/components/ExpressiveField'));
 import ConnectOpenRouter from '@/components/ConnectOpenRouter';
 import RichBody from '@/components/rich/RichBody';
 import AttachmentDropOverlay from '@/components/attachments/AttachmentDropOverlay';
@@ -72,7 +73,7 @@ import { chatScrollKey, readConversationScroll, saveConversationScroll } from '@
 import { useNetworkStatus } from '@/hooks/useNetworkStatus';
 import PermissionInline from '@/components/permissions/PermissionInline';
 import WelcomeBackCard, { type WelcomeBackData } from '@/components/chat/WelcomeBackCard';
-import { AtSign, Camera, Columns2, Eye, FileUp, ImagePlus, PanelRight, Plus, Sparkles, Waypoints } from 'lucide-react';
+import { AtSign, Camera, Columns2, Eye, FileUp, ImagePlus, PanelRight, Phone, Plus, Sparkles, Waypoints } from 'lucide-react';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import {
   DropdownMenu,
@@ -341,6 +342,183 @@ type StreamingMediaGenState = {
   errorMessage?: string;
   retryPrompt: string;
 };
+
+type CouncilPhase = 'idle' | 'voices' | 'deliberating' | 'speaking' | 'critiquing';
+
+/**
+ * Leaf streaming bubble — subscribes directly to `useStreamBufferStore` so
+ * high-frequency token updates never re-render `ChatView` or mounted
+ * `<MessageItem />` rows.
+ */
+const StreamingTurnRow = React.memo(function StreamingTurnRow({
+  isStreaming,
+  lingeringStream,
+  lingeringThinking,
+  turnTime,
+  showTimestamps,
+  showThinking,
+  isDesktopShell,
+  isMultiAgentThread,
+  currentResponderLabel,
+  activeStreamingHarness,
+  councilPhase,
+  streamingProposersCount,
+  streamingCrosstalkCount,
+  streamingVariantsCount,
+  streamingMediaGen,
+  currentThreadId,
+  userId,
+  onRetryMediaGen,
+  onSettled,
+}: {
+  isStreaming: boolean;
+  lingeringStream: string | null;
+  lingeringThinking: string | null;
+  turnTime: string;
+  showTimestamps: boolean;
+  showThinking: boolean;
+  isDesktopShell: boolean;
+  isMultiAgentThread: boolean;
+  currentResponderLabel: string;
+  activeStreamingHarness: ReturnType<typeof harnessIdFromRuntimeId>;
+  councilPhase: CouncilPhase;
+  streamingProposersCount: number;
+  streamingCrosstalkCount: number;
+  streamingVariantsCount: number;
+  streamingMediaGen: StreamingMediaGenState | null;
+  currentThreadId: string | null;
+  userId: string | null;
+  onRetryMediaGen: () => void;
+  onSettled: () => void;
+}) {
+  const streamingContent = useStreamBufferStore((s) => s.content);
+  const streamingThinking = useStreamBufferStore((s) => s.thinking);
+
+  if (!isStreaming && !lingeringStream) return null;
+
+  const displayContent = streamingContent || lingeringStream || '';
+  const displayThinking = isStreaming ? streamingThinking : (lingeringThinking || streamingThinking || '');
+
+  const isCouncilActive =
+    councilPhase !== 'idle' ||
+    streamingProposersCount > 0 ||
+    streamingCrosstalkCount > 0 ||
+    streamingVariantsCount > 0;
+
+  let reasoningNode: React.ReactNode = null;
+  if ((isStreaming || Boolean(lingeringStream)) && showThinking) {
+    if (!isStreaming) {
+      // Keep ReasoningBlock mounted during lingering handover so the reply
+      // never jumps upward ~36px before the saved MessageItem swaps in.
+      if (displayThinking) {
+        reasoningNode = <ReasoningBlock content={displayThinking} state="complete" />;
+      }
+    } else {
+      let councilLabel: string | null = null;
+      if (isCouncilActive) {
+        if (councilPhase === 'speaking' || streamingContent) {
+          councilLabel = 'speaking…';
+        } else if (councilPhase === 'critiquing') {
+          councilLabel = 'reviewing…';
+        } else if (councilPhase === 'deliberating') {
+          councilLabel = 'deliberating…';
+        } else if (councilPhase === 'voices' || streamingProposersCount > 0) {
+          const n = streamingProposersCount || streamingVariantsCount;
+          councilLabel = n > 0 ? `${n}/3 voices…` : 'voices weighing in…';
+        } else {
+          councilLabel = 'thinking…';
+        }
+      }
+      const showInSingleMode = !streamingContent || Boolean(streamingThinking);
+      if (isCouncilActive || showInSingleMode) {
+        const state: ReasoningBlockState =
+          streamingContent && streamingThinking
+            ? 'settling'
+            : streamingThinking
+              ? 'streaming'
+              : 'waiting';
+        reasoningNode = (
+          <ReasoningBlock
+            content={streamingThinking || ''}
+            state={state}
+            customLabel={councilLabel}
+          />
+        );
+      }
+    }
+  }
+
+  return (
+    <div
+      className="msg-row msg-row--streaming"
+      style={isDesktopShell ? undefined : { animation: 'msgEnter var(--dur-settle) var(--ease-premium) both' }}
+    >
+      {(!isDesktopShell || isMultiAgentThread) ? (
+        <div className="msg-sidehead">
+          {showTimestamps && (
+            <div className="msg-time">{turnTime}</div>
+          )}
+          <div className="msg-author">
+            <span>{currentResponderLabel}</span>
+            {isDesktopShell && harnessHasLogo(activeStreamingHarness) ? (
+              <HarnessLogo
+                harness={activeStreamingHarness}
+                size={12}
+                className="luca-message-runtime"
+              />
+            ) : null}
+          </div>
+        </div>
+      ) : null}
+
+      <div className="msg-body">
+        {reasoningNode}
+
+        {isDesktopShell && streamingMediaGen && (!currentThreadId || streamingMediaGen.threadId === currentThreadId) && (
+          <div style={{ margin: '6px 0 10px' }}>
+            <MediaGeneratingCard
+              key={streamingMediaGen.id}
+              kind="image"
+              status={streamingMediaGen.status}
+              label={streamingMediaGen.mode === 'edit' ? 'Editing image…' : 'Creating image…'}
+              prompt={streamingMediaGen.prompt}
+              aspectRatio={streamingMediaGen.aspectRatio}
+              errorMessage={streamingMediaGen.errorMessage}
+              onRetry={streamingMediaGen.status === 'error' ? onRetryMediaGen : undefined}
+            />
+          </div>
+        )}
+
+        {displayContent && (
+          <StreamingText
+            content={displayContent}
+            isStreaming={isStreaming}
+            style={{
+              fontSize: 'var(--text-reading, 1rem)',
+              lineHeight: isDesktopShell ? 'var(--type-body-leading, 1.58)' : 1.62,
+              color: isDesktopShell ? 'hsl(var(--mn-ink) / 0.94)' : 'var(--text-body)',
+            }}
+            onSettled={onSettled}
+          />
+        )}
+
+        {displayContent && currentThreadId && userId && (
+          <StreamingArtifacts
+            content={displayContent}
+            threadId={currentThreadId}
+            userId={userId}
+          />
+        )}
+
+        {isDesktopShell && displayContent ? (
+          <div className="msg-actions msg-actions--room" aria-hidden="true">
+            <span className="msg-trace-button">&nbsp;</span>
+          </div>
+        ) : null}
+      </div>
+    </div>
+  );
+});
 
 function isImageGenerationTool(tool: unknown): tool is string {
   return typeof tool === 'string' && IMAGE_GENERATION_TOOLS.has(tool);
@@ -623,17 +801,21 @@ export default function ChatView({ preview, compact }: ChatViewProps = {}) {
     if (!isMobile || embedded) return;
     const vv = window.visualViewport;
     if (!vv) return;
+    let rafId = 0;
     const onResize = () => {
-      // Only follow the bottom if the reader was already there. Yanking the
-      // scroller down every time the keyboard opens threw away the place of
-      // anyone who had scrolled up to read — the same pin the desktop
-      // auto-scroll respects.
-      if (!userPinnedRef.current) return;
-      const scroller = scrollRef.current ?? (document.querySelector('.chat-scroll-area') as HTMLElement | null);
-      if (scroller) scroller.scrollTop = scroller.scrollHeight;
+      if (rafId) return;
+      rafId = window.requestAnimationFrame(() => {
+        rafId = 0;
+        if (!userPinnedRef.current) return;
+        const scroller = scrollRef.current ?? (document.querySelector('.chat-scroll-area') as HTMLElement | null);
+        if (scroller) scroller.scrollTop = scroller.scrollHeight;
+      });
     };
     vv.addEventListener('resize', onResize);
-    return () => { vv.removeEventListener('resize', onResize); };
+    return () => {
+      if (rafId) window.cancelAnimationFrame(rafId);
+      vv.removeEventListener('resize', onResize);
+    };
   }, [isMobile, embedded]);
 
   React.useLayoutEffect(() => {
@@ -656,32 +838,40 @@ export default function ChatView({ preview, compact }: ChatViewProps = {}) {
   });
   React.useEffect(() => {
     if (!isMobile) return;
+    let rafId = 0;
     const recompute = () => {
       const vv = window.visualViewport;
       const w = vv?.width ?? window.innerWidth;
       const h = vv?.height ?? window.innerHeight;
-      setMobileFieldSize(Math.round(Math.max(220, Math.min(460, Math.min(w * 0.88, h * 0.48)))));
+      const next = Math.round(Math.max(220, Math.min(460, Math.min(w * 0.88, h * 0.48))));
+      setMobileFieldSize((prev) => (prev === next ? prev : next));
+    };
+    const scheduleRecompute = () => {
+      if (rafId) return;
+      rafId = window.requestAnimationFrame(() => {
+        rafId = 0;
+        recompute();
+      });
     };
     recompute();
-    window.addEventListener('resize', recompute);
-    window.visualViewport?.addEventListener('resize', recompute);
+    window.addEventListener('resize', scheduleRecompute);
+    window.visualViewport?.addEventListener('resize', scheduleRecompute);
     return () => {
-      window.removeEventListener('resize', recompute);
-      window.visualViewport?.removeEventListener('resize', recompute);
+      if (rafId) window.cancelAnimationFrame(rafId);
+      window.removeEventListener('resize', scheduleRecompute);
+      window.visualViewport?.removeEventListener('resize', scheduleRecompute);
     };
   }, [isMobile]);
 
   const user = useAuthStore((s) => s.user);
   const tokenGateStatus = useTokenGateStore((s) => s.status);
-  // Narrow selectors — the parent renders the *list shell* and the
-  // streaming bubble. Individual messages are handled by <MessageItem>,
-  // which subscribes to its own row. This split is what makes per-token
-  // streaming stop re-rendering the whole thread.
+  // Narrow selectors — streaming tokens live in isolated `useStreamBufferStore`
+  // consumed by leaf `<StreamingTurnRow />`, so per-token updates never re-render
+  // `ChatView` or any mounted `<MessageItem />`.
   const messages = useThreadStore((s) => s.messages);
   const currentThreadId = useThreadStore((s) => s.currentThreadId);
   const isStreaming = useThreadStore((s) => s.isStreaming);
-  const streamingContent = useThreadStore((s) => s.streamingContent);
-  const streamingThinking = useThreadStore((s) => s.streamingThinking);
+  const compactStreamingContent = useStreamBufferStore((s) => (compact ? s.content : ''));
   const threads = useThreadStore((s) => s.threads);
   const loadMessages = useThreadStore((s) => s.loadMessages);
   const loadOlderMessages = useThreadStore((s) => s.loadOlderMessages);
@@ -697,9 +887,39 @@ export default function ChatView({ preview, compact }: ChatViewProps = {}) {
   const editMessage = useThreadStore((s) => s.editMessage);
   const removeMessage = useThreadStore((s) => s.removeMessage);
   const setStreaming = useThreadStore((s) => s.setStreaming);
-  const setStreamingContent = useThreadStore((s) => s.setStreamingContent);
-  const setStreamingThinking = useThreadStore((s) => s.setStreamingThinking);
   const loadThreads = useThreadStore((s) => s.loadThreads);
+
+  // Coalesce streaming token writes to at most 1 RAF/frame; flush synchronously on done/reset.
+  const pendingStreamContentRef = useRef('');
+  const pendingStreamThinkingRef = useRef('');
+  const streamFlushRafRef = useRef(0);
+  const scheduleStreamBufferUpdate = useCallback((nextContent: string, nextThinking: string) => {
+    pendingStreamContentRef.current = nextContent;
+    pendingStreamThinkingRef.current = nextThinking;
+    if (streamFlushRafRef.current) return;
+    streamFlushRafRef.current = window.requestAnimationFrame(() => {
+      streamFlushRafRef.current = 0;
+      useStreamBufferStore.getState().setBoth(
+        pendingStreamContentRef.current,
+        pendingStreamThinkingRef.current,
+      );
+    });
+  }, []);
+  const flushStreamBufferNow = useCallback((nextContent: string, nextThinking: string) => {
+    if (streamFlushRafRef.current) {
+      window.cancelAnimationFrame(streamFlushRafRef.current);
+      streamFlushRafRef.current = 0;
+    }
+    pendingStreamContentRef.current = nextContent;
+    pendingStreamThinkingRef.current = nextThinking;
+    useStreamBufferStore.getState().setBoth(nextContent, nextThinking);
+  }, []);
+  useEffect(() => () => {
+    if (streamFlushRafRef.current) {
+      window.cancelAnimationFrame(streamFlushRafRef.current);
+      streamFlushRafRef.current = 0;
+    }
+  }, []);
   const updateThreadAgent = useThreadStore((s) => s.updateThreadAgent);
   const updateThreadSelectedModel = useThreadStore((s) => s.updateThreadSelectedModel);
   const setGuideOpen = useLucaGuideStore((s) => s.setOpen);
@@ -873,7 +1093,7 @@ export default function ChatView({ preview, compact }: ChatViewProps = {}) {
   const paletteListboxId = 'poly-composer-token-palette';
   const paletteEnabled = isDesktopShell && !alcoveOpen && !connectedChatActive;
   const agentSkills = useAgentSkills(!embedded && isDesktopShell && !alcoveOpen);
-  const [thinkingEffort, setThinkingEffort] = useState<'low' | 'medium' | 'high'>(defaultEffort || 'medium');
+  const [thinkingEffort, setThinkingEffort] = useState<ReasoningEffort>(defaultEffort || 'medium');
   // Ensemble skill: armed = next message only; locked = persistent until toggled off
   const [ensembleArmed, setEnsembleArmed] = useState(false);
   const [ensembleLocked, setEnsembleLocked] = useState(false);
@@ -1006,7 +1226,6 @@ export default function ChatView({ preview, compact }: ChatViewProps = {}) {
   const [streamingVerdict, setStreamingVerdict] = useState<'synthesize' | 'diverge' | null>(null);
   const [streamingCritique, setStreamingCritique] = useState<CouncilV2Critique | null>(null);
   const [streamingRevised, setStreamingRevised] = useState<string | null>(null);
-  type CouncilPhase = 'idle' | 'voices' | 'deliberating' | 'speaking' | 'critiquing';
   const [councilPhase, setCouncilPhase] = useState<CouncilPhase>('idle');
   const [streamingMediaGen, setStreamingMediaGen] = useState<StreamingMediaGenState | null>(null);
   const pendingMediaRetryRef = useRef<string | null>(null);
@@ -1014,6 +1233,7 @@ export default function ChatView({ preview, compact }: ChatViewProps = {}) {
   const [welcomeBack, setWelcomeBack] = useState<WelcomeBackData | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const messageColumnRef = useRef<HTMLDivElement>(null);
   const abortRef = useRef<AbortController | null>(null);
   const activeClientTurnIdRef = useRef<string | null>(null);
   const activeConnectedTurnRef = useRef(false);
@@ -1175,9 +1395,17 @@ export default function ChatView({ preview, compact }: ChatViewProps = {}) {
   // messages[]. This closes the timing gap that produced the settle flicker
   // (where the bubble unmounted before the canonical row was visible).
   const [lingeringStream, setLingeringStream] = useState<string | null>(null);
+  const [lingeringThinking, setLingeringThinking] = useState<string | null>(null);
+  const [streamTurnTime, setStreamTurnTime] = useState<string>(() =>
+    new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false }),
+  );
   const typewriterSettledRef = useRef(false);
   // Bumped when the words settle, so the handover check below runs again then.
   const [settleTick, setSettleTick] = useState(0);
+  const handleStreamSettled = useCallback(() => {
+    typewriterSettledRef.current = true;
+    setSettleTick((n) => n + 1);
+  }, []);
   const completedStreamMessageIdRef = useRef<string | null>(null);
   const agentNameById = useMemo(
     () => new Map(agents.map((agent) => [agent.id, agent.name])),
@@ -1303,11 +1531,12 @@ export default function ChatView({ preview, compact }: ChatViewProps = {}) {
   }, [firstTurnHandoff, messages.length]);
 
   useEffect(() => {
-    if (streamingContent) {
-      setLingeringStream(streamingContent);
-      typewriterSettledRef.current = false;
+    if (isStreaming) {
+      setStreamTurnTime(
+        new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false }),
+      );
     }
-  }, [isStreaming, streamingContent]);
+  }, [isStreaming]);
 
   // Clear lingeringStream only when (a) typewriter has settled AND (b) a
   // recent canonical assistant message exists in messages[]. The canonical
@@ -1331,6 +1560,7 @@ export default function ChatView({ preview, compact }: ChatViewProps = {}) {
     );
     if (recentAssistant) {
       setLingeringStream(null);
+      setLingeringThinking(null);
     }
   }, [lingeringStream, messages, activeMessageAgent, settleTick]);
 
@@ -1340,6 +1570,7 @@ export default function ChatView({ preview, compact }: ChatViewProps = {}) {
     if (!lingeringStream || isStreaming) return;
     const timeout = setTimeout(() => {
       setLingeringStream(null);
+      setLingeringThinking(null);
     }, 2500);
     return () => clearTimeout(timeout);
   }, [lingeringStream, isStreaming]);
@@ -1374,32 +1605,84 @@ export default function ChatView({ preview, compact }: ChatViewProps = {}) {
 
 
   // User-scroll-aware auto-scroll. We follow the bottom of the stream as
-  // long as the user is "pinned" there; the moment they scroll up, we stop
-  // following and surface the scroll-to-bottom pill. Pinning resumes when
-  // they scroll back to within `pinThreshold` of the bottom.
+  // long as the user is "pinned" there; only genuine user scroll-up unpins
+  // (programmatic smooth scroll and rapid content growth never falsely unpin).
   const userPinnedRef = useRef(true);
   const [showScrollDown, setShowScrollDown] = useState(false);
   const [unseenWhileScrolled, setUnseenWhileScrolled] = useState(0);
   const lastScrollAtRef = useRef(0);
+  const programmaticScrollUntilRef = useRef(0);
+  const userScrolledUpIntentRef = useRef(false);
+  const lastScrollTopRef = useRef(0);
+  const isStreamingRef = useRef(isStreaming);
+  const messagesLengthRef = useRef(messages.length);
+  isStreamingRef.current = isStreaming;
+  messagesLengthRef.current = messages.length;
 
   useEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
     const pinThreshold = 96;
     let trailingTimer: number | null = null;
+    let scrollEventRaf = 0;
+    lastScrollTopRef.current = el.scrollTop;
+
     const flushScroll = () => {
-      if (!currentThreadId || messages.length === 0) return;
+      if (!currentThreadId || messagesLengthRef.current === 0) return;
       if (scrollRestoredThreadRef.current !== currentThreadId) return;
       if (el.scrollHeight <= el.clientHeight) return;
       const distance = el.scrollHeight - el.scrollTop - el.clientHeight;
       saveConversationScroll(chatScrollKey(currentThreadId), { top: el.scrollTop, atBottom: distance < pinThreshold });
     };
-    const onScroll = () => {
-      const distance = el.scrollHeight - el.scrollTop - el.clientHeight;
-      const pinned = distance < pinThreshold;
-      userPinnedRef.current = pinned;
-      if (pinned) setUnseenWhileScrolled(0);
-      setShowScrollDown(!pinned && (isStreaming || messages.length > 0));
+
+    const markUserScrollUpIntent = () => {
+      programmaticScrollUntilRef.current = 0;
+      userScrolledUpIntentRef.current = true;
+    };
+
+    const onWheel = (e: WheelEvent) => {
+      if (e.deltaY < 0) markUserScrollUpIntent();
+    };
+    let touchStartY: number | null = null;
+    const onTouchStart = (e: TouchEvent) => {
+      touchStartY = e.touches[0]?.clientY ?? null;
+    };
+    const onTouchMove = (e: TouchEvent) => {
+      if (touchStartY === null) return;
+      const y = e.touches[0]?.clientY ?? touchStartY;
+      // Swiping finger down scrolls the viewport upward toward earlier messages.
+      if (y - touchStartY > 6) markUserScrollUpIntent();
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'PageUp' || e.key === 'ArrowUp' || e.key === 'Home' || (e.key === ' ' && e.shiftKey)) {
+        markUserScrollUpIntent();
+      }
+    };
+
+    const processScroll = () => {
+      scrollEventRaf = 0;
+      const top = el.scrollTop;
+      const distance = el.scrollHeight - top - el.clientHeight;
+      const scrolledUp = top < lastScrollTopRef.current - 2;
+      lastScrollTopRef.current = top;
+
+      if (distance < pinThreshold) {
+        userPinnedRef.current = true;
+        programmaticScrollUntilRef.current = 0;
+        userScrolledUpIntentRef.current = false;
+        setUnseenWhileScrolled(0);
+        setShowScrollDown(false);
+      } else {
+        const inProgrammaticSmooth =
+          performance.now() < programmaticScrollUntilRef.current
+          && !userScrolledUpIntentRef.current
+          && !scrolledUp;
+        if (!inProgrammaticSmooth && (scrolledUp || userScrolledUpIntentRef.current)) {
+          userPinnedRef.current = false;
+          setShowScrollDown(isStreamingRef.current || messagesLengthRef.current > 0);
+        }
+      }
+
       const now = Date.now();
       if (now - lastScrollAtRef.current >= 160) {
         lastScrollAtRef.current = now;
@@ -1412,38 +1695,107 @@ export default function ChatView({ preview, compact }: ChatViewProps = {}) {
         flushScroll();
       }, 140);
     };
+
+    const onScroll = () => {
+      if (!scrollEventRaf) {
+        scrollEventRaf = window.requestAnimationFrame(processScroll);
+      }
+    };
+
     el.addEventListener('scroll', onScroll, { passive: true });
+    el.addEventListener('wheel', onWheel, { passive: true });
+    el.addEventListener('touchstart', onTouchStart, { passive: true });
+    el.addEventListener('touchmove', onTouchMove, { passive: true });
+    el.addEventListener('keydown', onKeyDown);
     window.addEventListener('pagehide', flushScroll);
     return () => {
+      if (scrollEventRaf) window.cancelAnimationFrame(scrollEventRaf);
       if (trailingTimer !== null) window.clearTimeout(trailingTimer);
       flushScroll();
       el.removeEventListener('scroll', onScroll);
+      el.removeEventListener('wheel', onWheel);
+      el.removeEventListener('touchstart', onTouchStart);
+      el.removeEventListener('touchmove', onTouchMove);
+      el.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('pagehide', flushScroll);
     };
-  }, [currentThreadId, isStreaming, messages.length]);
+  }, [currentThreadId]);
 
   // Restore saved mid-thread scroll position when returning to a conversation.
+  // Only mark `scrollRestoredThreadRef` once `scrollRef.current` actually exists.
   useEffect(() => {
     if (!currentThreadId || messages.length === 0) return;
     const hasCurrentMessages = messages.some((m) => !m.thread_id || m.thread_id === currentThreadId);
     if (!hasCurrentMessages) return;
     if (scrollRestoredThreadRef.current === currentThreadId) return;
+    const el = scrollRef.current;
+    if (!el) return;
     scrollRestoredThreadRef.current = currentThreadId;
     if (searchParams.get('highlight')) return;
     const saved = readConversationScroll(chatScrollKey(currentThreadId));
     if (!saved || saved.atBottom || saved.top <= 0) return;
-    const el = scrollRef.current;
-    if (!el) return;
     userPinnedRef.current = false;
     setShowScrollDown(true);
     el.scrollTop = saved.top;
+    lastScrollTopRef.current = saved.top;
     requestAnimationFrame(() => {
       const node = scrollRef.current;
-      if (node && !userPinnedRef.current) node.scrollTop = saved.top;
+      if (node && !userPinnedRef.current) {
+        node.scrollTop = saved.top;
+        lastScrollTopRef.current = saved.top;
+      }
     });
   }, [currentThreadId, messages, searchParams]);
 
   const scrollRafRef = useRef(0);
+  // Unmount-only cleanup for queued scroll RAF so rapid SSE chunks never starve it.
+  useEffect(() => () => {
+    if (scrollRafRef.current) {
+      cancelAnimationFrame(scrollRafRef.current);
+      scrollRafRef.current = 0;
+    }
+  }, []);
+
+  const schedulePinnedBottomSnap = useCallback(() => {
+    if (!userPinnedRef.current || scrollRafRef.current) return;
+    scrollRafRef.current = requestAnimationFrame(() => {
+      scrollRafRef.current = 0;
+      if (!userPinnedRef.current) return;
+      const node = scrollRef.current;
+      if (!node) return;
+      node.scrollTop = node.scrollHeight;
+      lastScrollTopRef.current = node.scrollTop;
+    });
+  }, []);
+
+  // Follow streaming tokens directly from `useStreamBufferStore` without re-rendering ChatView.
+  useEffect(() => {
+    return useStreamBufferStore.subscribe((state, prev) => {
+      if (state.content === prev.content && state.thinking === prev.thinking) return;
+      if (!state.content && !state.thinking) return;
+      if (!userPinnedRef.current) {
+        if (state.content) {
+          setUnseenWhileScrolled((count) => Math.max(count, 1));
+        }
+        return;
+      }
+      schedulePinnedBottomSnap();
+    });
+  }, [schedulePinnedBottomSnap]);
+
+  // Keep pinned threads at the bottom when late-loading images, KaTeX, Mermaid,
+  // or Commons cards grow `.chat-message-column`.
+  useEffect(() => {
+    const col = messageColumnRef.current;
+    if (!col || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => {
+      if (!userPinnedRef.current) return;
+      schedulePinnedBottomSnap();
+    });
+    ro.observe(col);
+    return () => ro.disconnect();
+  }, [currentThreadId, schedulePinnedBottomSnap]);
+
   // Set after each commit by the arrival check further down (layout effects run first).
   const liveArrivalRef = useRef(false);
   const ownArrivalRef = useRef(false);
@@ -1454,6 +1806,7 @@ export default function ChatView({ preview, compact }: ChatViewProps = {}) {
 
     if (ownArrivalRef.current) {
       userPinnedRef.current = true;
+      userScrolledUpIntentRef.current = false;
       setShowScrollDown(false);
       setUnseenWhileScrolled(0);
     }
@@ -1463,24 +1816,22 @@ export default function ChatView({ preview, compact }: ChatViewProps = {}) {
         const delta = incomingArrivalCountRef.current;
         incomingArrivalCountRef.current = 0;
         setUnseenWhileScrolled((count) => count + delta);
-      } else if (isStreaming && streamingContent) {
-        setUnseenWhileScrolled((count) => Math.max(count, 1));
       }
       return;
     }
     incomingArrivalCountRef.current = 0;
 
     const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    const isSendMoment = liveArrivalRef.current && !streamingContent && !streamingThinking;
+    const streamNow = useStreamBufferStore.getState();
+    const isSendMoment = liveArrivalRef.current && !streamNow.content && !streamNow.thinking;
 
     if (isSendMoment) {
-      // On the exact tick a user hits Send, setStreaming(true) also fires.
-      // Let the user's bubble glide smoothly upward into view before switching
-      // to per-frame stream tracking once tokens begin arriving.
       if (scrollRafRef.current) {
         cancelAnimationFrame(scrollRafRef.current);
         scrollRafRef.current = 0;
       }
+      programmaticScrollUntilRef.current = still ? 0 : performance.now() + 900;
+      userScrolledUpIntentRef.current = false;
       scrollRafRef.current = requestAnimationFrame(() => {
         scrollRafRef.current = 0;
         if (!userPinnedRef.current) return;
@@ -1491,48 +1842,40 @@ export default function ChatView({ preview, compact }: ChatViewProps = {}) {
         } else {
           node.scrollTop = node.scrollHeight;
         }
+        lastScrollTopRef.current = node.scrollTop;
       });
-    } else if (isStreaming || streamingContent) {
-      // Coalesce stream-driven scrolls into one per frame; instant scroll
-      // (no smooth easing) so it tracks the typewriter without compounding.
-      if (scrollRafRef.current) return;
-      scrollRafRef.current = requestAnimationFrame(() => {
-        scrollRafRef.current = 0;
-        if (!userPinnedRef.current) return;
-        const node = scrollRef.current;
-        if (node) node.scrollTop = node.scrollHeight;
-      });
+    } else if (isStreaming || streamNow.content) {
+      schedulePinnedBottomSnap();
     } else {
-      // Only a message arriving now glides into view, and not under Reduce
-      // Motion. History filling in as a chat opens, or a saved row replacing
-      // its copy, stays put at the bottom instead of sweeping through the
-      // whole conversation.
+      const useSmooth = liveArrivalRef.current && !still;
+      if (useSmooth) {
+        programmaticScrollUntilRef.current = performance.now() + 900;
+        userScrolledUpIntentRef.current = false;
+      }
       if (typeof el.scrollTo === 'function') {
-        el.scrollTo({ top: el.scrollHeight, behavior: liveArrivalRef.current && !still ? 'smooth' : 'instant' });
+        el.scrollTo({ top: el.scrollHeight, behavior: useSmooth ? 'smooth' : 'instant' });
       } else {
         el.scrollTop = el.scrollHeight;
       }
+      lastScrollTopRef.current = el.scrollTop;
     }
-    return () => {
-      if (scrollRafRef.current) {
-        cancelAnimationFrame(scrollRafRef.current);
-        scrollRafRef.current = 0;
-      }
-    };
-  }, [messages, streamingContent, streamingThinking, isStreaming]);
+  }, [messages, isStreaming, schedulePinnedBottomSnap]);
 
   const scrollToBottom = useCallback(() => {
     const el = scrollRef.current;
     if (!el) return;
     userPinnedRef.current = true;
+    userScrolledUpIntentRef.current = false;
     setShowScrollDown(false);
     setUnseenWhileScrolled(0);
     const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    programmaticScrollUntilRef.current = still ? 0 : performance.now() + 900;
     if (typeof el.scrollTo === 'function') {
       el.scrollTo({ top: el.scrollHeight, behavior: still ? 'instant' : 'smooth' });
     } else {
       el.scrollTop = el.scrollHeight;
     }
+    lastScrollTopRef.current = el.scrollTop;
   }, []);
 
   const loadEarlierMessages = useCallback(async () => {
@@ -1566,12 +1909,12 @@ export default function ChatView({ preview, compact }: ChatViewProps = {}) {
     activeSnapshotKeyRef.current = STREAM_KEY;
 
     const persistSnapshot = () => {
-      const stream = useThreadStore.getState();
-      if (!stream.streamingContent) return;
+      const stream = useStreamBufferStore.getState();
+      if (!stream.content) return;
       try {
         localStorage.setItem(STREAM_KEY, JSON.stringify({
-          content: stream.streamingContent,
-          thinking: stream.streamingThinking,
+          content: stream.content,
+          thinking: stream.thinking,
           agent: activeMessageAgent,
           updated_at: Date.now(),
           ...(connectedChatActive ? {
@@ -1679,16 +2022,14 @@ export default function ChatView({ preview, compact }: ChatViewProps = {}) {
     setUnseenWhileScrolled(0);
     setCurrentThread(threadId);
     let active = true;
-    if (embedded) {
-      setHistoryState('loading');
-      let failed = false;
-      const fail = () => { failed = true; };
-      void loadMessages(threadId, fail).catch(fail).finally(() => {
-        if (active) setHistoryState(failed ? 'failed' : 'ready');
-      });
-    } else {
-      loadMessages(threadId);
-      if (!local) loadArtifacts(threadId);
+    setHistoryState('loading');
+    let failed = false;
+    const fail = () => { failed = true; };
+    void loadMessages(threadId, fail).catch(fail).finally(() => {
+      if (active) setHistoryState(failed ? 'failed' : 'ready');
+    });
+    if (!embedded && !local) {
+      loadArtifacts(threadId);
     }
     const unsub = subscribeMessages(threadId);
     return () => { active = false; unsub(); };
@@ -2164,12 +2505,18 @@ export default function ChatView({ preview, compact }: ChatViewProps = {}) {
     );
   };
 
+  const [permissionBusyById, setPermissionBusyById] = useState<Record<string, boolean>>({});
+  const permissionBusyRef = useRef<Record<string, boolean>>({});
+
   const resolvePermissionMessage = useCallback(async (
     msg: Message,
     status: 'approved' | 'denied',
     remember = false,
   ) => {
-    if (!user) return;
+    if (!user || permissionBusyRef.current[msg.id]) return;
+    permissionBusyRef.current[msg.id] = true;
+    setPermissionBusyById((state) => ({ ...state, [msg.id]: true }));
+
     const currentMeta = ((msg.metadata as Record<string, unknown> | null) || {});
     const nextMeta = {
       ...currentMeta,
@@ -2178,7 +2525,6 @@ export default function ChatView({ preview, compact }: ChatViewProps = {}) {
       permission_resolved_at: new Date().toISOString(),
       permission_error: null,
     };
-    patchMessage(msg.id, { metadata: nextMeta });
 
     try {
       const { supabase } = await import('@/integrations/supabase/client');
@@ -2188,6 +2534,7 @@ export default function ChatView({ preview, compact }: ChatViewProps = {}) {
         .eq('id', msg.id)
         .eq('user_id', user.id);
       if (error) throw error;
+      patchMessage(msg.id, { metadata: nextMeta });
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Could not record permission response';
       patchMessage(msg.id, {
@@ -2196,6 +2543,14 @@ export default function ChatView({ preview, compact }: ChatViewProps = {}) {
           permission_status: 'pending',
           permission_error: message,
         },
+      });
+    } finally {
+      delete permissionBusyRef.current[msg.id];
+      setPermissionBusyById((state) => {
+        if (!state[msg.id]) return state;
+        const next = { ...state };
+        delete next[msg.id];
+        return next;
       });
     }
   }, [patchMessage, user]);
@@ -2452,31 +2807,44 @@ export default function ChatView({ preview, compact }: ChatViewProps = {}) {
         setGuardianStreaming(false);
       };
 
+      const processGuardianLine = (line: string) => {
+        if (!line.startsWith('data: ')) return;
+        const payload = line.slice(6).trim();
+        if (!payload || payload.startsWith(':')) return;
+        try {
+          const data = JSON.parse(payload);
+          if (data.type === 'content') {
+            fullContent += data.text;
+            setGuardianStreamingContent(fullContent);
+          } else if (data.type === 'error') {
+            committed = true;
+            setGuardianMessages((prev) => [...prev, { role: 'assistant', content: data.text || 'Observer encountered an error.' }]);
+            setGuardianStreamingContent('');
+            fullContent = '';
+          } else if (data.type === 'done') {
+            commitFinal(fullContent);
+          }
+        } catch {
+          // Skip non-JSON lines (heartbeats, etc)
+        }
+      };
+
       if (reader) {
+        let lineBuffer = '';
         while (true) {
           const { done, value } = await reader.read();
           if (done) break;
-          const chunk = decoder.decode(value, { stream: true });
-          for (const line of chunk.split('\n')) {
-            if (!line.startsWith('data: ')) continue;
-            const payload = line.slice(6).trim();
-            if (!payload || payload.startsWith(':')) continue;
-            try {
-              const data = JSON.parse(payload);
-              if (data.type === 'content') {
-                fullContent += data.text;
-                setGuardianStreamingContent(fullContent);
-              } else if (data.type === 'error') {
-                committed = true;
-                setGuardianMessages((prev) => [...prev, { role: 'assistant', content: data.text || 'Observer encountered an error.' }]);
-                setGuardianStreamingContent('');
-                fullContent = '';
-              } else if (data.type === 'done') {
-                commitFinal(fullContent);
-              }
-            } catch (e) {
-              // Skip non-JSON lines (heartbeats, etc)
-            }
+          lineBuffer += decoder.decode(value, { stream: true });
+          const lines = lineBuffer.split(/\r?\n/);
+          lineBuffer = lines.pop() ?? '';
+          for (const line of lines) {
+            processGuardianLine(line);
+          }
+        }
+        const tail = `${lineBuffer}${decoder.decode()}`;
+        if (tail.trim()) {
+          for (const line of tail.split(/\r?\n/)) {
+            processGuardianLine(line);
           }
         }
       }
@@ -2753,9 +3121,10 @@ export default function ChatView({ preview, compact }: ChatViewProps = {}) {
     // window — did it hear me? — is never the silent one.
     if (!hiddenHandoff) {
       completedStreamMessageIdRef.current = null;
+      setLingeringStream(null);
+      setLingeringThinking(null);
       setStreaming(true);
-      setStreamingContent('');
-      setStreamingThinking('');
+      flushStreamBufferNow('', '');
       setStreamingVariants([]);
       setIsSynthesizing(false);
       setStreamingMediaGen(null);
@@ -2807,6 +3176,12 @@ export default function ChatView({ preview, compact }: ChatViewProps = {}) {
       setFirstTurnHandoff(null);
       setComposerSending(false);
       setStreaming(false);
+      // If we just created an empty thread on a first turn and attachment
+      // upload failed before any message persisted, remove the orphaned empty
+      // thread so it doesn't strand a blank "New conversation" in the rail.
+      if (createdThread && tid) {
+        void useThreadStore.getState().deleteThread(tid);
+      }
       // The row is already on screen — mark it rather than deleting what the
       // person wrote (MESSAGING_FEEL_AUDIT P4: failures must not self-erase).
       markOptimisticRowFailed(err instanceof Error ? err.message : 'Attachment upload failed');
@@ -2965,9 +3340,10 @@ export default function ChatView({ preview, compact }: ChatViewProps = {}) {
     // above; this only covers the hidden-handoff path, which has no composer.
     if (hiddenHandoff) {
       completedStreamMessageIdRef.current = null;
+      setLingeringStream(null);
+      setLingeringThinking(null);
       setStreaming(true);
-      setStreamingContent('');
-      setStreamingThinking('');
+      flushStreamBufferNow('', '');
       setStreamingVariants([]);
       setIsSynthesizing(false);
       setStreamingMediaGen(null);
@@ -2976,7 +3352,9 @@ export default function ChatView({ preview, compact }: ChatViewProps = {}) {
     const controller = connectedAbort ?? new AbortController();
     abortRef.current = controller;
     let fullContent = '';
+    let fullThinking = '';
     let streamAborted = false;
+    let suppressLingeringOnExit = false;
 
     try {
       const { supabase } = await import('@/integrations/supabase/client');
@@ -3060,9 +3438,11 @@ export default function ChatView({ preview, compact }: ChatViewProps = {}) {
       if (connectedChatActive) {
         const result = await readConnectedChatStream(resp, (content) => {
           fullContent = content;
-          setStreamingContent(content);
+          scheduleStreamBufferUpdate(content, fullThinking);
         });
         if (result.status === 'complete') {
+          fullContent = result.content;
+          flushStreamBufferNow(fullContent, fullThinking);
           completedStreamMessageIdRef.current = result.messageId;
           addMessage({
             id: result.messageId, thread_id: tid!, user_id: user.id, role: 'assistant',
@@ -3073,15 +3453,16 @@ export default function ChatView({ preview, compact }: ChatViewProps = {}) {
           options?.onConnectedRecovery?.();
           void loadMessages(tid!);
         } else {
+          suppressLingeringOnExit = true;
           await persistChatError(result.message, { message: result.message, code: result.code, partial_content: result.content || null, provider_status: 'interrupted' });
           setLingeringStream(null);
+          setLingeringThinking(null);
         }
         return;
       }
 
       const reader = resp.body?.getReader();
       const decoder = new TextDecoder();
-      let fullThinking = '';
       const collectedVariants: Array<{ model: string; content: string; thinking?: string | null }> = [];
       const collectedRankings: RankingEntry[] = [];
       let collectedAggregate: AggregateEntry[] = [];
@@ -3100,7 +3481,7 @@ export default function ChatView({ preview, compact }: ChatViewProps = {}) {
         const prefix = agentTraceStarted ? '' : '— Agent activity —\n';
         agentTraceStarted = true;
         fullThinking += `${fullThinking ? '\n' : ''}${prefix}${line}`;
-        setStreamingThinking(fullThinking);
+        scheduleStreamBufferUpdate(fullContent, fullThinking);
       };
 
       const handleSseBlock = (block: string) => {
@@ -3201,13 +3582,13 @@ export default function ChatView({ preview, compact }: ChatViewProps = {}) {
                   if (data.thinking) {
                     const label = (data.character as string).charAt(0).toUpperCase() + (data.character as string).slice(1);
                     fullThinking += (fullThinking ? '\n\n' : '') + `— ${label} —\n${data.thinking}`;
-                    setStreamingThinking(fullThinking);
+                    scheduleStreamBufferUpdate(fullContent, fullThinking);
                   }
                 } else {
                   collectedVariants.push({ model: data.model, content: data.text, thinking: data.thinking || null });
                   setStreamingVariants([...collectedVariants]);
                 }
-                if (councilPhase === 'idle') setCouncilPhase('voices');
+                setCouncilPhase((prev) => (prev === 'idle' ? 'voices' : prev));
               } else if (data.type === 'proposer_thinking') {
                 // Council v2 emits this when a proposer's reasoning lands
                 // (separate from the variant's content). Pipe into the same
@@ -3216,7 +3597,7 @@ export default function ChatView({ preview, compact }: ChatViewProps = {}) {
                 if (data.text && data.character) {
                   const label = (data.character as string).charAt(0).toUpperCase() + (data.character as string).slice(1);
                   fullThinking += (fullThinking ? '\n\n' : '') + `— ${label} —\n${data.text}`;
-                  setStreamingThinking(fullThinking);
+                  scheduleStreamBufferUpdate(fullContent, fullThinking);
                 }
               } else if (data.type === 'crosstalk') {
                 collectedCrosstalk.push({
@@ -3233,7 +3614,7 @@ export default function ChatView({ preview, compact }: ChatViewProps = {}) {
                   const label = (data.character as string).charAt(0).toUpperCase() + (data.character as string).slice(1);
                   const snippet = String(data.text).slice(0, 320);
                   fullThinking += (fullThinking ? '\n\n' : '') + `— ${label} (revised) —\n${snippet}${String(data.text).length > 320 ? '…' : ''}`;
-                  setStreamingThinking(fullThinking);
+                  scheduleStreamBufferUpdate(fullContent, fullThinking);
                 }
               } else if (data.type === 'crosstalk_starting') {
                 setCouncilPhase('deliberating');
@@ -3260,7 +3641,7 @@ export default function ChatView({ preview, compact }: ChatViewProps = {}) {
                 // Replace the streaming content with the revised version so
                 // the user sees the polished pass.
                 fullContent = data.text;
-                setStreamingContent(fullContent);
+                flushStreamBufferNow(fullContent, fullThinking);
               } else if (data.type === 'ranking_starting') {
                 setCouncilPhase('deliberating');
               } else if (data.type === 'ranking') {
@@ -3313,7 +3694,7 @@ export default function ChatView({ preview, compact }: ChatViewProps = {}) {
                 }
               } else if (data.type === 'content') {
                 fullContent += data.text;
-                setStreamingContent(fullContent);
+                scheduleStreamBufferUpdate(fullContent, fullThinking);
               } else if (data.type === 'thinking') {
                 // In council mode, fullThinking already carries proposer +
                 // crosstalk segments with character headers. Insert a
@@ -3326,8 +3707,9 @@ export default function ChatView({ preview, compact }: ChatViewProps = {}) {
                 } else {
                   fullThinking = appendStreamingDelta(fullThinking, data.text);
                 }
-                setStreamingThinking(fullThinking);
+                scheduleStreamBufferUpdate(fullContent, fullThinking);
               } else if (data.type === 'done') {
+                flushStreamBufferNow(fullContent, fullThinking);
                 if (typeof data.message_id === 'string') {
                   completedStreamMessageIdRef.current = data.message_id;
                 }
@@ -3446,12 +3828,22 @@ export default function ChatView({ preview, compact }: ChatViewProps = {}) {
           code: 'connection_lost',
           partial_content: fullContent || null,
         });
-        if (connectedChatActive) setLingeringStream(null);
+        if (connectedChatActive) {
+          suppressLingeringOnExit = true;
+          setLingeringStream(null);
+          setLingeringThinking(null);
+        }
       }
     } finally {
+      // Capture lingeringStream ONCE on isStreaming true -> false so the
+      // handover stays seamless without per-token ChatView re-renders.
+      if (!suppressLingeringOnExit && !streamAborted && fullContent) {
+        setLingeringStream(fullContent);
+        setLingeringThinking(fullThinking || null);
+        typewriterSettledRef.current = false;
+      }
       setStreaming(false);
-      setStreamingContent('');
-      setStreamingThinking('');
+      flushStreamBufferNow('', '');
       setStreamingVariants([]);
       setStreamingRankings([]);
       setStreamingAggregate([]);
@@ -3484,7 +3876,7 @@ export default function ChatView({ preview, compact }: ChatViewProps = {}) {
         const [nextMention, ...restMentions] = remainingQueuedMentions;
         const nextRuntimeMode: 'classic' | 'agent' = nextMention.kind === 'model' ? 'classic' : 'agent';
         const nextModelId = nextMention.kind === 'model' ? nextMention.id : selectedChatModel;
-        const nextAgentId = nextMention.kind === 'agent' ? nextMention.id : 'luca';
+        const nextAgentId = nextMention.kind === 'agent' ? nextMention.id : resolveModelMindId(nextMention.id);
         const nextEffort = normalizeChatModelReasoningEffort(nextModelId, thinkingEffort);
         window.setTimeout(() => {
           sendMessageRef.current?.({
@@ -3513,8 +3905,8 @@ export default function ChatView({ preview, compact }: ChatViewProps = {}) {
     memoryEnabled, byokEnabled, accessTier, activeAgentId, agentNameById,
     agents, persistChatTarget, landingAutosend, sidebarVisible, alcoveOpen,
     loadMessages, loadArtifacts, addLocalArtifacts, uploadPendingAttachments, addMessage,
-    patchMessage, clearAttachments, loadThreads, activeMindAgentId, councilPhase,
-    currentAgentLabel, isMobile, setStreaming, setStreamingContent, setStreamingThinking,
+    patchMessage, clearAttachments, loadThreads, activeMindAgentId,
+    currentAgentLabel, isMobile, setStreaming, scheduleStreamBufferUpdate, flushStreamBufferNow,
     welcomeBack,
   ]);
   // Keep the prefill listener pointed at the latest sendMessage closure.
@@ -3645,8 +4037,7 @@ export default function ChatView({ preview, compact }: ChatViewProps = {}) {
     abortRef.current?.abort();
     if (activeConnectedTurnRef.current) return;
     // Persist partial content so cancellation survives reload.
-    const partial = streamingContent;
-    const partialThinking = streamingThinking;
+    const { content: partial, thinking: partialThinking } = useStreamBufferStore.getState();
     if (currentThreadId && user && (partial || partialThinking || activeClientTurnIdRef.current)) {
       const clientTurnId = activeClientTurnIdRef.current;
       if (clientTurnId && cancelRequestedTurnIdRef.current === clientTurnId) return;
@@ -3689,7 +4080,7 @@ export default function ChatView({ preview, compact }: ChatViewProps = {}) {
         });
       } catch (e) { console.warn('persist canceled stream failed', e); }
     }
-  }, [guardianStreaming, streamingContent, streamingThinking, currentThreadId, user, activeMessageAgent, addMessage]);
+  }, [guardianStreaming, currentThreadId, user, activeMessageAgent, addMessage]);
 
   useEffect(() => {
     setAttachedTokens([]);
@@ -4161,6 +4552,15 @@ export default function ChatView({ preview, compact }: ChatViewProps = {}) {
     applyInputWithCaret(nextValue, nextCaret);
   };
 
+  const palettePlacement: 'top' | 'bottom' = (() => {
+    if (hasActiveThread || isMobile) return 'top';
+    const rect = textareaRef.current?.getBoundingClientRect();
+    if (rect && typeof window !== 'undefined' && window.innerHeight - rect.bottom < 280) {
+      return 'top';
+    }
+    return 'bottom';
+  })();
+
   const desktopComposerPalette = activeTrigger ? (
     <ComposerTokenPalette
       open={paletteOpen}
@@ -4179,7 +4579,7 @@ export default function ChatView({ preview, compact }: ChatViewProps = {}) {
       onSelectAgent={handleSelectMentionAgent}
       onSelectContext={handleSelectContextItem}
       listboxId={paletteListboxId}
-      placement={hasActiveThread ? 'top' : 'bottom'}
+      placement={palettePlacement}
     />
   ) : null;
 
@@ -4545,6 +4945,15 @@ export default function ChatView({ preview, compact }: ChatViewProps = {}) {
             <span>Mention agent or project</span>
             <span className="ml-auto text-xs text-muted-foreground" aria-hidden="true">@</span>
           </DropdownMenuItem>
+          {!connectedChatActive ? (
+            <DropdownMenuItem
+              disabled={modelKeyMissing || isStreaming || guardianStreaming}
+              onSelect={() => setLiveCallOpen(true)}
+            >
+              <Phone size={15} strokeWidth={1.65} className="mr-2" aria-hidden="true" />
+              <span>Start live voice call</span>
+            </DropdownMenuItem>
+          ) : null}
           {canToggleEnsemble ? (
             <>
               <DropdownMenuSeparator />
@@ -4573,7 +4982,7 @@ export default function ChatView({ preview, compact }: ChatViewProps = {}) {
               <DropdownMenuRadioGroup
                 value={effectiveThinkingEffort}
                 onValueChange={(next) => {
-                  if (next !== 'max') setThinkingEffort(next as 'low' | 'medium' | 'high');
+                  setThinkingEffort(next as ReasoningEffort);
                 }}
               >
                 {supportedReasoningEfforts.map((effortOption) => (
@@ -4638,18 +5047,36 @@ export default function ChatView({ preview, compact }: ChatViewProps = {}) {
     );
   };
 
-  const isMultiAgentThread = useMemo(() => {
-    const participants = new Set((currentThread?.participating_agent_ids ?? []).filter(Boolean));
-    if (participants.size > 1) return true;
-    const voices = new Set<string>();
+  const hasMultipleAssistantVoices = useMemo(() => {
+    const seen = new Set<string>();
     for (const m of messages) {
-      if (m.role === 'assistant' && m.agent) {
-        voices.add(m.agent);
-        if (voices.size > 1) return true;
+      if (m.role !== 'assistant') continue;
+      const md = ((m as { metadata?: Record<string, unknown> | null }).metadata || {});
+      if (md.guest_turn === true) return true;
+      const voiceKey =
+        (typeof md.target_kind === 'string' && typeof md.target_id === 'string'
+          ? `${md.target_kind}:${md.target_id}`
+          : null)
+        || (m.agent ? `agent:${m.agent}` : null)
+        || (m.model ? `model:${m.model}` : null);
+      if (voiceKey) {
+        seen.add(voiceKey);
+        if (seen.size > 1) return true;
       }
     }
     return false;
-  }, [currentThread?.participating_agent_ids, messages]);
+  }, [messages]);
+
+  const firstUserIndex = useMemo(
+    () => messages.findIndex((m) => m.role === 'user'),
+    [messages],
+  );
+
+  const isMultiAgentThread = useMemo(() => {
+    const participants = new Set((currentThread?.participating_agent_ids ?? []).filter(Boolean));
+    if (participants.size > 1) return true;
+    return hasMultipleAssistantVoices;
+  }, [currentThread?.participating_agent_ids, hasMultipleAssistantVoices]);
   const emptyStageBg = useThemeStore((s) => s.emptyStageBg ?? 'horizon');
   const emptyComposerWrapRef = useRef<HTMLDivElement>(null);
   const dockedInputZoneRef = useRef<HTMLDivElement>(null);
@@ -4703,7 +5130,7 @@ export default function ChatView({ preview, compact }: ChatViewProps = {}) {
     if (next) setFocused(true);
     else if (!alcoveOpen) setFocused(false);
   };
-  const activeStreamBody = streamingContent || lingeringStream || '';
+  const activeStreamBody = (isStreaming ? useStreamBufferStore.getState().content : '') || lingeringStream || '';
   const activeStreamNorm = normalizeStreamComparableContent(activeStreamBody);
   const splitEnabled = useShellStore((s) => s.split.enabled);
   const toggleSplit = useShellStore((s) => s.toggleSplit);
@@ -4826,7 +5253,7 @@ export default function ChatView({ preview, compact }: ChatViewProps = {}) {
       pendingText: firstTurnHandoff?.text,
       saving: composerSending && !local,
       streaming: isStreaming || composerSending,
-      response: isStreaming && !changing ? streamingContent : '',
+      response: isStreaming && !changing ? compactStreamingContent : '',
       input,
       edit: (text) => { setAttachmentError(null); setInput(text); },
       send: (reading, onSaved) => {
@@ -4906,11 +5333,13 @@ export default function ChatView({ preview, compact }: ChatViewProps = {}) {
             >
               {/* Centerpiece optically centered in the upper open area */}
               <div style={{ position: 'absolute', top: '44%', left: '50%', transform: 'translate(-50%, -50%)' }}>
-                <ExpressiveField
-                  size={mobileFieldSize}
-                  state={(dictationListening || focused) ? 'listening' : isStreaming ? 'thinking' : 'idle'}
-                  shape={heroShape}
-                />
+                <React.Suspense fallback={null}>
+                  <LazyExpressiveField
+                    size={mobileFieldSize}
+                    state={(dictationListening || focused) ? 'listening' : isStreaming ? 'thinking' : 'idle'}
+                    shape={heroShape}
+                  />
+                </React.Suspense>
               </div>
               {/* Wordmark optically balanced between sphere and composer.
                   For an adopted agent: its name leads, "polyphonic" rests
@@ -4943,11 +5372,13 @@ export default function ChatView({ preview, compact }: ChatViewProps = {}) {
             </div>
           ) : (
             <div className="chat-empty-hero" style={{ textAlign: 'center', animation: 'viewFadeIn 0.8s var(--ease-out) both', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 16 }}>
-              <ExpressiveField
-                size={310}
-                state={dictationListening ? 'listening' : isStreaming ? 'thinking' : 'idle'}
-                shape={heroShape}
-              />
+              <React.Suspense fallback={null}>
+                <LazyExpressiveField
+                  size={310}
+                  state={dictationListening ? 'listening' : isStreaming ? 'thinking' : 'idle'}
+                  shape={heroShape}
+                />
+              </React.Suspense>
               <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 5 }}>
                 <h1 style={{
                   fontSize: '1.625rem',
@@ -5011,6 +5442,7 @@ export default function ChatView({ preview, compact }: ChatViewProps = {}) {
               trailing={isDesktopShell ? renderDesktopComposerTrailing() : undefined}
               well={!classicChatActive && !connectedChatActive ? renderObserverWell() : null}
               wellOpen={alcoveOpen}
+              allowVoiceNote={!connectedChatActive}
               above={(
                 <>
                   {!alcoveOpen && !modelKeyMissing && !classicChatActive && !connectedChatActive && welcomeBack && (
@@ -5070,7 +5502,7 @@ export default function ChatView({ preview, compact }: ChatViewProps = {}) {
                     <EffortControl
                       value={effectiveThinkingEffort}
                       options={supportedReasoningEfforts}
-                      onChange={(next) => { if (next !== 'max') setThinkingEffort(next); }}
+                      onChange={setThinkingEffort}
                       disabled={reasoningEffortFixed}
                       disabledTitle={`${getChatModelLabel(selectedChatModel)} currently requires ${getReasoningEffortLabel(effectiveThinkingEffort)} reasoning`}
                       agentLabel={currentResponderLabel}
@@ -5156,6 +5588,15 @@ export default function ChatView({ preview, compact }: ChatViewProps = {}) {
           )}
         </div>
         <AttachmentDropOverlay visible={isDragging} />
+        {liveCallOpen && !connectedChatActive && (
+          <React.Suspense fallback={null}>
+            <LiveCallOverlay
+              open
+              agentLabel={currentResponderLabel}
+              onClose={() => setLiveCallOpen(false)}
+            />
+          </React.Suspense>
+        )}
       </div>
     ) : (
     /* ═══ CONVERSATION STATE — normal chat layout ═══ */
@@ -5225,7 +5666,7 @@ export default function ChatView({ preview, compact }: ChatViewProps = {}) {
             ? (byokEnabled ? 'luca · opus-4.7' : 'luca · kimi-k2.6')
             : `${currentAgentLabel.toLowerCase()} · custom agent`}
         </span>
-        <ThreadInfoButton />
+        {!isDesktopShell && <ThreadInfoButton />}
       </div>
       <div className="chat-agent-selector-mobile">
         {renderHeaderAgentSelector()}
@@ -5244,7 +5685,50 @@ export default function ChatView({ preview, compact }: ChatViewProps = {}) {
           transition: 'opacity 400ms var(--ease-out)',
         }}
       >
-        <div className="chat-message-column">
+        <div ref={messageColumnRef} className="chat-message-column">
+
+          {!isEmpty && messages.length === 0 && !displayFirstTurnHandoff && !isStreaming && historyState === 'loading' && (
+            <div
+              role="status"
+              aria-live="polite"
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                padding: '48px 16px',
+                fontSize: '0.8125rem',
+                color: 'var(--text-ghost)',
+              }}
+            >
+              Loading conversation…
+            </div>
+          )}
+
+          {!isEmpty && messages.length === 0 && !displayFirstTurnHandoff && !isStreaming && historyState === 'failed' && (
+            <div
+              role="alert"
+              style={{
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 10,
+                padding: '48px 16px',
+                textAlign: 'center',
+                fontSize: '0.875rem',
+                color: 'var(--text-secondary)',
+              }}
+            >
+              <span>Couldn’t load this conversation.</span>
+              <button
+                type="button"
+                className="cmp-ctl"
+                onClick={() => setHistoryAttempt((n) => n + 1)}
+              >
+                Try again
+              </button>
+            </div>
+          )}
 
           {hasOlderMessages && (
             <div className="chat-history-loader">
@@ -5415,6 +5899,7 @@ export default function ChatView({ preview, compact }: ChatViewProps = {}) {
                       body={md.body || msg.content}
                       details={md.details}
                       status={(md.permission_status as 'pending' | 'approved' | 'denied' | undefined) || 'pending'}
+                      busy={Boolean(permissionBusyById[msg.id])}
                       error={typeof md.permission_error === 'string' ? md.permission_error : undefined}
                       onApprove={(remember) => { void resolvePermissionMessage(msg, 'approved', remember); }}
                       onDeny={() => { void resolvePermissionMessage(msg, 'denied'); }}
@@ -5581,25 +6066,16 @@ export default function ChatView({ preview, compact }: ChatViewProps = {}) {
             }
 
             // Regular message — delegated to memoized <MessageItem>, which
-            // subscribes to its own row in the store. The parent's per-token
-            // streamingContent updates do not re-render existing items.
+            // subscribes to its own row in O(1) via messagesById.
             const next = messages[i + 1];
-            let hasPrevUser = false;
-            if (msg.role === 'assistant') {
-              for (let k = 0; k < i; k += 1) {
-                if (messages[k].role === 'user') {
-                  hasPrevUser = true;
-                  break;
-                }
-              }
-            }
+            const hasPrevUser = msg.role === 'assistant' && firstUserIndex !== -1 && i > firstUserIndex;
             return (
               <MessageItem
                 key={msg.id}
                 messageId={msg.id}
                 arrival={arrivals.get(msg.id) ?? null}
                 nextCreatedAt={next ? next.created_at : null}
-                isLast={i === messages.length - 1}
+                hasMultipleAssistantVoices={hasMultipleAssistantVoices}
                 inkAnswered={msg.role === 'assistant' ? threadInk.answered.has(msg.id) : undefined}
                 inkHeard={msg.role === 'user' ? threadInk.heard.get(msg.id) : undefined}
                 onRetryFailed={handleRetryFailedMessage}
@@ -5636,140 +6112,28 @@ export default function ChatView({ preview, compact }: ChatViewProps = {}) {
             ))}
 
 
-          {/* Streaming message — stays mounted until typewriter settles, even after isStreaming flips */}
-          {(isStreaming || lingeringStream) && (
-            <div
-              className="msg-row msg-row--streaming"
-              style={isDesktopShell ? undefined : { animation: 'msgEnter var(--dur-settle) var(--ease-premium) both' }}
-            >
-              {(!isDesktopShell || isMultiAgentThread) ? (
-                <div className="msg-sidehead">
-                  <div className="msg-time">
-                    {new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })}
-                  </div>
-                  <div className="msg-author">
-                    <span>{currentResponderLabel}</span>
-                    {isDesktopShell && harnessHasLogo(activeStreamingHarness) ? (
-                      <HarnessLogo
-                        harness={activeStreamingHarness}
-                        size={12}
-                        className="luca-message-runtime"
-                      />
-                    ) : null}
-                  </div>
-                </div>
-              ) : null}
-
-              <div className="msg-body">
-
-              {/* Thinking block — single element across the full streaming
-                  lifecycle, for both single-model and council mode.
-                  Transitions through states (waiting → streaming → settling)
-                  with a label that reflects what's happening.
-                  Council mode folds the phase indicator (voices / deliberating
-                  / reviewing / speaking) into this same beautiful element
-                  via the customLabel prop, instead of a separate widget below.
-                  Always mounted during streaming so the dots animate even when
-                  no reasoning text is flowing yet — reasoning content arrives
-                  through the peek window when it lands. */}
-              {isStreaming && showThinking && (() => {
-                const isCouncilActive =
-                  councilPhase !== 'idle' ||
-                  streamingProposers.length > 0 ||
-                  streamingCrosstalk.length > 0 ||
-                  streamingVariants.length > 0;
-
-                // Council-aware label takes precedence when council is running.
-                // Single-model uses the default state-derived label.
-                let councilLabel: string | null = null;
-                if (isCouncilActive) {
-                  if (councilPhase === 'speaking' || streamingContent) {
-                    councilLabel = 'speaking…';
-                  } else if (councilPhase === 'critiquing') {
-                    councilLabel = 'reviewing…';
-                  } else if (councilPhase === 'deliberating') {
-                    councilLabel = 'deliberating…';
-                  } else if (councilPhase === 'voices' || streamingProposers.length > 0) {
-                    const n = streamingProposers.length || streamingVariants.length;
-                    councilLabel = n > 0 ? `${n}/3 voices…` : 'voices weighing in…';
-                  } else {
-                    councilLabel = 'thinking…';
-                  }
-                }
-
-                // Always show during council; gate single-mode on the existing
-                // "has reasoning or pre-content" rule so we don't show dots
-                // forever for models that emit no reasoning tokens.
-                const showInSingleMode = !streamingContent || streamingThinking;
-                if (!isCouncilActive && !showInSingleMode) return null;
-
-                const state: ReasoningBlockState =
-                  streamingContent && streamingThinking ? 'settling'
-                  : streamingThinking ? 'streaming'
-                  : 'waiting';
-
-                return (
-                  <ReasoningBlock
-                    content={streamingThinking || ''}
-                    state={state}
-                    customLabel={councilLabel}
-                  />
-                );
-              })()}
-
-              {/* Live image generation / editing placeholder inside the active assistant turn */}
-              {isDesktopShell && streamingMediaGen && (!currentThreadId || streamingMediaGen.threadId === currentThreadId) && (
-                <div style={{ margin: '6px 0 10px' }}>
-                  <MediaGeneratingCard
-                    key={streamingMediaGen.id}
-                    kind="image"
-                    status={streamingMediaGen.status}
-                    label={streamingMediaGen.mode === 'edit' ? 'Editing image…' : 'Creating image…'}
-                    prompt={streamingMediaGen.prompt}
-                    aspectRatio={streamingMediaGen.aspectRatio}
-                    errorMessage={streamingMediaGen.errorMessage}
-                    onRetry={streamingMediaGen.status === 'error' ? handleRetryMediaGen : undefined}
-                  />
-                </div>
-              )}
-
-              {/* Streaming content with typewriter — keep rendering through the catch-up phase.
-                  Color uses --text-body (matching .msg-body persisted color) to avoid the
-                  bright-white flash when stream completes and the persisted message takes over. */}
-              {(streamingContent || lingeringStream) && (
-                <StreamingText
-                  content={streamingContent || lingeringStream || ''}
-                  isStreaming={isStreaming}
-                  style={{ fontSize: 'var(--text-reading, 1rem)', lineHeight: isDesktopShell ? 'var(--type-body-leading, 1.58)' : 1.62, color: 'hsl(var(--mn-ink) / 0.94)' }}
-                  onSettled={() => {
-                    // Mark typewriter settled — the lingering effect above
-                    // clears lingeringStream once a canonical assistant
-                    // message also exists. Don't clear here directly to
-                    // avoid the flicker race.
-                    typewriterSettledRef.current = true;
-                    // Re-run the handover check. Setting lingeringStream to
-                    // itself would be skipped, leaving the swap to the safety net.
-                    setSettleTick((n) => n + 1);
-                  }}
-                />
-              )}
-              {/* Live artifacts extracted from in-progress stream */}
-              {(streamingContent || lingeringStream) && currentThreadId && user && (
-                <StreamingArtifacts
-                  content={streamingContent || lingeringStream || ''}
-                  threadId={currentThreadId}
-                  userId={user.id}
-                />
-              )}
-              {/* The room the saved reply's actions will take, so handing over moves nothing. */}
-              {isDesktopShell && (streamingContent || lingeringStream) ? (
-                <div className="msg-actions msg-actions--room" aria-hidden="true">
-                  <span className="msg-trace-button">&nbsp;</span>
-                </div>
-              ) : null}
-              </div>
-            </div>
-          )}
+          {/* Streaming message — isolated leaf subscriber so per-token updates never re-render ChatView */}
+          <StreamingTurnRow
+            isStreaming={isStreaming}
+            lingeringStream={lingeringStream}
+            lingeringThinking={lingeringThinking}
+            turnTime={streamTurnTime}
+            showTimestamps={showTimestamps}
+            showThinking={showThinking}
+            isDesktopShell={isDesktopShell}
+            isMultiAgentThread={isMultiAgentThread}
+            currentResponderLabel={currentResponderLabel}
+            activeStreamingHarness={activeStreamingHarness}
+            councilPhase={councilPhase}
+            streamingProposersCount={streamingProposers.length}
+            streamingCrosstalkCount={streamingCrosstalk.length}
+            streamingVariantsCount={streamingVariants.length}
+            streamingMediaGen={streamingMediaGen}
+            currentThreadId={currentThreadId}
+            userId={user?.id ?? null}
+            onRetryMediaGen={handleRetryMediaGen}
+            onSettled={handleStreamSettled}
+          />
 
           {isDesktopShell && !isStreaming && !lingeringStream && streamingMediaGen?.status === 'error' && streamingMediaGen.threadId === currentThreadId && (
             <div className="msg-row">
@@ -5872,6 +6236,7 @@ export default function ChatView({ preview, compact }: ChatViewProps = {}) {
           trailing={isDesktopShell ? renderDesktopComposerTrailing() : undefined}
           well={!classicChatActive && !connectedChatActive ? renderObserverWell() : null}
           wellOpen={alcoveOpen}
+          allowVoiceNote={!connectedChatActive}
           above={(
             <>
               {!alcoveOpen && editingMessage && (
@@ -5916,7 +6281,7 @@ export default function ChatView({ preview, compact }: ChatViewProps = {}) {
                 <EffortControl
                   value={effectiveThinkingEffort}
                   options={supportedReasoningEfforts}
-                  onChange={(next) => { if (next !== 'max') setThinkingEffort(next); }}
+                  onChange={setThinkingEffort}
                   disabled={reasoningEffortFixed}
                   disabledTitle={`${getChatModelLabel(selectedChatModel)} currently requires ${getReasoningEffortLabel(effectiveThinkingEffort)} reasoning`}
                   agentLabel={currentResponderLabel}
@@ -5981,7 +6346,11 @@ export default function ChatView({ preview, compact }: ChatViewProps = {}) {
       <AttachmentDropOverlay visible={isDragging} />
       {liveCallOpen && !connectedChatActive && (
         <React.Suspense fallback={null}>
-          <LiveCallOverlay open onClose={() => setLiveCallOpen(false)} />
+          <LiveCallOverlay
+            open
+            agentLabel={currentResponderLabel}
+            onClose={() => setLiveCallOpen(false)}
+          />
         </React.Suspense>
       )}
     </div>

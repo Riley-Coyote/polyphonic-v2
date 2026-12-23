@@ -44,6 +44,8 @@ import { useAgentScopeStore } from '@/stores/agentScopeStore';
 import { useThreadStore } from '@/stores/threadStore';
 import { useShellStore } from '@/stores/shellStore';
 import { useSlidingMark } from '@/hooks/useSlidingMark';
+import { useDialogFocus } from '@/hooks/useDialogFocus';
+import { queueChatPrefill } from '@/lib/imessageHub';
 import { FEATURE_AGENT_ROOM_TABS } from '@/features/registry';
 import '@/styles/agent-room.css';
 
@@ -237,37 +239,6 @@ function cleanDocModalBody(content: string | undefined): string {
     .replace(/^[-*]\s+\[[ xX]\]\s+/gm, '· ')
     .replace(/^[-*]\s+/gm, '— ')
     .replace(/\*\*(.+?)\*\*/g, '$1');
-}
-
-function useNarrowRoomViewport(): boolean {
-  const [narrow, setNarrow] = useState<boolean>(() => {
-    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false;
-    return window.matchMedia('(max-width: 960px)').matches;
-  });
-
-  useEffect(() => {
-    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
-    const mq = window.matchMedia('(max-width: 960px)');
-    const onChange = () => setNarrow(mq.matches);
-    onChange();
-    mq.addEventListener('change', onChange);
-    return () => mq.removeEventListener('change', onChange);
-  }, []);
-
-  return narrow;
-}
-
-function dispatchComposerPrefill(text: string): void {
-  const send = () => {
-    try {
-      window.dispatchEvent(
-        new CustomEvent('luca:prefill-composer', { detail: { text, autoSend: false } }),
-      );
-    } catch {
-      // Quiet fallback
-    }
-  };
-  window.setTimeout(send, 180);
 }
 
 /* ── Proportional belief strength rule (hidden if scores are absent or identical) ── */
@@ -521,6 +492,7 @@ function ArtifactFocusStage({
   onTalkAbout: () => void;
 }) {
   const isCode = isCodeLikeWork(work);
+  const stageRef = useRef<HTMLDivElement | null>(null);
   const cleaned = useMemo(() => (isCode ? '' : cleanDocModalBody(work.content)), [isCode, work.content]);
   const docMeta = useMemo(
     () => (isCode ? null : extractDocPreview(work.content, work.title)),
@@ -528,10 +500,15 @@ function ArtifactFocusStage({
   );
   const paragraphs = useMemo(() => (isCode ? [] : splitParagraphs(cleaned)), [isCode, cleaned]);
 
+  useDialogFocus({
+    active: true,
+    containerRef: stageRef,
+    onEscape: onClose,
+  });
+
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-      else if (e.key === 'ArrowLeft' && onPrev) {
+      if (e.key === 'ArrowLeft' && onPrev) {
         e.preventDefault();
         onPrev();
       } else if (e.key === 'ArrowRight' && onNext) {
@@ -541,14 +518,16 @@ function ArtifactFocusStage({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [onClose, onPrev, onNext]);
+  }, [onPrev, onNext]);
 
   return createPortal(
     <div
+      ref={stageRef}
+      tabIndex={-1}
       className="poly-agent-room poly-agent-room--focus"
       role="dialog"
       aria-modal="true"
-      aria-label={work.title}
+      aria-labelledby="poly-focus-stage-title"
       data-testid="artifact-focus-stage"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
@@ -627,7 +606,7 @@ function ArtifactFocusStage({
             .join(' ')}
         >
           <p className="poly-agent-room__focus-origin">{work.origin}</p>
-          <h2 className="poly-agent-room__focus-title t-own">{work.title}</h2>
+          <h2 id="poly-focus-stage-title" className="poly-agent-room__focus-title t-own">{work.title}</h2>
           <div className="poly-agent-room__focus-rule" />
 
           {isCode ? (
@@ -753,7 +732,6 @@ export const AgentRoomView: React.FC<AgentRoomViewProps> = ({
   const navigate = useNavigate();
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
-  const isNarrow = useNarrowRoomViewport();
 
   const user = useAuthStore((s) => s.user);
   const isStreaming = useThreadStore((s) => s.isStreaming);
@@ -768,6 +746,8 @@ export const AgentRoomView: React.FC<AgentRoomViewProps> = ({
 
   const [liveData, setLiveData] = useState<AgentRoomData | null>(null);
   const [loading, setLoading] = useState(!isPreview);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [reloadToken, setReloadToken] = useState(0);
   const [localTab, setLocalTab] = useState<AgentRoomTab>(initialTab);
   const [galleryKind, setGalleryKind] = useState<GalleryKindFilter>(() =>
     initialTab === 'sketchbook' ? 'sketchbook' : initialTab === 'builds' ? 'builds' : 'all',
@@ -776,9 +756,11 @@ export const AgentRoomView: React.FC<AgentRoomViewProps> = ({
   const [notebookTab, setNotebookTab] = useState<NotebookSection>('journal');
   const [selectedEntryId, setSelectedEntryId] = useState<string | null>(null);
   const [daysFilter, setDaysFilter] = useState<OriginFilter>('all');
+  const [showAllDays, setShowAllDays] = useState(false);
   const [handoffOpen, setHandoffOpen] = useState(false);
   const [dismissedAskIds, setDismissedAskIds] = useState<Record<string, boolean>>({});
   const [idCardModalOpen, setIdCardModalOpen] = useState(false);
+  const idCardDialogRef = useRef<HTMLDivElement | null>(null);
   const [focusWork, setFocusWork] = useState<AgentWorkItem | null>(null);
 
   // Lightbox state (handles sketchbook replays, images, SVGs, and expanded 1-bit ID card)
@@ -803,6 +785,8 @@ export const AgentRoomView: React.FC<AgentRoomViewProps> = ({
     setDismissedAskIds({});
     setGalleryOrigin('all');
     setDaysFilter('all');
+    setShowAllDays(false);
+    setLoadError(null);
     setLightboxWork(null);
     setLightboxCardItem(null);
     setFocusWork(null);
@@ -823,6 +807,7 @@ export const AgentRoomView: React.FC<AgentRoomViewProps> = ({
   useEffect(() => {
     if (isPreview) {
       setLoading(false);
+      setLoadError(null);
       return;
     }
     if (!user?.id) {
@@ -831,21 +816,24 @@ export const AgentRoomView: React.FC<AgentRoomViewProps> = ({
     }
     let cancelled = false;
     setLoading(true);
+    setLoadError(null);
     void loadAgentRoomData(user.id, resolvedId)
       .then((result) => {
         if (cancelled) return;
         setLiveData(result);
+        setLoadError(null);
         setLoading(false);
       })
-      .catch(() => {
+      .catch((err) => {
         if (cancelled) return;
         setLiveData(null);
+        setLoadError(err instanceof Error && err.message ? err.message : 'Unable to reach your room data right now.');
         setLoading(false);
       });
     return () => {
       cancelled = true;
     };
-  }, [isPreview, user?.id, resolvedId]);
+  }, [isPreview, user?.id, resolvedId, reloadToken]);
 
   const data = previewData ?? liveData;
 
@@ -898,12 +886,34 @@ export const AgentRoomView: React.FC<AgentRoomViewProps> = ({
       }
       if (isPreview) return;
       setActiveAgent(data.id);
-      navigate('/chat');
       if (promptSeed) {
-        dispatchComposerPrefill(promptSeed);
+        // Persist in session prefill queue so ChatView consumes it deterministically
+        // on mount regardless of lazy chunk load time.
+        queueChatPrefill(promptSeed);
       }
+      navigate('/chat');
     },
     [data, onTalk, isPreview, setActiveAgent, navigate],
+  );
+
+  const handleResolveCuriosityAsk = useCallback(
+    (askId: string, action: 'defer' | 'dismiss') => {
+      setDismissedAskIds((prev) => ({ ...prev, [askId]: true }));
+      if (isPreview || !user?.id) return;
+      const nextStatus = action === 'dismiss' ? 'dismissed' : 'skipped';
+      void import('@/integrations/supabase/client')
+        .then(({ supabase }) =>
+          supabase
+            .from('curiosity_questions')
+            .update({ status: nextStatus })
+            .eq('id', askId)
+            .eq('user_id', user.id),
+        )
+        .catch(() => {
+          // Quiet fallback when offline; local state stays dismissed for this session.
+        });
+    },
+    [isPreview, user?.id],
   );
 
   const handleRespondToEntry = useCallback(
@@ -941,40 +951,29 @@ export const AgentRoomView: React.FC<AgentRoomViewProps> = ({
     navigate('/agents');
   }, [onNavigateBack, navigate]);
 
-  // Configure top ShellLip in live mode
+  // Configure top ShellLip in live mode (ID card button stays in the masthead
+  // at <=960px so there is never a duplicate ID card trigger at 768-960px).
   useEffect(() => {
     if (isPreview || !data) return;
     const ownerPath = location.pathname;
     setLip({
       title: data.name,
       ownerPath,
-      actionsNode: isNarrow ? (
-        <button
-          type="button"
-          className="luca-lip-pill"
-          onClick={() => setIdCardModalOpen(true)}
-        >
-          <CreditCard size={12.5} strokeWidth={1.7} aria-hidden="true" />
-          <span>ID card</span>
-        </button>
-      ) : undefined,
+      actionsNode: undefined,
     });
     return () => {
       if (useShellStore.getState().lip.ownerPath === ownerPath) {
         clearLip();
       }
     };
-  }, [isPreview, data, activeTab, isNarrow, location.pathname, setLip, clearLip]);
+  }, [isPreview, data, activeTab, location.pathname, setLip, clearLip]);
 
-  // Escape dismisses narrow-screen ID card modal
-  useEffect(() => {
-    if (!idCardModalOpen) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setIdCardModalOpen(false);
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [idCardModalOpen]);
+  // Focus trap, Escape dismissal, and focus restore for narrow-screen ID card modal
+  useDialogFocus({
+    active: idCardModalOpen,
+    containerRef: idCardDialogRef,
+    onEscape: () => setIdCardModalOpen(false),
+  });
 
   // Derived work lists
   const allWorks = useMemo(() => (data ? data.works : []), [data]);
@@ -1028,7 +1027,11 @@ export const AgentRoomView: React.FC<AgentRoomViewProps> = ({
     return data.days;
   }, [data, daysFilter]);
 
-  const groupedDays = useMemo(() => groupEventsByDay(filteredDays.slice(0, 6)), [filteredDays]);
+  const visibleDays = useMemo(
+    () => (showAllDays ? filteredDays : filteredDays.slice(0, 6)),
+    [filteredDays, showAllDays],
+  );
+  const groupedDays = useMemo(() => groupEventsByDay(visibleDays), [visibleDays]);
 
   const turningOverItems = useMemo<AgentBeliefItem[]>(() => {
     if (!data) return [];
@@ -1236,7 +1239,10 @@ export const AgentRoomView: React.FC<AgentRoomViewProps> = ({
 
   if (!roomLoading && !data) {
     return (
-      <div className="poly-agent-room" data-testid="agent-room-missing">
+      <div
+        className="poly-agent-room"
+        data-testid={loadError ? 'agent-room-error' : 'agent-room-missing'}
+      >
         <div className="poly-agent-room__inner">
           <button
             type="button"
@@ -1248,15 +1254,28 @@ export const AgentRoomView: React.FC<AgentRoomViewProps> = ({
           </button>
           <div className="poly-agent-room__empty" style={{ marginTop: 20 }}>
             <p className="poly-agent-room__empty-text">
-              We couldn’t find a room for “{resolvedId}”.
+              {loadError
+                ? `Couldn’t load this room right now. ${loadError}`
+                : `We couldn’t find a room for “${resolvedId}”.`}
             </p>
-            <button
-              type="button"
-              className="poly-agent-room__btn poly-agent-room__btn--sm poly-agent-room__btn--pill"
-              onClick={handleBackToRoster}
-            >
-              Back to agents
-            </button>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+              {loadError ? (
+                <button
+                  type="button"
+                  className="poly-agent-room__btn poly-agent-room__btn--sm poly-agent-room__btn--pill poly-agent-room__btn--primary"
+                  onClick={() => setReloadToken((n) => n + 1)}
+                >
+                  Retry
+                </button>
+              ) : null}
+              <button
+                type="button"
+                className="poly-agent-room__btn poly-agent-room__btn--sm poly-agent-room__btn--pill"
+                onClick={handleBackToRoster}
+              >
+                Back to agents
+              </button>
+            </div>
           </div>
         </div>
       </div>
@@ -1484,18 +1503,14 @@ export const AgentRoomView: React.FC<AgentRoomViewProps> = ({
                     <button
                       type="button"
                       className="poly-agent-room__btn poly-agent-room__btn--sm poly-agent-room__btn--pill poly-agent-room__btn--ghost poly-agent-room__action-btn"
-                      onClick={() =>
-                        setDismissedAskIds((prev) => ({ ...prev, [currentAsk.id]: true }))
-                      }
+                      onClick={() => handleResolveCuriosityAsk(currentAsk.id, 'defer')}
                     >
                       Hold for later
                     </button>
                     <button
                       type="button"
                       className="poly-agent-room__btn poly-agent-room__btn--sm poly-agent-room__btn--pill poly-agent-room__btn--ghost poly-agent-room__action-btn"
-                      onClick={() =>
-                        setDismissedAskIds((prev) => ({ ...prev, [currentAsk.id]: true }))
-                      }
+                      onClick={() => handleResolveCuriosityAsk(currentAsk.id, 'dismiss')}
                     >
                       Dismiss
                     </button>
@@ -1668,7 +1683,10 @@ export const AgentRoomView: React.FC<AgentRoomViewProps> = ({
                         type="button"
                         className="poly-agent-room__switch-btn"
                         aria-pressed={daysFilter === opt.id}
-                        onClick={() => setDaysFilter(opt.id)}
+                        onClick={() => {
+                          setDaysFilter(opt.id);
+                          setShowAllDays(false);
+                        }}
                       >
                         {opt.label}
                       </button>
@@ -1720,57 +1738,73 @@ export const AgentRoomView: React.FC<AgentRoomViewProps> = ({
                     </p>
                   </div>
                 ) : (
-                  <div className="poly-agent-room__days-list">
-                    {groupedDays.map((group) => (
-                      <div key={group.heading} className="poly-agent-room__day-group">
-                        <h3 className="poly-agent-room__day-heading">{group.heading}</h3>
-                        {group.items.map((ev) => {
-                          const linkedWork = ev.targetWorkId
-                            ? allWorks.find((w) => w.id === ev.targetWorkId)
-                            : undefined;
-                          const isInteractive = Boolean(
-                            linkedWork || ev.targetEntryId || (ev.targetThreadId && !isPreview),
-                          );
-                          const onClick = () => {
-                            if (linkedWork) {
-                              handleOpenWork(linkedWork);
-                            } else if (ev.targetEntryId) {
-                              openLinkedNotebookEntry(ev.targetEntryId);
-                            } else if (ev.targetThreadId && !isPreview) {
-                              navigate(`/chat/${encodeURIComponent(ev.targetThreadId)}`);
-                            }
-                          };
+                  <>
+                    <div className="poly-agent-room__days-list">
+                      {groupedDays.map((group) => (
+                        <div key={group.heading} className="poly-agent-room__day-group">
+                          <h3 className="poly-agent-room__day-heading">{group.heading}</h3>
+                          {group.items.map((ev) => {
+                            const linkedWork = ev.targetWorkId
+                              ? allWorks.find((w) => w.id === ev.targetWorkId)
+                              : undefined;
+                            const isInteractive = Boolean(
+                              linkedWork || ev.targetEntryId || (ev.targetThreadId && !isPreview),
+                            );
+                            const onClick = () => {
+                              if (linkedWork) {
+                                handleOpenWork(linkedWork);
+                              } else if (ev.targetEntryId) {
+                                openLinkedNotebookEntry(ev.targetEntryId);
+                              } else if (ev.targetThreadId && !isPreview) {
+                                navigate(`/chat/${encodeURIComponent(ev.targetThreadId)}`);
+                              }
+                            };
 
-                          const inner = (
-                            <>
-                              <span className="poly-agent-room__day-icon" aria-hidden="true">
-                                <DayEventIcon kind={ev.kind} />
-                              </span>
-                              <span className="poly-agent-room__day-label">{ev.label}</span>
-                              <span className="poly-agent-room__day-time">
-                                {formatClockTime(ev.createdAt)}
-                              </span>
-                            </>
-                          );
+                            const inner = (
+                              <>
+                                <span className="poly-agent-room__day-icon" aria-hidden="true">
+                                  <DayEventIcon kind={ev.kind} />
+                                </span>
+                                <span className="poly-agent-room__day-label">{ev.label}</span>
+                                <span className="poly-agent-room__day-time">
+                                  {formatClockTime(ev.createdAt)}
+                                </span>
+                              </>
+                            );
 
-                          return isInteractive ? (
-                            <button
-                              key={ev.id}
-                              type="button"
-                              className="poly-agent-room__day-row poly-agent-room__day-row--link"
-                              onClick={onClick}
-                            >
-                              {inner}
-                            </button>
-                          ) : (
-                            <div key={ev.id} className="poly-agent-room__day-row">
-                              {inner}
-                            </div>
-                          );
-                        })}
-                      </div>
-                    ))}
-                  </div>
+                            return isInteractive ? (
+                              <button
+                                key={ev.id}
+                                type="button"
+                                className="poly-agent-room__day-row poly-agent-room__day-row--link"
+                                onClick={onClick}
+                              >
+                                {inner}
+                              </button>
+                            ) : (
+                              <div key={ev.id} className="poly-agent-room__day-row">
+                                {inner}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      ))}
+                    </div>
+                    {filteredDays.length > 6 ? (
+                      <button
+                        type="button"
+                        className="poly-agent-room__see-all"
+                        aria-expanded={showAllDays}
+                        onClick={() => setShowAllDays((open) => !open)}
+                      >
+                        <span>
+                          {showAllDays
+                            ? 'Show fewer'
+                            : `Show more (${filteredDays.length - 6} more)`}
+                        </span>
+                      </button>
+                    ) : null}
+                  </>
                 )}
               </section>
             </div>
@@ -2004,7 +2038,30 @@ export const AgentRoomView: React.FC<AgentRoomViewProps> = ({
                 <aside className="poly-agent-room__reader-rail" aria-label="Notebook contents">
                   {renderNotebookSeg('poly-agent-room__nb-seg--rail')}
 
-                  <div className="poly-agent-room__reader-list" role="listbox" aria-label="Entries">
+                  <div
+                    className="poly-agent-room__reader-list"
+                    role="listbox"
+                    aria-label="Entries"
+                    onKeyDown={(event) => {
+                      if (activeNotebookEntries.length <= 1) return;
+                      const currentIdx = Math.max(
+                        0,
+                        activeNotebookEntries.findIndex((e) => e.id === openNotebookEntry?.id),
+                      );
+                      let nextIdx = -1;
+                      if (event.key === 'ArrowDown') nextIdx = (currentIdx + 1) % activeNotebookEntries.length;
+                      else if (event.key === 'ArrowUp') nextIdx = (currentIdx - 1 + activeNotebookEntries.length) % activeNotebookEntries.length;
+                      else if (event.key === 'Home') nextIdx = 0;
+                      else if (event.key === 'End') nextIdx = activeNotebookEntries.length - 1;
+                      if (nextIdx < 0) return;
+                      event.preventDefault();
+                      const nextEntry = activeNotebookEntries[nextIdx];
+                      if (!nextEntry) return;
+                      setSelectedEntryId(nextEntry.id);
+                      const options = event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="option"]');
+                      options[nextIdx]?.focus({ preventScroll: true });
+                    }}
+                  >
                     {activeNotebookEntries.map((entry) => {
                       const isActive = openNotebookEntry?.id === entry.id;
                       return (
@@ -2013,6 +2070,7 @@ export const AgentRoomView: React.FC<AgentRoomViewProps> = ({
                           type="button"
                           role="option"
                           aria-selected={isActive}
+                          tabIndex={isActive ? 0 : -1}
                           className="poly-agent-room__reader-item"
                           onClick={() => setSelectedEntryId(entry.id)}
                         >
@@ -2198,7 +2256,7 @@ export const AgentRoomView: React.FC<AgentRoomViewProps> = ({
                   </div>
                 }
               >
-                <AgentDetail />
+                <AgentDetail embedded agentId={data.id} />
               </Suspense>
             )}
           </section>
@@ -2236,17 +2294,19 @@ export const AgentRoomView: React.FC<AgentRoomViewProps> = ({
       {data && idCardModalOpen && typeof document !== 'undefined'
         ? createPortal(
             <div
+              ref={idCardDialogRef}
+              tabIndex={-1}
               className="poly-agent-room poly-agent-room--modal"
               role="dialog"
               aria-modal="true"
-              aria-label={`${data.name} identity card`}
+              aria-labelledby="poly-id-card-modal-title"
               onClick={(e) => {
                 if (e.target === e.currentTarget) setIdCardModalOpen(false);
               }}
             >
               <div className="poly-agent-room__modal-sheet">
                 <div className="poly-agent-room__modal-head">
-                  <h2 className="poly-agent-room__modal-title t-own">{data.name}</h2>
+                  <h2 id="poly-id-card-modal-title" className="poly-agent-room__modal-title t-own">{data.name}</h2>
                   <button
                     type="button"
                     className="poly-agent-room__modal-close"

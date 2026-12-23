@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ConversationProvider, useConversation } from '@elevenlabs/react';
-import { Mic, MicOff, PhoneOff, X } from 'lucide-react';
+import { Mic, MicOff, PhoneOff, RotateCcw, X } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { useDialogFocus } from '@/hooks/useDialogFocus';
 import { useShellVersionStore } from '@/stores/shellVersionStore';
@@ -8,6 +8,7 @@ import { useShellVersionStore } from '@/stores/shellVersionStore';
 interface Props {
   open: boolean;
   agentIdOverride?: string | null;
+  agentLabel?: string | null;
   onClose: () => void;
 }
 
@@ -17,7 +18,15 @@ interface TranscriptLine {
   ts: number;
 }
 
-function LiveCallInner({ agentIdOverride, onClose }: { agentIdOverride?: string | null; onClose: () => void }) {
+function LiveCallInner({
+  agentIdOverride,
+  agentLabel,
+  onClose,
+}: {
+  agentIdOverride?: string | null;
+  agentLabel?: string | null;
+  onClose: () => void;
+}) {
   const isDesktopShell = useShellVersionStore((s) => s.version === 'desktop');
   const [error, setError] = useState<string | null>(null);
   const [connecting, setConnecting] = useState(false);
@@ -29,12 +38,18 @@ function LiveCallInner({ agentIdOverride, onClose }: { agentIdOverride?: string 
   const endButtonRef = useRef<HTMLButtonElement | null>(null);
 
   const conversation = useConversation({ micMuted: muted });
+  const assistantSpeakerLabel = agentLabel?.trim() || (agentIdOverride ? 'Companion' : 'Luca');
 
   const handleStart = useCallback(async () => {
     setError(null);
     setConnecting(true);
+    let probeStream: MediaStream | null = null;
     try {
-      await navigator.mediaDevices.getUserMedia({ audio: true });
+      try {
+        probeStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      } finally {
+        probeStream?.getTracks().forEach((track) => track.stop());
+      }
       const { data, error: invokeErr } = await supabase.functions.invoke(
         'voice-conversation-token',
         { body: { agentId: agentIdOverride ?? undefined } },
@@ -83,6 +98,7 @@ function LiveCallInner({ agentIdOverride, onClose }: { agentIdOverride?: string 
   const status = conversation.status;
   const isSpeaking = conversation.isSpeaking;
   const isMuted = muted || conversation.isMuted;
+  const muteDisabled = Boolean(error) || connecting || status !== 'connected';
 
   const voiceState = error
     ? 'error'
@@ -108,11 +124,11 @@ function LiveCallInner({ agentIdOverride, onClose }: { agentIdOverride?: string 
         data-state={voiceState}
         role="dialog"
         aria-modal="true"
-        aria-label="Live voice call"
+        aria-label={`Live voice call with ${assistantSpeakerLabel}`}
         tabIndex={-1}
       >
         <header className="poly-voice-header">
-          <span className="poly-voice-eyebrow">Live voice</span>
+          <span className="poly-voice-eyebrow">Live voice · {assistantSpeakerLabel}</span>
           <button
             type="button"
             className="poly-voice-close"
@@ -137,7 +153,29 @@ function LiveCallInner({ agentIdOverride, onClose }: { agentIdOverride?: string 
 
           {error ? (
             <div className="poly-voice-error" role="alert">
-              {error}
+              <div>{error}</div>
+              <button
+                type="button"
+                className="poly-voice-retry"
+                onClick={() => void handleStart()}
+                style={{
+                  marginTop: 12,
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 6,
+                  padding: '8px 16px',
+                  borderRadius: 999,
+                  border: '1px solid hsl(var(--mn-ink) / 0.16)',
+                  background: 'hsl(var(--mn-ink) / 0.08)',
+                  color: 'hsl(var(--mn-ink))',
+                  fontSize: 13,
+                  fontWeight: 500,
+                  cursor: 'pointer',
+                }}
+              >
+                <RotateCcw size={14} strokeWidth={1.75} aria-hidden="true" />
+                <span>Retry</span>
+              </button>
             </div>
           ) : null}
 
@@ -149,7 +187,7 @@ function LiveCallInner({ agentIdOverride, onClose }: { agentIdOverride?: string 
                   className={`poly-voice-line poly-voice-line--${line.role}`}
                 >
                   <span className="poly-voice-speaker">
-                    {line.role === 'user' ? 'You' : 'Luca'}
+                    {line.role === 'user' ? 'You' : assistantSpeakerLabel}
                   </span>
                   <span className="poly-voice-text">{line.text}</span>
                 </div>
@@ -163,6 +201,7 @@ function LiveCallInner({ agentIdOverride, onClose }: { agentIdOverride?: string 
             <button
               type="button"
               className="poly-voice-btn poly-voice-btn--mute"
+              disabled={muteDisabled}
               aria-pressed={isMuted}
               aria-label={isMuted ? 'Unmute microphone' : 'Mute microphone'}
               onClick={() => setMuted((prev) => !prev)}
@@ -210,7 +249,7 @@ function LiveCallInner({ agentIdOverride, onClose }: { agentIdOverride?: string 
       ref={dialogRef}
       role="dialog"
       aria-modal="true"
-      aria-label="Live voice call"
+      aria-label={`Live voice call with ${assistantSpeakerLabel}`}
       style={{
         position: 'fixed', inset: 0, zIndex: 1000,
         background: 'hsl(var(--background) / 0.92)',
@@ -218,11 +257,10 @@ function LiveCallInner({ agentIdOverride, onClose }: { agentIdOverride?: string 
         display: 'flex', flexDirection: 'column', alignItems: 'center',
         justifyContent: 'center', padding: 32,
       }}
-      onKeyDown={(e) => { if (e.key === 'Escape') void handleEnd(); }}
       tabIndex={-1}
     >
       <div style={{ position: 'absolute', top: 24, left: 32, fontSize: 11, letterSpacing: '0.1em', textTransform: 'uppercase', color: 'hsl(var(--muted-foreground))' }}>
-        § live voice · elevenlabs conversational
+        § live voice · {assistantSpeakerLabel}
       </div>
 
       <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 24, maxWidth: 720 }}>
@@ -244,14 +282,35 @@ function LiveCallInner({ agentIdOverride, onClose }: { agentIdOverride?: string 
               : connecting
                 ? 'connecting'
                 : status === 'connected'
-                  ? (isSpeaking ? 'speaking' : 'listening')
+                  ? (isSpeaking ? 'speaking' : isMuted ? 'muted' : 'listening')
                   : 'idle'}
           </div>
         </div>
 
         {error ? (
-          <div style={{ color: 'hsl(0 70% 70%)', fontSize: 13, textAlign: 'center', maxWidth: 480 }}>
-            {error}
+          <div role="alert" style={{ color: 'var(--red-accent, hsl(0 70% 55%))', fontSize: 13, textAlign: 'center', maxWidth: 480, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10 }}>
+            <div>{error}</div>
+            <button
+              type="button"
+              onClick={() => void handleStart()}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 6,
+                padding: '8px 18px',
+                borderRadius: 999,
+                border: '1px solid var(--border)',
+                background: 'hsl(var(--muted) / 0.5)',
+                color: 'hsl(var(--foreground))',
+                fontSize: 12,
+                letterSpacing: '0.06em',
+                textTransform: 'uppercase',
+                cursor: 'pointer',
+              }}
+            >
+              <RotateCcw size={13} aria-hidden="true" />
+              <span>Retry</span>
+            </button>
           </div>
         ) : null}
 
@@ -268,27 +327,55 @@ function LiveCallInner({ agentIdOverride, onClose }: { agentIdOverride?: string 
               <span style={{
                 fontSize: 10, letterSpacing: '0.1em', textTransform: 'uppercase',
                 color: 'hsl(var(--muted-foreground))', marginRight: 8,
-              }}>{line.role === 'user' ? 'you' : 'luca'}</span>
+              }}>{line.role === 'user' ? 'you' : assistantSpeakerLabel.toLowerCase()}</span>
               {line.text}
             </div>
           ))}
         </div>
 
-        <button
-          ref={endButtonRef}
-          type="button"
-          onClick={() => void handleEnd()}
-          style={{
-            marginTop: 12,
-            padding: '12px 32px', borderRadius: 999,
-            background: 'hsl(0 70% 50%)', color: 'white',
-            border: 'none', cursor: 'pointer',
-            fontSize: 13, letterSpacing: '0.08em', textTransform: 'uppercase',
-            fontWeight: 500,
-          }}
-        >
-          End call
-        </button>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginTop: 12 }}>
+          <button
+            type="button"
+            disabled={muteDisabled}
+            aria-pressed={isMuted}
+            aria-label={isMuted ? 'Unmute microphone' : 'Mute microphone'}
+            onClick={() => setMuted((prev) => !prev)}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 8,
+              padding: '12px 22px',
+              borderRadius: 999,
+              background: isMuted ? 'hsl(var(--muted))' : 'hsl(var(--secondary, var(--muted) / 0.6))',
+              color: 'hsl(var(--foreground))',
+              border: '1px solid var(--border)',
+              cursor: muteDisabled ? 'not-allowed' : 'pointer',
+              opacity: muteDisabled ? 0.45 : 1,
+              fontSize: 13,
+              letterSpacing: '0.06em',
+              textTransform: 'uppercase',
+              fontWeight: 500,
+            }}
+          >
+            {isMuted ? <MicOff size={15} aria-hidden="true" /> : <Mic size={15} aria-hidden="true" />}
+            <span>{isMuted ? 'Unmute' : 'Mute'}</span>
+          </button>
+
+          <button
+            ref={endButtonRef}
+            type="button"
+            onClick={() => void handleEnd()}
+            style={{
+              padding: '12px 32px', borderRadius: 999,
+              background: 'hsl(0 70% 50%)', color: 'white',
+              border: 'none', cursor: 'pointer',
+              fontSize: 13, letterSpacing: '0.08em', textTransform: 'uppercase',
+              fontWeight: 500,
+            }}
+          >
+            End call
+          </button>
+        </div>
       </div>
       {/* Hidden hook to capture transcript via onMessage callbacks */}
       <TranscriptCapture
@@ -315,11 +402,11 @@ function TranscriptCapture({ onLine }: { onLine: (line: TranscriptLine) => void 
   return null;
 }
 
-export function LiveCallOverlay({ open, agentIdOverride, onClose }: Props) {
+export function LiveCallOverlay({ open, agentIdOverride, agentLabel, onClose }: Props) {
   if (!open) return null;
   return (
     <ConversationProvider>
-      <LiveCallInner agentIdOverride={agentIdOverride} onClose={onClose} />
+      <LiveCallInner agentIdOverride={agentIdOverride} agentLabel={agentLabel} onClose={onClose} />
     </ConversationProvider>
   );
 }

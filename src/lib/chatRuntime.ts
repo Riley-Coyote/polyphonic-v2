@@ -166,12 +166,21 @@ export function defaultRuntimeForAgent(agentId: string | null | undefined): Thre
 }
 
 const MODEL_ID_ALIASES: Record<string, string> = {
+  'anthropic/claude-fable-5-2': 'anthropic/claude-fable-5.2',
+  'anthropic/claude-fable-5-1': 'anthropic/claude-fable-5.1',
+  'anthropic/claude-opus-5-5': 'anthropic/claude-opus-5.5',
+  'anthropic/claude-sonnet-5-5': 'anthropic/claude-sonnet-5.5',
+  'anthropic/claude-haiku-5-5': 'anthropic/claude-haiku-5.5',
   'anthropic/claude-opus-4-8': 'anthropic/claude-opus-4.8',
   'anthropic/claude-4.8-opus-20260528': 'anthropic/claude-opus-4.8',
   'anthropic/claude-opus-4-7': 'anthropic/claude-opus-4.7',
   'anthropic/claude-4.7-opus-20260416': 'anthropic/claude-opus-4.7',
+  'anthropic/claude-sonnet-4-6': 'anthropic/claude-sonnet-4.6',
+  'anthropic/claude-opus-4-6': 'anthropic/claude-opus-4.6',
   'anthropic/claude-opus-4-5': 'anthropic/claude-opus-4.5',
   'anthropic/claude-4.5-opus-20251124': 'anthropic/claude-opus-4.5',
+  'anthropic/claude-sonnet-4-5': 'anthropic/claude-sonnet-4.5',
+  'anthropic/claude-haiku-4-5': 'anthropic/claude-haiku-4.5',
   'anthropic/claude-opus-4-1': 'anthropic/claude-opus-4.1',
   'anthropic/claude-4.1-opus-20250805': 'anthropic/claude-opus-4.1',
 };

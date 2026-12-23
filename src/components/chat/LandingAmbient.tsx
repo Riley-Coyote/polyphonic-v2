@@ -5,9 +5,7 @@ import { pickQuote, dateKey } from '@/lib/quotes';
  * LandingAmbient — the quiet footer of the chat landing.
  *
  * A daily wisdom quote (rotating per day + agent, with its author) on one line,
- * above the local ambient readout (date · time · weather · city). Both are kept
- * subtle — the landing's hero is the agent's shape + name; this is a whisper
- * beneath the composer.
+ * above the local ambient readout (date · time · optional opt-in weather).
  */
 
 interface Weather {
@@ -15,6 +13,8 @@ interface Weather {
   description: string;
   city?: string;
 }
+
+const WEATHER_OPT_IN_KEY = 'polyphonic:ambient-weather';
 
 const WMO: Record<number, string> = {
   0: 'clear', 1: 'mostly clear', 2: 'partly cloudy', 3: 'overcast',
@@ -24,6 +24,18 @@ const WMO: Record<number, string> = {
   80: 'rain showers', 81: 'rain showers', 82: 'heavy showers',
   85: 'snow showers', 86: 'snow showers', 95: 'thunderstorms', 96: 'thunderstorms', 99: 'thunderstorms',
 };
+
+function prefersFahrenheit(): boolean {
+  if (typeof navigator === 'undefined') return true;
+  const locale = navigator.language || '';
+  const region = locale.split('-')[1]?.toUpperCase();
+  return !region || region === 'US' || region === 'LR' || region === 'MM' || region === 'PR' || region === 'VI' || region === 'GU';
+}
+
+function formatTemp(tempF: number, fahrenheit: boolean): string {
+  if (fahrenheit) return `${Math.round(tempF)}°F`;
+  return `${Math.round(((tempF - 32) * 5) / 9)}°C`;
+}
 
 function tempBand(f: number): string {
   if (f < 25) return 'frigid';
@@ -55,33 +67,52 @@ function formatTime(d: Date): string {
 export default function LandingAmbient({ agentId }: { agentId: string }) {
   const [now, setNow] = useState(new Date());
   const [weather, setWeather] = useState<Weather | null>(null);
+  const useFahrenheit = useMemo(() => prefersFahrenheit(), []);
 
   useEffect(() => {
     const id = setInterval(() => setNow(new Date()), 30_000);
     return () => clearInterval(id);
   }, []);
 
+  // Gate third-party IP geolocation + weather lookup strictly behind explicit
+  // opt-in so landing never leaks user IP or triggers rate-limited 429s by default.
   useEffect(() => {
+    let optedIn = false;
+    try {
+      optedIn = window.localStorage.getItem(WEATHER_OPT_IN_KEY) === '1';
+    } catch {
+      optedIn = false;
+    }
+    if (!optedIn) return;
+
     let cancelled = false;
+    const controller = new AbortController();
     (async () => {
       try {
         const cacheRaw = sessionStorage.getItem('local-weather-cache');
         if (cacheRaw) {
           const cached = JSON.parse(cacheRaw);
           if (Date.now() - cached.t < 30 * 60_000) {
-            setWeather(cached.w);
+            if (!cancelled) setWeather(cached.w);
             return;
           }
         }
-        const geo = await fetch('https://ipapi.co/json/').then((r) => r.json());
+        const geoRes = await fetch('https://ipapi.co/json/', { signal: controller.signal });
+        if (!geoRes.ok) return;
+        const geo = await geoRes.json();
         const lat = geo.latitude;
         const lon = geo.longitude;
         const city = geo.city;
         if (typeof lat !== 'number' || typeof lon !== 'number') return;
-        const wx = await fetch(
-          `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,weather_code&temperature_unit=fahrenheit`
-        ).then((r) => r.json());
-        const tempF = Math.round(wx?.current?.temperature_2m);
+        const wxRes = await fetch(
+          `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,weather_code&temperature_unit=fahrenheit`,
+          { signal: controller.signal },
+        );
+        if (!wxRes.ok) return;
+        const wx = await wxRes.json();
+        const rawTemp = wx?.current?.temperature_2m;
+        if (typeof rawTemp !== 'number' || !Number.isFinite(rawTemp)) return;
+        const tempF = Math.round(rawTemp);
         const code = wx?.current?.weather_code;
         const desc = WMO[code] ?? 'clear';
         const w: Weather = { tempF, description: desc, city };
@@ -93,7 +124,10 @@ export default function LandingAmbient({ agentId }: { agentId: string }) {
         // silent — the row still shows the quote + date/time
       }
     })();
-    return () => { cancelled = true; };
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
   }, []);
 
   const day = dateKey(now);
@@ -114,7 +148,7 @@ export default function LandingAmbient({ agentId }: { agentId: string }) {
           <>
             <span className="la-sep">·</span>
             <span className="la-soft">
-              {weather.description}, {tempBand(weather.tempF)} <span className="la-dim">{weather.tempF}°F</span>
+              {weather.description}, {tempBand(weather.tempF)} <span className="la-dim">{formatTemp(weather.tempF, useFahrenheit)}</span>
             </span>
             {weather.city && (
               <>

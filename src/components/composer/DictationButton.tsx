@@ -1,3 +1,4 @@
+import { useEffect, useId, useState } from 'react';
 import { Mic } from 'lucide-react';
 
 interface DictationButtonProps {
@@ -63,9 +64,25 @@ export default function DictationButton({
  * (0.55), so the cycle restart is visually seamless.
  */
 function ShimmerMic() {
-  // Stable id so the gradient ref resolves correctly. (One mic at a time
-  // in the composer; this scope is fine.)
-  const gradId = 'mic-shimmer-grad';
+  const gradId = useId();
+  const [reducedMotion, setReducedMotion] = useState(() =>
+    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      : false,
+  );
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const onChange = () => setReducedMotion(mq.matches);
+    mq.addEventListener?.('change', onChange);
+    return () => mq.removeEventListener?.('change', onChange);
+  }, []);
+
+  if (reducedMotion) {
+    return <Mic size={13} strokeWidth={1.6} aria-hidden="true" />;
+  }
+
   return (
     <svg
       width="13"
@@ -86,11 +103,11 @@ function ShimmerMic() {
           x2="24"
           y2="0"
         >
-          <stop offset="0%" stopColor="rgba(244, 243, 240, 0.55)" />
-          <stop offset="35%" stopColor="rgba(244, 243, 240, 0.55)" />
-          <stop offset="50%" stopColor="rgba(244, 243, 240, 1)" />
-          <stop offset="65%" stopColor="rgba(244, 243, 240, 0.55)" />
-          <stop offset="100%" stopColor="rgba(244, 243, 240, 0.55)" />
+          <stop offset="0%" stopColor="currentColor" stopOpacity="0.55" />
+          <stop offset="35%" stopColor="currentColor" stopOpacity="0.55" />
+          <stop offset="50%" stopColor="currentColor" stopOpacity="1" />
+          <stop offset="65%" stopColor="currentColor" stopOpacity="0.55" />
+          <stop offset="100%" stopColor="currentColor" stopOpacity="0.55" />
           <animateTransform
             attributeName="gradientTransform"
             type="translate"

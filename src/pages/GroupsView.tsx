@@ -1,5 +1,5 @@
-import { Fragment, forwardRef, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentPropsWithoutRef, type ReactNode } from 'react';
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Fragment, forwardRef, lazy, memo, Suspense, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ComponentPropsWithoutRef, type ReactNode, type RefObject } from 'react';
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { arrivalRef, useGroupMessageArrivals, type ArrivalKind } from '@/hooks/useMessageArrival';
 import { useSlidingMark } from '@/hooks/useSlidingMark';
 import {
@@ -45,7 +45,7 @@ import '@/styles/shell-groups.css';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuthStore } from '@/stores/authStore';
 import { useAgentSettingsStore } from '@/stores/agentSettingsStore';
-import { useGroupRoomStore } from '@/stores/groupRoomStore';
+import { useGroupRoomStore, type GroupRoomState, type GroupRoundtableState } from '@/stores/groupRoomStore';
 import { useShellStore } from '@/stores/shellStore';
 import { useShellVersionStore } from '@/stores/shellVersionStore';
 import type { Attachment } from '@/stores/attachmentStore';
@@ -140,6 +140,7 @@ import {
   shouldShowGroupJobUnderMessage,
   type EffectiveGroupReplyMode,
   type GroupAgentJob,
+  type GroupMemoryCandidate,
   type GroupMessage,
   type GroupReplyMode,
   type GroupRoomAgent,
@@ -181,10 +182,15 @@ const STUDIO_SUB_TABS: ReadonlyArray<{ id: StudioSubTab; label: string }> = [
 ];
 
 const REPLY_MODE_OPTIONS: ReadonlyArray<{
-  value: EffectiveGroupReplyMode;
+  value: GroupReplyMode;
   label: string;
   description: string;
 }> = [
+  {
+    value: 'auto',
+    label: 'Auto',
+    description: 'Adapts automatically to solo or multi-person rooms',
+  },
   {
     value: 'natural',
     label: 'Natural',
@@ -298,6 +304,7 @@ const QUICK_ROOM_MODELS: ReadonlyArray<{ id: string; label: string }> = [
 const BUILT_IN_GROUP_COMPANIONS: ReadonlyArray<{ id: string; name: string }> = [
   { id: 'luca', name: 'Luca' },
   { id: 'anima', name: 'Anima' },
+  { id: 'vektor', name: 'Vektor' },
 ];
 
 const QUICK_CREATE_SEATS: ReadonlyArray<{ id: string; kind: 'model' | 'agent'; label: string }> = [
@@ -333,6 +340,46 @@ const EMPTY_MEMBERS: GroupRoomMember[] = [];
 const EMPTY_AGENTS: GroupRoomAgent[] = [];
 const EMPTY_MESSAGES: GroupMessage[] = [];
 const EMPTY_JOBS: GroupAgentJob[] = [];
+const EMPTY_MEMORY: GroupMemoryCandidate[] = [];
+const EMPTY_RECORD_MEMBERS: Record<string, GroupRoomMember[]> = {};
+const EMPTY_RECORD_AGENTS: Record<string, GroupRoomAgent[]> = {};
+const EMPTY_RECORD_MESSAGES: Record<string, GroupMessage[]> = {};
+const DEFAULT_ROUNDTABLE: GroupRoundtableState = {
+  enabled: false,
+  running: false,
+  paused: false,
+  maxTurns: 3,
+  currentTurn: 0,
+};
+
+/**
+ * Narrow Zustand selector wrapper that stays compatible with unit tests
+ * mocking `useGroupRoomStore: vi.fn(() => mockStore)` without forwarding the selector.
+ */
+function useGroupRoomSelector<T>(selector: (state: GroupRoomState) => T): T {
+  const selected = useGroupRoomStore(selector);
+  if (
+    selected
+    && typeof selected === 'object'
+    && 'loadRooms' in (selected as Record<string, unknown>)
+    && 'messagesByRoom' in (selected as Record<string, unknown>)
+  ) {
+    return selector(selected as unknown as GroupRoomState);
+  }
+  return selected;
+}
+
+function escapeRegExpForMention(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function composerContainsTokenMention(text: string, token: ComposerAttachedToken): boolean {
+  const candidates = [token.value, token.label].filter((v): v is string => typeof v === 'string' && v.trim().length > 0);
+  return candidates.some((candidate) => {
+    const re = new RegExp(`(^|[\\s(\\[{])@${escapeRegExpForMention(candidate.trim())}(?=$|[\\s,?!;:)\\]]|\\.(?!\\d))`, 'i');
+    return re.test(text);
+  });
+}
 
 function formatGroupDayKey(iso?: string | null): string | null {
   if (!iso) return null;
@@ -409,82 +456,86 @@ interface GroupPendingAttachment {
   controller?: AbortController;
 }
 
+interface GroupComposerHandle {
+  insertMention: (mentionText: string) => void;
+  addFiles: (files: File[]) => void;
+  setReply: (ref: QuotedReplyRef | null) => void;
+  startEdit: (target: GroupMessage) => void;
+  focus: () => void;
+  hasOpenFlow: () => boolean;
+}
+
 export default function GroupsView() {
   const { roomId } = useParams();
+  const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
   const user = useAuthStore((s) => s.user);
   const agents = useAgentSettingsStore((s) => s.agents);
   const loadAgents = useAgentSettingsStore((s) => s.load);
-  const {
-    rooms,
-    membersByRoom,
-    agentsByRoom,
-    messagesByRoom,
-    hasOlderByRoom,
-    loadingOlderRoomId,
-    jobsByRoom,
-    memoryByRoom,
-    roundtableByRoom,
-    replyModeByRoom,
-    loadingRooms,
-    loadingRoomId,
-    creatingRoom,
-    error,
-    inviteUrlByRoom,
-    realtimeDegraded,
-    loadRooms,
-    loadRoom,
-    loadOlderMessages,
-    syncLatestRoomMessages,
-    subscribeRoom,
-    createRoom,
-    renameRoom,
-    setReplyMode,
-    inviteRoom,
-    acceptInvite,
-    addAgent,
-    addModel,
-    removeAgent,
-    sendMessage,
-    retryAgentJob,
-    setRoundtableEnabled,
-    pauseRoundtable,
-    toggleTapback,
-    editMessage,
-    deleteMessage,
-    updateMember,
-    createMemoryCandidate,
-    reviewMemoryCandidate,
-    roomUnreadCount,
-    clearError,
-  } = useGroupRoomStore();
 
   const isDesktopShell = useShellVersionStore((s) => s.version !== 'classic');
   const isMobile = useIsMobile();
+
+  // Narrow, roomId-scoped store selectors so updates in other rooms never re-render this view.
+  const rooms = useGroupRoomSelector((s) => s.rooms);
+  const members = useGroupRoomSelector((s) => (roomId ? (s.membersByRoom[roomId] ?? EMPTY_MEMBERS) : EMPTY_MEMBERS));
+  const roomAgents = useGroupRoomSelector((s) => (roomId ? (s.agentsByRoom[roomId] ?? EMPTY_AGENTS) : EMPTY_AGENTS));
+  const messages = useGroupRoomSelector((s) => (roomId ? (s.messagesByRoom[roomId] ?? EMPTY_MESSAGES) : EMPTY_MESSAGES));
+  const hasOlderMessages = useGroupRoomSelector((s) => Boolean(roomId && s.hasOlderByRoom?.[roomId]));
+  const loadingOlderMessages = useGroupRoomSelector((s) => Boolean(roomId && s.loadingOlderRoomId === roomId));
+  const jobs = useGroupRoomSelector((s) => (roomId ? (s.jobsByRoom[roomId] ?? EMPTY_JOBS) : EMPTY_JOBS));
+  const memoryCandidates = useGroupRoomSelector((s) => (roomId ? (s.memoryByRoom[roomId] ?? EMPTY_MEMORY) : EMPTY_MEMORY));
+  const roundtable = useGroupRoomSelector((s) => (roomId ? (s.roundtableByRoom?.[roomId] ?? DEFAULT_ROUNDTABLE) : DEFAULT_ROUNDTABLE));
+  const roomReplyModeOverride = useGroupRoomSelector((s) => (roomId ? s.replyModeByRoom?.[roomId] : undefined));
+  const roomInviteUrl = useGroupRoomSelector((s) => (roomId ? (s.inviteUrlByRoom?.[roomId] ?? null) : null));
+  const loadingRooms = useGroupRoomSelector((s) => s.loadingRooms);
+  const loadingRoomId = useGroupRoomSelector((s) => s.loadingRoomId);
+  const creatingRoom = useGroupRoomSelector((s) => s.creatingRoom);
+  const error = useGroupRoomSelector((s) => s.error);
+  const realtimeDegraded = useGroupRoomSelector((s) => s.realtimeDegraded);
+
+  // Room-list summary maps are only needed on the /groups landing route or Classic sidebar.
+  const needsRoomListMaps = !roomId || !isDesktopShell;
+  const membersByRoom = useGroupRoomSelector((s) => (needsRoomListMaps ? s.membersByRoom : EMPTY_RECORD_MEMBERS));
+  const agentsByRoom = useGroupRoomSelector((s) => (needsRoomListMaps ? s.agentsByRoom : EMPTY_RECORD_AGENTS));
+  const messagesByRoom = useGroupRoomSelector((s) => (needsRoomListMaps ? s.messagesByRoom : EMPTY_RECORD_MESSAGES));
+
+  const loadRooms = useGroupRoomSelector((s) => s.loadRooms);
+  const loadRoom = useGroupRoomSelector((s) => s.loadRoom);
+  const loadOlderMessages = useGroupRoomSelector((s) => s.loadOlderMessages);
+  const syncLatestRoomMessages = useGroupRoomSelector((s) => s.syncLatestRoomMessages);
+  const subscribeRoom = useGroupRoomSelector((s) => s.subscribeRoom);
+  const createRoom = useGroupRoomSelector((s) => s.createRoom);
+  const renameRoom = useGroupRoomSelector((s) => s.renameRoom);
+  const setReplyMode = useGroupRoomSelector((s) => s.setReplyMode);
+  const inviteRoom = useGroupRoomSelector((s) => s.inviteRoom);
+  const acceptInvite = useGroupRoomSelector((s) => s.acceptInvite);
+  const addAgent = useGroupRoomSelector((s) => s.addAgent);
+  const addModel = useGroupRoomSelector((s) => s.addModel);
+  const removeAgent = useGroupRoomSelector((s) => s.removeAgent);
+  const sendMessage = useGroupRoomSelector((s) => s.sendMessage);
+  const retryAgentJob = useGroupRoomSelector((s) => s.retryAgentJob);
+  const setRoundtableEnabled = useGroupRoomSelector((s) => s.setRoundtableEnabled);
+  const pauseRoundtable = useGroupRoomSelector((s) => s.pauseRoundtable);
+  const toggleTapback = useGroupRoomSelector((s) => s.toggleTapback);
+  const editMessage = useGroupRoomSelector((s) => s.editMessage);
+  const deleteMessage = useGroupRoomSelector((s) => s.deleteMessage);
+  const updateMember = useGroupRoomSelector((s) => s.updateMember);
+  const createMemoryCandidate = useGroupRoomSelector((s) => s.createMemoryCandidate);
+  const reviewMemoryCandidate = useGroupRoomSelector((s) => s.reviewMemoryCandidate);
+  const roomUnreadSummary = useGroupRoomSelector((s) => s.roomUnreadSummary);
+  const roomUnreadCount = useGroupRoomSelector((s) => s.roomUnreadCount);
+  const clearError = useGroupRoomSelector((s) => s.clearError);
 
   const [newRoomTitle, setNewRoomTitle] = useState('');
   const [starterSeats, setStarterSeats] = useState<string[]>([
     'model:anthropic/claude-opus-5.5',
     'model:openai/gpt-6.3-astra',
   ]);
-  const [composer, setComposer] = useState(() => readConversationDraft(groupDraftKey(roomId)));
-  const composerRef = useRef(composer);
-  composerRef.current = composer;
-  const [composerCaret, setComposerCaret] = useState(0);
-  const [composerMultiline, setComposerMultiline] = useState(false);
-  const [attachedTokens, setAttachedTokens] = useState<ComposerAttachedToken[]>([]);
-  const [paletteDismissedAt, setPaletteDismissedAt] = useState<number | null>(null);
-  const [paletteIndex, setPaletteIndex] = useState(0);
-  const [pendingAttachments, setPendingAttachments] = useState<GroupPendingAttachment[]>([]);
-  const [sending, setSending] = useState(false);
-  const [fileError, setFileError] = useState<string | null>(null);
   const [draggingFiles, setDraggingFiles] = useState(false);
-  const [attachmentMenuOpen, setAttachmentMenuOpen] = useState(false);
   const [modeMenuOpen, setModeMenuOpen] = useState(false);
   const [modeSwitchSeq, setModeSwitchSeq] = useState(0);
-  const [mentionPulse, setMentionPulse] = useState(false);
-  const mentionPulseTimerRef = useRef<number | null>(null);
   const [inviteHandle, setInviteHandle] = useState('');
   const [inviteCopied, setInviteCopied] = useState(false);
   const [selectedAgentId, setSelectedAgentId] = useState('');
@@ -497,6 +548,7 @@ export default function GroupsView() {
   const [showCirclePresets, setShowCirclePresets] = useState(false);
   const [hasOpenedCirclePresets, setHasOpenedCirclePresets] = useState(false);
   const [pendingDeleteMessage, setPendingDeleteMessage] = useState<{ id: string; excerpt: string } | null>(null);
+  const [confirmLeaveOpen, setConfirmLeaveOpen] = useState(false);
   const [deletingMessageIds, setDeletingMessageIds] = useState<Set<string>>(() => new Set());
   const deleteTimersRef = useRef<Map<string, { timer: number; flush: () => void }>>(new Map());
   const isMountedRef = useRef(true);
@@ -505,9 +557,6 @@ export default function GroupsView() {
   const [onlineUserIds, setOnlineUserIds] = useState<Set<string>>(new Set());
   const [typingHumans, setTypingHumans] = useState<Record<string, { label: string; expiresAt: number }>>({});
   const presenceChannelRef = useRef<ReturnType<typeof supabase.channel> | null>(null);
-  const lastTypingBroadcastRef = useRef(0);
-  const [replyTarget, setReplyTarget] = useState<QuotedReplyRef | null>(null);
-  const [editingMessage, setEditingMessage] = useState<{ id: string; original: string } | null>(null);
   const lastScrollSaveRef = useRef(0);
   const [unreadAnchorId, setUnreadAnchorId] = useState<string | null>(null);
   const unreadAnchorCapturedRoomRef = useRef<string | undefined>(undefined);
@@ -520,6 +569,9 @@ export default function GroupsView() {
   const [openTapbackMessageId, setOpenTapbackMessageId] = useState<string | null>(null);
   const [openActionsMessageId, setOpenActionsMessageId] = useState<string | null>(null);
   const transcriptRef = useRef<HTMLDivElement | null>(null);
+  const composerApiRef = useRef<GroupComposerHandle | null>(null);
+  const messagesRef = useRef(messages);
+  messagesRef.current = messages;
   const userPinnedRef = useRef(true);
   const lastScrolledRoomRef = useRef<string | undefined>(undefined);
   const liveArrivalRef = useRef<boolean>(false);
@@ -528,26 +580,21 @@ export default function GroupsView() {
   const prevRowOffsetTopRef = useRef<Map<string, number>>(new Map());
   const flipRoomRef = useRef<string | undefined>(undefined);
   const flipPrevJobCountRef = useRef(0);
-  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
-  const pendingTriggerFocusRef = useRef<number | null>(null);
   const dragDepthRef = useRef(0);
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const photoInputRef = useRef<HTMLInputElement | null>(null);
-  const cameraInputRef = useRef<HTMLInputElement | null>(null);
-  const uploadBatchIdRef = useRef(crypto.randomUUID());
 
-  const members = roomId ? (membersByRoom[roomId] ?? EMPTY_MEMBERS) : EMPTY_MEMBERS;
-  const roomAgents = roomId ? (agentsByRoom[roomId] ?? EMPTY_AGENTS) : EMPTY_AGENTS;
-  const messages = roomId ? (messagesByRoom[roomId] ?? EMPTY_MESSAGES) : EMPTY_MESSAGES;
-  const hasOlderMessages = roomId ? Boolean(hasOlderByRoom?.[roomId]) : false;
-  const loadingOlderMessages = Boolean(roomId && loadingOlderRoomId === roomId);
-  const roomInviteUrl = roomId ? (inviteUrlByRoom?.[roomId] ?? null) : null;
-  const jobs = roomId ? (jobsByRoom[roomId] ?? EMPTY_JOBS) : EMPTY_JOBS;
-  const memoryCandidates = roomId ? (memoryByRoom[roomId] ?? []) : [];
-  const room = roomId ? rooms.find((item) => item.id === roomId) ?? null : null;
-  const selfMember = user && roomId ? members.find((member) => member.user_id === user.id) : null;
+  const room = useMemo(() => (roomId ? rooms.find((item) => item.id === roomId) ?? null : null), [roomId, rooms]);
+  const selfMember = useMemo(
+    () => (user && roomId ? members.find((member) => member.user_id === user.id) ?? null : null),
+    [user, roomId, members],
+  );
   const isManager = selfMember?.role === 'owner' || selfMember?.role === 'admin';
-  const attachmentsReady = pendingAttachments.every((attachment) => attachment.status === 'ready');
+  const getRoomUnread = useCallback((targetRoomId: string) => {
+    if (!user) return 0;
+    if (typeof roomUnreadSummary === 'function') {
+      return roomUnreadSummary(targetRoomId, user.id).unreadCount;
+    }
+    return roomUnreadCount(targetRoomId, user.id);
+  }, [roomUnreadCount, roomUnreadSummary, user]);
 
   const membersByUser = useMemo(() => new Map(members.map((member) => [member.user_id, member])), [members]);
   const agentsByOwnerAndId = useMemo(
@@ -581,55 +628,11 @@ export default function GroupsView() {
     return unsubscribe;
   }, [roomId, loadRoom, subscribeRoom]);
 
-  const updateComposerText = useCallback((nextValue: string) => {
-    setComposer(nextValue);
-    if (!editingMessage) {
-      writeConversationDraft(groupDraftKey(roomId), nextValue);
-    }
-    const channel = presenceChannelRef.current;
-    if (!channel || !user?.id || !roomId) return;
-    const isTyping = nextValue.trim().length > 0;
-    const now = Date.now();
-    if (!isTyping) {
-      lastTypingBroadcastRef.current = 0;
-      void channel.send?.({
-        type: 'broadcast',
-        event: 'typing',
-        payload: { userId: user.id, label: selfMember ? groupMemberDisplayName(selfMember) : 'Someone', typing: false },
-      });
-      return;
-    }
-    if (now - lastTypingBroadcastRef.current >= 1800) {
-      lastTypingBroadcastRef.current = now;
-      void channel.send?.({
-        type: 'broadcast',
-        event: 'typing',
-        payload: { userId: user.id, label: selfMember ? groupMemberDisplayName(selfMember) : 'Someone', typing: true },
-      });
-    }
-  }, [editingMessage, roomId, selfMember, user?.id]);
-
   useEffect(() => {
-    const savedDraft = readConversationDraft(groupDraftKey(roomId));
-    setComposer(savedDraft);
-    setPendingAttachments((current) => {
-      current.forEach((attachment) => attachment.controller?.abort());
-      return [];
-    });
-    setFileError(null);
-    setAttachmentMenuOpen(false);
-    setAttachedTokens([]);
-    setPaletteDismissedAt(null);
-    setComposerCaret(savedDraft.length);
-    setComposerMultiline(savedDraft.includes('\n'));
     setDraggingFiles(false);
     setInviteCopied(false);
     setModeSwitchSeq(0);
-    setMentionPulse(false);
-    if (mentionPulseTimerRef.current !== null) {
-      window.clearTimeout(mentionPulseTimerRef.current);
-      mentionPulseTimerRef.current = null;
-    }
+    setConfirmLeaveOpen(false);
     deleteTimersRef.current.forEach((entry) => {
       window.clearTimeout(entry.timer);
       entry.flush();
@@ -642,8 +645,6 @@ export default function GroupsView() {
     setPendingDeleteMessage(null);
     setOpenTapbackMessageId(null);
     setOpenActionsMessageId(null);
-    setReplyTarget(null);
-    setEditingMessage(null);
     setUnreadAnchorId(null);
     unreadAnchorCapturedRoomRef.current = undefined;
     setTypingHumans({});
@@ -651,17 +652,6 @@ export default function GroupsView() {
     setFindQuery('');
     setFindIndex(0);
     dragDepthRef.current = 0;
-    uploadBatchIdRef.current = crypto.randomUUID();
-    requestAnimationFrame(() => {
-      const ta = textareaRef.current;
-      if (!ta) return;
-      ta.style.height = 'auto';
-      if (savedDraft) {
-        const nextHeight = Math.min(160, ta.scrollHeight);
-        ta.style.height = `${nextHeight}px`;
-        setComposerMultiline(nextHeight > 44 || savedDraft.includes('\n'));
-      }
-    });
   }, [roomId]);
 
   useEffect(() => {
@@ -669,9 +659,6 @@ export default function GroupsView() {
     const deleteTimers = deleteTimersRef.current;
     return () => {
       isMountedRef.current = false;
-      if (mentionPulseTimerRef.current !== null) {
-        window.clearTimeout(mentionPulseTimerRef.current);
-      }
       deleteTimers.forEach((entry) => {
         window.clearTimeout(entry.timer);
         entry.flush();
@@ -901,26 +888,30 @@ export default function GroupsView() {
     prevRowOffsetTopRef.current = nextOffsets;
   }, [roomId, messages, jobs.length]);
 
-  // Track whether the user is near the live bottom edge of the group transcript.
+  // Track whether the user is near the live bottom edge of the group transcript,
+  // coalesced through a single RAF gate and reading messagesRef so the listener
+  // never tears down/re-attaches on incoming messages.
   useEffect(() => {
     const node = transcriptRef.current;
     if (!node) return;
     const pinThreshold = 96;
     let trailingTimer: number | null = null;
+    let scrollRaf: number | null = null;
     const flushScroll = () => {
-      if (!roomId || messages.length === 0) return;
+      if (!roomId || messagesRef.current.length === 0) return;
       if (lastScrolledRoomRef.current !== roomId) return;
       if (node.scrollHeight <= node.clientHeight) return;
       const distance = node.scrollHeight - node.scrollTop - node.clientHeight;
       saveConversationScroll(groupScrollKey(roomId), { top: node.scrollTop, atBottom: distance < pinThreshold });
     };
-    const onScroll = () => {
+    const processScroll = () => {
+      scrollRaf = null;
       const distance = node.scrollHeight - node.scrollTop - node.clientHeight;
       const pinned = distance < pinThreshold;
       userPinnedRef.current = pinned;
       setAtLiveBottom(pinned);
       setTranscriptScrolled(node.scrollTop > 8);
-      setShowScrollDown(!pinned && messages.length > 0);
+      setShowScrollDown(!pinned && messagesRef.current.length > 0);
       if (pinned) setUnseenWhileScrolled(0);
       const now = Date.now();
       if (now - lastScrollSaveRef.current >= 160) {
@@ -934,15 +925,20 @@ export default function GroupsView() {
         flushScroll();
       }, 140);
     };
+    const onScroll = () => {
+      if (scrollRaf !== null) return;
+      scrollRaf = window.requestAnimationFrame(processScroll);
+    };
     node.addEventListener('scroll', onScroll, { passive: true });
     window.addEventListener('pagehide', flushScroll);
     return () => {
+      if (scrollRaf !== null) window.cancelAnimationFrame(scrollRaf);
       if (trailingTimer !== null) window.clearTimeout(trailingTimer);
       flushScroll();
       node.removeEventListener('scroll', onScroll);
       window.removeEventListener('pagehide', flushScroll);
     };
-  }, [roomId, messages.length]);
+  }, [roomId]);
 
   // Smoothly glide on live message/job arrivals; stay instant on room open/switch,
   // restore mid-room scroll memory when returning, and never yank scrolled readers.
@@ -1117,182 +1113,6 @@ export default function GroupsView() {
     navigate(`/groups/${created.id}`);
   };
 
-  const patchPendingAttachment = useCallback((localId: string, patch: Partial<GroupPendingAttachment>) => {
-    setPendingAttachments((current) => current.map((attachment) => (
-      attachment.localId === localId ? { ...attachment, ...patch } : attachment
-    )));
-  }, []);
-
-  const startGroupAttachmentUpload = useCallback((attachment: GroupPendingAttachment) => {
-    if (!roomId) return;
-    const controller = new AbortController();
-    patchPendingAttachment(attachment.localId, { status: 'uploading', progress: 1, controller, error: undefined });
-    void uploadChatAttachment(attachment.file, { roomId }, {
-      batchId: uploadBatchIdRef.current,
-      signal: controller.signal,
-      onState: ({ status, progress, descriptor }) => {
-        patchPendingAttachment(attachment.localId, { status, progress, descriptor, controller, error: descriptor?.error });
-      },
-    }).then((descriptor) => {
-      patchPendingAttachment(attachment.localId, { status: 'ready', progress: 100, descriptor, controller: undefined });
-    }).catch((uploadError) => {
-      if (uploadError instanceof DOMException && uploadError.name === 'AbortError') return;
-      patchPendingAttachment(attachment.localId, {
-        status: 'failed',
-        progress: 0,
-        error: uploadError instanceof Error ? uploadError.message : 'Upload failed',
-        controller: undefined,
-      });
-    });
-  }, [patchPendingAttachment, roomId]);
-
-  const addFiles = (incoming: File[]) => {
-    setFileError(null);
-    if (!roomId) return;
-    if (pendingAttachments.length + incoming.length > MAX_CHAT_ATTACHMENTS) {
-      setFileError(`Add up to ${MAX_CHAT_ATTACHMENTS} files per message.`);
-      return;
-    }
-    const oversized = incoming.find((file) => file.size > MAX_CHAT_ATTACHMENT_BYTES);
-    if (oversized) {
-      setFileError(`${oversized.name} is larger than 100 MB.`);
-      return;
-    }
-    const empty = incoming.find((file) => file.size < 1);
-    if (empty) {
-      setFileError(`${empty.name} is empty.`);
-      return;
-    }
-    const queued = incoming.map((file): GroupPendingAttachment => ({
-      localId: crypto.randomUUID(),
-      file,
-      status: 'uploading',
-      progress: 0,
-    }));
-    setPendingAttachments((current) => [...current, ...queued]);
-    queued.forEach(startGroupAttachmentUpload);
-  };
-
-  const removeGroupAttachment = (attachment: GroupPendingAttachment) => {
-    attachment.controller?.abort();
-    setPendingAttachments((current) => current.filter((item) => item.localId !== attachment.localId));
-    if (attachment.descriptor?.id) void cancelChatAttachment(attachment.descriptor.id).catch(() => undefined);
-  };
-
-  const retryGroupAttachment = (attachment: GroupPendingAttachment) => {
-    if (attachment.descriptor?.id && attachment.descriptor.status === 'failed') {
-      const controller = new AbortController();
-      patchPendingAttachment(attachment.localId, { status: 'quarantined', progress: 72, error: undefined, controller });
-      void retryChatAttachment(attachment.descriptor.id, {
-        file: attachment.file,
-        signal: controller.signal,
-        onState: ({ status, progress, descriptor }) => {
-          patchPendingAttachment(attachment.localId, { status, progress, descriptor, controller, error: descriptor?.error });
-        },
-      }).then((descriptor) => {
-        patchPendingAttachment(attachment.localId, { status: 'ready', progress: 100, descriptor, controller: undefined });
-      }).catch((retryError) => {
-        patchPendingAttachment(attachment.localId, { status: 'failed', progress: 0, error: retryError instanceof Error ? retryError.message : 'Retry failed', controller: undefined });
-      });
-      return;
-    }
-    startGroupAttachmentUpload({ ...attachment, descriptor: undefined, error: undefined });
-  };
-
-  const handleSend = async () => {
-    if (!roomId) return;
-    if (editingMessage) {
-      const trimmed = composer.trim();
-      const targetId = editingMessage.id;
-      const original = editingMessage.original;
-      setEditingMessage(null);
-      const restored = readConversationDraft(groupDraftKey(roomId));
-      setComposer(restored);
-      if (textareaRef.current) textareaRef.current.style.height = 'auto';
-      if (trimmed && trimmed !== original.trim()) {
-        await editMessage?.(roomId, targetId, trimmed);
-      }
-      return;
-    }
-    const rawComposer = composer;
-    const sentTokens = isDesktopShell ? attachedTokens : [];
-    const sentPendingAttachments = pendingAttachments;
-    const built = sentTokens.length > 0 ? buildPromptWithTokens(rawComposer, sentTokens) : rawComposer;
-    const content = built.trim();
-    const descriptors = sentPendingAttachments.map((attachment) => attachment.descriptor);
-    if ((!content && sentPendingAttachments.length === 0) || sending) return;
-    if (descriptors.some((descriptor) => !descriptor || descriptor.status !== 'ready')) {
-      setFileError('Wait for every attachment to finish processing, or retry the failed file.');
-      return;
-    }
-    setSending(true);
-    setPaletteDismissedAt(null);
-    userPinnedRef.current = true;
-    setShowScrollDown(false);
-
-    // Clear the composer immediately on the send frame so the sent bubble
-    // rises right out of the pill with zero perceived delay.
-    setComposer('');
-    clearConversationDraft(groupDraftKey(roomId));
-    setComposerCaret(0);
-    setComposerMultiline(false);
-    setAttachedTokens([]);
-    setPendingAttachments([]);
-    setFileError(null);
-    uploadBatchIdRef.current = crypto.randomUUID();
-    const sentReplyTarget = replyTarget;
-    if (presenceChannelRef.current && user?.id) {
-      lastTypingBroadcastRef.current = 0;
-      void presenceChannelRef.current.send?.({
-        type: 'broadcast',
-        event: 'typing',
-        payload: { userId: user.id, label: selfMember ? groupMemberDisplayName(selfMember) : 'Someone', typing: false },
-      });
-    }
-    setReplyTarget(null);
-    setEditingMessage(null);
-    setUnreadAnchorId(null);
-    if (textareaRef.current) {
-      textareaRef.current.style.height = 'auto';
-      if (isDesktopShell && !isMobile) {
-        requestAnimationFrame(() => textareaRef.current?.focus({ preventScroll: true }));
-      }
-    }
-
-    const summonTargets = sentTokens
-      .filter((t) => t.kind === 'agent' && t.subtitle === 'summon')
-      .map((t) => (t.targetKind === 'model' && t.modelId ? makeGroupModelAgentId(t.modelId) : (t.agentId || '')))
-      .filter(Boolean);
-    const restoreDraftIfStillEmpty = () => {
-      if (!composerRef.current.trim()) {
-        setComposer(rawComposer);
-        writeConversationDraft(groupDraftKey(roomId), rawComposer);
-      }
-      if (sentTokens.length > 0) setAttachedTokens(sentTokens);
-      if (sentPendingAttachments.length > 0) setPendingAttachments(sentPendingAttachments);
-      if (sentReplyTarget) setReplyTarget(sentReplyTarget);
-    };
-    try {
-      const message = await sendMessage(
-        roomId,
-        content,
-        descriptors as AttachmentDescriptor[],
-        {
-          ...(summonTargets.length > 0 ? { summonTargets } : {}),
-          ...(user?.id ? { senderUserId: user.id } : {}),
-          ...(sentReplyTarget ? { replyTo: sentReplyTarget } : {}),
-        },
-      );
-      if (!message) {
-        restoreDraftIfStillEmpty();
-      }
-    } catch {
-      restoreDraftIfStillEmpty();
-    } finally {
-      setSending(false);
-    }
-  };
-
   const handleInvite = async () => {
     if (!roomId) return;
     await inviteRoom(roomId, inviteHandle.trim() || undefined);
@@ -1305,13 +1125,17 @@ export default function GroupsView() {
     setSelectedAgentId('');
   };
 
-  const handleAddModel = async (modelIdOverride?: string) => {
+  const handleAddModel = async (
+    modelIdOverride?: string,
+    policyOverride?: GroupRoomAgent['mention_policy'],
+  ) => {
     const targetModelId = modelIdOverride || selectedModelId;
     if (!roomId || !targetModelId) return;
+    const effectivePolicy = policyOverride ?? mentionPolicy;
     if (addModel) {
-      await addModel(roomId, targetModelId, mentionPolicy);
+      await addModel(roomId, targetModelId, effectivePolicy);
     } else {
-      await addAgent(roomId, makeGroupModelAgentId(targetModelId), mentionPolicy);
+      await addAgent(roomId, makeGroupModelAgentId(targetModelId), effectivePolicy);
     }
     if (!modelIdOverride) setSelectedModelId('');
   };
@@ -1319,41 +1143,21 @@ export default function GroupsView() {
   const handleQuickAddSeat = async (seatId: string, kind: 'model' | 'agent') => {
     if (!roomId) return;
     if (kind === 'model') {
-      await handleAddModel(seatId);
+      await handleAddModel(seatId, 'members');
     } else {
-      await addAgent(roomId, seatId, mentionPolicy);
+      await addAgent(roomId, seatId, 'members');
     }
   };
 
   const insertMentionChip = useCallback((mentionText: string) => {
-    const ta = textareaRef.current;
-    const prefix = composer.trim().length > 0 && !/\s$/.test(composer) ? ' ' : '';
-    const nextValue = `${composer}${prefix}@${mentionText} `;
-    updateComposerText(nextValue);
-    setComposerCaret(nextValue.length);
-    if (mentionPulseTimerRef.current !== null) {
-      window.clearTimeout(mentionPulseTimerRef.current);
-    }
-    setMentionPulse(true);
-    mentionPulseTimerRef.current = window.setTimeout(() => {
-      setMentionPulse(false);
-      mentionPulseTimerRef.current = null;
-    }, 280);
-    requestAnimationFrame(() => {
-      if (ta) {
-        ta.focus({ preventScroll: true });
-        ta.setSelectionRange(nextValue.length, nextValue.length);
-        ta.style.height = 'auto';
-        const nextHeight = Math.min(160, ta.scrollHeight);
-        ta.style.height = `${nextHeight}px`;
-        setComposerMultiline(nextHeight > 44 || nextValue.includes('\n'));
-      }
-    });
-  }, [composer, updateComposerText]);
+    composerApiRef.current?.insertMention(mentionText);
+  }, []);
 
-  const roundtable = roomId
-    ? (roundtableByRoom?.[roomId] ?? { enabled: false, running: false, paused: false, maxTurns: 3, currentTurn: 0 })
-    : { enabled: false, running: false, paused: false, maxTurns: 3, currentTurn: 0 };
+  const handleComposerSendStart = useCallback(() => {
+    userPinnedRef.current = true;
+    setShowScrollDown(false);
+    setUnreadAnchorId(null);
+  }, []);
 
   const copyInvite = async () => {
     if (!roomInviteUrl) return;
@@ -1374,7 +1178,7 @@ export default function GroupsView() {
     [jobs],
   );
   const storedReplyMode: GroupReplyMode = normalizeGroupReplyMode(
-    (roomId ? replyModeByRoom?.[roomId] : undefined) ?? room?.reply_mode,
+    roomReplyModeOverride ?? room?.reply_mode,
   );
   const effectiveReplyMode: EffectiveGroupReplyMode = resolveEffectiveReplyMode(
     storedReplyMode,
@@ -1394,6 +1198,7 @@ export default function GroupsView() {
       : rightPanel;
   const muted = selfMember?.muted === true;
   const setLip = useShellStore((s) => s.setLip);
+  const clearLip = useShellStore((s) => s.clearLip);
   const splitEnabled = useShellStore((s) => s.split.enabled);
   const toggleSplit = useShellStore((s) => s.toggleSplit);
   const [desktopSideOpen, setDesktopSideOpen] = useState(false);
@@ -1411,9 +1216,6 @@ export default function GroupsView() {
     if (isMobile) setMobilePanelOpen((v) => !v);
     else setDesktopSideOpen((v) => !v);
   }, [isMobile]);
-
-  const paletteListboxId = 'groups-composer-token-palette';
-  const paletteEnabled = isDesktopShell && Boolean(roomId);
 
   const { mentionEntries, mentionTokenById, summonTargetById } = useMemo(() => {
     const runningAgents = new Set(
@@ -1517,84 +1319,6 @@ export default function GroupsView() {
     return { mentionEntries: entries, mentionTokenById: tokenMap, summonTargetById: summonMap };
   }, [activeAgents, activeMembers, jobs, membersByUser, onlineUserIds, user?.id]);
 
-  const detectedTrigger = useMemo(
-    () => (paletteEnabled ? detectComposerTrigger(composer, composerCaret) : null),
-    [paletteEnabled, composer, composerCaret],
-  );
-
-  useEffect(() => {
-    if (paletteDismissedAt !== null && (!detectedTrigger || detectedTrigger.start !== paletteDismissedAt)) {
-      setPaletteDismissedAt(null);
-    }
-  }, [detectedTrigger, paletteDismissedAt]);
-
-  const activeTrigger = detectedTrigger && paletteDismissedAt !== detectedTrigger.start
-    ? detectedTrigger
-    : null;
-
-  const paletteEntries = useMemo(
-    () => (activeTrigger
-      ? buildPaletteEntries({
-          kind: activeTrigger.kind,
-          query: activeTrigger.query,
-          commands: GROUP_SLASH_COMMANDS,
-          skills: EMPTY_SKILLS,
-          agents: mentionEntries,
-          hasTokens: attachedTokens.length > 0,
-          hasThread: Boolean(roomId),
-        })
-      : []),
-    [activeTrigger, mentionEntries, attachedTokens.length, roomId],
-  );
-
-  const paletteOpen = activeTrigger !== null;
-  const safePaletteIndex = paletteEntries.length > 0
-    ? Math.min(paletteIndex, paletteEntries.length - 1)
-    : 0;
-
-  useEffect(() => {
-    setPaletteIndex(0);
-  }, [activeTrigger?.kind, activeTrigger?.query, activeTrigger?.start]);
-
-  const syncTextareaHeight = useCallback((node?: HTMLTextAreaElement | null) => {
-    const ta = node ?? textareaRef.current;
-    if (!ta) return;
-    ta.style.height = 'auto';
-    const nextHeight = Math.min(160, ta.scrollHeight);
-    ta.style.height = `${nextHeight}px`;
-    setComposerMultiline(nextHeight > 44 || ta.value.includes('\n'));
-  }, []);
-
-  const handleStartEditMessage = useCallback((target: GroupMessage) => {
-    setReplyTarget(null);
-    setEditingMessage({ id: target.id, original: target.content });
-    setComposer(target.content);
-    setComposerCaret(target.content.length);
-    requestAnimationFrame(() => {
-      const ta = textareaRef.current;
-      if (ta) {
-        ta.focus({ preventScroll: true });
-        ta.setSelectionRange(target.content.length, target.content.length);
-        syncTextareaHeight(ta);
-      }
-    });
-  }, [syncTextareaHeight]);
-
-  const handleCancelEdit = useCallback(() => {
-    setEditingMessage(null);
-    const restored = readConversationDraft(groupDraftKey(roomId));
-    setComposer(restored);
-    setComposerCaret(restored.length);
-    requestAnimationFrame(() => {
-      const ta = textareaRef.current;
-      if (ta) {
-        ta.style.height = 'auto';
-        if (restored) syncTextareaHeight(ta);
-        ta.focus({ preventScroll: true });
-      }
-    });
-  }, [roomId, syncTextareaHeight]);
-
   // Pressing Escape dismisses active mobile actions first, then closes the room
   // side panel only when no modal, dropdown, find bar, or inline flow is open.
   useEffect(() => {
@@ -1602,13 +1326,11 @@ export default function GroupsView() {
       if (e.key !== 'Escape' || e.defaultPrevented) return;
       if (
         findOpen
-        || replyTarget
-        || editingMessage
         || openTapbackMessageId
-        || paletteOpen
         || pendingDeleteMessage
+        || confirmLeaveOpen
         || modeMenuOpen
-        || attachmentMenuOpen
+        || composerApiRef.current?.hasOpenFlow()
       ) {
         return;
       }
@@ -1631,18 +1353,15 @@ export default function GroupsView() {
     window.addEventListener('keydown', onEscapePanel);
     return () => window.removeEventListener('keydown', onEscapePanel);
   }, [
-    attachmentMenuOpen,
+    confirmLeaveOpen,
     desktopSideOpen,
-    editingMessage,
     findOpen,
     isMobile,
     mobilePanelOpen,
     modeMenuOpen,
     openActionsMessageId,
     openTapbackMessageId,
-    paletteOpen,
     pendingDeleteMessage,
-    replyTarget,
   ]);
 
   // Dismiss mobile tapped message action pill when tapping outside the active row.
@@ -1660,209 +1379,11 @@ export default function GroupsView() {
     return () => document.removeEventListener('pointerdown', onPointerDown, true);
   }, [openActionsMessageId]);
 
-  const applyComposerWithCaret = useCallback((nextValue: string, nextCaret: number) => {
-    updateComposerText(nextValue);
-    setComposerCaret(nextCaret);
-    setPaletteDismissedAt(null);
-    requestAnimationFrame(() => {
-      const ta = textareaRef.current;
-      if (ta) {
-        ta.focus({ preventScroll: true });
-        ta.setSelectionRange(nextCaret, nextCaret);
-        syncTextareaHeight(ta);
-      }
-    });
-  }, [syncTextareaHeight, updateComposerText]);
-
-  const appendUniqueToken = useCallback((token: ComposerAttachedToken) => {
-    setAttachedTokens((prev) => (prev.some((existing) => existing.id === token.id) ? prev : [...prev, token]));
-  }, []);
-
-  const handleRemoveToken = useCallback((id: string) => {
-    setAttachedTokens((prev) => prev.filter((token) => token.id !== id));
-  }, []);
-
-  const handleSelectSlashCommand = (cmd: ComposerSlashCommand) => {
-    if (!activeTrigger) return;
-    const replacement = cmd.mode === 'prefill' ? (cmd.prefill ?? '') : '';
-    const updated = replaceTriggerRange(composer, activeTrigger, replacement);
-    applyComposerWithCaret(updated.value, updated.caret);
-
-    if (cmd.mode === 'token') {
-      appendUniqueToken({
-        id: `command:${cmd.id}`,
-        kind: 'command',
-        label: cmd.label,
-        subtitle: cmd.hint,
-        value: cmd.id,
-      });
-      return;
-    }
-
-    if (cmd.mode === 'action') {
-      if (cmd.id === 'details') {
-        toggleRoomPanel();
-      } else if (cmd.id === 'roundtable' && roomId) {
-        setRoundtableEnabled?.(roomId, !roundtable.enabled);
-      } else if (cmd.id === 'clear') {
-        updateComposerText('');
-        setAttachedTokens([]);
-      }
-    }
-  };
-
-  const handleSelectSkill = (skill: ComposerSkillItem) => {
-    if (!activeTrigger) return;
-    const updated = replaceTriggerRange(composer, activeTrigger, '');
-    applyComposerWithCaret(updated.value, updated.caret);
-    appendUniqueToken({
-      id: `skill:${skill.id}`,
-      kind: 'skill',
-      label: skill.name,
-      value: skill.name,
-      content: skill.content,
-    });
-  };
-
-  const handleSelectMention = (entry: ComposerMentionAgent) => {
-    if (!activeTrigger) return;
-    const tokenText = mentionTokenById.get(entry.id) ?? entry.name;
-    const updated = replaceTriggerRange(composer, activeTrigger, `@${tokenText} `);
-    applyComposerWithCaret(updated.value, updated.caret);
-    const summon = summonTargetById.get(entry.id);
-    if (summon) {
-      appendUniqueToken({
-        id: `summon:${entry.id}`,
-        kind: 'agent',
-        targetKind: summon.kind,
-        modelId: summon.kind === 'model' ? summon.targetId : undefined,
-        subtitle: 'summon',
-        label: entry.name,
-        value: tokenText,
-        agentId: summon.kind === 'agent' ? summon.targetId : makeGroupModelAgentId(summon.targetId),
-      });
-      return;
-    }
-    appendUniqueToken({
-      id: `agent:${entry.id}`,
-      kind: 'agent',
-      targetKind: entry.kind === 'model' ? 'model' : 'agent',
-      label: tokenText,
-      value: tokenText,
-      agentId: entry.id,
-    });
-  };
-
-  const handleSelectPaletteEntry = (entry: ComposerPaletteEntry) => {
-    if (entry.type === 'command') handleSelectSlashCommand(entry.command);
-    else if (entry.type === 'skill') handleSelectSkill(entry.skill);
-    else if (entry.type === 'agent') handleSelectMention(entry.agent);
-  };
-
-  const insertComposerTrigger = (sigil: '/' | '@') => {
-    const ta = textareaRef.current;
-    const start = ta ? (ta.selectionStart ?? composer.length) : composer.length;
-    const end = ta ? (ta.selectionEnd ?? start) : start;
-    const needsLeadingSpace = start > 0 && !/\s/.test(composer[start - 1]);
-    const insertion = `${needsLeadingSpace ? ' ' : ''}${sigil}`;
-    const nextValue = `${composer.slice(0, start)}${insertion}${composer.slice(end)}`;
-    const nextCaret = start + insertion.length;
-    pendingTriggerFocusRef.current = nextCaret;
-    applyComposerWithCaret(nextValue, nextCaret);
-  };
-
-  const handleComposerKeyDown = (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    const native = event.nativeEvent;
-    if (native.isComposing || native.keyCode === 229) return;
-    if (paletteOpen && activeTrigger) {
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        setPaletteDismissedAt(activeTrigger.start);
-        return;
-      }
-      if (paletteEntries.length > 0) {
-        if (event.key === 'ArrowDown') {
-          event.preventDefault();
-          setPaletteIndex((i) => (i + 1) % paletteEntries.length);
-          return;
-        }
-        if (event.key === 'ArrowUp') {
-          event.preventDefault();
-          setPaletteIndex((i) => (i - 1 + paletteEntries.length) % paletteEntries.length);
-          return;
-        }
-        if (event.key === 'Home') {
-          event.preventDefault();
-          setPaletteIndex(0);
-          return;
-        }
-        if (event.key === 'End') {
-          event.preventDefault();
-          setPaletteIndex(paletteEntries.length - 1);
-          return;
-        }
-        if ((event.key === 'Enter' && !event.shiftKey) || event.key === 'Tab') {
-          event.preventDefault();
-          const chosen = paletteEntries[safePaletteIndex];
-          if (chosen) handleSelectPaletteEntry(chosen);
-          return;
-        }
-      }
-    }
-    if (event.key === 'Backspace' && paletteEnabled && attachedTokens.length > 0) {
-      const target = event.currentTarget;
-      if (composer === '' || (target.selectionStart === 0 && target.selectionEnd === 0)) {
-        event.preventDefault();
-        setAttachedTokens((prev) => prev.slice(0, -1));
-        return;
-      }
-    }
-    if (
-      event.key === 'ArrowUp'
-      && !event.shiftKey
-      && !event.metaKey
-      && !event.ctrlKey
-      && !event.altKey
-      && !editingMessage
-      && !composer.trim()
-      && user?.id
-    ) {
-      const lastOwn = [...messages]
-        .reverse()
-        .find((m) => m.state === 'visible' && m.role === 'user' && m.sender_user_id === user.id && m.content.trim().length > 0);
-      if (lastOwn) {
-        event.preventDefault();
-        handleStartEditMessage(lastOwn);
-        return;
-      }
-    }
-    if (event.key === 'Escape' && editingMessage) {
-      event.preventDefault();
-      handleCancelEdit();
-      return;
-    }
-    if (event.key === 'Escape' && replyTarget) {
-      event.preventDefault();
-      setReplyTarget(null);
-      return;
-    }
-    if (event.key === 'Enter' && !event.shiftKey && !isMobile) {
-      event.preventDefault();
-      void handleSend();
-    }
-  };
-
-  const composerActiveDescendant = paletteOpen && paletteEntries.length > 0
-    ? paletteOptionId(paletteListboxId, safePaletteIndex)
-    : undefined;
-  const canSend = !sending
-    && attachmentsReady
-    && (Boolean(composer.trim()) || (isDesktopShell && attachedTokens.length > 0) || pendingAttachments.length > 0);
-  const atAttachmentLimit = pendingAttachments.length >= MAX_CHAT_ATTACHMENTS;
-
   useEffect(() => {
+    const ownerPath = location.pathname;
     setLip({
       parent: undefined,
+      ownerPath,
       title: roomId ? 'Groups' : 'Group rooms',
       actionsNode: roomId ? (
         <>
@@ -1897,13 +1418,18 @@ export default function GroupsView() {
         </>
       ) : null,
     });
-  }, [roomId, splitEnabled, desktopSideOpen, setLip, toggleSplit]);
+    return () => {
+      if (useShellStore.getState().lip.ownerPath === ownerPath) {
+        clearLip();
+      }
+    };
+  }, [roomId, splitEnabled, desktopSideOpen, location.pathname, setLip, clearLip, toggleSplit]);
 
   const maxFacepileOrbs = isMobile ? 2 : 5;
   const visibleFacepileAgents = activeAgents.slice(0, maxFacepileOrbs);
   const overflowFacepileCount = Math.max(0, activeAgents.length - visibleFacepileAgents.length);
   const handleSelectReplyMode = useCallback((nextMode: GroupReplyMode) => {
-    if (!roomId) return;
+    if (!roomId || !isManager) return;
     const nextEffective = resolveEffectiveReplyMode(
       nextMode,
       Math.max(1, activeMembers.length),
@@ -1919,7 +1445,128 @@ export default function GroupsView() {
     } else {
       setRoundtableEnabled?.(roomId, false);
     }
-  }, [activeMembers.length, effectiveReplyMode, roomId, setReplyMode, setRoundtableEnabled]);
+  }, [activeMembers.length, effectiveReplyMode, isManager, roomId, setReplyMode, setRoundtableEnabled]);
+
+  // Memoize transcript rows, O(1) lookup maps, and per-message jobs so typing
+  // or unrelated state updates never re-scan O(M * J) or recreate row props.
+  const { visibleMessages, lastOwnVisibleId, jobsByMessageId, resolvedReplyByMessageId } = useMemo(() => {
+    const deletedIdsInRoom = new Set(
+      messages.filter((m) => m.state === 'deleted').map((m) => m.id),
+    );
+    const visible = messages.filter((m) => {
+      if (m.role === 'system' && m.metadata?.event === 'message_deleted') {
+        const targetId = typeof m.metadata?.message_id === 'string' ? m.metadata.message_id : null;
+        if (!targetId || deletedIdsInRoom.has(targetId)) return false;
+      }
+      return true;
+    });
+    const byId = new Map(visible.map((m) => [m.id, m]));
+    const lastVisible = [...visible].reverse().find((m) => m.state === 'visible' && m.role !== 'system');
+    const lastOwnId =
+      lastVisible && (lastVisible.id.startsWith('optimistic:') || (user?.id && lastVisible.sender_user_id === user.id))
+        ? lastVisible.id
+        : null;
+
+    const jobMap = new Map<string, GroupAgentJob[]>();
+    const nowMs = Date.now();
+    for (const job of jobs) {
+      if (!job.trigger_message_id) continue;
+      if (!shouldShowGroupJobUnderMessage(job, job.trigger_message_id, nowMs)) continue;
+      const list = jobMap.get(job.trigger_message_id);
+      if (list) list.push(job);
+      else jobMap.set(job.trigger_message_id, [job]);
+    }
+
+    const replyMap = new Map<string, QuotedReplyRef | null>();
+    for (const msg of visible) {
+      const linkedId = msg.reply_to_id;
+      let resolved: QuotedReplyRef | null = null;
+      if (linkedId) {
+        const orig = byId.get(linkedId);
+        if (orig) {
+          resolved = {
+            id: orig.id,
+            author: getMessageLabel(orig, membersByUser, agentsByOwnerAndId),
+            excerpt: makeReplyExcerpt(orig.content, {
+              attachmentCount: orig.attachments.length,
+              deleted: orig.state === 'deleted',
+            }),
+          };
+        }
+      }
+      if (!resolved) {
+        resolved = readReplyMetadata(msg.metadata, linkedId) ?? readLocalReplyLink(msg.id);
+      }
+      replyMap.set(msg.id, resolved);
+    }
+
+    return {
+      visibleMessages: visible,
+      lastOwnVisibleId: lastOwnId,
+      jobsByMessageId: jobMap,
+      resolvedReplyByMessageId: replyMap,
+    };
+  }, [agentsByOwnerAndId, jobs, membersByUser, messages, user?.id]);
+
+  const selfDisplayLabel = useMemo(
+    () => (selfMember ? groupMemberDisplayName(selfMember) : 'You'),
+    [selfMember],
+  );
+
+  // Stable row callbacks so React.memo(MessageRow) actually skips re-renders.
+  const handleToggleRowActions = useCallback((messageId: string) => {
+    setOpenActionsMessageId((cur) => (cur === messageId ? null : messageId));
+  }, []);
+
+  const handleCloseRowActions = useCallback((messageId: string) => {
+    setOpenActionsMessageId((cur) => (cur === messageId ? null : cur));
+  }, []);
+
+  const handleToggleRowTapback = useCallback((messageId: string) => {
+    setOpenActionsMessageId(null);
+    setOpenTapbackMessageId((cur) => (cur === messageId ? null : messageId));
+  }, []);
+
+  const handleCloseRowTapback = useCallback((messageId: string) => {
+    setOpenTapbackMessageId((cur) => (cur === messageId ? null : cur));
+  }, []);
+
+  const handleReactRow = useCallback((messageId: string, kind: TapbackKind) => {
+    if (!roomId || !user?.id) return;
+    void toggleTapback?.(roomId, messageId, kind, user.id, selfDisplayLabel);
+  }, [roomId, selfDisplayLabel, toggleTapback, user?.id]);
+
+  const handleReplyRow = useCallback((ref: QuotedReplyRef) => {
+    composerApiRef.current?.setReply(ref);
+  }, []);
+
+  const handleEditRow = useCallback((target: GroupMessage) => {
+    composerApiRef.current?.startEdit(target);
+  }, []);
+
+  const handleJumpRow = useCallback((targetId: string) => {
+    scrollToAndHighlightMessage(transcriptRef.current, targetId);
+  }, []);
+
+  const handleRequestDeleteRow = useCallback((target: GroupMessage) => {
+    setPendingDeleteMessage({
+      id: target.id,
+      excerpt: makeReplyExcerpt(target.content, { attachmentCount: target.attachments.length }),
+    });
+  }, []);
+
+  const handleRememberRow = useCallback((target: GroupMessage, visibility: 'private' | 'room') => {
+    if (!roomId) return;
+    void createMemoryCandidate(roomId, target.id, target.content, visibility);
+  }, [createMemoryCandidate, roomId]);
+
+  const handleRetryRowJob = useCallback((job: GroupAgentJob) => {
+    void retryAgentJob?.(job);
+  }, [retryAgentJob]);
+
+  const handleOpenSettingsTarget = useCallback((target: 'account' | 'models') => {
+    navigate(target === 'models' ? '/settings/models' : '/settings/account');
+  }, [navigate]);
 
   const handleConfirmDeleteMessage = useCallback(() => {
     if (!roomId || !pendingDeleteMessage) {
@@ -1998,9 +1645,18 @@ export default function GroupsView() {
             </button>
           </ActionTooltip>
         </div>
-        {error && !roomId && (
+        {error && !roomId && !isDesktopShell && (
           <div className="groups-error groups-error--list" role="status">
-            <AlertTriangle size={14} /> {error}
+            <AlertTriangle size={14} aria-hidden="true" />
+            <span>{error}</span>
+            <button
+              type="button"
+              className="groups-error__dismiss"
+              aria-label="Dismiss error"
+              onClick={clearError}
+            >
+              <X size={13} aria-hidden="true" />
+            </button>
           </div>
         )}
         <div className="groups-list__rooms">
@@ -2012,7 +1668,7 @@ export default function GroupsView() {
             </div>
           )}
           {rooms.map((item) => {
-            const unread = user ? roomUnreadCount(item.id, user.id) : 0;
+            const unread = getRoomUnread(item.id);
             const memberCount = membersByRoom[item.id]?.filter((member) => member.state === 'active').length ?? 0;
             return (
               <button
@@ -2056,7 +1712,7 @@ export default function GroupsView() {
           event.preventDefault();
           resetDragState();
           const dropped = Array.from(event.dataTransfer.files);
-          if (dropped.length) addFiles(dropped);
+          if (dropped.length) composerApiRef.current?.addFiles(dropped);
         }}
       >
         {isDesktopShell && roomId && (
@@ -2069,6 +1725,21 @@ export default function GroupsView() {
                 <h2>Group rooms</h2>
                 <p>Talk with frontier models, companions, and friends in one quiet thread.</p>
               </div>
+
+              {error && isDesktopShell && (
+                <div className="groups-error groups-error--list" role="status">
+                  <AlertTriangle size={14} aria-hidden="true" />
+                  <span>{error}</span>
+                  <button
+                    type="button"
+                    className="groups-error__dismiss"
+                    aria-label="Dismiss error"
+                    onClick={clearError}
+                  >
+                    <X size={13} aria-hidden="true" />
+                  </button>
+                </div>
+              )}
 
               <div className="groups-blank__composer-card">
                 <div className="groups-create groups-create--landing">
@@ -2130,7 +1801,7 @@ export default function GroupsView() {
                   </div>
                   <div className="groups-blank__room-list">
                     {rooms.map((item) => {
-                      const unread = user ? roomUnreadCount(item.id, user.id) : 0;
+                      const unread = getRoomUnread(item.id);
                       const roomSeated = (agentsByRoom[item.id] ?? EMPTY_AGENTS).filter((a) => a.state === 'active');
                       const roomMemberCount = (membersByRoom[item.id] ?? EMPTY_MEMBERS).filter((m) => m.state === 'active').length;
                       const lastMsg = [...(messagesByRoom[item.id] ?? EMPTY_MESSAGES)]
@@ -2225,7 +1896,7 @@ export default function GroupsView() {
                   <ArrowLeft size={16} />
                 </button>
                 <div className="groups-room__title-row">
-                  <h2>{room?.title || 'Group room'}</h2>
+                  <h1>{room?.title || 'Group room'}</h1>
                   {(!room?.visibility || room.visibility === 'invite_only') && (
                     <ActionTooltip label="Invite-only room" side="bottom">
                       <span className="groups-room__lock" aria-label="Invite-only room" tabIndex={0}>
@@ -2319,55 +1990,95 @@ export default function GroupsView() {
               </div>
 
               <div className="groups-header-actions">
-                <DropdownMenu open={modeMenuOpen} onOpenChange={setModeMenuOpen}>
-                  <DropdownMenuTrigger asChild>
-                    <MenuTooltip label="Reply mode" suppressed={modeMenuOpen} side="bottom">
-                      <button
-                        type="button"
-                        className="groups-mode-trigger"
-                        data-mode={effectiveReplyMode}
-                        data-running={roundtable.running ? 'true' : undefined}
-                        data-menu-open={modeMenuOpen ? 'true' : undefined}
-                        aria-label={`Reply mode: ${replyModeLabel}`}
-                      >
-                        <span
-                          key={modeSwitchSeq}
-                          className="groups-mode-trigger__content"
-                          data-switched={modeSwitchSeq > 0 ? 'true' : undefined}
+                {isManager ? (
+                  <DropdownMenu open={modeMenuOpen} onOpenChange={setModeMenuOpen}>
+                    <DropdownMenuTrigger asChild>
+                      <MenuTooltip label="Reply mode" suppressed={modeMenuOpen} side="bottom">
+                        <button
+                          type="button"
+                          className="groups-mode-trigger"
+                          data-mode={effectiveReplyMode}
+                          data-auto={storedReplyMode === 'auto' ? 'true' : undefined}
+                          data-running={roundtable.running ? 'true' : undefined}
+                          data-menu-open={modeMenuOpen ? 'true' : undefined}
+                          aria-label={`Reply mode: ${replyModeLabel}${storedReplyMode === 'auto' ? ' (Auto)' : ''}`}
                         >
-                          {effectiveReplyMode === 'roundtable' ? (
-                            <Repeat2 size={12.5} strokeWidth={1.8} aria-hidden="true" />
-                          ) : effectiveReplyMode === 'mentions' ? (
-                            <AtSign size={12.5} strokeWidth={1.8} aria-hidden="true" />
-                          ) : (
-                            <Sparkles size={12} strokeWidth={1.75} aria-hidden="true" />
-                          )}
-                          <span className="groups-mode-trigger__label">{replyModeLabel}</span>
-                        </span>
-                        <ChevronDown size={12} strokeWidth={1.8} className="groups-mode-trigger__caret" aria-hidden="true" />
-                      </button>
-                    </MenuTooltip>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent side="bottom" align="end" sideOffset={8} className="groups-mode-menu">
-                    <DropdownMenuRadioGroup
-                      value={effectiveReplyMode}
-                      onValueChange={(value) => handleSelectReplyMode(value as EffectiveGroupReplyMode)}
-                    >
-                      {REPLY_MODE_OPTIONS.map((option) => (
-                        <DropdownMenuRadioItem
-                          key={option.value}
-                          value={option.value}
-                          className="groups-mode-menu__item"
-                        >
-                          <span className="groups-mode-menu__copy">
-                            <span className="groups-mode-menu__title">{option.label}</span>
-                            <span className="groups-mode-menu__desc">{option.description}</span>
+                          <span
+                            key={modeSwitchSeq}
+                            className="groups-mode-trigger__content"
+                            data-switched={modeSwitchSeq > 0 ? 'true' : undefined}
+                          >
+                            {effectiveReplyMode === 'roundtable' ? (
+                              <Repeat2 size={12.5} strokeWidth={1.8} aria-hidden="true" />
+                            ) : effectiveReplyMode === 'mentions' ? (
+                              <AtSign size={12.5} strokeWidth={1.8} aria-hidden="true" />
+                            ) : (
+                              <Sparkles size={12} strokeWidth={1.75} aria-hidden="true" />
+                            )}
+                            <span className="groups-mode-trigger__label">
+                              {replyModeLabel}
+                              {storedReplyMode === 'auto' && !roundtable.running ? (
+                                <span className="groups-mode-trigger__auto">auto</span>
+                              ) : null}
+                            </span>
                           </span>
-                        </DropdownMenuRadioItem>
-                      ))}
-                    </DropdownMenuRadioGroup>
-                  </DropdownMenuContent>
-                </DropdownMenu>
+                          <ChevronDown size={12} strokeWidth={1.8} className="groups-mode-trigger__caret" aria-hidden="true" />
+                        </button>
+                      </MenuTooltip>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent side="bottom" align="end" sideOffset={8} className="groups-mode-menu">
+                      <DropdownMenuRadioGroup
+                        value={storedReplyMode}
+                        onValueChange={(value) => handleSelectReplyMode(value as GroupReplyMode)}
+                      >
+                        {REPLY_MODE_OPTIONS.map((option) => (
+                          <DropdownMenuRadioItem
+                            key={option.value}
+                            value={option.value}
+                            className="groups-mode-menu__item"
+                          >
+                            <span className="groups-mode-menu__copy">
+                              <span className="groups-mode-menu__title">{option.label}</span>
+                              <span className="groups-mode-menu__desc">{option.description}</span>
+                            </span>
+                          </DropdownMenuRadioItem>
+                        ))}
+                      </DropdownMenuRadioGroup>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                ) : (
+                  <ActionTooltip
+                    label={`Reply mode: ${replyModeLabel}${storedReplyMode === 'auto' ? ' (Auto)' : ''}`}
+                    hint="Only room owners & admins can change this"
+                    side="bottom"
+                  >
+                    <span
+                      className="groups-mode-trigger groups-mode-trigger--readonly"
+                      data-mode={effectiveReplyMode}
+                      data-auto={storedReplyMode === 'auto' ? 'true' : undefined}
+                      data-running={roundtable.running ? 'true' : undefined}
+                      role="status"
+                      tabIndex={0}
+                      aria-label={`Reply mode: ${replyModeLabel} (managed by room owner)`}
+                    >
+                      <span className="groups-mode-trigger__content">
+                        {effectiveReplyMode === 'roundtable' ? (
+                          <Repeat2 size={12.5} strokeWidth={1.8} aria-hidden="true" />
+                        ) : effectiveReplyMode === 'mentions' ? (
+                          <AtSign size={12.5} strokeWidth={1.8} aria-hidden="true" />
+                        ) : (
+                          <Sparkles size={12} strokeWidth={1.75} aria-hidden="true" />
+                        )}
+                        <span className="groups-mode-trigger__label">
+                          {replyModeLabel}
+                          {storedReplyMode === 'auto' && !roundtable.running ? (
+                            <span className="groups-mode-trigger__auto">auto</span>
+                          ) : null}
+                        </span>
+                      </span>
+                    </span>
+                  </ActionTooltip>
+                )}
 
                 {roundtable.running && (
                   <ActionTooltip label="Pause roundtable" side="bottom">
@@ -2429,13 +2140,22 @@ export default function GroupsView() {
               onClose={() => {
                 setFindOpen(false);
                 setFindQuery('');
-                textareaRef.current?.focus({ preventScroll: true });
+                composerApiRef.current?.focus();
               }}
             />
 
             {error && (
               <div className="groups-error" role="status">
-                <AlertTriangle size={14} /> {error}
+                <AlertTriangle size={14} aria-hidden="true" />
+                <span>{error}</span>
+                <button
+                  type="button"
+                  className="groups-error__dismiss"
+                  aria-label="Dismiss error"
+                  onClick={clearError}
+                >
+                  <X size={13} aria-hidden="true" />
+                </button>
               </div>
             )}
 
@@ -2488,148 +2208,69 @@ export default function GroupsView() {
                     )}
                   </div>
                 )}
-                {(() => {
-                  const deletedIdsInRoom = new Set(
-                    messages.filter((m) => m.state === 'deleted').map((m) => m.id),
+                {visibleMessages.map((message, index) => {
+                  const rowKey = getGroupMessageReactKey(message);
+                  const prev = visibleMessages[index - 1];
+                  const next = visibleMessages[index + 1];
+                  const prevDayKey = prev ? formatGroupDayKey(prev.created_at) : null;
+                  const curDayKey = formatGroupDayKey(message.created_at);
+                  const showDayDivider = Boolean(curDayKey) && curDayKey !== prevDayKey;
+                  const showUnreadDivider = Boolean(unreadAnchorId && message.id === unreadAnchorId);
+                  const prevJobs = prev ? (jobsByMessageId.get(prev.id) ?? EMPTY_JOBS) : EMPTY_JOBS;
+                  const rowJobs = jobsByMessageId.get(message.id) ?? EMPTY_JOBS;
+                  const isGroupedWithPrev = !showDayDivider && !showUnreadDivider && prevJobs.length === 0 && sameSenderWithinStreak(prev, message, user?.id);
+                  const isStreakEnd = rowJobs.length > 0 || !sameSenderWithinStreak(message, next, user?.id);
+                  const isLatestOwn = lastOwnVisibleId === message.id;
+                  const resolvedReply = resolvedReplyByMessageId.get(message.id) ?? null;
+                  const canEdit = message.role === 'user' && message.sender_user_id === user?.id && !message.id.startsWith('optimistic:');
+
+                  return (
+                    <Fragment key={rowKey}>
+                      {showDayDivider && (
+                        <div className="groups-day-divider" role="separator" aria-label={formatGroupDayLabel(message.created_at)}>
+                          <span>{formatGroupDayLabel(message.created_at)}</span>
+                        </div>
+                      )}
+                      {showUnreadDivider && (
+                        <div className="groups-unread-divider" role="separator" aria-label="New messages">
+                          <span>New messages</span>
+                        </div>
+                      )}
+                      <MessageRow
+                        rowKey={rowKey}
+                        message={message}
+                        arrival={groupArrivals.get(message.id) ?? null}
+                        isDesktopShell={isDesktopShell}
+                        selfUserId={user?.id ?? ''}
+                        membersByUser={membersByUser}
+                        agentsByOwnerAndId={agentsByOwnerAndId}
+                        jobs={rowJobs}
+                        isGroupedWithPrev={isGroupedWithPrev}
+                        isStreakEnd={isStreakEnd}
+                        isLatestOwn={isLatestOwn}
+                        quotedReply={resolvedReply}
+                        findActive={activeFindMessageId === message.id}
+                        deleting={deletingMessageIds.has(message.id)}
+                        actionsOpen={openActionsMessageId === message.id}
+                        onToggleActions={handleToggleRowActions}
+                        onCloseActions={handleCloseRowActions}
+                        tapbackOpen={openTapbackMessageId === message.id}
+                        onToggleTapbackPicker={handleToggleRowTapback}
+                        onCloseTapbackPicker={handleCloseRowTapback}
+                        onReact={handleReactRow}
+                        onReply={handleReplyRow}
+                        canEdit={canEdit}
+                        onEdit={handleEditRow}
+                        onJumpToMessage={handleJumpRow}
+                        canDelete={message.sender_user_id === user?.id || isManager}
+                        onDelete={handleRequestDeleteRow}
+                        onRemember={handleRememberRow}
+                        onRetryJob={handleRetryRowJob}
+                        onOpenSettingsTarget={handleOpenSettingsTarget}
+                      />
+                    </Fragment>
                   );
-                  const visibleMessages = messages.filter((m) => {
-                    if (m.role === 'system' && m.metadata?.event === 'message_deleted') {
-                      const targetId = typeof m.metadata?.message_id === 'string' ? m.metadata.message_id : null;
-                      if (!targetId || deletedIdsInRoom.has(targetId)) return false;
-                    }
-                    return true;
-                  });
-                  const messagesById = new Map(visibleMessages.map((m) => [m.id, m]));
-                  const lastVisible = [...visibleMessages].reverse().find((m) => m.state === 'visible' && m.role !== 'system');
-                  const lastOwnVisibleId = lastVisible && (lastVisible.id.startsWith('optimistic:') || (user?.id && lastVisible.sender_user_id === user.id))
-                    ? lastVisible.id
-                    : null;
-                  const selfDisplayLabel = selfMember ? groupMemberDisplayName(selfMember) : 'You';
-                  const sameSenderWithinStreak = (a: GroupMessage | undefined, b: GroupMessage | undefined): boolean => {
-                    if (!a || !b) return false;
-                    if (a.state !== 'visible' || b.state !== 'visible') return false;
-                    if (a.role === 'system' || b.role === 'system' || a.role !== b.role) return false;
-                    if (formatGroupDayKey(a.created_at) !== formatGroupDayKey(b.created_at)) return false;
-                    const dt = Math.abs(new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
-                    if (Number.isFinite(dt) && dt > 180_000) return false;
-                    if (a.role === 'user') {
-                      const aSelf = a.id.startsWith('optimistic:') || (Boolean(user?.id) && a.sender_user_id === user?.id);
-                      const bSelf = b.id.startsWith('optimistic:') || (Boolean(user?.id) && b.sender_user_id === user?.id);
-                      if (aSelf && bSelf) return true;
-                      return Boolean(a.sender_user_id && a.sender_user_id === b.sender_user_id);
-                    }
-                    return (
-                      a.sender_agent_owner_user_id === b.sender_agent_owner_user_id &&
-                      a.sender_agent_id === b.sender_agent_id
-                    );
-                  };
-
-                  return visibleMessages.map((message, index) => {
-                    const rowKey = getGroupMessageReactKey(message);
-                    const prev = visibleMessages[index - 1];
-                    const next = visibleMessages[index + 1];
-                    const prevDayKey = prev ? formatGroupDayKey(prev.created_at) : null;
-                    const curDayKey = formatGroupDayKey(message.created_at);
-                    const showDayDivider = Boolean(curDayKey) && curDayKey !== prevDayKey;
-                    const showUnreadDivider = Boolean(unreadAnchorId && message.id === unreadAnchorId);
-                    const prevJobs = prev ? jobs.filter((job) => shouldShowGroupJobUnderMessage(job, prev.id)) : EMPTY_JOBS;
-                    const rowJobs = jobs.filter((job) => shouldShowGroupJobUnderMessage(job, message.id));
-                    const isGroupedWithPrev = !showDayDivider && !showUnreadDivider && prevJobs.length === 0 && sameSenderWithinStreak(prev, message);
-                    const isStreakEnd = rowJobs.length > 0 || !sameSenderWithinStreak(message, next);
-                    const isLatestOwn = lastOwnVisibleId === message.id;
-
-                    const resolvedReply = (() => {
-                      const linkedId = message.reply_to_id;
-                      if (linkedId) {
-                        const orig = messagesById.get(linkedId);
-                        if (orig) {
-                          return {
-                            id: orig.id,
-                            author: getMessageLabel(orig, membersByUser, agentsByOwnerAndId),
-                            excerpt: makeReplyExcerpt(orig.content, {
-                              attachmentCount: orig.attachments.length,
-                              deleted: orig.state === 'deleted',
-                            }),
-                          };
-                        }
-                      }
-                      return readReplyMetadata(message.metadata, linkedId) ?? readLocalReplyLink(message.id);
-                    })();
-
-                    return (
-                      <Fragment key={rowKey}>
-                        {showDayDivider && (
-                          <div className="groups-day-divider" role="separator" aria-label={formatGroupDayLabel(message.created_at)}>
-                            <span>{formatGroupDayLabel(message.created_at)}</span>
-                          </div>
-                        )}
-                        {showUnreadDivider && (
-                          <div className="groups-unread-divider" role="separator" aria-label="New messages">
-                            <span>New messages</span>
-                          </div>
-                        )}
-                        <MessageRow
-                          rowKey={rowKey}
-                          message={message}
-                          arrival={groupArrivals.get(message.id) ?? null}
-                          isDesktopShell={isDesktopShell}
-                          selfUserId={user?.id ?? ''}
-                          membersByUser={membersByUser}
-                          agentsByOwnerAndId={agentsByOwnerAndId}
-                          jobs={rowJobs}
-                          isGroupedWithPrev={isGroupedWithPrev}
-                          isStreakEnd={isStreakEnd}
-                          isLatestOwn={isLatestOwn}
-                          quotedReply={resolvedReply}
-                          findActive={activeFindMessageId === message.id}
-                          deleting={deletingMessageIds.has(message.id)}
-                          actionsOpen={openActionsMessageId === message.id}
-                          onToggleActions={() =>
-                            setOpenActionsMessageId((cur) => (cur === message.id ? null : message.id))
-                          }
-                          onCloseActions={() =>
-                            setOpenActionsMessageId((cur) => (cur === message.id ? null : cur))
-                          }
-                          tapbackOpen={openTapbackMessageId === message.id}
-                          onToggleTapbackPicker={() => {
-                            setOpenActionsMessageId(null);
-                            setOpenTapbackMessageId((cur) => (cur === message.id ? null : message.id));
-                          }}
-                          onCloseTapbackPicker={() =>
-                            setOpenTapbackMessageId((cur) => (cur === message.id ? null : cur))
-                          }
-                          onReact={(kind) => {
-                            if (!roomId || !user?.id) return;
-                            void toggleTapback?.(roomId, message.id, kind, user.id, selfDisplayLabel);
-                          }}
-                          onReply={(ref) => {
-                            setEditingMessage(null);
-                            setReplyTarget(ref);
-                            requestAnimationFrame(() => textareaRef.current?.focus({ preventScroll: true }));
-                          }}
-                          onEdit={
-                            message.role === 'user' && message.sender_user_id === user?.id && !message.id.startsWith('optimistic:')
-                              ? () => handleStartEditMessage(message)
-                              : undefined
-                          }
-                          onJumpToMessage={(targetId) => {
-                            scrollToAndHighlightMessage(transcriptRef.current, targetId);
-                          }}
-                          canDelete={message.sender_user_id === user?.id || isManager}
-                          onDelete={() =>
-                            setPendingDeleteMessage({
-                              id: message.id,
-                              excerpt: makeReplyExcerpt(message.content, { attachmentCount: message.attachments.length }),
-                            })
-                          }
-                          onRemember={(visibility) => roomId && void createMemoryCandidate(roomId, message.id, message.content, visibility)}
-                          onRetryJob={(job) => void retryAgentJob?.(job)}
-                          onOpenBillingSettings={() => navigate('/settings/account')}
-                        />
-                      </Fragment>
-                    );
-                  });
-                })()}
+                })}
                 {(() => {
                   const typers = Object.values(typingHumans).map((t) => t.label);
                   if (typers.length === 0) return null;
@@ -2685,293 +2326,27 @@ export default function GroupsView() {
               </button>
             </MenuTooltip>
 
-            <footer
-              className="groups-composer"
-              data-dragging={draggingFiles ? 'true' : undefined}
-              onPaste={(event) => {
-                const pasted = Array.from(event.clipboardData.files);
-                if (pasted.length) {
-                  event.preventDefault();
-                  addFiles(pasted);
-                }
-              }}
-            >
-              <input
-                ref={fileInputRef}
-                className="chat-file-input"
-                type="file"
-                multiple
-                accept={CHAT_ATTACHMENT_ACCEPT}
-                aria-label="File picker"
-                onChange={(event) => {
-                  addFiles(Array.from(event.target.files ?? []));
-                  event.currentTarget.value = '';
-                }}
-              />
-              <input
-                ref={photoInputRef}
-                className="chat-file-input"
-                type="file"
-                multiple
-                accept="image/*"
-                aria-label="Photo picker"
-                onChange={(event) => {
-                  addFiles(Array.from(event.target.files ?? []));
-                  event.currentTarget.value = '';
-                }}
-              />
-              <input
-                ref={cameraInputRef}
-                className="chat-file-input"
-                type="file"
-                accept="image/*"
-                capture="environment"
-                aria-label="Camera picker"
-                onChange={(event) => {
-                  addFiles(Array.from(event.target.files ?? []));
-                  event.currentTarget.value = '';
-                }}
-              />
-              {isDesktopShell ? (
-                <div className="groups-cmp-anchor">
-                  {activeTrigger && (
-                    <ComposerTokenPalette
-                      open={paletteOpen}
-                      kind={activeTrigger.kind}
-                      query={activeTrigger.query}
-                      commands={GROUP_SLASH_COMMANDS}
-                      skills={EMPTY_SKILLS}
-                      agents={mentionEntries}
-                      hasTokens={attachedTokens.length > 0}
-                      hasThread={Boolean(roomId)}
-                      highlightedIndex={safePaletteIndex}
-                      onHighlightChange={setPaletteIndex}
-                      onSelectCommand={handleSelectSlashCommand}
-                      onSelectSkill={handleSelectSkill}
-                      onSelectAgent={handleSelectMention}
-                      onSelectContext={() => undefined}
-                      listboxId={paletteListboxId}
-                    />
-                  )}
-                  {editingMessage && (
-                    <ComposerEditStrip
-                      excerpt={makeReplyExcerpt(editingMessage.original)}
-                      onCancel={handleCancelEdit}
-                    />
-                  )}
-                  {!editingMessage && replyTarget && (
-                    <ComposerReplyStrip reply={replyTarget} onCancel={() => setReplyTarget(null)} />
-                  )}
-                  {fileError && <div className="groups-file-error" role="alert">{fileError}</div>}
-                  {pendingAttachments.length > 0 && (
-                    <div className="att-chips-row groups-att-row" aria-live="polite">
-                      {pendingAttachments.map((attachment) => (
-                        <AttachmentChip
-                          key={attachment.localId}
-                          attachment={toChipAttachment(attachment)}
-                          onRemove={() => removeGroupAttachment(attachment)}
-                          onRetry={() => retryGroupAttachment(attachment)}
-                        />
-                      ))}
-                    </div>
-                  )}
-                  {attachedTokens.length > 0 && (
-                    <ComposerTokenTray tokens={attachedTokens} onRemove={handleRemoveToken} />
-                  )}
-                  <div
-                    className="groups-cmp-pill"
-                    data-multiline={composerMultiline ? 'true' : undefined}
-                    data-mention-pulse={mentionPulse ? 'true' : undefined}
-                  >
-                    <DropdownMenu open={attachmentMenuOpen} onOpenChange={setAttachmentMenuOpen}>
-                      <DropdownMenuTrigger asChild>
-                        <MenuTooltip label="Add files & options" suppressed={attachmentMenuOpen} side="top">
-                          <button
-                            type="button"
-                            className="groups-cmp-add"
-                            data-menu-open={attachmentMenuOpen ? 'true' : undefined}
-                            aria-label="Add files, commands, or mentions"
-                          >
-                            <Plus size={16} strokeWidth={1.65} aria-hidden="true" />
-                          </button>
-                        </MenuTooltip>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent
-                        side="top"
-                        align="start"
-                        alignOffset={-7}
-                        sideOffset={10}
-                        className="groups-cmp-menu"
-                        onCloseAutoFocus={(event) => {
-                          const pendingCaret = pendingTriggerFocusRef.current;
-                          if (pendingCaret === null) return;
-                          pendingTriggerFocusRef.current = null;
-                          event.preventDefault();
-                          const ta = textareaRef.current;
-                          if (ta) {
-                            ta.focus({ preventScroll: true });
-                            ta.setSelectionRange(pendingCaret, pendingCaret);
-                          }
-                        }}
-                      >
-                        <DropdownMenuItem disabled={atAttachmentLimit} onSelect={() => fileInputRef.current?.click()}>
-                          <FileUp size={15} strokeWidth={1.65} className="mr-2" aria-hidden="true" />
-                          <span>Upload files</span>
-                        </DropdownMenuItem>
-                        <DropdownMenuItem disabled={atAttachmentLimit} onSelect={() => photoInputRef.current?.click()}>
-                          <ImagePlus size={15} strokeWidth={1.65} className="mr-2" aria-hidden="true" />
-                          <span>Photo library</span>
-                        </DropdownMenuItem>
-                        {isMobile ? (
-                          <DropdownMenuItem disabled={atAttachmentLimit} onSelect={() => cameraInputRef.current?.click()}>
-                            <Camera size={15} strokeWidth={1.65} className="mr-2" aria-hidden="true" />
-                            <span>Take a photo</span>
-                          </DropdownMenuItem>
-                        ) : null}
-                        <DropdownMenuSeparator />
-                        <DropdownMenuItem onSelect={() => insertComposerTrigger('/')}>
-                          <Sparkles size={15} strokeWidth={1.65} className="mr-2" aria-hidden="true" />
-                          <span>Commands &amp; skills</span>
-                          <span className="groups-cmp-menu__hint" aria-hidden="true">/</span>
-                        </DropdownMenuItem>
-                        <DropdownMenuItem onSelect={() => insertComposerTrigger('@')}>
-                          <AtSign size={15} strokeWidth={1.65} className="mr-2" aria-hidden="true" />
-                          <span>Tag model, companion, or member</span>
-                          <span className="groups-cmp-menu__hint" aria-hidden="true">@</span>
-                        </DropdownMenuItem>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                    <textarea
-                      ref={textareaRef}
-                      value={composer}
-                      onChange={(event) => {
-                        updateComposerText(event.target.value);
-                        setComposerCaret(event.currentTarget.selectionStart ?? event.target.value.length);
-                        syncTextareaHeight(event.currentTarget);
-                      }}
-                      onSelect={(event) => {
-                        setComposerCaret(event.currentTarget.selectionStart ?? event.currentTarget.value.length);
-                      }}
-                      placeholder="Message the room"
-                      aria-label="Message the room"
-                      aria-expanded={paletteOpen}
-                      aria-controls={paletteOpen ? paletteListboxId : undefined}
-                      aria-activedescendant={composerActiveDescendant}
-                      aria-autocomplete="list"
-                      enterKeyHint={isMobile ? 'enter' : 'send'}
-                      rows={1}
-                      onKeyDown={handleComposerKeyDown}
-                    />
-                    <button
-                      type="button"
-                      className="groups-cmp-send"
-                      onClick={() => void handleSend()}
-                      aria-label={sending ? 'Sending message' : !attachmentsReady ? 'Wait for attachments to finish' : 'Send message'}
-                      disabled={!canSend}
-                    >
-                      <ArrowUp size={16} strokeWidth={2.1} aria-hidden="true" />
-                    </button>
-                  </div>
-                </div>
-              ) : (
-                <>
-                  {editingMessage && (
-                    <ComposerEditStrip
-                      excerpt={makeReplyExcerpt(editingMessage.original)}
-                      onCancel={handleCancelEdit}
-                    />
-                  )}
-                  {!editingMessage && replyTarget && (
-                    <ComposerReplyStrip reply={replyTarget} onCancel={() => setReplyTarget(null)} />
-                  )}
-                  {fileError && <div className="groups-file-error" role="alert">{fileError}</div>}
-                  {pendingAttachments.length > 0 && (
-                    <div className="groups-file-strip" aria-live="polite">
-                      {pendingAttachments.map((attachment) => (
-                        <ActionTooltip
-                          key={attachment.localId}
-                          label={attachment.error || attachment.file.name}
-                          side="top"
-                        >
-                          <span
-                            className="groups-file-pill"
-                            data-status={attachment.status}
-                          >
-                            <span className="groups-file-pill__copy">
-                              <strong>{attachment.file.name}</strong>
-                              <small>
-                                {attachment.status === 'ready'
-                                  ? 'Ready'
-                                  : attachment.status === 'failed' || attachment.status === 'rejected'
-                                    ? attachment.error || 'Processing failed'
-                                    : `${attachment.status} · ${Math.round(attachment.progress)}%`}
-                              </small>
-                            </span>
-                            {attachment.status === 'failed' && (
-                              <ActionTooltip label="Retry" side="top">
-                                <button
-                                  type="button"
-                                  aria-label={`Retry ${attachment.file.name}`}
-                                  onClick={() => retryGroupAttachment(attachment)}
-                                >
-                                  <RotateCcw size={12} />
-                                </button>
-                              </ActionTooltip>
-                            )}
-                            <button
-                              type="button"
-                              aria-label={`Remove ${attachment.file.name}`}
-                              onClick={() => removeGroupAttachment(attachment)}
-                            >
-                              <X size={12} />
-                            </button>
-                            {attachment.status !== 'ready' && attachment.status !== 'failed' && attachment.status !== 'rejected' && (
-                              <i aria-hidden="true" style={{ width: `${Math.max(3, attachment.progress)}%` }} />
-                            )}
-                          </span>
-                        </ActionTooltip>
-                      ))}
-                    </div>
-                  )}
-                  <div className="groups-composer__row">
-                    <AttachmentSourceControl
-                      open={attachmentMenuOpen}
-                      onOpenChange={setAttachmentMenuOpen}
-                      onFiles={() => fileInputRef.current?.click()}
-                      onPhotos={() => photoInputRef.current?.click()}
-                      onCamera={() => cameraInputRef.current?.click()}
-                      disabled={atAttachmentLimit}
-                    />
-                    <textarea
-                      ref={textareaRef}
-                      value={composer}
-                      onChange={(event) => updateComposerText(event.target.value)}
-                      placeholder="Message the room"
-                      aria-label="Message the room"
-                      enterKeyHint={isMobile ? 'enter' : 'send'}
-                      rows={1}
-                      onKeyDown={(event) => {
-                        const native = event.nativeEvent;
-                        if (native.isComposing || native.keyCode === 229) return;
-                        if (event.key === 'Enter' && !event.shiftKey && !isMobile) {
-                          event.preventDefault();
-                          void handleSend();
-                        }
-                      }}
-                    />
-                    <button
-                      type="button"
-                      className="groups-icon-button groups-icon-button--primary"
-                      onClick={() => void handleSend()}
-                      aria-label={sending ? 'Sending message' : !attachmentsReady ? 'Wait for attachments to finish' : 'Send message'}
-                      disabled={!canSend}
-                    >
-                      <Send size={15} />
-                    </button>
-                  </div>
-                </>
-              )}
-            </footer>
+            <GroupComposer
+              ref={composerApiRef}
+              roomId={roomId}
+              userId={user?.id}
+              selfDisplayLabel={selfDisplayLabel}
+              isDesktopShell={isDesktopShell}
+              isMobile={isMobile}
+              isManager={isManager}
+              draggingFiles={draggingFiles}
+              roundtableEnabled={roundtable.enabled}
+              mentionEntries={mentionEntries}
+              mentionTokenById={mentionTokenById}
+              summonTargetById={summonTargetById}
+              messagesRef={messagesRef}
+              presenceChannelRef={presenceChannelRef}
+              sendMessage={sendMessage}
+              editMessage={editMessage}
+              setRoundtableEnabled={setRoundtableEnabled}
+              onToggleRoomPanel={toggleRoomPanel}
+              onSendStart={handleComposerSendStart}
+            />
           </>
         )}
       </section>
@@ -2994,51 +2369,53 @@ export default function GroupsView() {
           data-desktop-open={desktopSideOpen ? 'true' : 'false'}
         >
           <div className="groups-side__inner">
-          <div
-            ref={sideTabsMark}
-            className="groups-side__tabs"
-            role="tablist"
-            aria-label="Room panels"
-            onKeyDown={(event) => {
-              const tabs = Array.from(
-                event.currentTarget.querySelectorAll<HTMLButtonElement>('button[role="tab"]'),
-              );
-              const idx = tabs.findIndex((t) => t === document.activeElement);
-              if (idx < 0 || tabs.length <= 1) return;
-              let next = -1;
-              if (event.key === 'ArrowRight') next = (idx + 1) % tabs.length;
-              else if (event.key === 'ArrowLeft') next = (idx - 1 + tabs.length) % tabs.length;
-              else if (event.key === 'Home') next = 0;
-              else if (event.key === 'End') next = tabs.length - 1;
-              if (next >= 0) {
-                event.preventDefault();
-                tabs[next]?.focus({ preventScroll: true });
-                tabs[next]?.click();
-              }
-            }}
-          >
-            {PRIMARY_PANEL_TABS.map((tab) => {
-              const selected = activePrimaryTab === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  role="tab"
-                  tabIndex={selected ? 0 : -1}
-                  aria-selected={selected}
-                  data-active={selected ? 'true' : undefined}
-                  onClick={() => {
-                    if (tab.id === 'studio') {
-                      setRightPanel(studioSubTab);
-                    } else {
-                      setRightPanel(tab.id);
-                    }
-                  }}
-                >
-                  {tab.label}
-                </button>
-              );
-            })}
+          <div className="groups-side__header">
+            <div
+              ref={sideTabsMark}
+              className="groups-side__tabs"
+              role="tablist"
+              aria-label="Room panels"
+              onKeyDown={(event) => {
+                const tabs = Array.from(
+                  event.currentTarget.querySelectorAll<HTMLButtonElement>('button[role="tab"]'),
+                );
+                const idx = tabs.findIndex((t) => t === document.activeElement);
+                if (idx < 0 || tabs.length <= 1) return;
+                let next = -1;
+                if (event.key === 'ArrowRight') next = (idx + 1) % tabs.length;
+                else if (event.key === 'ArrowLeft') next = (idx - 1 + tabs.length) % tabs.length;
+                else if (event.key === 'Home') next = 0;
+                else if (event.key === 'End') next = tabs.length - 1;
+                if (next >= 0) {
+                  event.preventDefault();
+                  tabs[next]?.focus({ preventScroll: true });
+                  tabs[next]?.click();
+                }
+              }}
+            >
+              {PRIMARY_PANEL_TABS.map((tab) => {
+                const selected = activePrimaryTab === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    role="tab"
+                    tabIndex={selected ? 0 : -1}
+                    aria-selected={selected}
+                    data-active={selected ? 'true' : undefined}
+                    onClick={() => {
+                      if (tab.id === 'studio') {
+                        setRightPanel(studioSubTab);
+                      } else {
+                        setRightPanel(tab.id);
+                      }
+                    }}
+                  >
+                    {tab.label}
+                  </button>
+                );
+              })}
+            </div>
             <ActionTooltip label="Close panel" side="bottom">
               <button
                 type="button"
@@ -3069,6 +2446,7 @@ export default function GroupsView() {
           {rightPanel === 'agents' && (
             <AgentsPanel
               userId={user?.id ?? ''}
+              isManager={isManager}
               agents={agents}
               roomAgents={roomAgents}
               membersByUser={membersByUser}
@@ -3079,7 +2457,10 @@ export default function GroupsView() {
               onSelectModel={setSelectedModelId}
               onMentionPolicy={setMentionPolicy}
               onAddAgent={() => void handleAddAgent()}
-              onAddModel={(modelId) => void handleAddModel(modelId)}
+              onAddModel={(modelId, policy) => void handleAddModel(modelId, policy)}
+              onUpdatePolicy={(agent, nextPolicy) =>
+                roomId && void addAgent(roomId, agent.agent_id, nextPolicy, agent.display_name)
+              }
               onRemove={(agent) => roomId && void removeAgent(roomId, agent.agent_id, agent.owner_user_id)}
             />
           )}
@@ -3173,7 +2554,7 @@ export default function GroupsView() {
               onToggleMute={() => roomId && void updateMember(roomId, muted ? 'unmute' : 'mute')}
               onLeave={() => {
                 if (!roomId) return;
-                void updateMember(roomId, 'leave').then(() => navigate('/groups'));
+                setConfirmLeaveOpen(true);
               }}
             />
           )}
@@ -3209,12 +2590,1002 @@ export default function GroupsView() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      <AlertDialog open={confirmLeaveOpen} onOpenChange={setConfirmLeaveOpen}>
+        <AlertDialogContent className="groups-delete-dialog">
+          <AlertDialogHeader>
+            <AlertDialogTitle>Leave {room?.title || 'this room'}?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {activeMembers.length <= 1
+                ? 'You are the only member here. Leaving will archive this room and remove its seated minds.'
+                : 'You will lose access to this room and any minds you added here will be removed.'}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel className="groups-delete-dialog__cancel">Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              className="groups-delete-dialog__confirm"
+              onClick={() => {
+                setConfirmLeaveOpen(false);
+                if (!roomId) return;
+                void updateMember(roomId, 'leave').then(() => navigate('/groups'));
+              }}
+            >
+              Leave room
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
     </TooltipProvider>
   );
 }
 
-function MessageRow({
+function sameSenderWithinStreak(
+  a: GroupMessage | undefined,
+  b: GroupMessage | undefined,
+  selfUserId?: string,
+): boolean {
+  if (!a || !b) return false;
+  if (a.state !== 'visible' || b.state !== 'visible') return false;
+  if (a.role === 'system' || b.role === 'system' || a.role !== b.role) return false;
+  if (formatGroupDayKey(a.created_at) !== formatGroupDayKey(b.created_at)) return false;
+  const dt = Math.abs(new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+  if (Number.isFinite(dt) && dt > 180_000) return false;
+  if (a.role === 'user') {
+    const aSelf = a.id.startsWith('optimistic:') || (Boolean(selfUserId) && a.sender_user_id === selfUserId);
+    const bSelf = b.id.startsWith('optimistic:') || (Boolean(selfUserId) && b.sender_user_id === selfUserId);
+    if (aSelf && bSelf) return true;
+    return Boolean(a.sender_user_id && a.sender_user_id === b.sender_user_id);
+  }
+  return (
+    a.sender_agent_owner_user_id === b.sender_agent_owner_user_id
+    && a.sender_agent_id === b.sender_agent_id
+  );
+}
+
+interface GroupComposerProps {
+  roomId: string;
+  userId?: string;
+  selfDisplayLabel: string;
+  isDesktopShell: boolean;
+  isMobile: boolean;
+  isManager: boolean;
+  draggingFiles: boolean;
+  roundtableEnabled: boolean;
+  mentionEntries: ComposerMentionAgent[];
+  mentionTokenById: Map<string, string>;
+  summonTargetById: Map<string, { kind: 'agent' | 'model'; targetId: string }>;
+  messagesRef: RefObject<GroupMessage[]>;
+  presenceChannelRef: RefObject<ReturnType<typeof supabase.channel> | null>;
+  sendMessage: GroupRoomState['sendMessage'];
+  editMessage: GroupRoomState['editMessage'];
+  setRoundtableEnabled: GroupRoomState['setRoundtableEnabled'];
+  onToggleRoomPanel: () => void;
+  onSendStart: () => void;
+}
+
+const GroupComposer = memo(forwardRef<GroupComposerHandle, GroupComposerProps>(function GroupComposer(
+  {
+    roomId,
+    userId,
+    selfDisplayLabel,
+    isDesktopShell,
+    isMobile,
+    isManager,
+    draggingFiles,
+    roundtableEnabled,
+    mentionEntries,
+    mentionTokenById,
+    summonTargetById,
+    messagesRef,
+    presenceChannelRef,
+    sendMessage,
+    editMessage,
+    setRoundtableEnabled,
+    onToggleRoomPanel,
+    onSendStart,
+  },
+  ref,
+) {
+  const [composer, setComposer] = useState(() => readConversationDraft(groupDraftKey(roomId)));
+  const composerRef = useRef(composer);
+  composerRef.current = composer;
+  const [composerCaret, setComposerCaret] = useState(0);
+  const [composerMultiline, setComposerMultiline] = useState(false);
+  const [attachedTokens, setAttachedTokens] = useState<ComposerAttachedToken[]>([]);
+  const [paletteDismissedAt, setPaletteDismissedAt] = useState<number | null>(null);
+  const [paletteIndex, setPaletteIndex] = useState(0);
+  const [pendingAttachments, setPendingAttachments] = useState<GroupPendingAttachment[]>([]);
+  const [sending, setSending] = useState(false);
+  const [fileError, setFileError] = useState<string | null>(null);
+  const [attachmentMenuOpen, setAttachmentMenuOpen] = useState(false);
+  const [mentionPulse, setMentionPulse] = useState(false);
+  const [replyTarget, setReplyTarget] = useState<QuotedReplyRef | null>(null);
+  const [editingMessage, setEditingMessage] = useState<{ id: string; original: string } | null>(null);
+
+  const mentionPulseTimerRef = useRef<number | null>(null);
+  const lastTypingBroadcastRef = useRef(0);
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const pendingTriggerFocusRef = useRef<number | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const photoInputRef = useRef<HTMLInputElement | null>(null);
+  const cameraInputRef = useRef<HTMLInputElement | null>(null);
+  const uploadBatchIdRef = useRef(crypto.randomUUID());
+
+  const slashCommands = useMemo(
+    () => (isManager ? GROUP_SLASH_COMMANDS : GROUP_SLASH_COMMANDS.filter((cmd) => cmd.id !== 'roundtable')),
+    [isManager],
+  );
+
+  const syncTextareaHeight = useCallback((node?: HTMLTextAreaElement | null) => {
+    const ta = node ?? textareaRef.current;
+    if (!ta) return;
+    ta.style.height = 'auto';
+    const nextHeight = Math.min(160, ta.scrollHeight);
+    ta.style.height = `${nextHeight}px`;
+    setComposerMultiline(nextHeight > 44 || ta.value.includes('\n'));
+  }, []);
+
+  const updateComposerText = useCallback((nextValue: string) => {
+    setComposer(nextValue);
+    // Keep summon/mention tokens strictly in sync with composer text so manually
+    // deleting an @handle from the textarea never ghost-summons a model on send.
+    setAttachedTokens((prev) => {
+      if (prev.length === 0) return prev;
+      const pruned = prev.filter((token) =>
+        token.kind !== 'agent' || composerContainsTokenMention(nextValue, token),
+      );
+      return pruned.length === prev.length ? prev : pruned;
+    });
+    if (!editingMessage) {
+      writeConversationDraft(groupDraftKey(roomId), nextValue);
+    }
+    const channel = presenceChannelRef.current;
+    if (!channel || !userId || !roomId) return;
+    const isTyping = nextValue.trim().length > 0;
+    const now = Date.now();
+    if (!isTyping) {
+      lastTypingBroadcastRef.current = 0;
+      void channel.send?.({
+        type: 'broadcast',
+        event: 'typing',
+        payload: { userId, label: selfDisplayLabel, typing: false },
+      });
+      return;
+    }
+    if (now - lastTypingBroadcastRef.current >= 1800) {
+      lastTypingBroadcastRef.current = now;
+      void channel.send?.({
+        type: 'broadcast',
+        event: 'typing',
+        payload: { userId, label: selfDisplayLabel, typing: true },
+      });
+    }
+  }, [editingMessage, presenceChannelRef, roomId, selfDisplayLabel, userId]);
+
+  useEffect(() => {
+    const savedDraft = readConversationDraft(groupDraftKey(roomId));
+    setComposer(savedDraft);
+    setPendingAttachments((current) => {
+      current.forEach((attachment) => attachment.controller?.abort());
+      return [];
+    });
+    setFileError(null);
+    setAttachmentMenuOpen(false);
+    setAttachedTokens([]);
+    setPaletteDismissedAt(null);
+    setComposerCaret(savedDraft.length);
+    setComposerMultiline(savedDraft.includes('\n'));
+    setMentionPulse(false);
+    if (mentionPulseTimerRef.current !== null) {
+      window.clearTimeout(mentionPulseTimerRef.current);
+      mentionPulseTimerRef.current = null;
+    }
+    setReplyTarget(null);
+    setEditingMessage(null);
+    uploadBatchIdRef.current = crypto.randomUUID();
+    requestAnimationFrame(() => {
+      const ta = textareaRef.current;
+      if (!ta) return;
+      ta.style.height = 'auto';
+      if (savedDraft) {
+        const nextHeight = Math.min(160, ta.scrollHeight);
+        ta.style.height = `${nextHeight}px`;
+        setComposerMultiline(nextHeight > 44 || savedDraft.includes('\n'));
+      }
+    });
+  }, [roomId]);
+
+  useEffect(() => () => {
+    if (mentionPulseTimerRef.current !== null) {
+      window.clearTimeout(mentionPulseTimerRef.current);
+    }
+  }, []);
+
+  const patchPendingAttachment = useCallback((localId: string, patch: Partial<GroupPendingAttachment>) => {
+    setPendingAttachments((current) => current.map((attachment) => (
+      attachment.localId === localId ? { ...attachment, ...patch } : attachment
+    )));
+  }, []);
+
+  const startGroupAttachmentUpload = useCallback((attachment: GroupPendingAttachment) => {
+    if (!roomId) return;
+    const controller = new AbortController();
+    patchPendingAttachment(attachment.localId, { status: 'uploading', progress: 1, controller, error: undefined });
+    void uploadChatAttachment(attachment.file, { roomId }, {
+      batchId: uploadBatchIdRef.current,
+      signal: controller.signal,
+      onState: ({ status, progress, descriptor }) => {
+        patchPendingAttachment(attachment.localId, { status, progress, descriptor, controller, error: descriptor?.error });
+      },
+    }).then((descriptor) => {
+      patchPendingAttachment(attachment.localId, { status: 'ready', progress: 100, descriptor, controller: undefined });
+    }).catch((uploadError) => {
+      if (uploadError instanceof DOMException && uploadError.name === 'AbortError') return;
+      patchPendingAttachment(attachment.localId, {
+        status: 'failed',
+        progress: 0,
+        error: uploadError instanceof Error ? uploadError.message : 'Upload failed',
+        controller: undefined,
+      });
+    });
+  }, [patchPendingAttachment, roomId]);
+
+  const addFiles = useCallback((incoming: File[]) => {
+    setFileError(null);
+    if (!roomId) return;
+    if (pendingAttachments.length + incoming.length > MAX_CHAT_ATTACHMENTS) {
+      setFileError(`Add up to ${MAX_CHAT_ATTACHMENTS} files per message.`);
+      return;
+    }
+    const oversized = incoming.find((file) => file.size > MAX_CHAT_ATTACHMENT_BYTES);
+    if (oversized) {
+      setFileError(`${oversized.name} is larger than 100 MB.`);
+      return;
+    }
+    const empty = incoming.find((file) => file.size < 1);
+    if (empty) {
+      setFileError(`${empty.name} is empty.`);
+      return;
+    }
+    const queued = incoming.map((file): GroupPendingAttachment => ({
+      localId: crypto.randomUUID(),
+      file,
+      status: 'uploading',
+      progress: 0,
+    }));
+    setPendingAttachments((current) => [...current, ...queued]);
+    queued.forEach(startGroupAttachmentUpload);
+  }, [pendingAttachments.length, roomId, startGroupAttachmentUpload]);
+
+  const removeGroupAttachment = (attachment: GroupPendingAttachment) => {
+    attachment.controller?.abort();
+    setPendingAttachments((current) => current.filter((item) => item.localId !== attachment.localId));
+    if (attachment.descriptor?.id) void cancelChatAttachment(attachment.descriptor.id).catch(() => undefined);
+  };
+
+  const retryGroupAttachment = (attachment: GroupPendingAttachment) => {
+    if (attachment.descriptor?.id && attachment.descriptor.status === 'failed') {
+      const controller = new AbortController();
+      patchPendingAttachment(attachment.localId, { status: 'quarantined', progress: 72, error: undefined, controller });
+      void retryChatAttachment(attachment.descriptor.id, {
+        file: attachment.file,
+        signal: controller.signal,
+        onState: ({ status, progress, descriptor }) => {
+          patchPendingAttachment(attachment.localId, { status, progress, descriptor, controller, error: descriptor?.error });
+        },
+      }).then((descriptor) => {
+        patchPendingAttachment(attachment.localId, { status: 'ready', progress: 100, descriptor, controller: undefined });
+      }).catch((retryError) => {
+        patchPendingAttachment(attachment.localId, {
+          status: 'failed',
+          progress: 0,
+          error: retryError instanceof Error ? retryError.message : 'Retry failed',
+          controller: undefined,
+        });
+      });
+      return;
+    }
+    startGroupAttachmentUpload({ ...attachment, descriptor: undefined, error: undefined });
+  };
+
+  const handleStartEditMessage = useCallback((target: GroupMessage) => {
+    setReplyTarget(null);
+    setEditingMessage({ id: target.id, original: target.content });
+    setComposer(target.content);
+    setComposerCaret(target.content.length);
+    requestAnimationFrame(() => {
+      const ta = textareaRef.current;
+      if (ta) {
+        ta.focus({ preventScroll: true });
+        ta.setSelectionRange(target.content.length, target.content.length);
+        syncTextareaHeight(ta);
+      }
+    });
+  }, [syncTextareaHeight]);
+
+  const handleCancelEdit = useCallback(() => {
+    setEditingMessage(null);
+    const restored = readConversationDraft(groupDraftKey(roomId));
+    setComposer(restored);
+    setComposerCaret(restored.length);
+    requestAnimationFrame(() => {
+      const ta = textareaRef.current;
+      if (ta) {
+        ta.style.height = 'auto';
+        if (restored) syncTextareaHeight(ta);
+        ta.focus({ preventScroll: true });
+      }
+    });
+  }, [roomId, syncTextareaHeight]);
+
+  const paletteListboxId = 'groups-composer-token-palette';
+  const paletteEnabled = isDesktopShell && Boolean(roomId);
+
+  const detectedTrigger = useMemo(
+    () => (paletteEnabled ? detectComposerTrigger(composer, composerCaret) : null),
+    [paletteEnabled, composer, composerCaret],
+  );
+
+  useEffect(() => {
+    if (paletteDismissedAt !== null && (!detectedTrigger || detectedTrigger.start !== paletteDismissedAt)) {
+      setPaletteDismissedAt(null);
+    }
+  }, [detectedTrigger, paletteDismissedAt]);
+
+  const activeTrigger = detectedTrigger && paletteDismissedAt !== detectedTrigger.start
+    ? detectedTrigger
+    : null;
+
+  const paletteEntries = useMemo(
+    () => (activeTrigger
+      ? buildPaletteEntries({
+          kind: activeTrigger.kind,
+          query: activeTrigger.query,
+          commands: slashCommands,
+          skills: EMPTY_SKILLS,
+          agents: mentionEntries,
+          hasTokens: attachedTokens.length > 0,
+          hasThread: Boolean(roomId),
+        })
+      : []),
+    [activeTrigger, slashCommands, mentionEntries, attachedTokens.length, roomId],
+  );
+
+  const paletteOpen = activeTrigger !== null;
+  const safePaletteIndex = paletteEntries.length > 0
+    ? Math.min(paletteIndex, paletteEntries.length - 1)
+    : 0;
+
+  useEffect(() => {
+    setPaletteIndex(0);
+  }, [activeTrigger?.kind, activeTrigger?.query, activeTrigger?.start]);
+
+  const applyComposerWithCaret = useCallback((nextValue: string, nextCaret: number) => {
+    updateComposerText(nextValue);
+    setComposerCaret(nextCaret);
+    setPaletteDismissedAt(null);
+    requestAnimationFrame(() => {
+      const ta = textareaRef.current;
+      if (ta) {
+        ta.focus({ preventScroll: true });
+        ta.setSelectionRange(nextCaret, nextCaret);
+        syncTextareaHeight(ta);
+      }
+    });
+  }, [syncTextareaHeight, updateComposerText]);
+
+  const appendUniqueToken = useCallback((token: ComposerAttachedToken) => {
+    setAttachedTokens((prev) => (prev.some((existing) => existing.id === token.id) ? prev : [...prev, token]));
+  }, []);
+
+  const handleRemoveToken = useCallback((id: string) => {
+    setAttachedTokens((prev) => prev.filter((token) => token.id !== id));
+  }, []);
+
+  const handleSelectSlashCommand = (cmd: ComposerSlashCommand) => {
+    if (!activeTrigger) return;
+    const replacement = cmd.mode === 'prefill' ? (cmd.prefill ?? '') : '';
+    const updated = replaceTriggerRange(composer, activeTrigger, replacement);
+    applyComposerWithCaret(updated.value, updated.caret);
+
+    if (cmd.mode === 'token') {
+      appendUniqueToken({
+        id: `command:${cmd.id}`,
+        kind: 'command',
+        label: cmd.label,
+        subtitle: cmd.hint,
+        value: cmd.id,
+      });
+      return;
+    }
+
+    if (cmd.mode === 'action') {
+      if (cmd.id === 'details') {
+        onToggleRoomPanel();
+      } else if (cmd.id === 'roundtable' && roomId && isManager) {
+        setRoundtableEnabled?.(roomId, !roundtableEnabled);
+      } else if (cmd.id === 'clear') {
+        updateComposerText('');
+        setAttachedTokens([]);
+      }
+    }
+  };
+
+  const handleSelectSkill = (skill: ComposerSkillItem) => {
+    if (!activeTrigger) return;
+    const updated = replaceTriggerRange(composer, activeTrigger, '');
+    applyComposerWithCaret(updated.value, updated.caret);
+    appendUniqueToken({
+      id: `skill:${skill.id}`,
+      kind: 'skill',
+      label: skill.name,
+      value: skill.name,
+      content: skill.content,
+    });
+  };
+
+  const handleSelectMention = (entry: ComposerMentionAgent) => {
+    if (!activeTrigger) return;
+    const tokenText = mentionTokenById.get(entry.id) ?? entry.name;
+    const updated = replaceTriggerRange(composer, activeTrigger, `@${tokenText} `);
+    applyComposerWithCaret(updated.value, updated.caret);
+    // Human room members are plain text @mentions — never attach fake agent chips.
+    if (entry.kind === 'member') return;
+    const summon = summonTargetById.get(entry.id);
+    if (summon) {
+      appendUniqueToken({
+        id: `summon:${entry.id}`,
+        kind: 'agent',
+        targetKind: summon.kind,
+        modelId: summon.kind === 'model' ? summon.targetId : undefined,
+        subtitle: 'summon',
+        label: entry.name,
+        value: tokenText,
+        agentId: summon.kind === 'agent' ? summon.targetId : makeGroupModelAgentId(summon.targetId),
+      });
+      return;
+    }
+    appendUniqueToken({
+      id: `agent:${entry.id}`,
+      kind: 'agent',
+      targetKind: entry.kind === 'model' ? 'model' : 'agent',
+      label: tokenText,
+      value: tokenText,
+      agentId: entry.id,
+    });
+  };
+
+  const handleSelectPaletteEntry = (entry: ComposerPaletteEntry) => {
+    if (entry.type === 'command') handleSelectSlashCommand(entry.command);
+    else if (entry.type === 'skill') handleSelectSkill(entry.skill);
+    else if (entry.type === 'agent') handleSelectMention(entry.agent);
+  };
+
+  const insertComposerTrigger = (sigil: '/' | '@') => {
+    const ta = textareaRef.current;
+    const start = ta ? (ta.selectionStart ?? composer.length) : composer.length;
+    const end = ta ? (ta.selectionEnd ?? start) : start;
+    const needsLeadingSpace = start > 0 && !/\s/.test(composer[start - 1]);
+    const insertion = `${needsLeadingSpace ? ' ' : ''}${sigil}`;
+    const nextValue = `${composer.slice(0, start)}${insertion}${composer.slice(end)}`;
+    const nextCaret = start + insertion.length;
+    pendingTriggerFocusRef.current = nextCaret;
+    applyComposerWithCaret(nextValue, nextCaret);
+  };
+
+  const handleSend = async () => {
+    if (!roomId) return;
+    if (editingMessage) {
+      const trimmed = composer.trim();
+      const targetId = editingMessage.id;
+      const original = editingMessage.original;
+      setEditingMessage(null);
+      const restored = readConversationDraft(groupDraftKey(roomId));
+      setComposer(restored);
+      if (textareaRef.current) textareaRef.current.style.height = 'auto';
+      if (trimmed && trimmed !== original.trim()) {
+        await editMessage?.(roomId, targetId, trimmed);
+      }
+      return;
+    }
+    const rawComposer = composer;
+    const sentTokens = isDesktopShell
+      ? attachedTokens.filter((t) => t.kind !== 'agent' || composerContainsTokenMention(rawComposer, t))
+      : [];
+    const sentPendingAttachments = pendingAttachments;
+    const built = sentTokens.length > 0 ? buildPromptWithTokens(rawComposer, sentTokens) : rawComposer;
+    const content = built.trim();
+    const descriptors = sentPendingAttachments.map((attachment) => attachment.descriptor);
+    if ((!content && sentPendingAttachments.length === 0) || sending) return;
+    if (descriptors.some((descriptor) => !descriptor || descriptor.status !== 'ready')) {
+      setFileError('Wait for every attachment to finish processing, or retry the failed file.');
+      return;
+    }
+    setSending(true);
+    setPaletteDismissedAt(null);
+    onSendStart();
+
+    setComposer('');
+    clearConversationDraft(groupDraftKey(roomId));
+    setComposerCaret(0);
+    setComposerMultiline(false);
+    setAttachedTokens([]);
+    setPendingAttachments([]);
+    setFileError(null);
+    uploadBatchIdRef.current = crypto.randomUUID();
+    const sentReplyTarget = replyTarget;
+    if (presenceChannelRef.current && userId) {
+      lastTypingBroadcastRef.current = 0;
+      void presenceChannelRef.current.send?.({
+        type: 'broadcast',
+        event: 'typing',
+        payload: { userId, label: selfDisplayLabel, typing: false },
+      });
+    }
+    setReplyTarget(null);
+    setEditingMessage(null);
+    if (textareaRef.current) {
+      textareaRef.current.style.height = 'auto';
+      if (isDesktopShell && !isMobile) {
+        requestAnimationFrame(() => textareaRef.current?.focus({ preventScroll: true }));
+      }
+    }
+
+    const summonTargets = sentTokens
+      .filter((t) => t.kind === 'agent' && t.subtitle === 'summon')
+      .map((t) => (t.targetKind === 'model' && t.modelId ? makeGroupModelAgentId(t.modelId) : (t.agentId || '')))
+      .filter(Boolean);
+    const restoreDraftIfStillEmpty = () => {
+      if (!composerRef.current.trim()) {
+        setComposer(rawComposer);
+        writeConversationDraft(groupDraftKey(roomId), rawComposer);
+      }
+      if (sentTokens.length > 0) setAttachedTokens(sentTokens);
+      if (sentPendingAttachments.length > 0) setPendingAttachments(sentPendingAttachments);
+      if (sentReplyTarget) setReplyTarget(sentReplyTarget);
+    };
+    try {
+      const message = await sendMessage(
+        roomId,
+        content,
+        descriptors as AttachmentDescriptor[],
+        {
+          ...(summonTargets.length > 0 ? { summonTargets } : {}),
+          ...(userId ? { senderUserId: userId } : {}),
+          ...(sentReplyTarget ? { replyTo: sentReplyTarget } : {}),
+        },
+      );
+      if (!message) {
+        restoreDraftIfStillEmpty();
+      }
+    } catch {
+      restoreDraftIfStillEmpty();
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const handleComposerKeyDown = (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    const native = event.nativeEvent;
+    if (native.isComposing || native.keyCode === 229) return;
+    if (paletteOpen && activeTrigger) {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        setPaletteDismissedAt(activeTrigger.start);
+        return;
+      }
+      if (paletteEntries.length > 0) {
+        if (event.key === 'ArrowDown') {
+          event.preventDefault();
+          setPaletteIndex((i) => (i + 1) % paletteEntries.length);
+          return;
+        }
+        if (event.key === 'ArrowUp') {
+          event.preventDefault();
+          setPaletteIndex((i) => (i - 1 + paletteEntries.length) % paletteEntries.length);
+          return;
+        }
+        if (event.key === 'Home') {
+          event.preventDefault();
+          setPaletteIndex(0);
+          return;
+        }
+        if (event.key === 'End') {
+          event.preventDefault();
+          setPaletteIndex(paletteEntries.length - 1);
+          return;
+        }
+        if ((event.key === 'Enter' && !event.shiftKey) || event.key === 'Tab') {
+          event.preventDefault();
+          const chosen = paletteEntries[safePaletteIndex];
+          if (chosen) handleSelectPaletteEntry(chosen);
+          return;
+        }
+      }
+    }
+    if (event.key === 'Backspace' && paletteEnabled && attachedTokens.length > 0) {
+      const target = event.currentTarget;
+      if (composer === '' || (target.selectionStart === 0 && target.selectionEnd === 0)) {
+        event.preventDefault();
+        setAttachedTokens((prev) => prev.slice(0, -1));
+        return;
+      }
+    }
+    if (
+      event.key === 'ArrowUp'
+      && !event.shiftKey
+      && !event.metaKey
+      && !event.ctrlKey
+      && !event.altKey
+      && !editingMessage
+      && !composer.trim()
+      && userId
+    ) {
+      const lastOwn = [...(messagesRef.current ?? EMPTY_MESSAGES)]
+        .reverse()
+        .find((m) => m.state === 'visible' && m.role === 'user' && m.sender_user_id === userId && m.content.trim().length > 0);
+      if (lastOwn) {
+        event.preventDefault();
+        handleStartEditMessage(lastOwn);
+        return;
+      }
+    }
+    if (event.key === 'Escape' && editingMessage) {
+      event.preventDefault();
+      handleCancelEdit();
+      return;
+    }
+    if (event.key === 'Escape' && replyTarget) {
+      event.preventDefault();
+      setReplyTarget(null);
+      return;
+    }
+    if (event.key === 'Enter' && !event.shiftKey && !isMobile) {
+      event.preventDefault();
+      void handleSend();
+    }
+  };
+
+  useImperativeHandle(ref, () => ({
+    insertMention: (mentionText: string) => {
+      const ta = textareaRef.current;
+      const cur = composerRef.current;
+      const prefix = cur.trim().length > 0 && !/\s$/.test(cur) ? ' ' : '';
+      const nextValue = `${cur}${prefix}@${mentionText} `;
+      updateComposerText(nextValue);
+      setComposerCaret(nextValue.length);
+      if (mentionPulseTimerRef.current !== null) {
+        window.clearTimeout(mentionPulseTimerRef.current);
+      }
+      setMentionPulse(true);
+      mentionPulseTimerRef.current = window.setTimeout(() => {
+        setMentionPulse(false);
+        mentionPulseTimerRef.current = null;
+      }, 280);
+      requestAnimationFrame(() => {
+        if (ta) {
+          ta.focus({ preventScroll: true });
+          ta.setSelectionRange(nextValue.length, nextValue.length);
+          syncTextareaHeight(ta);
+        }
+      });
+    },
+    addFiles,
+    setReply: (nextReply: QuotedReplyRef | null) => {
+      setEditingMessage(null);
+      setReplyTarget(nextReply);
+      requestAnimationFrame(() => textareaRef.current?.focus({ preventScroll: true }));
+    },
+    startEdit: handleStartEditMessage,
+    focus: () => {
+      textareaRef.current?.focus({ preventScroll: true });
+    },
+    hasOpenFlow: () => Boolean(replyTarget || editingMessage || paletteOpen || attachmentMenuOpen),
+  }), [addFiles, attachmentMenuOpen, editingMessage, handleStartEditMessage, paletteOpen, replyTarget, syncTextareaHeight, updateComposerText]);
+
+  const attachmentsReady = pendingAttachments.every((attachment) => attachment.status === 'ready');
+  const composerActiveDescendant = paletteOpen && paletteEntries.length > 0
+    ? paletteOptionId(paletteListboxId, safePaletteIndex)
+    : undefined;
+  const canSend = !sending
+    && attachmentsReady
+    && (Boolean(composer.trim()) || (isDesktopShell && attachedTokens.length > 0) || pendingAttachments.length > 0);
+  const atAttachmentLimit = pendingAttachments.length >= MAX_CHAT_ATTACHMENTS;
+
+  return (
+    <footer
+      className="groups-composer"
+      data-dragging={draggingFiles ? 'true' : undefined}
+      onPaste={(event) => {
+        const pasted = Array.from(event.clipboardData.files);
+        if (pasted.length) {
+          event.preventDefault();
+          addFiles(pasted);
+        }
+      }}
+    >
+      <input
+        ref={fileInputRef}
+        className="chat-file-input"
+        type="file"
+        multiple
+        accept={CHAT_ATTACHMENT_ACCEPT}
+        aria-label="File picker"
+        onChange={(event) => {
+          addFiles(Array.from(event.target.files ?? []));
+          event.currentTarget.value = '';
+        }}
+      />
+      <input
+        ref={photoInputRef}
+        className="chat-file-input"
+        type="file"
+        multiple
+        accept="image/*"
+        aria-label="Photo picker"
+        onChange={(event) => {
+          addFiles(Array.from(event.target.files ?? []));
+          event.currentTarget.value = '';
+        }}
+      />
+      <input
+        ref={cameraInputRef}
+        className="chat-file-input"
+        type="file"
+        accept="image/*"
+        capture="environment"
+        aria-label="Camera picker"
+        onChange={(event) => {
+          addFiles(Array.from(event.target.files ?? []));
+          event.currentTarget.value = '';
+        }}
+      />
+      {isDesktopShell ? (
+        <div className="groups-cmp-anchor">
+          {activeTrigger && (
+            <ComposerTokenPalette
+              open={paletteOpen}
+              kind={activeTrigger.kind}
+              query={activeTrigger.query}
+              commands={slashCommands}
+              skills={EMPTY_SKILLS}
+              agents={mentionEntries}
+              hasTokens={attachedTokens.length > 0}
+              hasThread={Boolean(roomId)}
+              highlightedIndex={safePaletteIndex}
+              onHighlightChange={setPaletteIndex}
+              onSelectCommand={handleSelectSlashCommand}
+              onSelectSkill={handleSelectSkill}
+              onSelectAgent={handleSelectMention}
+              onSelectContext={() => undefined}
+              listboxId={paletteListboxId}
+            />
+          )}
+          {editingMessage && (
+            <ComposerEditStrip
+              excerpt={makeReplyExcerpt(editingMessage.original)}
+              onCancel={handleCancelEdit}
+            />
+          )}
+          {!editingMessage && replyTarget && (
+            <ComposerReplyStrip reply={replyTarget} onCancel={() => setReplyTarget(null)} />
+          )}
+          {fileError && <div className="groups-file-error" role="alert">{fileError}</div>}
+          {pendingAttachments.length > 0 && (
+            <div className="att-chips-row groups-att-row" aria-live="polite">
+              {pendingAttachments.map((attachment) => (
+                <AttachmentChip
+                  key={attachment.localId}
+                  attachment={toChipAttachment(attachment)}
+                  onRemove={() => removeGroupAttachment(attachment)}
+                  onRetry={() => retryGroupAttachment(attachment)}
+                />
+              ))}
+            </div>
+          )}
+          {attachedTokens.length > 0 && (
+            <ComposerTokenTray tokens={attachedTokens} onRemove={handleRemoveToken} />
+          )}
+          <div
+            className="groups-cmp-pill"
+            data-multiline={composerMultiline ? 'true' : undefined}
+            data-mention-pulse={mentionPulse ? 'true' : undefined}
+          >
+            <DropdownMenu open={attachmentMenuOpen} onOpenChange={setAttachmentMenuOpen}>
+              <DropdownMenuTrigger asChild>
+                <MenuTooltip label="Add files & options" suppressed={attachmentMenuOpen} side="top">
+                  <button
+                    type="button"
+                    className="groups-cmp-add"
+                    data-menu-open={attachmentMenuOpen ? 'true' : undefined}
+                    aria-label="Add files, commands, or mentions"
+                  >
+                    <Plus size={16} strokeWidth={1.65} aria-hidden="true" />
+                  </button>
+                </MenuTooltip>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent
+                side="top"
+                align="start"
+                alignOffset={-7}
+                sideOffset={10}
+                className="groups-cmp-menu"
+                onCloseAutoFocus={(event) => {
+                  const pendingCaret = pendingTriggerFocusRef.current;
+                  if (pendingCaret === null) return;
+                  pendingTriggerFocusRef.current = null;
+                  event.preventDefault();
+                  const ta = textareaRef.current;
+                  if (ta) {
+                    ta.focus({ preventScroll: true });
+                    ta.setSelectionRange(pendingCaret, pendingCaret);
+                  }
+                }}
+              >
+                <DropdownMenuItem disabled={atAttachmentLimit} onSelect={() => fileInputRef.current?.click()}>
+                  <FileUp size={15} strokeWidth={1.65} className="mr-2" aria-hidden="true" />
+                  <span>Upload files</span>
+                </DropdownMenuItem>
+                <DropdownMenuItem disabled={atAttachmentLimit} onSelect={() => photoInputRef.current?.click()}>
+                  <ImagePlus size={15} strokeWidth={1.65} className="mr-2" aria-hidden="true" />
+                  <span>Photo library</span>
+                </DropdownMenuItem>
+                {isMobile ? (
+                  <DropdownMenuItem disabled={atAttachmentLimit} onSelect={() => cameraInputRef.current?.click()}>
+                    <Camera size={15} strokeWidth={1.65} className="mr-2" aria-hidden="true" />
+                    <span>Take a photo</span>
+                  </DropdownMenuItem>
+                ) : null}
+                <DropdownMenuSeparator />
+                <DropdownMenuItem onSelect={() => insertComposerTrigger('/')}>
+                  <Sparkles size={15} strokeWidth={1.65} className="mr-2" aria-hidden="true" />
+                  <span>Commands &amp; skills</span>
+                  <span className="groups-cmp-menu__hint" aria-hidden="true">/</span>
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => insertComposerTrigger('@')}>
+                  <AtSign size={15} strokeWidth={1.65} className="mr-2" aria-hidden="true" />
+                  <span>Tag model, companion, or member</span>
+                  <span className="groups-cmp-menu__hint" aria-hidden="true">@</span>
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+            <textarea
+              ref={textareaRef}
+              value={composer}
+              onChange={(event) => {
+                updateComposerText(event.target.value);
+                setComposerCaret(event.currentTarget.selectionStart ?? event.target.value.length);
+                syncTextareaHeight(event.currentTarget);
+              }}
+              onSelect={(event) => {
+                setComposerCaret(event.currentTarget.selectionStart ?? event.currentTarget.value.length);
+              }}
+              placeholder="Message the room"
+              aria-label="Message the room"
+              aria-expanded={paletteOpen}
+              aria-controls={paletteOpen ? paletteListboxId : undefined}
+              aria-activedescendant={composerActiveDescendant}
+              aria-autocomplete="list"
+              enterKeyHint={isMobile ? 'enter' : 'send'}
+              rows={1}
+              onKeyDown={handleComposerKeyDown}
+            />
+            <button
+              type="button"
+              className="groups-cmp-send"
+              onClick={() => void handleSend()}
+              aria-label={sending ? 'Sending message' : !attachmentsReady ? 'Wait for attachments to finish' : 'Send message'}
+              disabled={!canSend}
+            >
+              <ArrowUp size={16} strokeWidth={2.1} aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+      ) : (
+        <>
+          {editingMessage && (
+            <ComposerEditStrip
+              excerpt={makeReplyExcerpt(editingMessage.original)}
+              onCancel={handleCancelEdit}
+            />
+          )}
+          {!editingMessage && replyTarget && (
+            <ComposerReplyStrip reply={replyTarget} onCancel={() => setReplyTarget(null)} />
+          )}
+          {fileError && <div className="groups-file-error" role="alert">{fileError}</div>}
+          {pendingAttachments.length > 0 && (
+            <div className="groups-file-strip" aria-live="polite">
+              {pendingAttachments.map((attachment) => (
+                <ActionTooltip
+                  key={attachment.localId}
+                  label={attachment.error || attachment.file.name}
+                  side="top"
+                >
+                  <span
+                    className="groups-file-pill"
+                    data-status={attachment.status}
+                  >
+                    <span className="groups-file-pill__copy">
+                      <strong>{attachment.file.name}</strong>
+                      <small>
+                        {attachment.status === 'ready'
+                          ? 'Ready'
+                          : attachment.status === 'failed' || attachment.status === 'rejected'
+                            ? attachment.error || 'Processing failed'
+                            : `${attachment.status} · ${Math.round(attachment.progress)}%`}
+                      </small>
+                    </span>
+                    {attachment.status === 'failed' && (
+                      <ActionTooltip label="Retry" side="top">
+                        <button
+                          type="button"
+                          aria-label={`Retry ${attachment.file.name}`}
+                          onClick={() => retryGroupAttachment(attachment)}
+                        >
+                          <RotateCcw size={12} />
+                        </button>
+                      </ActionTooltip>
+                    )}
+                    <button
+                      type="button"
+                      aria-label={`Remove ${attachment.file.name}`}
+                      onClick={() => removeGroupAttachment(attachment)}
+                    >
+                      <X size={12} />
+                    </button>
+                    {attachment.status !== 'ready' && attachment.status !== 'failed' && attachment.status !== 'rejected' && (
+                      <i aria-hidden="true" style={{ width: `${Math.max(3, attachment.progress)}%` }} />
+                    )}
+                  </span>
+                </ActionTooltip>
+              ))}
+            </div>
+          )}
+          <div className="groups-composer__row">
+            <AttachmentSourceControl
+              open={attachmentMenuOpen}
+              onOpenChange={setAttachmentMenuOpen}
+              onFiles={() => fileInputRef.current?.click()}
+              onPhotos={() => photoInputRef.current?.click()}
+              onCamera={() => cameraInputRef.current?.click()}
+              disabled={atAttachmentLimit}
+            />
+            <textarea
+              ref={textareaRef}
+              value={composer}
+              onChange={(event) => updateComposerText(event.target.value)}
+              placeholder="Message the room"
+              aria-label="Message the room"
+              enterKeyHint={isMobile ? 'enter' : 'send'}
+              rows={1}
+              onKeyDown={(event) => {
+                const native = event.nativeEvent;
+                if (native.isComposing || native.keyCode === 229) return;
+                if (event.key === 'Enter' && !event.shiftKey && !isMobile) {
+                  event.preventDefault();
+                  void handleSend();
+                }
+              }}
+            />
+            <button
+              type="button"
+              className="groups-icon-button groups-icon-button--primary"
+              onClick={() => void handleSend()}
+              aria-label={sending ? 'Sending message' : !attachmentsReady ? 'Wait for attachments to finish' : 'Send message'}
+              disabled={!canSend}
+            >
+              <Send size={15} />
+            </button>
+          </div>
+        </>
+      )}
+    </footer>
+  );
+}));
+
+const MessageRow = memo(function MessageRow({
   rowKey,
   message,
   arrival,
@@ -3237,13 +3608,14 @@ function MessageRow({
   onCloseTapbackPicker,
   onReact,
   onReply,
+  canEdit,
   onEdit,
   onJumpToMessage,
   canDelete,
   onDelete,
   onRemember,
   onRetryJob,
-  onOpenBillingSettings,
+  onOpenSettingsTarget,
 }: {
   rowKey: string;
   message: GroupMessage;
@@ -3260,20 +3632,21 @@ function MessageRow({
   findActive?: boolean;
   deleting?: boolean;
   actionsOpen: boolean;
-  onToggleActions: () => void;
-  onCloseActions: () => void;
+  onToggleActions: (messageId: string) => void;
+  onCloseActions: (messageId: string) => void;
   tapbackOpen: boolean;
-  onToggleTapbackPicker: () => void;
-  onCloseTapbackPicker: () => void;
-  onReact: (kind: TapbackKind) => void;
+  onToggleTapbackPicker: (messageId: string) => void;
+  onCloseTapbackPicker: (messageId: string) => void;
+  onReact: (messageId: string, kind: TapbackKind) => void;
   onReply?: (ref: QuotedReplyRef) => void;
-  onEdit?: () => void;
+  canEdit?: boolean;
+  onEdit?: (message: GroupMessage) => void;
   onJumpToMessage?: (targetId: string) => void;
   canDelete: boolean;
-  onDelete: () => void;
-  onRemember: (visibility: 'private' | 'room') => void;
+  onDelete: (message: GroupMessage) => void;
+  onRemember: (message: GroupMessage, visibility: 'private' | 'room') => void;
   onRetryJob?: (job: GroupAgentJob) => void;
-  onOpenBillingSettings?: () => void;
+  onOpenSettingsTarget?: (target: 'account' | 'models') => void;
 }) {
   const [copied, setCopied] = useState(false);
   const [savedScope, setSavedScope] = useState<'private' | 'room' | null>(null);
@@ -3314,10 +3687,22 @@ function MessageRow({
   );
   const hasCornerTapback = isSelf && tapbackSummaries.length > 0;
 
+  const handleOpenTapbackForRow = useCallback(() => {
+    onToggleTapbackPicker(message.id);
+  }, [message.id, onToggleTapbackPicker]);
+
+  const handleCloseTapbackForRow = useCallback(() => {
+    onCloseTapbackPicker(message.id);
+  }, [message.id, onCloseTapbackPicker]);
+
+  const handleReactForRow = useCallback((kind: TapbackKind) => {
+    onReact(message.id, kind);
+  }, [message.id, onReact]);
+
   const gestureHandlers = useTapbackGestures({
     enabled: canTapback,
     enableDoubleClick: true,
-    onOpen: onToggleTapbackPicker,
+    onOpen: handleOpenTapbackForRow,
   });
 
   const handleCopyMessage = useCallback(() => {
@@ -3334,7 +3719,7 @@ function MessageRow({
   }, [message.content]);
 
   const handleRememberClick = useCallback((visibility: 'private' | 'room') => {
-    onRemember(visibility);
+    onRemember(message, visibility);
     setSavedScope(visibility);
     setStatusAnnouncement(visibility === 'private' ? 'Saved to private memory' : 'Saved to room memory');
     if (saveTimerRef.current !== null) window.clearTimeout(saveTimerRef.current);
@@ -3343,9 +3728,9 @@ function MessageRow({
       setStatusAnnouncement('');
       saveTimerRef.current = null;
     }, 1500);
-  }, [onRemember]);
+  }, [message, onRemember]);
 
-  const showEditInline = Boolean(isSelf && onEdit);
+  const showEditInline = Boolean(isSelf && canEdit && onEdit);
   const showCopyInline = Boolean(!showEditInline && message.content);
   const showMetaHeader = !isGroupedWithPrev && !(isDesktopShell && isSelf && !isSystem);
 
@@ -3396,8 +3781,8 @@ function MessageRow({
           data-confirmed={selfTapbackKinds.size > 0 ? 'true' : undefined}
           onFocus={() => setActiveToolIdx(reactToolIdx)}
           onClick={() => {
-            onCloseActions();
-            onToggleTapbackPicker();
+            onCloseActions(message.id);
+            onToggleTapbackPicker(message.id);
           }}
         >
           <SmilePlus size={14.5} strokeWidth={1.75} aria-hidden="true" />
@@ -3413,7 +3798,7 @@ function MessageRow({
             aria-label="Reply"
             onFocus={() => setActiveToolIdx(replyToolIdx)}
             onClick={() => {
-              onCloseActions();
+              onCloseActions(message.id);
               onReply({
                 id: message.id,
                 author: label,
@@ -3435,8 +3820,8 @@ function MessageRow({
             aria-label="Edit message"
             onFocus={() => setActiveToolIdx(thirdToolIdx)}
             onClick={() => {
-              onCloseActions();
-              onEdit();
+              onCloseActions(message.id);
+              onEdit(message);
             }}
           >
             <Pencil size={14} strokeWidth={1.75} aria-hidden="true" />
@@ -3491,7 +3876,7 @@ function MessageRow({
           {showEditInline && message.content ? (
             <DropdownMenuItem
               onSelect={() => {
-                onCloseActions();
+                onCloseActions(message.id);
                 handleCopyMessage();
               }}
             >
@@ -3501,7 +3886,7 @@ function MessageRow({
           ) : null}
           <DropdownMenuItem
             onSelect={() => {
-              onCloseActions();
+              onCloseActions(message.id);
               handleRememberClick('private');
             }}
           >
@@ -3510,7 +3895,7 @@ function MessageRow({
           </DropdownMenuItem>
           <DropdownMenuItem
             onSelect={() => {
-              onCloseActions();
+              onCloseActions(message.id);
               handleRememberClick('room');
             }}
           >
@@ -3523,8 +3908,8 @@ function MessageRow({
               <DropdownMenuItem
                 className="groups-msg-menu__danger"
                 onSelect={() => {
-                  onCloseActions();
-                  onDelete();
+                  onCloseActions(message.id);
+                  onDelete(message);
                 }}
               >
                 <Trash2 size={14} strokeWidth={1.7} className="mr-2" aria-hidden="true" />
@@ -3622,15 +4007,15 @@ function MessageRow({
             open={tapbackOpen}
             align={isSelf ? 'right' : 'left'}
             selectedKinds={selfTapbackKinds}
-            onSelect={onReact}
-            onClose={onCloseTapbackPicker}
+            onSelect={handleReactForRow}
+            onClose={handleCloseTapbackForRow}
           />
           {hasCornerTapback && (
             <TapbackBadges
               summaries={tapbackSummaries}
               placement="corner"
               align="right"
-              onToggleKind={onReact}
+              onToggleKind={handleReactForRow}
             />
           )}
           <div
@@ -3641,8 +4026,11 @@ function MessageRow({
               if (isSystem || message.state !== 'visible') return;
               const target = event.target as HTMLElement | null;
               if (target?.closest('a, button, img, video, pre, code')) return;
-              if (typeof window !== 'undefined' && window.innerWidth <= 767) {
-                onToggleActions();
+              const isTouchOrNarrow =
+                typeof window !== 'undefined'
+                && (window.innerWidth <= 767 || Boolean(window.matchMedia?.('(hover: none), (pointer: coarse)').matches));
+              if (isTouchOrNarrow) {
+                onToggleActions(message.id);
               }
             }}
           >
@@ -3732,8 +4120,8 @@ function MessageRow({
               summaries={tapbackSummaries}
               placement="inline"
               align="left"
-              onToggleKind={onReact}
-              onOpenPicker={canTapback ? onToggleTapbackPicker : undefined}
+              onToggleKind={handleReactForRow}
+              onOpenPicker={canTapback ? handleOpenTapbackForRow : undefined}
             />
           )}
         </div>
@@ -3753,39 +4141,48 @@ function MessageRow({
           job={job}
           agentsByOwnerAndId={agentsByOwnerAndId}
           onRetry={onRetryJob}
-          onOpenBillingSettings={onOpenBillingSettings}
+          onOpenSettingsTarget={onOpenSettingsTarget}
         />
       ))}
     </article>
   );
-}
+});
 
 function JobCard({
   job,
   agentsByOwnerAndId,
   onRetry,
-  onOpenBillingSettings,
+  onOpenSettingsTarget,
 }: {
   job: GroupAgentJob;
   agentsByOwnerAndId: Map<string, GroupRoomAgent>;
   onRetry?: (job: GroupAgentJob) => void;
-  onOpenBillingSettings?: () => void;
+  onOpenSettingsTarget?: (target: 'account' | 'models') => void;
 }) {
   const agent = agentsByOwnerAndId.get(`${job.agent_owner_user_id}:${job.agent_id}`);
   const title = agent?.display_name || (isGroupModelAgentId(job.agent_id) ? getChatModelLabel(extractGroupModelId(job.agent_id) || job.agent_id) : job.agent_id);
   const isFailed = job.status === 'failed';
-  const needsCreditsOrKey = Boolean(
-    isFailed
-      && job.error
-      && /credit|openrouter|key/i.test(job.error),
-  );
+  const isQueued = job.status === 'queued';
+  const isRunning = job.status === 'running';
+  const reason = typeof job.metadata?.reason === 'string' ? job.metadata.reason : '';
+  const errorText = job.error || '';
+  const isCreditReason = reason === 'insufficient_credits' || reason === 'plan_required';
+  const isKeyReason = reason === 'missing_api_key';
+  const mentionsCredit = /credit|plan/i.test(errorText);
+  const mentionsKey = /openrouter|key/i.test(errorText);
+  const needsCreditsOrKey = isFailed && (isCreditReason || isKeyReason || mentionsCredit || mentionsKey);
+
   return (
     <div className="groups-job-card" data-status={job.status} role="status" aria-live="polite">
-      <AgentOrb residentKey={job.agent_id} size={16} working={!isFailed} />
+      <AgentOrb residentKey={job.agent_id} size={16} working={isRunning} />
       <span className="groups-job-card__copy">
         <span className="groups-job-card__headline">
-          {isFailed ? `${title} could not reply` : `${title} is replying`}
-          {!isFailed && (
+          {isFailed
+            ? `${title} could not reply`
+            : isQueued
+              ? `${title} · Waiting…`
+              : `${title} is replying`}
+          {isRunning && (
             <span className="groups-job-dots" aria-hidden="true">
               <span />
               <span />
@@ -3797,14 +4194,75 @@ function JobCard({
       </span>
       {isFailed && (
         <span className="groups-job-card__actions">
-          {needsCreditsOrKey && onOpenBillingSettings && (
-            <button
-              type="button"
-              className="groups-job-card__btn"
-              onClick={onOpenBillingSettings}
-            >
-              Credits &amp; keys
-            </button>
+          {needsCreditsOrKey && onOpenSettingsTarget && (
+            isKeyReason ? (
+              <>
+                <button
+                  type="button"
+                  className="groups-job-card__btn"
+                  onClick={() => onOpenSettingsTarget('models')}
+                >
+                  Connect key
+                </button>
+                <button
+                  type="button"
+                  className="groups-job-card__btn"
+                  onClick={() => onOpenSettingsTarget('account')}
+                >
+                  Add credits
+                </button>
+              </>
+            ) : isCreditReason ? (
+              <>
+                <button
+                  type="button"
+                  className="groups-job-card__btn"
+                  onClick={() => onOpenSettingsTarget('account')}
+                >
+                  {reason === 'plan_required' ? 'Manage plan' : 'Add credits'}
+                </button>
+                <button
+                  type="button"
+                  className="groups-job-card__btn"
+                  onClick={() => onOpenSettingsTarget('models')}
+                >
+                  Connect key
+                </button>
+              </>
+            ) : mentionsCredit && mentionsKey ? (
+              <>
+                <button
+                  type="button"
+                  className="groups-job-card__btn"
+                  onClick={() => onOpenSettingsTarget('account')}
+                >
+                  Credits &amp; keys
+                </button>
+                <button
+                  type="button"
+                  className="groups-job-card__btn"
+                  onClick={() => onOpenSettingsTarget('models')}
+                >
+                  Connect key
+                </button>
+              </>
+            ) : mentionsKey ? (
+              <button
+                type="button"
+                className="groups-job-card__btn"
+                onClick={() => onOpenSettingsTarget('models')}
+              >
+                Connect key
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="groups-job-card__btn"
+                onClick={() => onOpenSettingsTarget('account')}
+              >
+                Add credits
+              </button>
+            )
           )}
           {onRetry && (
             <button
@@ -3838,18 +4296,22 @@ function MembersPanel({
   onRemove: (targetUserId: string) => void;
   onReveal: (targetUserId: string) => void;
 }) {
+  const [showPastMembers, setShowPastMembers] = useState(false);
+  const activeMembers = useMemo(() => members.filter((m) => m.state === 'active'), [members]);
+  const pastMembers = useMemo(() => members.filter((m) => m.state !== 'active'), [members]);
+
   return (
     <div className="groups-panel">
-      <PanelHeader icon={<Users size={15} />} title="Members" count={members.length} />
+      <PanelHeader icon={<Users size={15} />} title="Members" count={activeMembers.length} />
       <div className="groups-panel-list">
-        {members.map((member) => (
+        {activeMembers.map((member) => (
           <div key={member.id} className="groups-member-row" data-state={member.state}>
             <span className="groups-presence" data-online={onlineUserIds.has(member.user_id) ? 'true' : undefined} />
             <div className="groups-row-copy">
               <strong>{groupMemberDisplayName(member)}</strong>
-              <small>{capitalizeLabel(member.role)}{member.state !== 'active' ? ` · ${member.state}` : ''}</small>
+              <small>{capitalizeLabel(member.role)}</small>
             </div>
-            {isManager && member.user_id !== selfUserId && member.state === 'active' && (
+            {isManager && member.user_id !== selfUserId && (
               <div className="groups-row-actions">
                 {!member.can_see_history_before_join && (
                   <ActionTooltip label="Reveal earlier history" side="left">
@@ -3868,12 +4330,53 @@ function MembersPanel({
           </div>
         ))}
       </div>
+      {pastMembers.length > 0 && (
+        <div className="groups-panel-section">
+          <button
+            type="button"
+            className="groups-panel-disclosure"
+            aria-expanded={showPastMembers}
+            onClick={() => setShowPastMembers((v) => !v)}
+          >
+            <span>Past members ({pastMembers.length})</span>
+            <ChevronDown
+              size={13}
+              className="groups-panel-disclosure__caret"
+              data-open={showPastMembers ? 'true' : undefined}
+              aria-hidden="true"
+            />
+          </button>
+          <div
+            className="groups-disclosure-body"
+            data-open={showPastMembers ? 'true' : 'false'}
+            aria-hidden={!showPastMembers}
+            ref={(el) => {
+              if (el) el.inert = !showPastMembers;
+            }}
+          >
+            <div className="groups-disclosure-body__inner">
+              <div className="groups-panel-list">
+                {pastMembers.map((member) => (
+                  <div key={member.id} className="groups-member-row" data-state={member.state}>
+                    <span className="groups-presence" />
+                    <div className="groups-row-copy">
+                      <strong>{groupMemberDisplayName(member)}</strong>
+                      <small>{capitalizeLabel(member.role)} · {member.state}</small>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
 
 function AgentsPanel({
   userId,
+  isManager,
   agents,
   roomAgents,
   membersByUser,
@@ -3885,9 +4388,11 @@ function AgentsPanel({
   onMentionPolicy,
   onAddAgent,
   onAddModel,
+  onUpdatePolicy,
   onRemove,
 }: {
   userId: string;
+  isManager: boolean;
   agents: { id: string; name: string }[];
   roomAgents: GroupRoomAgent[];
   membersByUser: Map<string, GroupRoomMember>;
@@ -3898,7 +4403,8 @@ function AgentsPanel({
   onSelectModel: (id: string) => void;
   onMentionPolicy: (policy: GroupRoomAgent['mention_policy']) => void;
   onAddAgent: () => void;
-  onAddModel: (modelId?: string) => void;
+  onAddModel: (modelId?: string, policy?: GroupRoomAgent['mention_policy']) => void;
+  onUpdatePolicy: (agent: GroupRoomAgent, policy: GroupRoomAgent['mention_policy']) => void;
   onRemove: (agent: GroupRoomAgent) => void;
 }) {
   const [addKind, setAddKind] = useState<'model' | 'companion'>('model');
@@ -3938,6 +4444,8 @@ function AgentsPanel({
         <div className="groups-panel-list">
           {activeRoomAgents.map((agent) => {
             const isModel = isGroupModelAgentId(agent.agent_id);
+            const isOwner = agent.owner_user_id === userId;
+            const canRemove = isOwner || isManager;
             const displayLabel = groupParticipantDisplayLabel(
               agent,
               membersByUser.get(agent.owner_user_id),
@@ -3951,8 +4459,26 @@ function AgentsPanel({
                   <small>
                     {isModel ? 'Model' : 'Companion'} · {agent.mention_policy === 'members' ? 'Everyone may tag' : agent.mention_policy === 'blocked' ? 'No summons' : 'Owner only'}
                   </small>
+                  {isOwner && (
+                    <Select
+                      value={agent.mention_policy}
+                      onValueChange={(value) => onUpdatePolicy(agent, value as GroupRoomAgent['mention_policy'])}
+                    >
+                      <SelectTrigger
+                        className="groups-select-trigger groups-agent-policy-trigger"
+                        aria-label={`Mention policy for ${displayLabel}`}
+                      >
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent sideOffset={4} className="groups-select-content">
+                        <SelectItem value="members">Everyone may tag</SelectItem>
+                        <SelectItem value="owner">Owner only</SelectItem>
+                        <SelectItem value="blocked">No summons</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  )}
                 </div>
-                {agent.owner_user_id === userId && (
+                {canRemove && (
                   <ActionTooltip label={`Remove ${displayLabel}`} side="left">
                     <button
                       type="button"
@@ -4033,7 +4559,7 @@ function AgentsPanel({
                     className="groups-quick-model-chip"
                     data-seated={seated ? 'true' : undefined}
                     disabled={seated}
-                    onClick={() => onAddModel(model.id)}
+                    onClick={() => onAddModel(model.id, 'members')}
                   >
                     <AgentOrb residentKey={participantId} size={14} />
                     <span>{model.label}</span>
@@ -4284,40 +4810,44 @@ function SettingsPanel({
           </Select>
         </div>
       )}
-      <div className="groups-invite-box">
-        <input
-          value={inviteHandle}
-          onChange={(event) => onInviteHandle(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter' && inviteHandle.trim()) {
-              event.preventDefault();
-              onInvite();
-            }
-          }}
-          placeholder="@handle"
-          aria-label="Invite handle"
-        />
-        <button
-          type="button"
-          className="groups-chip-button"
-          disabled={!inviteHandle.trim()}
-          onClick={onInvite}
-        >
-          <LinkIcon size={13} /> Invite
-        </button>
-      </div>
-      {inviteUrl && (
-        <button
-          type="button"
-          className="groups-copy-url"
-          data-copied={inviteCopied ? 'true' : undefined}
-          onClick={onCopyInvite}
-        >
-          <span className="poly-confirm-icon" key={inviteCopied ? 'check' : 'copy'}>
-            {inviteCopied ? <Check size={13} /> : <Copy size={13} />}
-          </span>
-          <span>{inviteCopied ? 'Invite link copied' : inviteUrl}</span>
-        </button>
+      {canRename && (
+        <>
+          <div className="groups-invite-box">
+            <input
+              value={inviteHandle}
+              onChange={(event) => onInviteHandle(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter' && inviteHandle.trim()) {
+                  event.preventDefault();
+                  onInvite();
+                }
+              }}
+              placeholder="@handle"
+              aria-label="Invite handle"
+            />
+            <button
+              type="button"
+              className="groups-chip-button"
+              disabled={!inviteHandle.trim()}
+              onClick={onInvite}
+            >
+              <LinkIcon size={13} /> Invite
+            </button>
+          </div>
+          {inviteUrl && (
+            <button
+              type="button"
+              className="groups-copy-url"
+              data-copied={inviteCopied ? 'true' : undefined}
+              onClick={onCopyInvite}
+            >
+              <span className="poly-confirm-icon" key={inviteCopied ? 'check' : 'copy'}>
+                {inviteCopied ? <Check size={13} /> : <Copy size={13} />}
+              </span>
+              <span>{inviteCopied ? 'Invite link copied' : inviteUrl}</span>
+            </button>
+          )}
+        </>
       )}
       <button type="button" className="groups-settings-row" onClick={onToggleMute}>
         {muted ? <BellOff size={14} /> : <Bell size={14} />}

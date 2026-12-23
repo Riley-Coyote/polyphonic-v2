@@ -1,5 +1,5 @@
 import React, { Suspense, lazy, useEffect, useState } from 'react';
-import { FileCode2, FileText, Film, Music, RotateCw, X } from 'lucide-react';
+import { AlertCircle, FileCode2, FileText, Film, Music, RotateCw, X } from 'lucide-react';
 import type { Attachment } from '@/stores/attachmentStore';
 import { useShellVersionStore } from '@/stores/shellVersionStore';
 
@@ -171,6 +171,34 @@ export default function AttachmentChip({ attachment, onRemove, onRetry }: Props)
               </svg>
             </span>
           )}
+          {failed && (
+            <span
+              className="att-thumb__error-badge"
+              role="status"
+              aria-live="polite"
+              style={{
+                position: 'absolute',
+                inset: 0,
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 2,
+                padding: '2px 4px',
+                borderRadius: 'var(--r-control, 10px)',
+                background: 'rgba(185, 28, 28, 0.84)',
+                color: '#ffffff',
+                fontSize: 9.5,
+                fontWeight: 600,
+                lineHeight: 1.1,
+                textAlign: 'center',
+                pointerEvents: 'none',
+              }}
+            >
+              <AlertCircle size={13} strokeWidth={2.2} aria-hidden="true" />
+              <span>{attachment.status === 'rejected' ? 'Rejected' : 'Failed'}</span>
+            </span>
+          )}
           {failed && onRetry && attachment.status === 'failed' && (
             <button
               type="button"
@@ -190,6 +218,23 @@ export default function AttachmentChip({ attachment, onRemove, onRetry }: Props)
             <X size={11} strokeWidth={2.2} aria-hidden="true" />
           </button>
         </div>
+        {failed && attachment.error ? (
+          <span
+            className="att-thumb__reason"
+            role="alert"
+            style={{
+              fontSize: 11,
+              color: 'var(--red-accent, var(--danger, #dc2626))',
+              maxWidth: 180,
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+              whiteSpace: 'nowrap',
+            }}
+            title={attachment.error}
+          >
+            {attachment.error}
+          </span>
+        ) : null}
         {previewOpen && (
           <Suspense fallback={null}>
             <MediaLightbox
@@ -205,7 +250,11 @@ export default function AttachmentChip({ attachment, onRemove, onRetry }: Props)
     );
   }
 
-  const metaText = busy || failed ? formatDesktopStatus(attachment) : formatDesktopSize(attachment.size);
+  const metaText = failed
+    ? (attachment.error || formatDesktopStatus(attachment))
+    : busy
+      ? formatDesktopStatus(attachment)
+      : formatDesktopSize(attachment.size);
 
   return (
     <div

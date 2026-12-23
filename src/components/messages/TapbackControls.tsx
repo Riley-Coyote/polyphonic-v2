@@ -98,15 +98,29 @@ export function TapbackPicker({
     }
   }, [open]);
 
+  const activeSetRef = useRef(activeSet);
+  activeSetRef.current = activeSet;
+
+  // Capture previously focused element & move initial focus ONLY when picker opens.
   useEffect(() => {
     if (!open) return;
 
     prevFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    const firstActiveIdx = TAPBACK_DEFINITIONS.findIndex((d) => activeSet.has(d.kind));
+    const firstActiveIdx = TAPBACK_DEFINITIONS.findIndex((d) => activeSetRef.current.has(d.kind));
     const initialIdx = firstActiveIdx >= 0 ? firstActiveIdx : 0;
     const focusRaf = window.requestAnimationFrame(() => {
       optionRefs.current[initialIdx]?.focus({ preventScroll: true });
     });
+
+    return () => {
+      window.cancelAnimationFrame(focusRaf);
+    };
+  }, [open]);
+
+  // Global outside-click & Escape handling (kept separate so opening EmojiReactionDrawer
+  // does not overwrite prevFocusRef or steal focus back from the drawer search input).
+  useEffect(() => {
+    if (!open) return;
 
     const handlePointerDown = (event: PointerEvent) => {
       const node = pickerRef.current;
@@ -132,11 +146,10 @@ export function TapbackPicker({
     document.addEventListener('pointerdown', handlePointerDown, true);
     document.addEventListener('keydown', handleKeyDown, true);
     return () => {
-      window.cancelAnimationFrame(focusRaf);
       document.removeEventListener('pointerdown', handlePointerDown, true);
       document.removeEventListener('keydown', handleKeyDown, true);
     };
-  }, [open, onClose, activeSet, emojiDrawerOpen]);
+  }, [open, onClose, emojiDrawerOpen]);
 
   const handleCommitReaction = useCallback(
     (kind: TapbackKind) => {
@@ -187,7 +200,8 @@ export function TapbackPicker({
           focusOption(0);
         } else if (event.key === 'End') {
           event.preventDefault();
-          focusOption(TAPBACK_DEFINITIONS.length - 1);
+          const lastTapbackIdx = TAPBACK_DEFINITIONS.length - 1;
+          focusOption(currentIdx === lastTapbackIdx ? buttons.length - 1 : lastTapbackIdx);
         }
       }}
     >

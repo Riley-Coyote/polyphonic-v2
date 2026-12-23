@@ -21,6 +21,9 @@ function loadKatex(): Promise<KatexModule> {
       const api = (mod.default ?? mod) as unknown as KatexModule;
       cachedKatex = api;
       return api;
+    }).catch((err) => {
+      katexLoader = null;
+      throw err;
     });
   }
   return katexLoader;

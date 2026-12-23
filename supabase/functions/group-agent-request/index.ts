@@ -115,14 +115,37 @@ function speakerLabel(
   return typeof member?.display_snapshot?.display_name === "string" ? member.display_snapshot.display_name : "Member";
 }
 
-async function failJob(admin: any, jobId: string, message: string, metadata: Record<string, unknown> = {}) {
+async function failJob(
+  admin: any,
+  jobId: string,
+  message: string,
+  metadata: Record<string, unknown> = {},
+  existingMetadata?: Record<string, unknown> | null,
+) {
+  let baseMetadata: Record<string, unknown> = existingMetadata && typeof existingMetadata === "object"
+    ? { ...existingMetadata }
+    : {};
+  if (!existingMetadata) {
+    const { data: current } = await admin
+      .from("group_agent_jobs")
+      .select("metadata")
+      .eq("id", jobId)
+      .maybeSingle();
+    if (current?.metadata && typeof current.metadata === "object") {
+      baseMetadata = { ...(current.metadata as Record<string, unknown>) };
+    }
+  }
+  delete baseMetadata.reserved_credits;
   const { data, error } = await admin
     .from("group_agent_jobs")
     .update({
       status: "failed",
       error: message,
       completed_at: new Date().toISOString(),
-      metadata,
+      metadata: {
+        ...baseMetadata,
+        ...metadata,
+      },
     })
     .eq("id", jobId)
     .select("*")
@@ -230,30 +253,77 @@ Deno.serve(async (req) => {
       return jsonResponse({ job: existingJob, duplicate: true }, corsHeaders);
     }
 
-    const { data: job, error: jobError } = await ctx.admin
-      .from("group_agent_jobs")
-      .upsert({
-        room_id: roomId,
-        trigger_message_id: triggerMessageId,
-        requester_user_id: ctx.userId,
-        agent_owner_user_id: agentOwnerUserId,
-        agent_id: agentId,
-        request_kind: isRoundtableTurn ? "manual" : triggerMessageId ? "mention" : "manual",
-        status: "running",
-        idempotency_key: idempotencyKey,
-        started_at: new Date().toISOString(),
-        completed_at: null,
-        error: null,
-        metadata: {
-          mention_policy: agent.mention_policy,
-          client_request_id: clientRequestId,
-          ...(body.retry === true ? { retried: true } : {}),
-          ...(isRoundtableTurn ? { roundtable_turn: rawRoundtableTurn } : {}),
-        },
-      }, { onConflict: "idempotency_key" })
-      .select("*")
-      .single();
-    if (jobError) throw jobError;
+    const baseJobMetadata = existingJob?.metadata && typeof existingJob.metadata === "object"
+      ? { ...(existingJob.metadata as Record<string, unknown>) }
+      : {};
+    delete baseJobMetadata.reserved_credits;
+    const claimedMetadata: Record<string, unknown> = {
+      ...baseJobMetadata,
+      mention_policy: agent.mention_policy,
+      client_request_id: clientRequestId,
+      ...(body.retry === true ? { retried: true } : {}),
+      ...(isRoundtableTurn ? { roundtable_turn: rawRoundtableTurn } : {}),
+    };
+
+    let job: any;
+    if (existingJob) {
+      // Atomic conditional claim prevents concurrent requests from both entering "running".
+      const { data: claimedJob, error: claimError } = await ctx.admin
+        .from("group_agent_jobs")
+        .update({
+          requester_user_id: ctx.userId,
+          status: "running",
+          started_at: new Date().toISOString(),
+          completed_at: null,
+          error: null,
+          metadata: claimedMetadata,
+        })
+        .eq("id", existingJob.id)
+        .in("status", ["queued", "failed", "canceled"])
+        .select("*")
+        .maybeSingle();
+      if (claimError) throw claimError;
+      if (!claimedJob) {
+        const { data: latestJob } = await ctx.admin
+          .from("group_agent_jobs")
+          .select("*")
+          .eq("id", existingJob.id)
+          .maybeSingle();
+        return jsonResponse({ job: latestJob ?? existingJob, duplicate: true }, corsHeaders);
+      }
+      job = claimedJob;
+    } else {
+      const { data: insertedJob, error: insertError } = await ctx.admin
+        .from("group_agent_jobs")
+        .insert({
+          room_id: roomId,
+          trigger_message_id: triggerMessageId,
+          requester_user_id: ctx.userId,
+          agent_owner_user_id: agentOwnerUserId,
+          agent_id: agentId,
+          request_kind: isRoundtableTurn ? "manual" : triggerMessageId ? "mention" : "manual",
+          status: "running",
+          idempotency_key: idempotencyKey,
+          started_at: new Date().toISOString(),
+          completed_at: null,
+          error: null,
+          metadata: claimedMetadata,
+        })
+        .select("*")
+        .single();
+      if (insertError) {
+        if ((insertError as { code?: string }).code === "23505") {
+          const { data: racedJob } = await ctx.admin
+            .from("group_agent_jobs")
+            .select("*")
+            .eq("idempotency_key", idempotencyKey)
+            .maybeSingle();
+          return jsonResponse({ job: racedJob, duplicate: true }, corsHeaders);
+        }
+        throw insertError;
+      }
+      job = insertedJob;
+    }
 
     try {
       const isDirectModel = isModelParticipantId(agentId);
@@ -265,7 +335,7 @@ Deno.serve(async (req) => {
 
       if (isDirectModel) {
         if (!directModelId) {
-          const failed = await failJob(ctx.admin, job.id, "That model identifier is invalid.", { reason: "invalid_model" });
+          const failed = await failJob(ctx.admin, job.id, "That model identifier is invalid.", { reason: "invalid_model" }, job.metadata);
           return jsonResponse({ job: failed }, corsHeaders);
         }
         resolvedModel = normalizeModelId(directModelId) || directModelId;
@@ -289,7 +359,7 @@ Deno.serve(async (req) => {
           resolvedModel = normalizeModelId(builtIn.defaultModel) || builtIn.defaultModel;
           standingPrompt = builtIn.prompt;
         } else {
-          const failed = await failJob(ctx.admin, job.id, "The companion is disabled or no longer exists.", { reason: "agent_disabled" });
+          const failed = await failJob(ctx.admin, job.id, "The companion is disabled or no longer exists.", { reason: "agent_disabled" }, job.metadata);
           return jsonResponse({ job: failed }, corsHeaders);
         }
       }
@@ -306,7 +376,7 @@ Deno.serve(async (req) => {
           reason: backend.reason,
           ...(typeof backend.creditsRequired === "number" ? { credits_required: backend.creditsRequired } : {}),
           ...(typeof backend.balance === "number" ? { balance: backend.balance } : {}),
-        });
+        }, job.metadata);
         await notifyRoomMembers(ctx.admin, roomId, ctx.userId, {
           type: "group_agent_failed",
           title: "Reply failed",
@@ -317,13 +387,53 @@ Deno.serve(async (req) => {
         });
         return jsonResponse({ job: failed }, corsHeaders);
       }
+
+      // Guard against concurrent credit overspend across multiple tabs/members by
+      // reserving credits against other currently running jobs for the same owner
+      // BEFORE issuing the upstream OpenRouter call.
+      if (backend.billingSource === "account_credits" && backend.creditCost > 0) {
+        const recentCutoff = new Date(Date.now() - 120_000).toISOString();
+        const { data: inFlightJobs } = await ctx.admin
+          .from("group_agent_jobs")
+          .select("id, metadata")
+          .eq("agent_owner_user_id", agentOwnerUserId)
+          .eq("status", "running")
+          .neq("id", job.id)
+          .gte("started_at", recentCutoff);
+        let inFlightReserved = 0;
+        for (const row of (inFlightJobs ?? []) as Array<{ metadata?: Record<string, unknown> | null }>) {
+          const reserved = Number(row?.metadata?.reserved_credits ?? 0);
+          if (Number.isFinite(reserved) && reserved > 0) inFlightReserved += reserved;
+        }
+        if (
+          typeof backend.remainingBalance === "number"
+          && backend.remainingBalance - inFlightReserved < backend.creditCost
+        ) {
+          const available = Math.max(0, backend.remainingBalance - inFlightReserved);
+          const isOwnerSelf = agentOwnerUserId === ctx.userId;
+          const msg = isOwnerSelf
+            ? `${agent.display_name} needs ${backend.creditCost} credit${backend.creditCost === 1 ? "" : "s"} (${available} available while other replies finish). Add credits or connect an OpenRouter key in Settings.`
+            : `${agent.display_name}'s owner does not have enough available credits for concurrent replies right now.`;
+          const failed = await failJob(ctx.admin, job.id, msg, {
+            reason: "insufficient_credits",
+            credits_required: backend.creditCost,
+            balance: available,
+          }, job.metadata);
+          return jsonResponse({ job: failed }, corsHeaders);
+        }
+        job.metadata = { ...(job.metadata ?? {}), reserved_credits: backend.creditCost };
+        await ctx.admin
+          .from("group_agent_jobs")
+          .update({ metadata: job.metadata })
+          .eq("id", job.id);
+      }
       const apiKey = backend.apiKey;
 
       try {
         await checkAndIncrement(agentOwnerUserId, "byok-chat-message", 500);
       } catch (quotaError) {
         const message = quotaError instanceof Error ? quotaError.message : "The owner has reached today's quota.";
-        const failed = await failJob(ctx.admin, job.id, message, { reason: "quota_exceeded" });
+        const failed = await failJob(ctx.admin, job.id, message, { reason: "quota_exceeded" }, job.metadata);
         await notifyRoomMembers(ctx.admin, roomId, ctx.userId, {
           type: "group_agent_failed",
           title: "Reply failed",
@@ -491,7 +601,7 @@ Deno.serve(async (req) => {
         const failed = await failJob(ctx.admin, job.id, `OpenRouter error ${response.status}: ${text.slice(0, 300)}`, {
           reason: "upstream_error",
           status: response.status,
-        });
+        }, job.metadata);
         return jsonResponse({ job: failed }, corsHeaders);
       }
 
@@ -503,39 +613,14 @@ Deno.serve(async (req) => {
         .catch((error) => console.warn("[group-agent-request] could not persist PDF annotations", error));
       const assistantText = readAssistantText(payload);
       if (!assistantText) {
-        const failed = await failJob(ctx.admin, job.id, "The model returned an empty reply.", { reason: "empty_reply" });
+        const failed = await failJob(ctx.admin, job.id, "The model returned an empty reply.", { reason: "empty_reply" }, job.metadata);
         return jsonResponse({ job: failed }, corsHeaders);
       }
 
-      let creditsCharged = 0;
-      let remainingCredits: number | null = backend.remainingBalance;
-      if (backend.billingSource === "account_credits" && backend.environment && backend.creditCost > 0) {
-        const debit = await chargeOwnerCredits(ctx.admin, {
-          ownerUserId: agentOwnerUserId,
-          environment: backend.environment,
-          turnId: `group-job:${job.id}`,
-          cost: backend.creditCost,
-          breakdown: {
-            source: "group_room",
-            room_id: roomId,
-            agent_id: agentId,
-            model: resolvedModel,
-            job_id: job.id,
-          },
-        });
-        if (!debit.ok) {
-          const failed = await failJob(
-            ctx.admin,
-            job.id,
-            `${agent.display_name} could not complete because your credit balance ran low. Add credits or connect an OpenRouter key in Settings.`,
-            { reason: "insufficient_credits", credits_required: backend.creditCost },
-          );
-          return jsonResponse({ job: failed }, corsHeaders);
-        }
-        creditsCharged = debit.charged;
-        remainingCredits = debit.remainingBalance;
-      }
+      const willChargeCredits =
+        backend.billingSource === "account_credits" && Boolean(backend.environment) && backend.creditCost > 0;
 
+      // Insert the assistant message first so we never debit credits if message persistence fails.
       const { data: assistantMessage, error: assistantError } = await ctx.admin
         .from("group_messages")
         .insert({
@@ -564,12 +649,43 @@ Deno.serve(async (req) => {
             target_kind: isDirectModel ? "model" : "agent",
             display_name: agent.display_name,
             billing_source: backend.billingSource,
-            ...(creditsCharged > 0 ? { credits_charged: creditsCharged } : {}),
+            ...(willChargeCredits ? { credits_charged: backend.creditCost } : {}),
           },
         })
         .select("*")
         .single();
       if (assistantError) throw assistantError;
+
+      let creditsCharged = 0;
+      let remainingCredits: number | null = backend.remainingBalance;
+      if (willChargeCredits && backend.environment) {
+        const debit = await chargeOwnerCredits(ctx.admin, {
+          ownerUserId: agentOwnerUserId,
+          environment: backend.environment,
+          turnId: `group-job:${job.id}`,
+          cost: backend.creditCost,
+          breakdown: {
+            source: "group_room",
+            room_id: roomId,
+            agent_id: agentId,
+            model: resolvedModel,
+            job_id: job.id,
+          },
+        });
+        if (!debit.ok) {
+          await ctx.admin.from("group_messages").delete().eq("id", assistantMessage.id).then(() => {}, () => {});
+          const failed = await failJob(
+            ctx.admin,
+            job.id,
+            `${agent.display_name} could not complete because your credit balance ran low. Add credits or connect an OpenRouter key in Settings.`,
+            { reason: "insufficient_credits", credits_required: backend.creditCost },
+            job.metadata,
+          );
+          return jsonResponse({ job: failed }, corsHeaders);
+        }
+        creditsCharged = debit.charged;
+        remainingCredits = debit.remainingBalance;
+      }
 
       // Belt-and-suspenders activity bump alongside DB trigger.
       await ctx.admin
@@ -626,6 +742,8 @@ Deno.serve(async (req) => {
         else void mindWritePromise;
       }
 
+      const completedBaseMeta = { ...(job.metadata ?? {}) } as Record<string, unknown>;
+      delete completedBaseMeta.reserved_credits;
       const { data: completed, error: completedError } = await ctx.admin
         .from("group_agent_jobs")
         .update({
@@ -634,7 +752,7 @@ Deno.serve(async (req) => {
           completed_at: new Date().toISOString(),
           error: null,
           metadata: {
-            ...(job.metadata ?? {}),
+            ...completedBaseMeta,
             billing_source: backend.billingSource,
             ...(creditsCharged > 0 ? { credits_charged: creditsCharged } : {}),
             ...(remainingCredits !== null ? { remaining_credits: remainingCredits } : {}),
@@ -656,7 +774,7 @@ Deno.serve(async (req) => {
       return jsonResponse({ job: completed, message: assistantMessage }, corsHeaders);
     } catch (err) {
       const message = err instanceof Error ? err.message : "Reply failed.";
-      const failed = await failJob(ctx.admin, job.id, message, { reason: "runtime_error" });
+      const failed = await failJob(ctx.admin, job.id, message, { reason: "runtime_error" }, job.metadata);
       await notifyRoomMembers(ctx.admin, roomId, ctx.userId, {
         type: "group_agent_failed",
         title: "Reply failed",

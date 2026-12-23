@@ -14,11 +14,13 @@
  */
 
 import { getCorsHeaders, handleCorsPreflightIfNeeded } from "../_shared/cors.ts";
+import { resolveOwnerInferenceBackend } from "../_shared/credit-runtime.ts";
 import { authorizeCronOrSelf } from "../_shared/cronAuth.ts";
 import { trackCronJob } from "../_shared/cronHealth.ts";
 import { assertUuid, ExternalVaultError } from "../_shared/external-vault/cipher.ts";
 import { adminClient, insertSystemMessage, notifyRoomMembers } from "../_shared/group-rooms.ts";
 import {
+  DEFAULT_CIRCLE_WRAP_MODEL,
   openScheduledCircleSession,
   type ScheduledCircleTickResult,
 } from "../_shared/circles/engine.ts";
@@ -122,9 +124,15 @@ Deno.serve(async (req) => {
         try {
           const outcome = await openScheduledCircleSession(profile, {
             db,
-            hasOwnerByokKey: async (ownerUserId) => {
-              const { data } = await admin.rpc("decrypt_user_api_key", { p_user_id: ownerUserId });
-              return typeof data === "string" && data.trim().length > 0;
+            hasOwnerInferenceAccess: async (ownerUserId) => {
+              const backend = await resolveOwnerInferenceBackend(admin, {
+                ownerUserId,
+                modelId: DEFAULT_CIRCLE_WRAP_MODEL,
+                req,
+                participantLabel: "This circle",
+                isOwnerSelf: true,
+              });
+              return backend.ok ? { ok: true } : { ok: false, reason: backend.reason };
             },
             insertSystemMessage: (roomId, content, metadata) =>
               insertSystemMessage(admin, roomId, content, metadata),

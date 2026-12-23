@@ -1,7 +1,8 @@
 import './sensory-memory.css';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Loader2, Trash2, X } from 'lucide-react';
+import { useDialogFocus } from '@/hooks/useDialogFocus';
 import { deleteSensoryMemory, signSensoryMemoryUrl } from './api';
 import { SensoryAudioPlayer } from './SensoryAudioPlayer';
 import {
@@ -46,18 +47,17 @@ export function SensoryMemoryLightbox({
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const closeBtnRef = useRef<HTMLButtonElement | null>(null);
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  const titleId = useId();
 
-  useEffect(() => {
-    setConfirmDelete(false);
-    setDeleting(false);
-    setDeleteError(null);
-    closeBtnRef.current?.focus();
-  }, [item.id]);
+  useDialogFocus({
+    active: true,
+    containerRef: dialogRef,
+    initialFocusRef: closeBtnRef,
+  });
 
-  const isVisual = isVisualSensory(item.modality);
-  const isAudio = isAudioSensory(item.modality);
-  const isVideo = item.modality === 'video_clip';
-
+  // Handle Escape on window capture phase so both document/element events
+  // and synthetic window Escape dispatches close cleanly without propagating.
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -69,6 +69,16 @@ export function SensoryMemoryLightbox({
     window.addEventListener('keydown', onKeyDown, true);
     return () => window.removeEventListener('keydown', onKeyDown, true);
   }, [onClose]);
+
+  useEffect(() => {
+    setConfirmDelete(false);
+    setDeleting(false);
+    setDeleteError(null);
+  }, [item.id]);
+
+  const isVisual = isVisualSensory(item.modality);
+  const isAudio = isAudioSensory(item.modality);
+  const isVideo = item.modality === 'video_clip';
 
   useEffect(() => {
     if (isAudio) return;
@@ -115,10 +125,12 @@ export function SensoryMemoryLightbox({
       data-testid="sensory-memory-lightbox"
     >
       <div
+        ref={dialogRef}
         className="poly-sensory-dialog"
         role="dialog"
         aria-modal="true"
-        aria-label={`${modalityLabel(item.modality)} memory`}
+        aria-labelledby={titleId}
+        tabIndex={-1}
       >
         <div className="poly-sensory-stage">
           {isAudio ? (
@@ -146,7 +158,7 @@ export function SensoryMemoryLightbox({
 
         <div className="poly-sensory-meta-pane">
           <div className="poly-sensory-dialog-head">
-            <h2 className="poly-sensory-dialog-title">
+            <h2 id={titleId} className="poly-sensory-dialog-title">
               {modalityLabel(item.modality)}
               {item.emotional_tone ? ` · ${item.emotional_tone}` : ''}
             </h2>

@@ -67,12 +67,16 @@ export default function MentionAutocomplete({ options, highlighted, onSelect, on
           key={opt.agent}
           type="button"
           role="option"
+          tabIndex={-1}
           aria-selected={i === highlighted}
           className="mention-option"
           data-agent={opt.agent}
           data-highlighted={i === highlighted ? 'true' : undefined}
           onMouseEnter={() => onHover(i)}
-          onClick={() => onSelect(opt.agent)}
+          onMouseDown={(e) => {
+            e.preventDefault();
+            onSelect(opt.agent);
+          }}
         >
           <span className="mention-option-dot" aria-hidden="true" />
           <span>{opt.label}</span>

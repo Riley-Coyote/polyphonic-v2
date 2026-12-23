@@ -80,13 +80,22 @@ export default function ModesDropdown({
       );
       setPopPos({ top, left: clampedLeft });
     };
+    let rafId = 0;
+    const schedulePlace = () => {
+      if (rafId) return;
+      rafId = window.requestAnimationFrame(() => {
+        rafId = 0;
+        place();
+      });
+    };
     place();
     // Reposition on resize/scroll so the popover stays anchored if anything moves.
-    window.addEventListener('resize', place);
-    window.addEventListener('scroll', place, true);
+    window.addEventListener('resize', schedulePlace);
+    window.addEventListener('scroll', schedulePlace, true);
     return () => {
-      window.removeEventListener('resize', place);
-      window.removeEventListener('scroll', place, true);
+      if (rafId) window.cancelAnimationFrame(rafId);
+      window.removeEventListener('resize', schedulePlace);
+      window.removeEventListener('scroll', schedulePlace, true);
     };
   }, [open, isMobile]);
 

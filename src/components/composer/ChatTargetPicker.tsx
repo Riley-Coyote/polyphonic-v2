@@ -378,14 +378,39 @@ export function ChatTargetPicker({
         });
       }
     };
+    let rafId = 0;
+    const scheduleReposition = () => {
+      if (rafId) return;
+      rafId = window.requestAnimationFrame(() => {
+        rafId = 0;
+        reposition();
+      });
+    };
     reposition();
-    window.addEventListener('scroll', reposition, true);
-    window.addEventListener('resize', reposition);
+    window.addEventListener('scroll', scheduleReposition, true);
+    window.addEventListener('resize', scheduleReposition);
     return () => {
-      window.removeEventListener('scroll', reposition, true);
-      window.removeEventListener('resize', reposition);
+      if (rafId) window.cancelAnimationFrame(rafId);
+      window.removeEventListener('scroll', scheduleReposition, true);
+      window.removeEventListener('resize', scheduleReposition);
     };
   }, [open, effectiveAlign, effectiveSide, isDesktopComposer, isDesktopShell]);
+
+  // Attach native non-passive wheel listener on provider tabs so vertical wheel
+  // scrolls horizontally without triggering browser passive-event console warnings.
+  useEffect(() => {
+    if (!open || !isDesktopShell) return;
+    const el = tabsRef.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      if (Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
+      if (el.scrollWidth <= el.clientWidth) return;
+      el.scrollLeft += e.deltaY;
+      e.preventDefault();
+    };
+    el.addEventListener('wheel', onWheel, { passive: false });
+    return () => el.removeEventListener('wheel', onWheel);
+  }, [open, isDesktopShell]);
 
   useEffect(() => {
     if (!open || !isDesktopShell) return;
@@ -925,13 +950,6 @@ export function ChatTargetPicker({
                   data-fade-left={tabsFade.left ? 'true' : undefined}
                   data-fade-right={tabsFade.right ? 'true' : undefined}
                   onScroll={syncTabsFade}
-                  onWheel={(e) => {
-                    const el = tabsRef.current;
-                    if (!el || Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
-                    if (el.scrollWidth <= el.clientWidth) return;
-                    el.scrollLeft += e.deltaY;
-                    e.preventDefault();
-                  }}
                 >
                   {labTabs.map((tab) => {
                     const selected = activeLab === tab.id;

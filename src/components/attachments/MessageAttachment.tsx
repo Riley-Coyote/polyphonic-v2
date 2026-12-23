@@ -14,7 +14,24 @@ function formatSize(bytes?: number): string {
   return `${(bytes / 1024 / 1024).toFixed(1)}MB`;
 }
 
+function sanitizeHttpUrl(raw?: string): string | null {
+  if (!raw || typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+      return parsed.href;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 export default function MessageAttachment({ name, size, mime, url }: Props) {
+  const meta = [mime, size ? formatSize(size) : null].filter(Boolean).join(' · ');
+  const safeHref = sanitizeHttpUrl(url);
   const body = (
     <>
       <span className="msg-att-icon" aria-hidden="true">
@@ -25,17 +42,13 @@ export default function MessageAttachment({ name, size, mime, url }: Props) {
       </span>
       <span className="msg-att-info">
         <span className="msg-att-name">{name}</span>
-        {(size || mime) && (
-          <span className="msg-att-meta">
-            {mime} {size ? `· ${formatSize(size)}` : ''}
-          </span>
-        )}
+        {meta && <span className="msg-att-meta">{meta}</span>}
       </span>
     </>
   );
 
-  if (url) {
-    return <a className="msg-att" href={url} target="_blank" rel="noopener noreferrer">{body}</a>;
+  if (safeHref) {
+    return <a className="msg-att" href={safeHref} target="_blank" rel="noopener noreferrer">{body}</a>;
   }
   return <span className="msg-att">{body}</span>;
 }

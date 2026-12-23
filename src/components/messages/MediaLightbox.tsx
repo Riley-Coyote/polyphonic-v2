@@ -40,6 +40,10 @@ export interface MediaLightboxItem {
   agentName?: string;
   durationHint?: number;
   storagePath?: string;
+  attachmentId?: string;
+  expiresAt?: string;
+  summaryText?: string;
+  transcriptText?: string;
   canEdit?: boolean;
   onEdit?: (instruction: string) => void;
 }
@@ -167,20 +171,40 @@ function ClassicMediaLightbox({
   const [editing, setEditing] = useState(false);
   const [prompt, setPrompt] = useState('');
   const [copied, setCopied] = useState(false);
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  const closeBtnRef = useRef<HTMLButtonElement | null>(null);
+  const copyTimerRef = useRef<number | null>(null);
+
+  const handleEscape = useCallback(() => {
+    if (editing) {
+      setEditing(false);
+      return;
+    }
+    onClose();
+  }, [editing, onClose]);
+
+  useDialogFocus({
+    active: open,
+    containerRef: dialogRef,
+    initialFocusRef: closeBtnRef,
+    onEscape: handleEscape,
+  });
 
   useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKey);
+    if (!open) {
+      setEditing(false);
+      return;
+    }
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     return () => {
-      window.removeEventListener('keydown', onKey);
       document.body.style.overflow = prevOverflow;
     };
-  }, [open, onClose]);
+  }, [open]);
+
+  useEffect(() => () => {
+    if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+  }, []);
 
   if (!open) return null;
 
@@ -212,7 +236,11 @@ function ClassicMediaLightbox({
     try {
       await navigator.clipboard.writeText(src);
       setCopied(true);
-      setTimeout(() => setCopied(false), 1400);
+      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = window.setTimeout(() => {
+        copyTimerRef.current = null;
+        setCopied(false);
+      }, 1400);
     } catch {
       // Clipboard access can be denied by the browser; opening still works.
     }
@@ -229,27 +257,29 @@ function ClassicMediaLightbox({
 
   return createPortal(
     <div
+      ref={dialogRef}
       className="media-lightbox"
       role="dialog"
       aria-modal="true"
       aria-label={alt || 'Media preview'}
+      tabIndex={-1}
       onClick={onClose}
     >
       <div className="media-lightbox-shell" onClick={(e) => e.stopPropagation()}>
         <div className="media-lightbox-toolbar">
           {onEditWithPrompt && (
             <button type="button" className="media-lightbox-btn" onClick={() => setEditing((v) => !v)} title="Edit with prompt">
-              <Wand2 size={14} /><span>Edit</span>
+              <Wand2 size={14} aria-hidden="true" /><span>Edit</span>
             </button>
           )}
           <button type="button" className="media-lightbox-btn" onClick={handleCopyLink} title="Copy link">
-            {copied ? <Check size={14} /> : <LinkIcon size={14} />}<span>{copied ? 'Copied' : 'Link'}</span>
+            {copied ? <Check size={14} aria-hidden="true" /> : <LinkIcon size={14} aria-hidden="true" />}<span>{copied ? 'Copied' : 'Link'}</span>
           </button>
           <button type="button" className="media-lightbox-btn" onClick={handleDownload} title="Download">
-            <Download size={14} /><span>Download</span>
+            <Download size={14} aria-hidden="true" /><span>Download</span>
           </button>
-          <button type="button" className="media-lightbox-btn" onClick={onClose} title="Close (Esc)" aria-label="Close">
-            <X size={14} />
+          <button ref={closeBtnRef} type="button" className="media-lightbox-btn" onClick={onClose} title="Close (Esc)" aria-label="Close">
+            <X size={14} aria-hidden="true" />
           </button>
         </div>
 
@@ -533,10 +563,14 @@ function DesktopMediaLightbox({
       ) {
         return;
       }
-      if (e.key === 'ArrowLeft' && zoom === MIN_ZOOM && list.length > 1) {
+      if (e.defaultPrevented) return;
+      const insideVideo =
+        item.kind === 'video'
+        && Boolean(target?.closest?.('.poly-video') || (document.activeElement as HTMLElement | null)?.closest?.('.poly-video'));
+      if (e.key === 'ArrowLeft' && zoom === MIN_ZOOM && list.length > 1 && !insideVideo) {
         e.preventDefault();
         goToIndex(currentIndex - 1);
-      } else if (e.key === 'ArrowRight' && zoom === MIN_ZOOM && list.length > 1) {
+      } else if (e.key === 'ArrowRight' && zoom === MIN_ZOOM && list.length > 1 && !insideVideo) {
         e.preventDefault();
         goToIndex(currentIndex + 1);
       } else if ((e.key === '+' || e.key === '=') && isZoomable) {
@@ -555,7 +589,7 @@ function DesktopMediaLightbox({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [open, editOpen, infoOpen, zoom, list.length, currentIndex, isZoomable, hasInfo, goToIndex, stepZoom, resetZoom, onClose]);
+  }, [open, editOpen, infoOpen, zoom, list.length, currentIndex, isZoomable, hasInfo, item.kind, goToIndex, stepZoom, resetZoom, onClose]);
 
   if (!open || typeof document === 'undefined') return null;
 

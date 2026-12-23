@@ -79,44 +79,84 @@ export function SecondarySplitPane({ previewMessages }: {
 
   const [threadMessages, setThreadMessages] = useState<SimpleMessage[]>([]);
   const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [retryNonce, setRetryNonce] = useState(0);
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
+  const [sendError, setSendError] = useState<string | null>(null);
   const [dayStuck, setDayStuck] = useState(false);
 
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const daySentinelRef = useRef<HTMLDivElement>(null);
+  const isPinnedRef = useRef(true);
+  const initialScrolledKeyRef = useRef<string | null>(null);
 
   useEffect(() => {
+    setLoadError(null);
+    setSendError(null);
+    isPinnedRef.current = true;
+    initialScrolledKeyRef.current = null;
+
     if (split.secondaryKind === 'thread' && split.secondaryId) {
       let cancelled = false;
       setLoading(true);
       void (async () => {
         try {
-          const data = previewMessages
-            ? previewMessages(split.secondaryId!).map((m) => ({ ...m, agent_id: m.agent }))
-            : (await supabase
-                .from('messages')
-                .select('id, role, content, created_at, agent_id, model')
-                .eq('thread_id', split.secondaryId!)
-                .order('created_at', { ascending: true })
-                .limit(80)).data;
-          if (!cancelled && Array.isArray(data)) {
-            setThreadMessages(
-              data.map((m) => ({
-                id: String(m.id),
-                role: m.role === 'user' ? 'user' : 'assistant',
-                author:
-                  m.role === 'user'
-                    ? 'You'
-                    : m.agent_id
-                      ? m.agent_id.charAt(0).toUpperCase() + m.agent_id.slice(1)
-                      : 'Luca',
-                agentId: m.agent_id || 'luca',
-                model: typeof m.model === 'string' ? m.model : null,
-                content: String(m.content || ''),
-                createdAt: String(m.created_at || ''),
-              })),
-            );
+          if (previewMessages) {
+            const data = previewMessages(split.secondaryId!).map((m) => ({ ...m, agent_id: m.agent }));
+            if (!cancelled) {
+              setThreadMessages(
+                data.map((m) => ({
+                  id: String(m.id),
+                  role: m.role === 'user' ? 'user' : 'assistant',
+                  author:
+                    m.role === 'user'
+                      ? 'You'
+                      : m.agent_id
+                        ? m.agent_id.charAt(0).toUpperCase() + m.agent_id.slice(1)
+                        : 'Luca',
+                  agentId: m.agent_id || 'luca',
+                  model: typeof m.model === 'string' ? m.model : null,
+                  content: String(m.content || ''),
+                  createdAt: String(m.created_at || ''),
+                })),
+              );
+            }
+            return;
+          }
+          const { data, error } = await supabase
+            .from('messages')
+            .select('id, role, content, created_at, agent_id, model')
+            .eq('thread_id', split.secondaryId!)
+            .order('created_at', { ascending: false })
+            .limit(80);
+          if (cancelled) return;
+          if (error) {
+            setThreadMessages([]);
+            setLoadError(error.message || 'Could not load conversation messages.');
+            return;
+          }
+          const rows = Array.isArray(data) ? [...data].reverse() : [];
+          setThreadMessages(
+            rows.map((m) => ({
+              id: String(m.id),
+              role: m.role === 'user' ? 'user' : 'assistant',
+              author:
+                m.role === 'user'
+                  ? 'You'
+                  : m.agent_id
+                    ? m.agent_id.charAt(0).toUpperCase() + m.agent_id.slice(1)
+                    : 'Luca',
+              agentId: m.agent_id || 'luca',
+              model: typeof m.model === 'string' ? m.model : null,
+              content: String(m.content || ''),
+              createdAt: String(m.created_at || ''),
+            })),
+          );
+        } catch (err) {
+          if (!cancelled) {
+            setThreadMessages([]);
+            setLoadError(err instanceof Error ? err.message : 'Could not load conversation messages.');
           }
         } finally {
           if (!cancelled) setLoading(false);
@@ -128,14 +168,27 @@ export function SecondarySplitPane({ previewMessages }: {
     }
 
     if (split.secondaryKind === 'group' && split.secondaryId) {
+      let cancelled = false;
       setLoading(true);
-      void loadRoom(split.secondaryId).finally(() => setLoading(false));
-      return subscribeRoom(split.secondaryId);
+      void loadRoom(split.secondaryId)
+        .catch((err) => {
+          if (!cancelled) {
+            setLoadError(err instanceof Error ? err.message : 'Could not load room messages.');
+          }
+        })
+        .finally(() => {
+          if (!cancelled) setLoading(false);
+        });
+      const unsub = subscribeRoom(split.secondaryId);
+      return () => {
+        cancelled = true;
+        unsub?.();
+      };
     }
 
     setThreadMessages([]);
     return undefined;
-  }, [split.secondaryKind, split.secondaryId, loadRoom, subscribeRoom, previewMessages]);
+  }, [split.secondaryKind, split.secondaryId, loadRoom, subscribeRoom, previewMessages, retryNonce]);
 
   const groupMsgs: SimpleMessage[] = useMemo(
     () =>
@@ -192,13 +245,47 @@ export function SecondarySplitPane({ previewMessages }: {
     return () => io.disconnect();
   }, [firstDayLabel, split.secondaryId, split.secondaryKind]);
 
+  // Keep split transcript scrolled to bottom on initial load and pinned arrivals.
+  useEffect(() => {
+    const el = scrollContainerRef.current;
+    if (!el || loading || displayMessages.length === 0) return;
+    const key = `${split.secondaryKind}:${split.secondaryId}`;
+    const isInitial = initialScrolledKeyRef.current !== key;
+    if (isInitial || isPinnedRef.current) {
+      initialScrolledKeyRef.current = key;
+      const raf = window.requestAnimationFrame(() => {
+        if (scrollContainerRef.current) {
+          scrollContainerRef.current.scrollTop = scrollContainerRef.current.scrollHeight;
+        }
+      });
+      return () => window.cancelAnimationFrame(raf);
+    }
+    return undefined;
+  }, [displayMessages.length, loading, split.secondaryKind, split.secondaryId]);
+
+  const handleSplitScroll = useCallback(() => {
+    const el = scrollContainerRef.current;
+    if (!el) return;
+    const distance = el.scrollHeight - el.scrollTop - el.clientHeight;
+    isPinnedRef.current = distance < 80;
+  }, []);
+
   const handleSendGroup = async () => {
     const text = draft.trim();
     if (!text || sending || split.secondaryKind !== 'group' || !split.secondaryId) return;
     setSending(true);
+    setSendError(null);
+    isPinnedRef.current = true;
     try {
       await sendGroupMessage(split.secondaryId, text);
       setDraft('');
+      window.requestAnimationFrame(() => {
+        if (scrollContainerRef.current) {
+          scrollContainerRef.current.scrollTop = scrollContainerRef.current.scrollHeight;
+        }
+      });
+    } catch (err) {
+      setSendError(err instanceof Error ? err.message : 'Could not send message. Please try again.');
     } finally {
       setSending(false);
     }
@@ -376,6 +463,7 @@ export function SecondarySplitPane({ previewMessages }: {
             ref={scrollContainerRef}
             className="flex-1 overflow-y-auto px-5 poly-split-scroll"
             data-luca-timeline-viewport=""
+            onScroll={handleSplitScroll}
           >
             <div className="poly-split-column">
               {firstDayLabel ? (
@@ -393,6 +481,30 @@ export function SecondarySplitPane({ previewMessages }: {
                 <p style={{ textAlign: 'center', fontSize: '0.8125rem', color: 'hsl(var(--mn-ink-faint))' }}>
                   Loading conversation…
                 </p>
+              ) : loadError ? (
+                <div
+                  role="alert"
+                  style={{
+                    textAlign: 'center',
+                    fontSize: '0.8125rem',
+                    color: 'var(--red-accent, hsl(0 70% 50%))',
+                    marginTop: 32,
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'center',
+                    gap: 10,
+                  }}
+                >
+                  <span>{loadError}</span>
+                  <button
+                    type="button"
+                    className="luca-lip-button"
+                    style={{ width: 'auto', padding: '4px 12px', fontSize: '0.75rem' }}
+                    onClick={() => setRetryNonce((n) => n + 1)}
+                  >
+                    Retry
+                  </button>
+                </div>
               ) : displayMessages.length === 0 ? (
                 <p style={{ textAlign: 'center', fontSize: '0.8125rem', color: 'hsl(var(--mn-ink-faint))', marginTop: 32 }}>
                   No messages yet.
@@ -478,6 +590,32 @@ export function SecondarySplitPane({ previewMessages }: {
               <span className="luca-scroll-edge-dim" />
             </div>
             <div className="poly-composer-veil__inner">
+              {sendError ? (
+                <div
+                  role="alert"
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 8,
+                    marginBottom: 6,
+                    padding: '6px 12px',
+                    borderRadius: 10,
+                    fontSize: '0.75rem',
+                    color: 'var(--red-accent, hsl(0 70% 50%))',
+                    background: 'hsl(var(--mn-raised))',
+                  }}
+                >
+                  <span>{sendError}</span>
+                  <button
+                    type="button"
+                    onClick={() => void handleSendGroup()}
+                    style={{ background: 'none', border: 'none', color: 'inherit', textDecoration: 'underline', cursor: 'pointer', padding: 0, fontSize: '0.75rem' }}
+                  >
+                    Retry
+                  </button>
+                </div>
+              ) : null}
               {split.secondaryKind === 'group' ? (
                 <div className="poly-mini-composer">
                   <input

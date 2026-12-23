@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo, useEffect, useRef } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import RichBody from '@/components/rich/RichBody';
 import { isCouncilDebugEnabled } from '@/lib/debug';
@@ -58,13 +58,15 @@ const CHARACTER_LABEL: Record<CouncilCharacter, string> = {
 // surface within the wider monochrome chat aesthetic.
 const MONO_TINT_PRIMARY = 'var(--text-tertiary)';
 const MONO_TINT_GHOST = 'var(--text-ghost)';
-const COUNCIL_VOICE_GRID_COLUMNS = 'repeat(auto-fit, minmax(260px, 1fr))';
-const COUNCIL_GRID_EXT = 'min(320px, max(0px, (100vw - var(--rail-width) - var(--sidebar-width) - 680px) / 2))';
-const COUNCIL_GRID_SHIFT = `min(48px, ${COUNCIL_GRID_EXT})`;
+const COUNCIL_VOICE_GRID_COLUMNS = 'repeat(auto-fit, minmax(min(260px, 100%), 1fr))';
 
+// Container-relative layout so council grids never overflow adjacent Split/Canvas panes
+// and remain centered in Desktop Shell without legacy Classic sidehead offset.
 const councilVoiceGridWidthStyle: CSSProperties = {
-  marginLeft: `calc(-1 * (${COUNCIL_GRID_EXT} + ${COUNCIL_GRID_SHIFT}))`,
-  marginRight: `calc(-1 * (${COUNCIL_GRID_EXT} - ${COUNCIL_GRID_SHIFT}))`,
+  width: '100%',
+  maxWidth: '100%',
+  marginLeft: 0,
+  marginRight: 0,
 };
 
 const councilVoiceGridStyle: CSSProperties = {
@@ -101,7 +103,7 @@ function RankBadge({
           width: dim,
           height: dim,
           borderRadius: 999,
-          background: isDesktopShell ? 'hsl(var(--mn-ink) / 0.05)' : 'rgba(220,219,216,0.03)',
+          background: isDesktopShell ? 'hsl(var(--mn-ink) / 0.05)' : 'var(--surface-2)',
           border: isDesktopShell ? 'none' : '1px solid var(--border-faint)',
           marginRight: 7,
           flexShrink: 0,
@@ -111,9 +113,9 @@ function RankBadge({
   }
   // Rank 1 = brightest fill; 2 = mid; 3 = quiet.
   const fillAlpha = rank === 1 ? 0.14 : rank === 2 ? 0.08 : 0.04;
-  const borderAlpha = rank === 1 ? 0.18 : rank === 2 ? 0.10 : 0.06;
   const ink = rank === 1 ? 'var(--text-primary)' : rank === 2 ? 'var(--text-secondary)' : 'var(--text-ghost)';
-  const insetHighlight = !isDesktopShell && rank === 1 ? 'inset 0 0.5px 0 rgba(255,255,255,0.06)' : 'none';
+  const classicBg = rank === 1 ? 'var(--overlay-active, var(--surface-2))' : rank === 2 ? 'var(--overlay-hover, var(--surface-2))' : 'var(--surface-1)';
+  const classicBorder = rank === 1 ? 'var(--border-subtle)' : 'var(--border-faint)';
   return (
     <span
       className="council-rank-badge"
@@ -125,9 +127,9 @@ function RankBadge({
         width: dim,
         height: dim,
         borderRadius: 999,
-        background: isDesktopShell ? `hsl(var(--mn-ink) / ${fillAlpha})` : `rgba(232,230,224,${fillAlpha})`,
-        border: isDesktopShell ? 'none' : `1px solid rgba(232,230,224,${borderAlpha})`,
-        boxShadow: insetHighlight,
+        background: isDesktopShell ? `hsl(var(--mn-ink) / ${fillAlpha})` : classicBg,
+        border: isDesktopShell ? 'none' : `1px solid ${classicBorder}`,
+        boxShadow: 'none',
         fontFamily: 'var(--font-mono)',
         fontVariantNumeric: 'tabular-nums',
         fontSize: 9.5,
@@ -161,7 +163,7 @@ function ViewToggle({
       aria-label="Council view mode"
       style={{
         display: 'inline-flex',
-        background: isDesktopShell ? 'hsl(var(--mn-ink) / 0.06)' : 'rgba(220,219,216,0.025)',
+        background: isDesktopShell ? 'hsl(var(--mn-ink) / 0.06)' : 'var(--surface-1)',
         border: isDesktopShell ? 'none' : '1px solid var(--border-faint)',
         borderRadius: 999,
         padding: 3,
@@ -178,7 +180,7 @@ function ViewToggle({
           onClick={() => onChange(m)}
           style={{
             background: mode === m
-              ? (isDesktopShell ? 'hsl(var(--mn-ink) / 0.14)' : 'rgba(232,230,224,0.08)')
+              ? (isDesktopShell ? 'hsl(var(--mn-ink) / 0.14)' : 'var(--surface-2)')
               : 'transparent',
             color: mode === m ? 'var(--text-primary)' : 'var(--text-ghost)',
             border: 'none',
@@ -229,22 +231,18 @@ function VariantCard({
         background: isDesktopShell
           ? (isFavorite ? 'hsl(var(--mn-hover))' : 'hsl(var(--mn-raised))')
           : isFavorite
-            ? 'linear-gradient(180deg, rgba(232,230,224,0.025) 0%, rgba(232,230,224,0.008) 40%)'
-            : 'rgba(220,219,216,0.015)',
+            ? 'var(--surface-2)'
+            : 'var(--surface-1)',
         border: isDesktopShell
           ? 'none'
-          : `1px solid ${isFavorite ? 'rgba(232,230,224,0.10)' : 'var(--border-subtle)'}`,
+          : `1px solid ${isFavorite ? 'var(--border-subtle)' : 'var(--border-faint)'}`,
         borderRadius: 'var(--radius-md)',
         padding: '14px 18px 16px',
         maxHeight: 540,
         display: 'flex',
         flexDirection: 'column',
         minHeight: 0,
-        boxShadow: isDesktopShell
-          ? 'none'
-          : isFavorite
-            ? 'inset 0 0.5px 0 rgba(255,255,255,0.05), 0 1px 2px rgba(0,0,0,0.18)'
-            : 'inset 0 0.5px 0 rgba(255,255,255,0.025)',
+        boxShadow: 'none',
       }}
     >
       <div
@@ -369,9 +367,9 @@ function CharacterAvatar({
         width: size,
         height: size,
         borderRadius: 999,
-        background: isDesktopShell ? 'hsl(var(--mn-ink) / 0.08)' : 'rgba(232,230,224,0.04)',
+        background: isDesktopShell ? 'hsl(var(--mn-ink) / 0.08)' : 'var(--surface-2)',
         border: isDesktopShell ? 'none' : '1px solid var(--border-faint)',
-        boxShadow: isDesktopShell ? 'none' : 'inset 0 0.5px 0 rgba(255,255,255,0.04)',
+        boxShadow: 'none',
         color: MONO_TINT_PRIMARY,
         fontFamily: 'var(--font-mono)',
         fontSize: size * 0.55,
@@ -403,9 +401,9 @@ function VerdictPill({
         gap: 6,
         padding: '3px 9px',
         borderRadius: 999,
-        background: isDesktopShell ? 'hsl(var(--mn-raised))' : 'rgba(232,230,224,0.05)',
+        background: isDesktopShell ? 'hsl(var(--mn-raised))' : 'var(--surface-2)',
         border: isDesktopShell ? 'none' : '1px solid var(--border-faint)',
-        boxShadow: isDesktopShell ? 'none' : 'inset 0 0.5px 0 rgba(255,255,255,0.04)',
+        boxShadow: 'none',
         color: isDiverge ? 'var(--text-secondary)' : 'var(--text-tertiary)',
         fontFamily: isDesktopShell ? 'var(--font-ui)' : 'var(--font-mono)',
         fontSize: isDesktopShell ? 11 : 9,
@@ -450,7 +448,7 @@ function CharacterDraftCard({
       className="council-card council-card--character"
       style={{
         position: 'relative',
-        background: isDesktopShell ? 'hsl(var(--mn-raised))' : 'rgba(220,219,216,0.012)',
+        background: isDesktopShell ? 'hsl(var(--mn-raised))' : 'var(--surface-1)',
         border: isDesktopShell ? 'none' : '1px solid var(--border-faint)',
         borderRadius: 'var(--radius-md)',
         padding: compact ? '12px 14px 14px' : '14px 18px 16px',
@@ -458,7 +456,7 @@ function CharacterDraftCard({
         display: 'flex',
         flexDirection: 'column',
         minHeight: 0,
-        boxShadow: isDesktopShell ? 'none' : 'inset 0 0.5px 0 rgba(255,255,255,0.02)',
+        boxShadow: 'none',
       }}
     >
       <div
@@ -587,10 +585,10 @@ function CritiqueRow({
       style={{
         marginTop: 14,
         padding: '12px 16px 14px',
-        background: isDesktopShell ? 'hsl(var(--mn-raised))' : 'rgba(220,219,216,0.012)',
+        background: isDesktopShell ? 'hsl(var(--mn-raised))' : 'var(--surface-1)',
         border: isDesktopShell ? 'none' : '1px solid var(--border-faint)',
         borderRadius: 'var(--radius-md)',
-        boxShadow: isDesktopShell ? 'none' : 'inset 0 0.5px 0 rgba(255,255,255,0.02)',
+        boxShadow: 'none',
       }}
     >
       <div
@@ -897,6 +895,7 @@ function CouncilLegacyPanel({ trace, isDesktopShell }: Props & { isDesktopShell:
   const [mode, setMode] = useState<ViewMode>('tabs');
   const [showRanking, setShowRanking] = useState(false);
   const [activeTab, setActiveTab] = useState(0);
+  const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
   const variants = useMemo(() => trace.variants ?? [], [trace.variants]);
   const aggregate = useMemo(() => trace.aggregate ?? [], [trace.aggregate]);
@@ -933,18 +932,20 @@ function CouncilLegacyPanel({ trace, isDesktopShell }: Props & { isDesktopShell:
 
   const handleModelTabKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
     if (ordered.length < 2) return;
+    let nextTab: number | null = null;
     if (e.key === 'ArrowRight') {
-      e.preventDefault();
-      setActiveTab((prev) => (prev + 1) % ordered.length);
+      nextTab = (activeTab + 1) % ordered.length;
     } else if (e.key === 'ArrowLeft') {
-      e.preventDefault();
-      setActiveTab((prev) => (prev - 1 + ordered.length) % ordered.length);
+      nextTab = (activeTab - 1 + ordered.length) % ordered.length;
     } else if (e.key === 'Home') {
-      e.preventDefault();
-      setActiveTab(0);
+      nextTab = 0;
     } else if (e.key === 'End') {
+      nextTab = ordered.length - 1;
+    }
+    if (nextTab !== null) {
       e.preventDefault();
-      setActiveTab(ordered.length - 1);
+      setActiveTab(nextTab);
+      tabRefs.current[nextTab]?.focus();
     }
   };
 
@@ -1072,10 +1073,10 @@ function CouncilLegacyPanel({ trace, isDesktopShell }: Props & { isDesktopShell:
                 style={{
                   marginBottom: 14,
                   padding: '12px 16px 14px',
-                  background: isDesktopShell ? 'hsl(var(--mn-raised))' : 'rgba(220,219,216,0.015)',
+                  background: isDesktopShell ? 'hsl(var(--mn-raised))' : 'var(--surface-1)',
                   border: isDesktopShell ? 'none' : '1px solid var(--border-faint)',
                   borderRadius: 'var(--radius-md)',
-                  boxShadow: isDesktopShell ? 'none' : 'inset 0 0.5px 0 rgba(255,255,255,0.025)',
+                  boxShadow: 'none',
                 }}
               >
                 {rankings.map((r, i) => (
@@ -1152,6 +1153,7 @@ function CouncilLegacyPanel({ trace, isDesktopShell }: Props & { isDesktopShell:
                     return (
                       <button
                         key={`${v.model}-${i}`}
+                        ref={(node) => { tabRefs.current[i] = node; }}
                         type="button"
                         role="tab"
                         className={`council-tab${isActive ? ' is-active' : ''}`}
@@ -1164,13 +1166,13 @@ function CouncilLegacyPanel({ trace, isDesktopShell }: Props & { isDesktopShell:
                           background: isDesktopShell
                             ? (isActive ? 'hsl(var(--mn-hover))' : 'hsl(var(--mn-raised))')
                             : isActive
-                              ? 'rgba(232,230,224,0.07)'
-                              : 'rgba(220,219,216,0.02)',
+                              ? 'var(--surface-2)'
+                              : 'var(--surface-1)',
                           border: isDesktopShell
                             ? 'none'
                             : `1px solid ${
                                 isActive
-                                  ? 'rgba(232,230,224,0.16)'
+                                  ? 'var(--border-subtle)'
                                   : 'var(--border-faint)'
                               }`,
                           borderRadius: 999,
@@ -1186,20 +1188,18 @@ function CouncilLegacyPanel({ trace, isDesktopShell }: Props & { isDesktopShell:
                           letterSpacing: isDesktopShell ? '0' : '0.1em',
                           textTransform: isDesktopShell ? 'none' : 'uppercase',
                           cursor: 'pointer',
-                          boxShadow: !isDesktopShell && isActive
-                            ? 'inset 0 0.5px 0 rgba(255,255,255,0.06), 0 1px 2px rgba(0,0,0,0.18)'
-                            : 'none',
+                          boxShadow: 'none',
                           transition: 'background var(--dur-normal) var(--ease-out), color var(--dur-normal) var(--ease-out), border-color var(--dur-normal) var(--ease-out), box-shadow var(--dur-normal) var(--ease-out)',
                         }}
                         onMouseEnter={(e) => {
                           if (!isActive) {
-                            e.currentTarget.style.background = isDesktopShell ? 'hsl(var(--mn-hover))' : 'rgba(232,230,224,0.04)';
+                            e.currentTarget.style.background = isDesktopShell ? 'hsl(var(--mn-hover))' : 'var(--overlay-hover, var(--surface-2))';
                             e.currentTarget.style.color = 'var(--text-secondary)';
                           }
                         }}
                         onMouseLeave={(e) => {
                           if (!isActive) {
-                            e.currentTarget.style.background = isDesktopShell ? 'hsl(var(--mn-raised))' : 'rgba(220,219,216,0.02)';
+                            e.currentTarget.style.background = isDesktopShell ? 'hsl(var(--mn-raised))' : 'var(--surface-1)';
                             e.currentTarget.style.color = isFavorite
                               ? 'var(--text-secondary)'
                               : 'var(--text-ghost)';
@@ -1227,30 +1227,16 @@ function CouncilLegacyPanel({ trace, isDesktopShell }: Props & { isDesktopShell:
               </>
             )}
 
-            {/* Compare view — auto-fit columns at min 280px so they always
-                read comfortably. On wide viewports, extends out of the 720px
-                message column with clamped negative margins. The grid sits
-                inside msg-body which is offset ~48px right of parent center
-                (sidehead width / 2), so we shift it left by 48 with
-                asymmetric margins to recover symmetric breathing room. On
-                narrow viewports, columns reflow to 2 (or 1) rows
-                automatically and the shift clamps to 0. */}
-            {mode === 'compare' && (() => {
-              // Available extension formula:
-              //   100vw  - rail - sidebar - msgBody (560) - sidehead+gap (96) - inset gaps (24) = available
-              //   available / 2 = max extension per side
-              // Capped at 320 so on ultra-wide displays columns stay sane.
-              const ext = 'min(320px, max(0px, (100vw - var(--rail-width) - var(--sidebar-width) - 680px) / 2))';
-              const shift = `min(48px, ${ext})`;
-              return (
+            {/* Compare view — container-relative auto-fit grid so it never
+                overflows Split or Canvas panes and stays centered cleanly. */}
+            {mode === 'compare' && (
               <div
                 className="council-compare-grid"
                 style={{
+                  ...councilVoiceGridWidthStyle,
                   display: 'grid',
-                  gridTemplateColumns: `repeat(auto-fit, minmax(280px, 1fr))`,
+                  gridTemplateColumns: COUNCIL_VOICE_GRID_COLUMNS,
                   gap: 12,
-                  marginLeft: `calc(-1 * (${ext} + ${shift}))`,
-                  marginRight: `calc(-1 * (${ext} - ${shift}))`,
                 }}
               >
                 {ordered.slice(0, 3).map((v, i) => (
@@ -1265,8 +1251,7 @@ function CouncilLegacyPanel({ trace, isDesktopShell }: Props & { isDesktopShell:
                   />
                 ))}
               </div>
-              );
-            })()}
+            )}
           </div>
         </div>
       </div>

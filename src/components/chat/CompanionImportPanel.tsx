@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { FileUp, FolderInput, HardDrive, X } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
+import { useDialogFocus } from '@/hooks/useDialogFocus';
 import { BRIDGE_INSTALL_COMMAND } from '@/lib/companionImport';
 
 type BridgeDevice = {
@@ -47,28 +48,49 @@ export default function CompanionImportPanel({
 }: CompanionImportPanelProps) {
   const [devices, setDevices] = useState<BridgeDevice[]>([]);
   const [loadingDevices, setLoadingDevices] = useState(false);
+  const [deviceError, setDeviceError] = useState<string | null>(null);
+  const [reloadNonce, setReloadNonce] = useState(0);
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  const closeBtnRef = useRef<HTMLButtonElement | null>(null);
+  const titleId = useId();
+
+  useDialogFocus({
+    active: open,
+    containerRef: dialogRef,
+    initialFocusRef: closeBtnRef,
+    onEscape: onClose,
+  });
 
   useEffect(() => {
     if (!open) return;
     let cancelled = false;
     setLoadingDevices(true);
+    setDeviceError(null);
     (async () => {
-      const { data, error } = await supabase
-        .from('openclaw_devices')
-        .select('id, name, platform, status, last_seen_at, bridge_version')
-        .order('created_at', { ascending: false })
-        .limit(6);
-      if (cancelled) return;
-      if (error) {
-        console.warn('[CompanionImportPanel] could not load bridge devices', error);
-        setDevices([]);
-      } else {
-        setDevices((data ?? []) as BridgeDevice[]);
+      try {
+        const { data, error } = await supabase
+          .from('openclaw_devices')
+          .select('id, name, platform, status, last_seen_at, bridge_version')
+          .order('created_at', { ascending: false })
+          .limit(6);
+        if (cancelled) return;
+        if (error) {
+          setDevices([]);
+          setDeviceError(error.message || 'Could not load paired Bridge devices.');
+        } else {
+          setDevices((data ?? []) as BridgeDevice[]);
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setDevices([]);
+          setDeviceError(err instanceof Error ? err.message : 'Could not load paired Bridge devices.');
+        }
+      } finally {
+        if (!cancelled) setLoadingDevices(false);
       }
-      if (!cancelled) setLoadingDevices(false);
     })();
     return () => { cancelled = true; };
-  }, [open]);
+  }, [open, reloadNonce]);
 
   const onlineDevices = useMemo(() => devices.filter(deviceIsOnline), [devices]);
   const primaryDevice = onlineDevices[0] ?? devices[0] ?? null;
@@ -76,13 +98,26 @@ export default function CompanionImportPanel({
   if (!open) return null;
 
   return (
-    <div className="companion-import-panel" role="dialog" aria-label="Bring a companion into Polyphonic">
+    <div
+      ref={dialogRef}
+      className="companion-import-panel"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Bring a companion into Polyphonic"
+      tabIndex={-1}
+    >
       <div className="companion-import-head">
         <div>
           <div className="companion-import-kicker">bring someone in</div>
-          <h3>Import a companion with Luca.</h3>
+          <h3 id={titleId}>Import a companion with Luca.</h3>
         </div>
-        <button type="button" className="companion-import-close" onClick={onClose} aria-label="Close import panel">
+        <button
+          ref={closeBtnRef}
+          type="button"
+          className="companion-import-close"
+          onClick={onClose}
+          aria-label="Close import panel"
+        >
           <X size={14} strokeWidth={1.7} aria-hidden="true" />
         </button>
       </div>
@@ -113,14 +148,48 @@ export default function CompanionImportPanel({
             <small>
               {loadingDevices
                 ? 'Checking paired devices...'
-                : onlineDevices.length > 0
-                  ? `${onlineDevices.length} paired device${onlineDevices.length === 1 ? '' : 's'} online`
-                  : devices.length > 0
-                    ? 'Bridge is paired, but no device is online right now'
-                    : 'Install Bridge to let Luca find local agents with permission'}
+                : deviceError
+                  ? 'Unable to check paired devices right now'
+                  : onlineDevices.length > 0
+                    ? `${onlineDevices.length} paired device${onlineDevices.length === 1 ? '' : 's'} online`
+                    : devices.length > 0
+                      ? 'Bridge is paired, but no device is online right now'
+                      : 'Install Bridge to let Luca find local agents with permission'}
             </small>
           </div>
         </div>
+
+        {deviceError ? (
+          <div
+            role="alert"
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 8,
+              fontSize: 12,
+              color: 'var(--red-accent, hsl(0 70% 50%))',
+              marginTop: 8,
+            }}
+          >
+            <span>{deviceError}</span>
+            <button
+              type="button"
+              onClick={() => setReloadNonce((n) => n + 1)}
+              style={{
+                background: 'none',
+                border: 'none',
+                color: 'inherit',
+                textDecoration: 'underline',
+                cursor: 'pointer',
+                fontSize: 12,
+                padding: 0,
+              }}
+            >
+              Retry
+            </button>
+          </div>
+        ) : null}
 
         {primaryDevice && (
           <div className="companion-import-device">

@@ -5,7 +5,7 @@ import remarkGfm from 'remark-gfm';
 import CodeBlock from './CodeBlock';
 import InlineMath from './InlineMath';
 import InlineMermaid from './InlineMermaid';
-import { remarkInlineMath } from '@/lib/remarkMathInline';
+import { looksLikeInlineMath, remarkInlineMath } from '@/lib/remarkMathInline';
 import MediaLightbox from '@/components/messages/MediaLightbox';
 import { useShellVersionStore } from '@/stores/shellVersionStore';
 import { useThemeStore, type LivingInkMode } from '@/stores/themeStore';
@@ -128,13 +128,118 @@ function preserveInkSchemeForGuard(url: string, key: string): string {
   return defaultUrlTransform(url);
 }
 
+const INLINE_MATH_SENTINEL = '\uE000POLY_INLINE_MATH\uE001';
+
+const DISPLAY_OR_INLINE_MATH_RE =
+  /(?<!\\)\$\$([\s\S]+?)(?<!\\)\$\$|(?<!\\)\$(?!\s)([^$\n]+?)(?<!\s)(?<!\\)\$(?!\d)/g;
+
+function wrapProtectedInlineMath(tex: string): string {
+  const runs = tex.match(/`+/g);
+  const maxRun = runs ? Math.max(...runs.map((r) => r.length)) : 0;
+  const fence = '`'.repeat(maxRun + 1);
+  const payload = INLINE_MATH_SENTINEL + tex;
+  const pad = payload.startsWith('`') || payload.endsWith('`') ? ' ' : '';
+  return `${fence}${pad}${payload}${pad}${fence}`;
+}
+
+function protectMathSegment(segment: string): string {
+  if (!segment.includes('$')) return segment;
+  DISPLAY_OR_INLINE_MATH_RE.lastIndex = 0;
+  return segment.replace(DISPLAY_OR_INLINE_MATH_RE, (full, displayBody?: string, inlineBody?: string) => {
+    if (displayBody !== undefined) {
+      const trimmed = displayBody.trim();
+      if (!trimmed) return full;
+      return `\n\n\`\`\`math-block\n${trimmed}\n\`\`\`\n\n`;
+    }
+    const trimmed = (inlineBody ?? '').trim();
+    if (!trimmed || !looksLikeInlineMath(trimmed)) return full;
+    return wrapProtectedInlineMath(trimmed);
+  });
+}
+
+/**
+ * Protect display `$$...$$` and inline `$...$` math spans before remark runs
+ * emphasis tokenization so subscripts/asterisks like `$x_1 + x_2$` are never
+ * split into `<em>` nodes and display math emits a true block (never `<div>` inside `<p>`).
+ * Fenced code blocks and inline code spans are preserved verbatim.
+ */
+function protectMathInMarkdown(src: string): string {
+  if (!src.includes('$')) return src;
+  const lines = src.split('\n');
+  const out: string[] = [];
+  let proseBuf: string[] = [];
+  let activeFence: { char: string; len: number } | null = null;
+
+  const flushProse = () => {
+    if (proseBuf.length === 0) return;
+    const chunk = proseBuf.join('\n');
+    proseBuf = [];
+    if (!chunk.includes('$')) {
+      out.push(chunk);
+      return;
+    }
+    // Split around inline code spans (`...`) so `$` inside code stays untouched.
+    let result = '';
+    let i = 0;
+    let plainStart = 0;
+    while (i < chunk.length) {
+      if (chunk[i] === '`') {
+        let ticks = 1;
+        while (i + ticks < chunk.length && chunk[i + ticks] === '`') ticks += 1;
+        const delim = '`'.repeat(ticks);
+        const closeIdx = chunk.indexOf(delim, i + ticks);
+        if (closeIdx !== -1) {
+          if (i > plainStart) {
+            result += protectMathSegment(chunk.slice(plainStart, i));
+          }
+          result += chunk.slice(i, closeIdx + ticks);
+          i = closeIdx + ticks;
+          plainStart = i;
+          continue;
+        }
+      }
+      i += 1;
+    }
+    if (plainStart < chunk.length) {
+      result += protectMathSegment(chunk.slice(plainStart));
+    }
+    out.push(result);
+  };
+
+  for (const line of lines) {
+    if (!activeFence) {
+      const openMatch = line.match(/^[ \t]{0,3}(`{3,}|~{3,})/);
+      if (openMatch) {
+        flushProse();
+        activeFence = { char: openMatch[1][0], len: openMatch[1].length };
+        out.push(line);
+        continue;
+      }
+      proseBuf.push(line);
+    } else {
+      out.push(line);
+      const closeRe = new RegExp(`^[ \\t]{0,3}${activeFence.char}{${activeFence.len},}[ \\t]*$`);
+      if (closeRe.test(line)) {
+        activeFence = null;
+      }
+    }
+  }
+  flushProse();
+  return out.join('\n');
+}
+
 function RichInlineImage({ src, alt }: { src: string; alt: string }) {
   const [open, setOpen] = React.useState(false);
   const [loaded, setLoaded] = React.useState(false);
   const [errored, setErrored] = React.useState(false);
 
+  React.useEffect(() => {
+    setLoaded(false);
+    setErrored(false);
+  }, [src]);
+
   if (errored) {
-    return <div className="chat-image poly-rich-img-fallback">{alt || 'Image unavailable'}</div>;
+    return <span className="chat-image poly-rich-img-fallback">{alt || 'Image unavailable'}</span>;
   }
 
   return (
@@ -240,9 +345,13 @@ function RichBody({
   );
 
   const renderSource = suppressArtifactFences ? stripPromotedArtifactFences(source) : source;
-  const { text, openBlockIndex } = streaming
+  const { text: closedText, openBlockIndex } = streaming
     ? autoCloseFence(renderSource)
     : { text: renderSource, openBlockIndex: null as number | null };
+  const text = React.useMemo(
+    () => (closedText.includes('$') ? protectMathInMarkdown(closedText) : closedText),
+    [closedText],
+  );
 
   const managedStreaming = streamWordSpans === undefined;
   const holds = React.useMemo(() => inkMayHold(text), [text]);
@@ -347,6 +456,15 @@ function RichBody({
           </a>
         );
       },
+      pre({ node, children, ...props }) {
+        const firstChild = (node as { children?: Array<{ tagName?: string; properties?: { className?: unknown } }> } | undefined)?.children?.[0];
+        const childClasses = firstChild?.properties?.className;
+        const isMathBlock = Array.isArray(childClasses) && childClasses.includes('language-math-block');
+        if (isMathBlock) {
+          return <>{children}</>;
+        }
+        return <pre {...props}>{children}</pre>;
+      },
       code({ inline, className: codeClass, children, ...props }: {
         inline?: boolean;
         className?: string;
@@ -358,8 +476,12 @@ function RichBody({
         if (codeClass === 'language-math-inline') {
           return <InlineMath source={String(children)} display={false} />;
         }
-        const lang = /language-(\w+)/.exec(codeClass ?? '')?.[1] ?? null;
         const raw = String(children);
+        if (!codeClass && raw.startsWith(INLINE_MATH_SENTINEL)) {
+          return <InlineMath source={raw.slice(INLINE_MATH_SENTINEL.length)} display={false} />;
+        }
+        const rawLang = /language-([^\s]+)/i.exec(codeClass ?? '')?.[1] ?? null;
+        const lang = rawLang ? rawLang.toLowerCase() : null;
         const isInline = inline ?? (!codeClass && !raw.includes('\n'));
         if (isInline) {
           return <code {...props}>{children}</code>;
@@ -378,7 +500,7 @@ function RichBody({
       },
       img({ src, alt }) {
         if (!src) {
-          return <div className="chat-image">{alt || 'image'}</div>;
+          return <span className="chat-image">{alt || 'image'}</span>;
         }
         if (isDesktopShell) {
           return <RichInlineImage src={src} alt={alt ?? ''} />;
@@ -391,7 +513,7 @@ function RichBody({
               const el = e.target as HTMLImageElement;
               const parent = el.parentElement;
               if (parent) {
-                const placeholder = document.createElement('div');
+                const placeholder = document.createElement('span');
                 placeholder.className = 'chat-image';
                 placeholder.textContent = alt || 'image';
                 parent.replaceChild(placeholder, el);

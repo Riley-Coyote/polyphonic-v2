@@ -57,6 +57,7 @@
 }
 
 :root[data-luca-shell] .poly-shell .groups-list h1,
+:root[data-luca-shell] .poly-shell .groups-room__header h1,
 :root[data-luca-shell] .poly-shell .groups-room__header h2,
 :root[data-luca-shell] .poly-shell .groups-room__blank h2,
 :root[data-luca-shell] .poly-shell .groups-panel__header h3 {
@@ -111,6 +112,7 @@
   gap: 6px;
 }
 
+:root[data-luca-shell] .poly-shell .groups-room__header h1,
 :root[data-luca-shell] .poly-shell .groups-room__header h2 {
   font-size: 0.96875rem;
   font-weight: var(--w-semibold);
@@ -290,6 +292,33 @@
   }
 }
 
+/* Cap header facepile & compact header chrome on medium desktop / split widths */
+@container groups-room (max-width: 680px) {
+  :root[data-luca-shell] .poly-shell .groups-room__header {
+    padding: 8px 14px !important;
+    gap: 8px;
+  }
+
+  :root[data-luca-shell] .poly-shell .groups-facepile {
+    margin-left: 2px;
+  }
+
+  :root[data-luca-shell] .poly-shell .groups-facepile__stack .groups-facepile__orb:nth-child(n + 4) {
+    display: none;
+  }
+}
+
+@container groups-room (max-width: 520px) {
+  :root[data-luca-shell] .poly-shell .groups-facepile__stack .groups-facepile__orb:nth-child(n + 3) {
+    display: none;
+  }
+
+  :root[data-luca-shell] .poly-shell .groups-room__lock,
+  :root[data-luca-shell] .poly-shell .groups-mode-trigger__auto {
+    display: none;
+  }
+}
+
 :root[data-luca-shell] .poly-shell .groups-header-actions {
   display: inline-flex;
   align-items: center;
@@ -315,6 +344,23 @@
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   cursor: pointer;
+}
+
+:root[data-luca-shell] .poly-shell .groups-mode-trigger--readonly {
+  cursor: default;
+  padding-right: 10px;
+}
+
+:root[data-luca-shell] .poly-shell .groups-mode-trigger__label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+:root[data-luca-shell] .poly-shell .groups-mode-trigger__auto {
+  font-size: 0.65625rem;
+  font-weight: var(--w-regular);
+  color: hsl(var(--mn-ink-faint));
 }
 
 :root[data-luca-shell] .poly-shell .groups-mode-trigger[data-running="true"],
@@ -787,9 +833,17 @@
 }
 
 :root[data-luca-shell] .poly-shell .groups-message[data-deleting="true"] {
-  opacity: 0;
-  transform: translate3d(0, -4px, 0) scale(0.985);
   pointer-events: none;
+}
+
+:root[data-luca-shell] .poly-shell .groups-message[data-deleting="true"] .groups-message__body {
+  opacity: 0.34;
+  transition: opacity 180ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+:root[data-luca-shell] .poly-shell .groups-message[data-deleting="true"] .groups-msg-toolbar {
+  opacity: 0 !important;
+  pointer-events: none !important;
 }
 
 :root[data-luca-shell] .poly-shell .groups-message[data-tapback-open="true"],
@@ -1196,9 +1250,9 @@
     transform 90ms ease-out;
 }
 
-/* Grouped assistant messages have no author row — float toolbar cleanly above line 1 */
+/* Grouped assistant messages have no author row — align toolbar cleanly without covering the previous message */
 :root[data-luca-shell] .poly-shell .groups-message[data-grouped="true"]:not([data-self="true"]) .groups-msg-toolbar {
-  top: -30px;
+  top: -6px;
 }
 
 /* Transparent hover bridge so diagonal cursor travel never drops hover */
@@ -1254,10 +1308,32 @@
     transform: translate3d(0, -50%, 0) scale(1);
   }
 
-  /* Swap self gutter time cleanly for the floating pill on wide desktop hover */
-  :root[data-luca-shell] .poly-shell .groups-message[data-self="true"]:hover .groups-grouped-time,
-  :root[data-luca-shell] .poly-shell .groups-message[data-self="true"]:focus-within .groups-grouped-time,
-  :root[data-luca-shell] .poly-shell .groups-message[data-self="true"][data-menu-open="true"] .groups-grouped-time {
+  /* Swap entire self gutter (edited + time) cleanly for the floating pill on wide desktop hover */
+  :root[data-luca-shell] .poly-shell .groups-message[data-self="true"]:hover .groups-self-gutter,
+  :root[data-luca-shell] .poly-shell .groups-message[data-self="true"]:focus-within .groups-self-gutter,
+  :root[data-luca-shell] .poly-shell .groups-message[data-self="true"][data-menu-open="true"] .groups-self-gutter {
+    opacity: 0;
+  }
+}
+
+/* Allow coarse-pointer / tablet devices (768–1024px) to reveal message actions on tap */
+@media (hover: none), (pointer: coarse) {
+  :root[data-luca-shell] .poly-shell .groups-message[data-actions-open="true"] .groups-msg-toolbar,
+  :root[data-luca-shell] .poly-shell .groups-message[data-menu-open="true"] .groups-msg-toolbar {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+    pointer-events: auto;
+  }
+
+  :root[data-luca-shell] .poly-shell .groups-message[data-actions-open="true"] .groups-msg-toolbar[data-align="self"],
+  :root[data-luca-shell] .poly-shell .groups-message[data-menu-open="true"] .groups-msg-toolbar[data-align="self"] {
+    opacity: 1;
+    transform: translate3d(0, -50%, 0) scale(1);
+    pointer-events: auto;
+  }
+
+  :root[data-luca-shell] .poly-shell .groups-message[data-self="true"][data-actions-open="true"] .groups-self-gutter,
+  :root[data-luca-shell] .poly-shell .groups-message[data-self="true"][data-menu-open="true"] .groups-self-gutter {
     opacity: 0;
   }
 }
@@ -1311,7 +1387,7 @@
   }
 
   :root[data-luca-shell] .poly-shell .groups-message[data-grouped="true"]:not([data-self="true"]) .groups-msg-toolbar {
-    top: -30px;
+    top: -6px;
   }
 }
 
@@ -1406,7 +1482,7 @@
   margin-top: 10px;
   padding: 8px 11px;
   border-radius: 8px;
-  background: rgb(255 255 255 / 0.05);
+  background: color-mix(in srgb, currentColor 7%, transparent);
   font-size: 0.75rem;
   line-height: 1.45;
   overflow-wrap: anywhere;
@@ -1548,6 +1624,11 @@
   }
 }
 
+:root[data-luca-shell] .poly-shell .groups-job-card[data-status="queued"] {
+  background: hsl(var(--mn-raised) / 0.72);
+  color: hsl(var(--mn-ink-faint));
+}
+
 :root[data-luca-shell] .poly-shell .groups-job-card[data-status="failed"] {
   background: hsl(var(--destructive) / 0.1);
   color: hsl(var(--destructive));
@@ -1556,14 +1637,18 @@
 :root[data-luca-shell] .poly-shell .groups-job-card small {
   margin-left: 6px;
   font-weight: var(--w-regular);
-  color: hsl(var(--mn-ink-faint));
+  color: hsl(var(--mn-ink-muted));
 }
 
-/* ── Floating scroll-to-bottom & offline pills (centered above composer) ── */
+:root[data-luca-shell] .poly-shell .groups-job-card[data-status="failed"] small {
+  color: hsl(var(--mn-ink-muted));
+}
+
+/* ── Floating scroll-to-bottom & offline pills (stacked cleanly above composer) ── */
 :root[data-luca-shell] .poly-shell .groups-offline-pill {
   position: absolute;
   left: 50%;
-  bottom: 84px;
+  bottom: 128px;
   transform: translateX(-50%);
   z-index: 16;
   display: inline-flex;
@@ -2102,13 +2187,42 @@
 }
 
 /* Classic & Desktop shell compatibility for expanded Circle + Room tabs */
+.groups-side__header {
+  flex: 0 0 auto;
+  min-height: 52px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 8px 0 0;
+  border-bottom: 1px solid var(--border-faint);
+}
+
 .groups-side__tabs {
+  flex: 0 0 auto;
+  min-width: 0;
+  max-width: 100%;
   height: auto;
   min-height: 52px;
   display: flex;
   flex-wrap: nowrap;
   align-items: center;
   gap: 2px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+.groups-side__tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.groups-side__header > .groups-side__tabs {
+  flex: 1 1 0%;
+  border-bottom: none;
+  padding-right: 16px;
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 14px), transparent 100%);
+  mask-image: linear-gradient(to right, #000 calc(100% - 14px), transparent 100%);
 }
 
 .groups-side__tabs button[role="tab"] {
@@ -2118,7 +2232,20 @@
 }
 
 .groups-side__close {
+  flex: none;
   margin-left: auto;
+}
+
+.groups-side__header > .groups-side__close {
+  margin-left: 0;
+}
+
+.groups-side__tabs > .groups-side__close {
+  position: sticky;
+  right: 0;
+  z-index: 2;
+  background: var(--surface-1);
+  box-shadow: -12px 0 10px -4px var(--surface-1), 8px 0 0 0 var(--surface-1);
 }
 
 .groups-room__blank {
@@ -2127,7 +2254,18 @@
   justify-content: safe center;
 }
 
+:root[data-luca-shell] .poly-shell .groups-side__header {
+  height: 52px;
+  min-height: 52px;
+  padding: 0 8px 0 0;
+  gap: 2px;
+  border-bottom: 0.5px solid hsl(var(--mn-ink) / 0.07);
+}
+
 :root[data-luca-shell] .poly-shell .groups-side__tabs {
+  flex: 0 0 auto;
+  min-width: 0;
+  max-width: 100%;
   height: 52px;
   min-height: 52px;
   display: flex;
@@ -2135,7 +2273,27 @@
   flex-wrap: nowrap;
   gap: 1px;
   padding: 0 8px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
   border-bottom: 0.5px solid hsl(var(--mn-ink) / 0.07);
+}
+
+:root[data-luca-shell] .poly-shell .groups-side__header > .groups-side__tabs {
+  flex: 1 1 0%;
+  border-bottom: none;
+  padding: 0 16px 0 8px;
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 14px), transparent 100%);
+  mask-image: linear-gradient(to right, #000 calc(100% - 14px), transparent 100%);
+}
+
+:root[data-luca-shell] .poly-shell .groups-side__tabs > .groups-side__close {
+  position: sticky;
+  right: 0;
+  z-index: 2;
+  background: hsl(var(--mn-surface));
+  box-shadow: -14px 0 12px -4px hsl(var(--mn-surface)), 8px 0 0 0 hsl(var(--mn-surface));
 }
 
 /* Motion owned by shell-motion.css */
@@ -3122,9 +3280,50 @@
   border-radius: var(--r-control);
   background: hsl(var(--destructive) / 0.1);
   color: hsl(var(--destructive));
+  display: flex;
+  align-items: center;
+  gap: 8px;
   font-family: var(--font-ui);
   font-size: var(--text-ui);
   line-height: 1.45;
+}
+
+:root[data-luca-shell] .poly-shell .groups-error > span {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.groups-error__dismiss {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: inherit;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  margin-left: auto;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0.72;
+  cursor: pointer;
+  flex: none;
+}
+
+.groups-error__dismiss:hover {
+  opacity: 1;
+  background: color-mix(in srgb, currentColor 12%, transparent);
+}
+
+:root[data-luca-shell] .poly-shell .groups-agent-policy-trigger {
+  margin-top: 6px;
+  height: 26px !important;
+  min-height: 26px !important;
+  padding: 0 8px !important;
+  font-size: var(--text-meta) !important;
+  width: fit-content;
+  min-width: 132px;
 }
 
 :root[data-luca-shell] .poly-shell .groups-error--list {
@@ -3132,6 +3331,7 @@
 }
 
 /* ── Shared live-stage group components (neutral matte harmonization) ────── */
+:root[data-luca-shell] .group-session,
 :root[data-luca-shell] .group-stage {
   background: hsl(var(--mn-surface));
   background-image: none;
@@ -3164,7 +3364,8 @@
 }
 
 :root[data-luca-shell] .group-stage .queue-indicator,
-:root[data-luca-shell] .group-stage .listening-bar {
+:root[data-luca-shell] .group-session .listening-bar,
+:root[data-luca-shell] .listening-bar {
   border: none;
   border-radius: var(--r-control);
   background: hsl(var(--mn-raised));
@@ -3173,9 +3374,12 @@
 }
 
 :root[data-luca-shell] .group-stage .queue-title,
-:root[data-luca-shell] .group-stage .listening-label,
-:root[data-luca-shell] .group-stage .transcript-time,
-:root[data-luca-shell] .group-stage .transcript-role {
+:root[data-luca-shell] .group-session .listening-label,
+:root[data-luca-shell] .listening-label,
+:root[data-luca-shell] .group-session .transcript-time,
+:root[data-luca-shell] .group-session .transcript-role,
+:root[data-luca-shell] .transcript .transcript-time,
+:root[data-luca-shell] .transcript .transcript-role {
   font-family: var(--font-ui);
   font-size: var(--text-meta);
   text-transform: none;
@@ -3185,16 +3389,39 @@
 
 :root[data-luca-shell] .group-stage .queue-dot,
 :root[data-luca-shell] .group-stage .wf-bar,
-:root[data-luca-shell] .group-stage .mic-bar {
+:root[data-luca-shell] .group-session .mic-bar,
+:root[data-luca-shell] .listening-bar .mic-bar {
   background: hsl(var(--mn-ink) / 0.55);
   transition:
     transform var(--motion-duration-instant, 120ms) var(--motion-ease-give, cubic-bezier(0.2, 0, 0, 1)),
     opacity var(--motion-duration-instant, 120ms) var(--motion-ease-give, cubic-bezier(0.2, 0, 0, 1));
 }
 
-:root[data-luca-shell] .group-stage .transcript {
+:root[data-luca-shell] .group-session .transcript,
+:root[data-luca-shell] .transcript {
   overscroll-behavior: contain;
   font-family: var(--font-reading);
+  background: hsl(var(--mn-ink) / 0.025);
+  color: hsl(var(--mn-ink));
+}
+
+:root[data-luca-shell] .listening-bar__toggle {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: inherit;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 36px;
+  padding: 4px 10px;
+  border-radius: var(--r-pill);
+  font: inherit;
+  cursor: pointer;
+}
+
+:root[data-luca-shell] .listening-bar__toggle:hover {
+  background: hsl(var(--mn-ink) / 0.06);
   color: hsl(var(--mn-ink));
 }
 
@@ -3258,20 +3485,49 @@
 }
 
 /* ── Mobile (390px phone parity, >= 44×44px tap targets, zero overflow) ──── */
+:root[data-luca-shell] .poly-shell[data-mobile="true"] .groups-list,
+:root[data-luca-shell] .poly-shell[data-mobile="true"] .groups-page:has(.groups-room__blank) .groups-list {
+  display: none !important;
+}
+
+@media (max-width: 767px), (pointer: coarse) {
+  :root[data-luca-shell] .poly-shell .groups-starter-seats__chips {
+    gap: 8px;
+  }
+
+  :root[data-luca-shell] .poly-shell .groups-seat-chip,
+  :root[data-luca-shell] .poly-shell .groups-quick-model-chip {
+    min-height: 44px;
+    padding: 0 14px;
+  }
+}
+
 @media (max-width: 767px) {
   :root[data-luca-shell] .poly-shell .groups-page {
+    display: grid !important;
     grid-template-columns: minmax(0, 1fr) !important;
+    grid-template-rows: minmax(0, 1fr);
     max-width: 100%;
     overflow-x: hidden;
+  }
+
+  :root[data-luca-shell] .poly-shell .groups-list,
+  :root[data-luca-shell] .poly-shell .groups-page:has(.groups-room__blank) .groups-list {
+    display: none !important;
+  }
+
+  :root[data-luca-shell] .poly-shell .groups-room__blank {
+    padding: 20px 16px calc(108px + env(safe-area-inset-bottom, 0px));
+    justify-content: flex-start;
   }
 
   :root[data-luca-shell] .poly-shell .groups-mobile-back {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    min-width: 40px;
-    min-height: 40px;
-    margin-left: -6px;
+    min-width: 44px;
+    min-height: 44px;
+    margin-left: -8px;
     border: none;
     border-radius: var(--r-pill);
     background: transparent;
@@ -3283,7 +3539,7 @@
   :root[data-luca-shell] .poly-shell .groups-room__header {
     padding: 4px 10px 4px 8px !important;
     min-height: 48px;
-    gap: 8px;
+    gap: 6px;
     flex-wrap: nowrap;
   }
 
@@ -3292,11 +3548,13 @@
     min-width: 0;
   }
 
+  :root[data-luca-shell] .poly-shell .groups-room__header h1,
   :root[data-luca-shell] .poly-shell .groups-room__header h2 {
     font-size: 0.9375rem;
   }
 
-  :root[data-luca-shell] .poly-shell .groups-room__lock {
+  :root[data-luca-shell] .poly-shell .groups-room__lock,
+  :root[data-luca-shell] .poly-shell .groups-mode-trigger__auto {
     display: none;
   }
 
@@ -3305,35 +3563,63 @@
     margin-left: 0;
   }
 
-  :root[data-luca-shell] .poly-shell .groups-facepile__action,
   :root[data-luca-shell] .poly-shell .groups-facepile__sep {
     display: none;
   }
 
+  :root[data-luca-shell] .poly-shell .groups-facepile__action {
+    position: relative;
+    width: 24px;
+    height: 24px;
+  }
+
+  :root[data-luca-shell] .poly-shell .groups-facepile__action::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    min-width: 44px;
+    min-height: 44px;
+    transform: translate(-50%, -50%);
+  }
+
   :root[data-luca-shell] .poly-shell .groups-mode-trigger {
+    position: relative;
     height: 30px;
     padding: 0 8px;
-    gap: 3px;
+    gap: 4px;
+    font-size: 0.6875rem;
+  }
+
+  :root[data-luca-shell] .poly-shell .groups-mode-trigger::after,
+  :root[data-luca-shell] .poly-shell .groups-header-actions .groups-roundtable-pause::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    min-width: 44px;
+    min-height: 44px;
+    width: 100%;
+    transform: translate(-50%, -50%);
   }
 
   :root[data-luca-shell] .poly-shell .groups-mode-trigger__label {
-    display: none;
-  }
-
-  :root[data-luca-shell] .poly-shell .groups-mode-trigger[data-running="true"] .groups-mode-trigger__label {
-    display: inline;
+    display: inline-flex;
   }
 
   :root[data-luca-shell] .poly-shell .groups-header-actions .groups-roundtable-pause {
+    position: relative;
     display: inline-flex !important;
     height: 30px;
     padding: 0 9px;
   }
 
   :root[data-luca-shell] .poly-shell .groups-room__header .groups-icon-button {
-    width: 40px;
-    height: 40px;
-    margin-right: -4px;
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    min-height: 44px;
+    margin-right: -6px;
   }
 
   :root[data-luca-shell] .poly-shell .groups-create {
@@ -3411,6 +3697,10 @@
     bottom: 72px;
   }
 
+  :root[data-luca-shell] .poly-shell .groups-offline-pill {
+    bottom: 116px;
+  }
+
   :root[data-luca-shell] .poly-shell .groups-msg-action {
     width: 34px;
     height: 34px;
@@ -3455,12 +3745,23 @@
     box-shadow: none;
   }
 
+  :root[data-luca-shell] .poly-shell .groups-side__header {
+    height: auto;
+    min-height: 52px;
+    padding: 4px 8px 4px 0;
+  }
+
   :root[data-luca-shell] .poly-shell .groups-side__tabs {
     padding: 6px 8px;
     height: auto;
     min-height: 52px;
     overflow-x: auto;
     scrollbar-width: none;
+  }
+
+  :root[data-luca-shell] .poly-shell .groups-side__header > .groups-side__tabs {
+    min-height: 44px;
+    padding: 2px 16px 2px 8px;
   }
 
   :root[data-luca-shell] .poly-shell .groups-side__tabs::-webkit-scrollbar {
@@ -3529,8 +3830,10 @@
   gap: 7px;
 }
 
+:root:not([data-luca-shell]) .groups-room__header h1,
 :root:not([data-luca-shell]) .groups-room__header h2 {
   font-size: 16px;
+  margin: 0;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -4083,7 +4386,7 @@
 :root:not([data-luca-shell]) .groups-offline-pill {
   position: absolute;
   left: 50%;
-  bottom: 74px;
+  bottom: 118px;
   transform: translateX(-50%);
   z-index: 16;
   display: inline-flex;
@@ -4096,6 +4399,62 @@
   color: var(--text-soft);
   font-size: 11.5px;
   white-space: nowrap;
+}
+
+/* Classic light & dark accessible semantic danger and Circle surface overrides */
+:root:not([data-luca-shell]) .groups-job-card[data-status="failed"],
+:root:not([data-luca-shell]) .groups-settings-row--danger,
+:root:not([data-luca-shell]) .groups-error {
+  color: var(--danger, hsl(var(--destructive))) !important;
+}
+
+:root:not([data-luca-shell]) .groups-job-card[data-status="failed"] {
+  border-color: color-mix(in srgb, var(--danger, hsl(var(--destructive))) 32%, transparent);
+}
+
+:root:not([data-luca-shell]) .groups-error {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-color: color-mix(in srgb, var(--danger, hsl(var(--destructive))) 32%, transparent);
+}
+
+:root:not([data-luca-shell]) .groups-error > span {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+:root:not([data-luca-shell]) .circle-picker__card {
+  background: color-mix(in srgb, var(--cp-ink) 5%, transparent);
+}
+
+:root:not([data-luca-shell]) .circle-picker__card:hover {
+  background: color-mix(in srgb, var(--cp-ink) 9%, transparent);
+}
+
+:root:not([data-luca-shell]) .circle-picker__card[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--cp-ink) 14%, transparent);
+}
+
+:root:not([data-luca-shell]) .circle-panel__btn {
+  background: color-mix(in srgb, var(--cp-ink) 7.5%, transparent);
+}
+
+:root:not([data-luca-shell]) .circle-panel__btn:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--cp-ink) 13%, transparent);
+}
+
+:root:not([data-luca-shell]) .circle-panel__item,
+:root:not([data-luca-shell]) .circle-panel__preview {
+  background: color-mix(in srgb, var(--cp-ink) 4.5%, transparent);
+}
+
+:root:not([data-luca-shell]) .circle-panel__pill {
+  background: color-mix(in srgb, var(--cp-ink) 8.5%, transparent);
+}
+
+:root:not([data-luca-shell]) .circle-panel__banner {
+  background: color-mix(in srgb, var(--cp-ink) 5.5%, transparent);
 }
 
 /* ── Reduced transparency solid fallbacks (Apple §14) ────────────────────── */

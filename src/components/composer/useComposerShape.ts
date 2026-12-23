@@ -41,9 +41,14 @@ export function useComposerShape(
   const openRef = useRef(false);
   const scrolledRef = useRef(false);
   const capsuleLineRef = useRef(0);
+  const openWidthDeltaRef = useRef(0);
+  const lastOpenInnerWidthRef = useRef(0);
+  const scheduleRef = useRef<() => void>(() => {});
 
+  // Set up ResizeObserver + scroll listener ONCE per textarea mount (never per keystroke).
   useEffect(() => {
     if (!enabled) {
+      scheduleRef.current = () => {};
       if (openRef.current) {
         openRef.current = false;
         setOpen(false);
@@ -71,9 +76,19 @@ export function useComposerShape(
       const padBottom = Number.parseFloat(style.paddingBottom) || 0;
       const innerWidth = Math.max(0, el.clientWidth - padLeft - padRight);
 
-      // Capture the capsule's narrower text line width whenever we are resting in 1-line mode.
+      // Capture the capsule's narrower text line width whenever resting in 1-line mode;
+      // when already open and container resizes, keep capsuleLineRef synced via observed delta.
       if (!openRef.current && innerWidth > 0) {
         capsuleLineRef.current = innerWidth;
+        lastOpenInnerWidthRef.current = 0;
+      } else if (openRef.current && innerWidth > 0) {
+        if (lastOpenInnerWidthRef.current === 0 && capsuleLineRef.current > 0) {
+          openWidthDeltaRef.current = Math.max(0, innerWidth - capsuleLineRef.current);
+          lastOpenInnerWidthRef.current = innerWidth;
+        } else if (innerWidth !== lastOpenInnerWidthRef.current) {
+          lastOpenInnerWidthRef.current = innerWidth;
+          capsuleLineRef.current = Math.max(0, innerWidth - openWidthDeltaRef.current);
+        }
       }
 
       const raw = el.value;
@@ -118,6 +133,7 @@ export function useComposerShape(
     const schedule = () => {
       if (!frame) frame = requestAnimationFrame(measure);
     };
+    scheduleRef.current = schedule;
 
     const onScroll = () => {
       const el = textareaRef.current;
@@ -135,11 +151,18 @@ export function useComposerShape(
     schedule();
 
     return () => {
+      scheduleRef.current = () => {};
       cancelAnimationFrame(frame);
       ro.disconnect();
       ta.removeEventListener('scroll', onScroll);
     };
-  }, [enabled, value, textareaRef]);
+  }, [enabled, textareaRef]);
+
+  // Re-measure on value updates using the already-mounted observer & RAF scheduler.
+  useEffect(() => {
+    if (!enabled) return;
+    scheduleRef.current();
+  }, [enabled, value]);
 
   return { open, scrolled };
 }

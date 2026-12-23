@@ -1,8 +1,10 @@
 import React, { useEffect, useId, useState } from 'react';
+import { useThemeStore } from '@/stores/themeStore';
 import '@/styles/shell-messaging-wave2.css';
 
 export default function InlineMermaid({ source }: { source: string }) {
   const reactId = useId().replace(/[^a-zA-Z0-9_-]/g, '');
+  const resolvedDark = useThemeStore((s) => s.resolvedDark);
   const [svg, setSvg] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
   const [showCode, setShowCode] = useState(false);
@@ -19,13 +21,11 @@ export default function InlineMermaid({ source }: { source: string }) {
     void (async () => {
       try {
         const mermaid = (await import('mermaid')).default;
-        const isDark = typeof document === 'undefined'
-          ? true
-          : document.documentElement.classList.contains('dark');
         mermaid.initialize({
           startOnLoad: false,
-          theme: isDark ? 'dark' : 'neutral',
+          theme: resolvedDark ? 'dark' : 'neutral',
           securityLevel: 'strict',
+          suppressErrorRendering: true,
           fontFamily: 'Inter, system-ui, sans-serif',
         });
         const renderId = `poly-mmd-${reactId}-${Date.now().toString(36)}`;
@@ -41,7 +41,7 @@ export default function InlineMermaid({ source }: { source: string }) {
     return () => {
       cancelled = true;
     };
-  }, [reactId, source]);
+  }, [reactId, source, resolvedDark]);
 
   return (
     <div className="poly-inline-mermaid">

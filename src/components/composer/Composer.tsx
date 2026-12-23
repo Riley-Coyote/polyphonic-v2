@@ -66,6 +66,8 @@ export interface ComposerProps {
   well?: ReactNode;
   /** A well is open: the pill's hairline holds the focus value even unfocused. */
   wellOpen?: boolean;
+  /** Whether voice-note recording is allowed in this thread (false for text-only bridges). */
+  allowVoiceNote?: boolean;
   /** Hidden file inputs and other non-chrome children. */
   children?: ReactNode;
   className?: string;
@@ -123,6 +125,7 @@ export const Composer = forwardRef<HTMLDivElement, ComposerProps>(function Compo
     above,
     well,
     wellOpen = false,
+    allowVoiceNote = true,
     children,
     className,
   },
@@ -146,7 +149,7 @@ export const Composer = forwardRef<HTMLDivElement, ComposerProps>(function Compo
   const shape = useComposerShape(isDesktopShell, value, localTextareaRef);
 
   const hasDesktopTokens = isDesktopShell && Boolean(tokens);
-  const showVoiceNoteRecorder = !wellOpen;
+  const showVoiceNoteRecorder = allowVoiceNote && !wellOpen;
   const voiceNoteNode = showVoiceNoteRecorder ? (
     <Suspense fallback={null}>
       <LazyVoiceNoteRecorder
@@ -242,7 +245,7 @@ export const Composer = forwardRef<HTMLDivElement, ComposerProps>(function Compo
       {(!isDesktopShell || barLeft || barRight) && (
         <div className="cmp-bar" onMouseDown={onBarMouseDown}>
           {barLeft}
-          {!mountVoiceInTrail && barRight ? (
+          {!mountVoiceInTrail && (barRight || voiceNoteNode) ? (
             <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
               {barRight}
               {voiceNoteNode}

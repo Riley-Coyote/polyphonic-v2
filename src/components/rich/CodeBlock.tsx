@@ -50,7 +50,14 @@ export default function CodeBlock({ lang, source, streaming = false }: Props) {
   const [fullscreen, setFullscreen] = useState(false);
   const fullscreenRef = useRef<HTMLDivElement | null>(null);
   const fullscreenCloseRef = useRef<HTMLButtonElement | null>(null);
+  const copyTimerRef = useRef<number | null>(null);
   const closeFullscreen = useCallback(() => setFullscreen(false), []);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+    };
+  }, []);
 
   useDialogFocus({
     active: fullscreen,
@@ -91,24 +98,48 @@ export default function CodeBlock({ lang, source, streaming = false }: Props) {
     try {
       await navigator.clipboard.writeText(source);
       setCopied(true);
-      setTimeout(() => setCopied(false), 1400);
+      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = window.setTimeout(() => {
+        copyTimerRef.current = null;
+        setCopied(false);
+      }, 1400);
     } catch { /* no-op */ }
   };
 
   const download = () => {
-    const ext =
-      normalized === 'tsx' ? 'tsx' :
-      normalized === 'ts' ? 'ts' :
-      normalized === 'jsx' ? 'jsx' :
-      normalized === 'js' ? 'js' :
-      normalized === 'python' ? 'py' :
-      normalized === 'rust' ? 'rs' :
-      normalized === 'bash' ? 'sh' :
-      normalized === 'html' ? 'html' :
-      normalized === 'css' ? 'css' :
-      normalized === 'json' ? 'json' :
-      normalized === 'markdown' ? 'md' :
-      'txt';
+    const extMap: Record<string, string> = {
+      tsx: 'tsx',
+      ts: 'ts',
+      typescript: 'ts',
+      jsx: 'jsx',
+      js: 'js',
+      javascript: 'js',
+      python: 'py',
+      rust: 'rs',
+      sh: 'sh',
+      html: 'html',
+      css: 'css',
+      scss: 'scss',
+      json: 'json',
+      markdown: 'md',
+      yaml: 'yml',
+      sql: 'sql',
+      go: 'go',
+      ruby: 'rb',
+      csharp: 'cs',
+      java: 'java',
+      cpp: 'cpp',
+      'c++': 'cpp',
+      c: 'c',
+      swift: 'swift',
+      kotlin: 'kt',
+      php: 'php',
+      xml: 'xml',
+      svg: 'svg',
+      toml: 'toml',
+      mermaid: 'mmd',
+    };
+    const ext = extMap[normalized] || 'txt';
     const blob = new Blob([source], { type: 'text/plain' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');

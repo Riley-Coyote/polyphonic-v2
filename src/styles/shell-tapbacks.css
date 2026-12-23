@@ -230,8 +230,8 @@
 }
 
 :root:not(.dark) .poly-tapback-option[data-active="true"] {
-  background: rgb(0 122 255 / 0.16);
-  box-shadow: inset 0 0 0 1.5px rgb(0 122 255 / 0.72);
+  background: hsl(var(--mn-act) / 0.16);
+  box-shadow: inset 0 0 0 1.5px hsl(var(--mn-act) / 0.72);
 }
 
 .poly-tapback-divider {
@@ -291,9 +291,9 @@
 }
 
 :root:not(.dark) .poly-tapback-more[data-active="true"] {
-  background: rgb(0 122 255 / 0.15);
-  color: #007aff;
-  box-shadow: inset 0 0 0 1px rgb(0 122 255 / 0.52);
+  background: hsl(var(--mn-act) / 0.15);
+  color: hsl(var(--mn-act));
+  box-shadow: inset 0 0 0 1px hsl(var(--mn-act) / 0.52);
 }
 
 .poly-tapback-more:active {
@@ -546,8 +546,8 @@
 }
 
 :root:not(.dark) .poly-emoji-drawer__cell[data-active="true"] {
-  background: rgb(0 122 255 / 0.15);
-  box-shadow: inset 0 0 0 1px rgb(0 122 255 / 0.65);
+  background: hsl(var(--mn-act) / 0.15);
+  box-shadow: inset 0 0 0 1px hsl(var(--mn-act) / 0.65);
 }
 
 .poly-emoji-drawer__cell:active {
@@ -738,9 +738,9 @@
 }
 
 :root:not(.dark) .poly-tapback-badges[data-placement="inline"] .poly-tapback-badge[data-self="true"] {
-  background: rgb(0 122 255 / 0.14);
-  border-color: rgb(0 122 255 / 0.45);
-  color: #0058c4;
+  background: hsl(var(--mn-act) / 0.14);
+  border-color: hsl(var(--mn-act) / 0.45);
+  color: hsl(var(--mn-act));
 }
 
 @media (hover: hover) and (pointer: fine) {

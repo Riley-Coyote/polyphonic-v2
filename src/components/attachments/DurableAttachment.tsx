@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import './durable-attachment.css';
 import {
   ChevronDown,
@@ -100,6 +100,8 @@ function readDurationHint(metadata?: Record<string, unknown>): number | undefine
     : undefined;
 }
 
+const MAX_AUTO_REFRESH_RETRIES = 2;
+
 export default function DurableAttachment({
   initial,
   onOpenImage,
@@ -114,8 +116,32 @@ export default function DurableAttachment({
   const [lightboxOpen, setLightboxOpen] = useState(false);
   const [lightboxVideoTime, setLightboxVideoTime] = useState(0);
   const [imageLoaded, setImageLoaded] = useState(false);
+  const autoRetryCountRef = useRef(0);
+  const refreshInFlightRef = useRef(false);
+  const initialRef = useRef(initial);
+  initialRef.current = initial;
 
-  const refresh = useCallback(async () => {
+  useEffect(() => {
+    setAttachment(initialRef.current);
+    setError(null);
+    setImageLoaded(false);
+    autoRetryCountRef.current = 0;
+  }, [initial.id]);
+
+  const refresh = useCallback(async (opts?: { manual?: boolean; reason?: 'error' | 'expiry' | 'initial' }) => {
+    if (refreshInFlightRef.current) return;
+    const isManual = Boolean(opts?.manual);
+    const isExpiry = opts?.reason === 'expiry';
+    if (isManual) {
+      autoRetryCountRef.current = 0;
+    } else if (!isExpiry) {
+      if (autoRetryCountRef.current >= MAX_AUTO_REFRESH_RETRIES) {
+        setError('Preview unavailable — file could not be loaded.');
+        return;
+      }
+      autoRetryCountRef.current += 1;
+    }
+    refreshInFlightRef.current = true;
     setLoading(true);
     setError(null);
     try {
@@ -123,19 +149,22 @@ export default function DurableAttachment({
     } catch (refreshError) {
       setError(refreshError instanceof Error ? refreshError.message : 'Could not open file');
     } finally {
+      refreshInFlightRef.current = false;
       setLoading(false);
     }
   }, [initial.id]);
 
   useEffect(() => {
-    if (attachment.status === 'ready' && !attachment.preview?.url) void refresh();
-  }, [attachment.preview?.url, attachment.status, refresh]);
+    if (attachment.status === 'ready' && !attachment.preview?.url && !error) {
+      void refresh({ reason: 'initial' });
+    }
+  }, [attachment.preview?.url, attachment.status, error, refresh]);
 
   useEffect(() => {
     const expiry = attachment.preview?.expiresAt;
     if (!expiry) return;
     const refreshIn = Math.max(0, new Date(expiry).getTime() - Date.now() - 60_000);
-    const timer = window.setTimeout(() => void refresh(), refreshIn);
+    const timer = window.setTimeout(() => void refresh({ reason: 'expiry' }), refreshIn);
     return () => window.clearTimeout(timer);
   }, [attachment.preview?.expiresAt, refresh]);
 
@@ -147,7 +176,7 @@ export default function DurableAttachment({
   const transcriptText = transcript?.text || '';
   const summaryText = summary?.text || '';
 
-  if (attachment.kind === 'image' && url) {
+  if (attachment.kind === 'image' && url && !error) {
     if (isDesktopShell) {
       const imageItems: MediaLightboxItem[] = [{
         id: attachment.id,
@@ -177,8 +206,11 @@ export default function DurableAttachment({
               alt={attachment.name}
               loading="lazy"
               decoding="async"
-              onLoad={() => setImageLoaded(true)}
-              onError={() => void refresh()}
+              onLoad={() => {
+                autoRetryCountRef.current = 0;
+                setImageLoaded(true);
+              }}
+              onError={() => void refresh({ reason: 'error' })}
             />
             <span className="poly-durable-image__meta">
               {attachment.name} · {formatSize(attachment.sizeBytes)}
@@ -200,7 +232,13 @@ export default function DurableAttachment({
     return (
       <>
         <button type="button" className="durable-attachment-image-button" onClick={() => (onOpenImage ? onOpenImage() : setLightboxOpen(true))} aria-label={`Open ${attachment.name}`}>
-          <img className="durable-attachment-image" src={url} alt={attachment.name} onError={() => void refresh()} />
+          <img
+            className="durable-attachment-image"
+            src={url}
+            alt={attachment.name}
+            onLoad={() => { autoRetryCountRef.current = 0; }}
+            onError={() => void refresh({ reason: 'error' })}
+          />
           <span className="durable-attachment-image-meta">{attachment.name} · {formatSize(attachment.sizeBytes)}</span>
         </button>
         {!onOpenImage && (
@@ -244,7 +282,7 @@ export default function DurableAttachment({
                 setLightboxVideoTime(time);
                 setLightboxOpen(true);
               }}
-              onError={() => void refresh()}
+              onError={() => void refresh({ reason: 'error' })}
             />
             <MediaLightbox
               open={lightboxOpen}
@@ -262,12 +300,17 @@ export default function DurableAttachment({
             durationHint={durationHint}
             downloadName={attachment.name}
             seed={attachment.id}
-            onError={() => void refresh()}
+            onError={() => void refresh({ reason: 'error' })}
           />
         )}
 
         {(error || attachment.error) && (
-          <p className="durable-attachment-error" role="alert">{error || attachment.error}</p>
+          <p className="durable-attachment-error" role="alert">
+            {error || attachment.error}{' '}
+            <button type="button" onClick={() => void refresh({ manual: true })} style={{ textDecoration: 'underline', background: 'none', border: 'none', color: 'inherit', cursor: 'pointer', padding: 0 }}>
+              Retry
+            </button>
+          </p>
         )}
         {summaryText && <div className="durable-media-summary"><span>Scene summary</span><p>{summaryText}</p></div>}
         {transcriptText && (
@@ -291,7 +334,7 @@ export default function DurableAttachment({
         <span className="durable-attachment-actions">
           {loading && <LoaderCircle className="durable-attachment-spin" aria-label="Refreshing file access" />}
           {(error || attachment.status === 'failed') && (
-            <button type="button" onClick={() => void refresh()} aria-label={`Retry opening ${attachment.name}`}><RefreshCw aria-hidden="true" /></button>
+            <button type="button" onClick={() => void refresh({ manual: true })} aria-label={`Retry opening ${attachment.name}`}><RefreshCw aria-hidden="true" /></button>
           )}
           {url && <a href={url} target="_blank" rel="noopener noreferrer" aria-label={`Open ${attachment.name}`}><ExternalLink aria-hidden="true" /></a>}
           {downloadUrl && <a href={downloadUrl} download={attachment.name} aria-label={`Download ${attachment.name}`}><Download aria-hidden="true" /></a>}
@@ -305,8 +348,8 @@ export default function DurableAttachment({
           <iframe className="durable-pdf-preview" src={`${url}#view=FitH`} title={`Preview of ${attachment.name}`} />
         </details>
       )}
-      {url && attachment.kind === 'audio' && <audio controls preload="metadata" src={url} onError={() => void refresh()} />}
-      {url && attachment.kind === 'video' && <video controls preload="metadata" src={url} onError={() => void refresh()} />}
+      {url && attachment.kind === 'audio' && <audio controls preload="metadata" src={url} onLoadedMetadata={() => { autoRetryCountRef.current = 0; }} onError={() => void refresh({ reason: 'error' })} />}
+      {url && attachment.kind === 'video' && <video controls preload="metadata" src={url} onLoadedMetadata={() => { autoRetryCountRef.current = 0; }} onError={() => void refresh({ reason: 'error' })} />}
 
       {summaryText && <div className="durable-media-summary"><span>Scene summary</span><p>{summaryText}</p></div>}
       {transcriptText && (

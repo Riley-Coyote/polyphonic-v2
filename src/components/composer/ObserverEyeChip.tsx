@@ -1,5 +1,6 @@
 import { Eye } from 'lucide-react';
 import { useObserverStore } from '@/stores/observerStore';
+import { formatShortcut } from '@/stores/shellStore';
 
 interface ObserverEyeChipProps {
   threadId: string | null;
@@ -18,19 +19,22 @@ export function ObserverEyeChip({ threadId, open, onToggle }: ObserverEyeChipPro
     threadId ? s.notesByThread[threadId] : undefined
   );
   const count = notes?.length ?? 0;
+  const shortcut = formatShortcut('⌘J', 'Ctrl+J');
 
   return (
     <button
       type="button"
       className={`agent-pill${open ? ' targeted' : ''}`}
-      title="Observer (⌘J) — open to ask about this conversation"
+      title={`Observer (${shortcut}) — open to ask about this conversation`}
+      aria-expanded={open}
+      aria-pressed={open}
       onClick={onToggle}
       /* No inline colour: an inline declaration beats every CSS rule, which
          would lock the chip out of the toolbar's own five states. `.targeted`
          is the active hook the bar styles against. */
       style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
     >
-      <Eye size={12} />
+      <Eye size={12} aria-hidden="true" />
       <span>observer</span>
       {count > 0 && (
         <span
