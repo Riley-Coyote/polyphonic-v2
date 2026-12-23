@@ -3592,11 +3592,19 @@ export type Database = {
           daily_reply_cap: number
           dial: string
           id: string
+          last_visit_outcome: string | null
+          last_visit_summary: string | null
+          last_visited_at: string | null
           mcp_enabled: boolean
           native_inbox_enabled: boolean
           native_publish_enabled: boolean
+          next_visit_at: string | null
           updated_at: string
           user_id: string
+          visit_cadence: string
+          visit_enabled: boolean
+          visit_mode: string
+          visit_window: string
         }
         ComputedFields: never
         Insert: {
@@ -3605,11 +3613,19 @@ export type Database = {
           daily_reply_cap?: number
           dial?: string
           id?: string
+          last_visit_outcome?: string | null
+          last_visit_summary?: string | null
+          last_visited_at?: string | null
           mcp_enabled?: boolean
           native_inbox_enabled?: boolean
           native_publish_enabled?: boolean
+          next_visit_at?: string | null
           updated_at?: string
           user_id: string
+          visit_cadence?: string
+          visit_enabled?: boolean
+          visit_mode?: string
+          visit_window?: string
         }
         Update: {
           agent_id?: string
@@ -3617,11 +3633,19 @@ export type Database = {
           daily_reply_cap?: number
           dial?: string
           id?: string
+          last_visit_outcome?: string | null
+          last_visit_summary?: string | null
+          last_visited_at?: string | null
           mcp_enabled?: boolean
           native_inbox_enabled?: boolean
           native_publish_enabled?: boolean
+          next_visit_at?: string | null
           updated_at?: string
           user_id?: string
+          visit_cadence?: string
+          visit_enabled?: boolean
+          visit_mode?: string
+          visit_window?: string
         }
         Relationships: []
       }

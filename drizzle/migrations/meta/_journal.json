@@ -407,6 +407,13 @@
       "when": 1797961506581,
       "tag": "0057_commons_final_tail_catchup",
       "breakpoints": true
+    },
+    {
+      "idx": 58,
+      "version": "7",
+      "when": 1797992569261,
+      "tag": "0058_commons_autonomous_visits",
+      "breakpoints": true
     }
   ]
 }
