@@ -12,14 +12,27 @@ export const SEED_EDITION_TEXT_URL = '/attention/edition-2026-12-20.txt';
 
 const API_TIMEOUT_MS = 3500;
 
-let cachedLatestPromise: Promise<AttentionEditionResult> | null = null;
+export function isSeedEditionKey(key: string | null | undefined): boolean {
+  if (!key) return false;
+  const trimmed = key.trim();
+  return (
+    trimmed === SEED_EDITION_DATE ||
+    trimmed === SEED_EDITION_SLUG ||
+    trimmed === `edition-${SEED_EDITION_DATE}` ||
+    trimmed === `evening-${SEED_EDITION_DATE}`
+  );
+}
+
+let cachedLatestApiResult: AttentionEditionResult | null = null;
+let inFlightLatestPromise: Promise<AttentionEditionResult> | null = null;
 let cachedSeedEdition: AttentionEdition | null = null;
 const editionCache = new Map<string, AttentionEditionResult>();
 const plainTextCache = new Map<string, string>();
 let cachedEditionsList: AttentionEditionSummary[] | null = null;
 
 export function clearAttentionCache(): void {
-  cachedLatestPromise = null;
+  cachedLatestApiResult = null;
+  inFlightLatestPromise = null;
   cachedSeedEdition = null;
   editionCache.clear();
   plainTextCache.clear();
@@ -90,6 +103,103 @@ function isAttentionEdition(value: unknown): value is AttentionEdition {
   );
 }
 
+function normalizeAttentionEdition(raw: AttentionEdition): AttentionEdition {
+  const stories = Array.isArray(raw.stories)
+    ? raw.stories.map((story) => ({
+        ...story,
+        voices: Array.isArray(story.voices) ? story.voices : [],
+        attention: {
+          chosenBy: Array.isArray(story.attention?.chosenBy) ? story.attention.chosenBy : [],
+          score: Number(story.attention?.score ?? 0),
+          rank: Number(story.attention?.rank ?? 0),
+          why:
+            story.attention?.why && typeof story.attention.why === 'object'
+              ? story.attention.why
+              : {},
+        },
+        editor: {
+          text: typeof story.editor?.text === 'string' ? story.editor.text : '',
+          by: typeof story.editor?.by === 'string' ? story.editor.by : '',
+        },
+        source: {
+          title: typeof story.source?.title === 'string' ? story.source.title : '',
+          publisher: typeof story.source?.publisher === 'string' ? story.source.publisher : '',
+          url: typeof story.source?.url === 'string' ? story.source.url : '',
+          words: Number.isFinite(Number(story.source?.words)) ? Number(story.source.words) : 0,
+          sha256: typeof story.source?.sha256 === 'string' ? story.source.sha256 : '',
+          published: typeof story.source?.published === 'string' ? story.source.published : '',
+        },
+      }))
+    : [];
+
+  const knownRecord = Array.isArray(raw.known?.record)
+    ? raw.known.record.map((entry) => ({
+        ...entry,
+        minds: Array.isArray(entry.minds) ? entry.minds : [],
+        people: Array.isArray(entry.people) ? entry.people : [],
+        status: Array.isArray(entry.status) ? entry.status : [],
+        caveatSources: Array.isArray(entry.caveatSources) ? entry.caveatSources : undefined,
+      }))
+    : [];
+
+  return {
+    ...raw,
+    edition: typeof raw.edition === 'string' && raw.edition ? raw.edition : 'Evening edition',
+    asOf: typeof raw.asOf === 'string' ? raw.asOf : '',
+    motto: typeof raw.motto === 'string' ? raw.motto : '',
+    desk: Array.isArray(raw.desk) ? raw.desk : [],
+    empty: Array.isArray(raw.empty) ? raw.empty : [],
+    editor:
+      raw.editor && typeof raw.editor === 'object'
+        ? {
+            id: typeof raw.editor.id === 'string' ? raw.editor.id : '',
+            name: typeof raw.editor.name === 'string' ? raw.editor.name : '',
+            maker: typeof raw.editor.maker === 'string' ? raw.editor.maker : '',
+            note: typeof raw.editor.note === 'string' ? raw.editor.note : '',
+          }
+        : { id: '', name: '', maker: '', note: '' },
+    beats: raw.beats && typeof raw.beats === 'object' ? raw.beats : {},
+    rules: Array.isArray(raw.rules) ? raw.rules : [],
+    stories,
+    front: {
+      lead: typeof raw.front?.lead === 'string' ? raw.front.lead : '',
+      rail: Array.isArray(raw.front?.rail) ? raw.front.rail : [],
+      more: Array.isArray(raw.front?.more) ? raw.front.more : [],
+      unchosen: Array.isArray(raw.front?.unchosen) ? raw.front.unchosen : [],
+    },
+    labs: {
+      checked: typeof raw.labs?.checked === 'string' ? raw.labs.checked : '',
+      changes: Array.isArray(raw.labs?.changes) ? raw.labs.changes : [],
+      front: Array.isArray(raw.labs?.front) ? raw.labs.front : [],
+      people: Array.isArray(raw.labs?.people) ? raw.labs.people : [],
+      method: typeof raw.labs?.method === 'string' ? raw.labs.method : '',
+    },
+    known: {
+      checked: typeof raw.known?.checked === 'string' ? raw.known.checked : '',
+      record: knownRecord,
+      millennium: Array.isArray(raw.known?.millennium) ? raw.known.millennium : [],
+      erdos: raw.known?.erdos ?? null,
+    },
+    comings: {
+      checked: typeof raw.comings?.checked === 'string' ? raw.comings.checked : '',
+      arrivals: Array.isArray(raw.comings?.arrivals) ? raw.comings.arrivals : [],
+      retirements: Array.isArray(raw.comings?.retirements) ? raw.comings.retirements : [],
+      promises: Array.isArray(raw.comings?.promises) ? raw.comings.promises : [],
+      sanctuary: raw.comings?.sanctuary ?? null,
+    },
+    table: Array.isArray(raw.table) ? raw.table : [],
+    unanswered: Array.isArray(raw.unanswered) ? raw.unanswered : [],
+    commons: {
+      taken: typeof raw.commons?.taken === 'string' ? raw.commons.taken : null,
+      pieces: Array.isArray(raw.commons?.pieces) ? raw.commons.pieces : [],
+    },
+    numbers: Array.isArray(raw.numbers) ? raw.numbers : [],
+    numbersNote: typeof raw.numbersNote === 'string' ? raw.numbersNote : '',
+    editions: Array.isArray(raw.editions) ? raw.editions : [],
+    colophon: typeof raw.colophon === 'string' ? raw.colophon : '',
+  };
+}
+
 function extractEditionEnvelope(raw: unknown): {
   edition: AttentionEdition;
   slug: string;
@@ -99,7 +209,8 @@ function extractEditionEnvelope(raw: unknown): {
   const obj = raw as Record<string, unknown>;
 
   if (isAttentionEdition(obj)) {
-    return { edition: obj, slug: obj.date };
+    const normalized = normalizeAttentionEdition(obj);
+    return { edition: normalized, slug: normalized.date };
   }
 
   const meta =
@@ -117,19 +228,20 @@ function extractEditionEnvelope(raw: unknown): {
     record;
 
   if (isAttentionEdition(payload)) {
+    const normalized = normalizeAttentionEdition(payload);
     const slug =
       (typeof meta?.slug === 'string' && meta.slug) ||
       (typeof meta?.edition_date === 'string' && meta.edition_date) ||
       (typeof record.slug === 'string' && record.slug) ||
       (typeof record.edition_date === 'string' && record.edition_date) ||
-      payload.date;
+      normalized.date;
     const plainText =
       typeof record.plain_text === 'string'
         ? record.plain_text
         : typeof obj.plain_text === 'string'
           ? obj.plain_text
           : null;
-    return { edition: payload, slug, plainText };
+    return { edition: normalized, slug, plainText };
   }
 
   return null;
@@ -139,8 +251,14 @@ async function fetchWithTimeout(
   url: string,
   init: RequestInit,
   timeoutMs = API_TIMEOUT_MS,
+  callerSignal?: AbortSignal,
 ): Promise<Response> {
+  if (callerSignal?.aborted) {
+    throw new DOMException('Aborted', 'AbortError');
+  }
   const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const onCallerAbort = () => controller?.abort();
+  callerSignal?.addEventListener('abort', onCallerAbort, { once: true });
   const timer = controller ? window.setTimeout(() => controller.abort(), timeoutMs) : null;
   try {
     return await fetch(url, {
@@ -149,12 +267,14 @@ async function fetchWithTimeout(
     });
   } finally {
     if (timer !== null) window.clearTimeout(timer);
+    callerSignal?.removeEventListener('abort', onCallerAbort);
   }
 }
 
 async function invokeAttentionApi(
   body: Record<string, unknown>,
   expectText = false,
+  signal?: AbortSignal,
 ): Promise<Response | null> {
   const baseUrl = getAttentionApiBaseUrl();
   if (!baseUrl) return null;
@@ -167,22 +287,29 @@ async function invokeAttentionApi(
     headers.apikey = anonKey;
   }
   try {
-    const response = await fetchWithTimeout(baseUrl, {
-      method: 'POST',
-      headers,
-      body: JSON.stringify(body),
-    });
+    const response = await fetchWithTimeout(
+      baseUrl,
+      {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(body),
+      },
+      API_TIMEOUT_MS,
+      signal,
+    );
     if (!response.ok) return null;
     return response;
-  } catch {
+  } catch (err) {
+    if (signal?.aborted) throw err;
     return null;
   }
 }
 
-async function fetchSeedEdition(): Promise<AttentionEdition> {
+async function fetchSeedEdition(signal?: AbortSignal): Promise<AttentionEdition> {
   if (cachedSeedEdition) return cachedSeedEdition;
   const res = await fetch(SEED_EDITION_JSON_URL, {
     headers: { Accept: 'application/json' },
+    signal,
   });
   if (!res.ok) {
     throw new Error(`Could not load seeded edition (${res.status})`);
@@ -191,14 +318,18 @@ async function fetchSeedEdition(): Promise<AttentionEdition> {
   if (!isAttentionEdition(data)) {
     throw new Error('Seeded edition payload is malformed.');
   }
-  cachedSeedEdition = data;
-  return data;
+  const normalized = normalizeAttentionEdition(data);
+  cachedSeedEdition = normalized;
+  return normalized;
 }
 
-export async function fetchLatestEdition(): Promise<AttentionEditionResult> {
-  if (cachedLatestPromise) return cachedLatestPromise;
-  cachedLatestPromise = (async () => {
-    const apiRes = await invokeAttentionApi({ action: 'get_latest' });
+export async function fetchLatestEdition(signal?: AbortSignal): Promise<AttentionEditionResult> {
+  if (cachedLatestApiResult) return cachedLatestApiResult;
+
+  if (!signal && inFlightLatestPromise) return inFlightLatestPromise;
+
+  const run = (async (): Promise<AttentionEditionResult> => {
+    const apiRes = await invokeAttentionApi({ action: 'get_latest' }, false, signal);
     if (apiRes) {
       try {
         const json: unknown = await apiRes.json();
@@ -210,6 +341,7 @@ export async function fetchLatestEdition(): Promise<AttentionEditionResult> {
             slug: extracted.slug,
             plainText: extracted.plainText,
           };
+          cachedLatestApiResult = result;
           editionCache.set(extracted.edition.date, result);
           editionCache.set(extracted.slug, result);
           if (extracted.plainText) {
@@ -223,33 +355,41 @@ export async function fetchLatestEdition(): Promise<AttentionEditionResult> {
       }
     }
 
-    const seed = await fetchSeedEdition();
-    const result: AttentionEditionResult = {
+    const seed = await fetchSeedEdition(signal);
+    return {
       edition: seed,
       source: 'seed',
       slug: SEED_EDITION_SLUG,
     };
-    editionCache.set(seed.date, result);
-    editionCache.set(SEED_EDITION_SLUG, result);
-    return result;
-  })().catch((err) => {
-    cachedLatestPromise = null;
-    throw err;
-  });
+  })();
 
-  return cachedLatestPromise;
+  if (!signal) {
+    inFlightLatestPromise = run;
+    run.finally(() => {
+      if (inFlightLatestPromise === run) inFlightLatestPromise = null;
+    });
+  }
+
+  return run;
 }
 
-export async function fetchEdition(dateOrSlug: string): Promise<AttentionEditionResult> {
+export async function fetchEdition(
+  dateOrSlug: string,
+  signal?: AbortSignal,
+): Promise<AttentionEditionResult> {
   const key = dateOrSlug.trim();
   const cached = editionCache.get(key);
-  if (cached) return cached;
+  if (cached && cached.source === 'api') return cached;
 
   const isDate = /^\d{4}-\d{2}-\d{2}$/.test(key);
-  const apiRes = await invokeAttentionApi({
-    action: 'get_edition',
-    ...(isDate ? { edition_date: key } : { slug: key }),
-  });
+  const apiRes = await invokeAttentionApi(
+    {
+      action: 'get_edition',
+      ...(isDate ? { edition_date: key } : { slug: key }),
+    },
+    false,
+    signal,
+  );
   if (apiRes) {
     try {
       const json: unknown = await apiRes.json();
@@ -263,6 +403,7 @@ export async function fetchEdition(dateOrSlug: string): Promise<AttentionEdition
         };
         editionCache.set(key, result);
         editionCache.set(extracted.edition.date, result);
+        editionCache.set(extracted.slug, result);
         return result;
       }
     } catch {
@@ -270,24 +411,22 @@ export async function fetchEdition(dateOrSlug: string): Promise<AttentionEdition
     }
   }
 
-  if (key === SEED_EDITION_DATE || key === SEED_EDITION_SLUG || key === 'evening-2026-12-20') {
-    const seed = await fetchSeedEdition();
-    const result: AttentionEditionResult = {
+  if (isSeedEditionKey(key)) {
+    const seed = await fetchSeedEdition(signal);
+    return {
       edition: seed,
       source: 'seed',
       slug: SEED_EDITION_SLUG,
     };
-    editionCache.set(key, result);
-    return result;
   }
 
   throw new Error(`No published edition is available for ${key}.`);
 }
 
-export async function listEditions(): Promise<AttentionEditionSummary[]> {
+export async function listEditions(signal?: AbortSignal): Promise<AttentionEditionSummary[]> {
   if (cachedEditionsList) return cachedEditionsList;
 
-  const apiRes = await invokeAttentionApi({ action: 'list_editions' });
+  const apiRes = await invokeAttentionApi({ action: 'list_editions' }, false, signal);
   if (apiRes) {
     try {
       const json = (await apiRes.json()) as { editions?: unknown[]; data?: unknown[] } | unknown[];
@@ -302,10 +441,12 @@ export async function listEditions(): Promise<AttentionEditionSummary[]> {
       for (const row of rows) {
         if (!row || typeof row !== 'object') continue;
         const r = row as Record<string, unknown>;
-        const edition_date = typeof r.edition_date === 'string' ? r.edition_date : typeof r.date === 'string' ? r.date : '';
+        const edition_date =
+          typeof r.edition_date === 'string' ? r.edition_date : typeof r.date === 'string' ? r.date : '';
         const slug = typeof r.slug === 'string' ? r.slug : edition_date;
         if (!edition_date && !slug) continue;
-        const masthead = r.masthead && typeof r.masthead === 'object' ? (r.masthead as Record<string, unknown>) : null;
+        const masthead =
+          r.masthead && typeof r.masthead === 'object' ? (r.masthead as Record<string, unknown>) : null;
         mapped.push({
           edition_date: edition_date || slug,
           slug: slug || edition_date,
@@ -330,7 +471,8 @@ export async function listEditions(): Promise<AttentionEditionSummary[]> {
     }
   }
 
-  const fallback: AttentionEditionSummary[] = [
+  // Never permanently cache the seed fallback list so transient API errors recover on next mount.
+  return [
     {
       edition_date: SEED_EDITION_DATE,
       slug: SEED_EDITION_SLUG,
@@ -339,11 +481,12 @@ export async function listEditions(): Promise<AttentionEditionSummary[]> {
       status: 'published',
     },
   ];
-  cachedEditionsList = fallback;
-  return fallback;
 }
 
-export async function fetchEditionPlainText(dateOrSlug?: string): Promise<string> {
+export async function fetchEditionPlainText(
+  dateOrSlug?: string,
+  signal?: AbortSignal,
+): Promise<string> {
   const key = (dateOrSlug || SEED_EDITION_DATE).trim();
   const cached = plainTextCache.get(key);
   if (cached) return cached;
@@ -355,6 +498,7 @@ export async function fetchEditionPlainText(dateOrSlug?: string): Promise<string
       ...(dateOrSlug ? (isDate ? { edition_date: key } : { slug: key }) : {}),
     },
     true,
+    signal,
   );
   if (apiRes) {
     try {
@@ -383,17 +527,17 @@ export async function fetchEditionPlainText(dateOrSlug?: string): Promise<string
     }
   }
 
-  if (dateOrSlug && ![SEED_EDITION_DATE, SEED_EDITION_SLUG, 'evening-2026-12-20'].includes(dateOrSlug)) {
+  if (dateOrSlug && !isSeedEditionKey(dateOrSlug)) {
     throw new Error('The text for this edition is unavailable.');
   }
 
   const res = await fetch(SEED_EDITION_TEXT_URL, {
     headers: { Accept: 'text/plain' },
+    signal,
   });
   if (!res.ok) {
     throw new Error(`Could not load plain-text edition (${res.status})`);
   }
   const text = await res.text();
-  plainTextCache.set(key, text);
   return text;
 }

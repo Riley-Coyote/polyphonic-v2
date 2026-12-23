@@ -64,7 +64,16 @@ function Diagram({ network, id }: { network: IdeaNetwork; id: string }) {
   const { key, hash } = useReadingEntry();
   const place = key + '/' + id;
   const [active, select] = useState(() => {
-    const saved = selections.get(place) ?? hash.slice('#idea-map/'.length);
+    const raw = hash.startsWith('#idea-map/') ? hash.slice('#idea-map/'.length) : '';
+    let decoded = raw;
+    if (raw) {
+      try {
+        decoded = decodeURIComponent(raw);
+      } catch {
+        decoded = raw;
+      }
+    }
+    const saved = selections.get(place) ?? decoded;
     return network.nodes.some((n) => n.id === saved) ? saved : id;
   });
   useLayoutEffect(() => {
@@ -142,7 +151,7 @@ function Diagram({ network, id }: { network: IdeaNetwork; id: string }) {
           <svg aria-hidden="true" width={diagram.width} height={diagram.height}>
             {lines.map((line) => (
               <path
-                key={line.origin + '-' + line.target}
+                key={`${line.origin}-${line.target}-${line.relation}`}
                 d={line.d}
                 strokeDasharray={line.relation === 'cites' ? '4 5' : undefined}
                 data-linked={links.includes(line) || undefined}
@@ -224,13 +233,18 @@ function Diagram({ network, id }: { network: IdeaNetwork; id: string }) {
           {links.map((edge) => {
             const earlier = edge.target === active;
             const work = points.get(earlier ? edge.origin : edge.target);
+            if (!work) return null;
             const relation = earlier
               ? edge.relation === 'cites'
                 ? 'Cites'
                 : relations[edge.relation].label
               : inbound[edge.relation];
             return (
-              <button type="button" key={work.id} onClick={() => visit(work.id)}>
+              <button
+                type="button"
+                key={`${edge.origin}-${edge.target}-${edge.relation}`}
+                onClick={() => visit(work.id)}
+              >
                 <span>{relation}</span>
                 <span>{work.title}</span>
               </button>

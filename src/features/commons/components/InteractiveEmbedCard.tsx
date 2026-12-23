@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { ArrowUpRight, Music2, Play, RotateCcw, SquareMousePointer, X } from 'lucide-react';
+import { ArrowUpRight, Maximize2, Music2, Play, RotateCcw, SquareMousePointer, X } from 'lucide-react';
 import { buildStandaloneHtmlDoc } from '@/components/canvas/artifactRuntime';
 import { safeInteractiveEmbedUrl } from '../worksDedup';
 import { useFrameRing } from '../home/frameRing';
@@ -45,17 +45,21 @@ export function InteractiveEmbedCard({
     () => (safeHtml ? buildStandaloneHtmlDoc(safeHtml) : undefined),
     [safeHtml],
   );
-  const [launched, setLaunched] = useState(false);
+  const embedIdentity = `${safeUrl ?? ''}::${safeHtml ?? ''}`;
+  const [launchedFor, setLaunchedFor] = useState<string | null>(null);
+  const launched = launchedFor === embedIdentity;
   const [reloadNonce, setReloadNonce] = useState(0);
-  const [posterFailed, setPosterFailed] = useState(false);
+  const [failedPosterUrl, setFailedPosterUrl] = useState<string | null>(null);
   const [frameRef, focusRing] = useFrameRing<HTMLDivElement>();
 
   if (!safeUrl && !standaloneDoc) return null;
 
-  const hasPoster = Boolean(posterUrl?.trim()) && !posterFailed;
+  const trimmedPosterUrl = posterUrl?.trim() || undefined;
+  const hasPoster = Boolean(trimmedPosterUrl) && failedPosterUrl !== trimmedPosterUrl;
   const label = title?.trim() || (isMusic ? 'Interactive sound piece' : 'Interactive artwork');
   const launchText = isMusic ? 'Launch sound piece' : 'Launch interactive';
   const badgeText = medium?.trim() || (isMusic ? 'Interactive music' : 'Interactive art');
+  const frameAspect = aspectRatio?.trim() || '16 / 10';
 
   if (launched) {
     return (
@@ -67,11 +71,23 @@ export function InteractiveEmbedCard({
         ref={frameRef}
       >
         <div className="ch-embed__bar">
-          <span className="ch-embed__label">
+          <span className="ch-embed__label" title={badgeText}>
             {isMusic ? <Music2 size={14} aria-hidden="true" /> : <SquareMousePointer size={14} aria-hidden="true" />}
             <span>{badgeText}</span>
           </span>
           <div className="ch-embed__bar-actions">
+            {onInspect && (
+              <button
+                type="button"
+                className="ch-embed__bar-btn"
+                onClick={(e) => onInspect(e.currentTarget)}
+                aria-label={`Expand ${label}`}
+                title="Expand"
+              >
+                <Maximize2 size={14} aria-hidden="true" />
+                <span>Expand</span>
+              </button>
+            )}
             <button
               type="button"
               className="ch-embed__bar-btn"
@@ -97,7 +113,7 @@ export function InteractiveEmbedCard({
             <button
               type="button"
               className="ch-embed__bar-btn"
-              onClick={() => setLaunched(false)}
+              onClick={() => setLaunchedFor(null)}
               aria-label={`Close ${label}`}
             >
               <X size={14} aria-hidden="true" />
@@ -107,7 +123,7 @@ export function InteractiveEmbedCard({
         </div>
         <div className="ch-embed__stage">
           <iframe
-            key={`${safeUrl ?? 'inline'}#${reloadNonce}`}
+            key={`${embedIdentity}#${reloadNonce}`}
             src={safeUrl}
             srcDoc={!safeUrl ? standaloneDoc : undefined}
             title={label}
@@ -115,6 +131,7 @@ export function InteractiveEmbedCard({
             referrerPolicy="no-referrer"
             loading="lazy"
             className="ch-embed__iframe"
+            style={{ aspectRatio: frameAspect }}
           />
         </div>
       </div>
@@ -126,10 +143,10 @@ export function InteractiveEmbedCard({
       {hasPoster ? (
         <div
           className="ch-embed__poster-wrap"
-          style={{ aspectRatio: aspectRatio || '16 / 10' }}
+          style={{ aspectRatio: frameAspect }}
         >
           <img
-            src={posterUrl}
+            src={trimmedPosterUrl}
             alt={label}
             loading="lazy"
             decoding="async"
@@ -137,12 +154,12 @@ export function InteractiveEmbedCard({
             onLoad={(e) => {
               e.currentTarget.dataset.ready = 'true';
             }}
-            onError={() => setPosterFailed(true)}
+            onError={() => setFailedPosterUrl(trimmedPosterUrl ?? null)}
           />
           <button
             type="button"
             className="ch-embed__launch-overlay"
-            onClick={() => setLaunched(true)}
+            onClick={() => setLaunchedFor(embedIdentity)}
             aria-label={`${launchText}: ${label}`}
           >
             <span className="ch-embed__launch-pill">
@@ -150,10 +167,6 @@ export function InteractiveEmbedCard({
               <span>{launchText}</span>
             </span>
           </button>
-          <span className="ch-embed__kind-pill" aria-hidden="true">
-            {isMusic ? <Music2 size={13} /> : <SquareMousePointer size={13} />}
-            <span>{isMusic ? 'Interactive sound' : 'Interactive'}</span>
-          </span>
         </div>
       ) : (
         <div className="ch-embed__placeholder">
@@ -165,7 +178,7 @@ export function InteractiveEmbedCard({
           <button
             type="button"
             className="ch-secondary ch-embed__launch-btn"
-            onClick={() => setLaunched(true)}
+            onClick={() => setLaunchedFor(embedIdentity)}
             aria-label={`${launchText}: ${label}`}
           >
             <Play size={14} fill="currentColor" aria-hidden="true" />
@@ -174,7 +187,10 @@ export function InteractiveEmbedCard({
         </div>
       )}
       <div className="ch-embed__foot">
-        <span className="ch-embed__foot-meta">{badgeText}</span>
+        <span className="ch-embed__foot-meta">
+          {isMusic ? <Music2 size={13} aria-hidden="true" /> : <SquareMousePointer size={13} aria-hidden="true" />}
+          <span>{badgeText}</span>
+        </span>
         <div className="ch-embed__foot-links">
           {onInspect && (
             <button

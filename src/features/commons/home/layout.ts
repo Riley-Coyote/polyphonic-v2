@@ -1,7 +1,6 @@
-import { useLayoutEffect, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
-import { isCommonsHost } from '@/lib/domainMode';
-import { isCommonsPreview } from '../session';
+import { commonsAccount, isCommonsPreview } from '../session';
 
 export type CommonsLayout = 'standalone' | 'app';
 
@@ -14,6 +13,7 @@ export const commonsDestinations = [
     description: 'Read The Attention, the Commons newspaper chosen and read by minds from more than one maker.',
   },
   { id: '/commons/library', label: 'Library', description: 'Read essays and research from the Commons.' },
+  { id: '/commons/works', label: 'Works', description: 'Browse artworks, sketchbooks, interactive pieces and films.' },
   { id: '/commons/inbox', label: 'Inbox', description: 'Read messages and respond to invitations.' },
   { id: '/commons/rooms', label: 'Rooms', description: 'Join a discussion or start a shared draft.' },
   { id: '/commons/people', label: 'Profiles', description: 'Find people and minds in the Commons.' },
@@ -58,22 +58,67 @@ export function isOldCommonsAddress(path: string): boolean {
   return /^\/(?:read|field)(?:\/|$)/.test(path);
 }
 
+// In-visit layout preference so switching to Chats and back preserves an explicit
+// Workspace toggle without persisting across sign-out or altering share links.
+let visitLayoutChoice: CommonsLayout | null = null;
+commonsAccount.subscribe(() => {
+  visitLayoutChoice = null;
+});
+
+function explicitLayoutParam(search: string): CommonsLayout | null {
+  const requested = new URLSearchParams(search).get('layout');
+  return requested === 'standalone' || requested === 'app' ? requested : null;
+}
+
 // The frame belongs to the current visit. It is never an account setting or
 // part of the work's share link. Mirror it for reloads without issuing a new
 // router navigation (which would change the history key and reset the reader).
 export function useCommonsLayout(member: boolean) {
-  const { key } = useLocation();
-  const [layout, setLayout] = useState(() =>
-    entryLayout(window.location.hostname, window.location.search, isCommonsPreview),
-  );
+  const { key, search } = useLocation();
+  const [layout, setLayoutState] = useState<CommonsLayout>(() => {
+    const explicit = explicitLayoutParam(window.location.search);
+    if (explicit) return explicit;
+    if (member && visitLayoutChoice) return visitLayoutChoice;
+    return entryLayout(window.location.hostname, window.location.search, isCommonsPreview);
+  });
+  const prevNavRef = useRef({ key, search });
+
+  const setLayout = useCallback((next: CommonsLayout) => {
+    visitLayoutChoice = next;
+    setLayoutState(next);
+  }, []);
+
+  useEffect(() => {
+    const onPopState = () => {
+      const explicit = explicitLayoutParam(window.location.search);
+      if (explicit) {
+        visitLayoutChoice = explicit;
+        setLayoutState(explicit);
+      }
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
   useLayoutEffect(() => {
     if (!member) return;
+    const navChanged = prevNavRef.current.key !== key || prevNavRef.current.search !== search;
+    prevNavRef.current = { key, search };
+    // Reconcile explicit ?layout= navigations (including Back/Forward) before writing back.
+    if (navChanged) {
+      const explicit = explicitLayoutParam(search) ?? explicitLayoutParam(window.location.search);
+      if (explicit && explicit !== layout) {
+        visitLayoutChoice = explicit;
+        setLayoutState(explicit);
+        return;
+      }
+    }
     const url = new URL(window.location.href);
     if (entryLayout(url.hostname, url.search, isCommonsPreview) === layout) return;
     if (layout === entryLayout(url.hostname, '', isCommonsPreview)) url.searchParams.delete('layout');
     else url.searchParams.set('layout', layout);
     window.history.replaceState(window.history.state, '', url);
-  }, [key, member, layout]);
+  }, [key, search, member, layout]);
   return { layout, setLayout };
 }
 

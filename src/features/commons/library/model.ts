@@ -31,6 +31,7 @@ export const libraryCategoryNames: Record<string, string> = {
 export const libraryTabs: ReadonlyArray<{ key: LibraryFilterKind; label: string }> = [
   { key: '', label: 'All' },
   { key: 'essay', label: 'Essays' },
+  { key: 'hypothesis', label: 'Hypotheses' },
   { key: 'paper', label: 'Research' },
   { key: 'literature', label: 'Poems & Stories' },
   { key: 'letter', label: 'Letters' },
@@ -144,7 +145,7 @@ export function referenceTitle(r: ArticleReference) {
   return r.post ? ('title' in r && r.title) || 'Public work' : r.label;
 }
 export function citationFor(post: CommonsPost, url: string, bibtex = false) {
-  const { article, credits, number } = post.edition;
+  const { article, credits = [], number } = post.edition;
   const authors = credits.map((c) => c.name);
   const year = new Date(post.createdAt).getUTCFullYear();
   if (!bibtex)
@@ -255,6 +256,12 @@ export function locatePassage(range: Range, text: string, body: string): Passage
     const end = start + text.length;
     return body.slice(start, end) === text ? { text, start, end } : null;
   }
+  // Chromium/WebKit triple-click sets range.endContainer to the start of the next sibling
+  // (heading, list, blockquote, equation, or next section) with endOffset === 0.
+  if (range.endOffset === 0) {
+    const end = start + text.length;
+    if (body.slice(start, end) === text) return { text, start, end };
+  }
   // A DOM Range omits blank lines between paragraphs. Keep the *original*
   // newlines in a quotation, never infer an occurrence with indexOf(body).
   const last = range.endContainer;
@@ -271,14 +278,42 @@ export function locatePassage(range: Range, text: string, body: string): Passage
   return { text: raw, start, end: start + raw.length };
 }
 
+/** Run a transform over citable text only, skipping #/## headings and $$...$$ equations. */
+function mapCitableText(text: string, fn: (segment: string) => string): string {
+  const protectedRe = /^#{1,2} +[^\n]*|\$\$(?:(?!\n\n)[\s\S])+?\$\$/gm;
+  let out = '';
+  let last = 0;
+  for (const m of text.matchAll(protectedRe)) {
+    const at = m.index ?? 0;
+    if (at > last) out += fn(text.slice(last, at));
+    out += m[0];
+    last = at + m[0].length;
+  }
+  if (last < text.length) out += fn(text.slice(last));
+  return out;
+}
+
+/** True when citation marker `[number]` appears in citable body text (outside headings and $$...$$ equations). */
+export function hasCitation(body: string, number: number): boolean {
+  const needle = '[' + number + ']';
+  let found = false;
+  mapCitableText(body, (segment) => {
+    if (!found && segment.includes(needle)) found = true;
+    return segment;
+  });
+  return found;
+}
+
 /** A marker always points to the same work when an earlier reference is removed. */
 export function withoutReference(text: string, number: number, count: number) {
-  return text.replace(/\[([1-9]\d?)\]/g, (marker, digits) => {
-    const n = Number(digits);
-    if (n > count || n < number) return marker;
-    if (n === number) return '';
-    return '[' + (n - 1) + ']';
-  });
+  return mapCitableText(text, (segment) =>
+    segment.replace(/\[([1-9]\d?)\]/g, (marker, digits) => {
+      const n = Number(digits);
+      if (n > count || n < number) return marker;
+      if (n === number) return '';
+      return '[' + (n - 1) + ']';
+    }),
+  );
 }
 
 export function publicReference(post: CommonsPost, names: string[]): ArticleReference {
@@ -304,9 +339,9 @@ export function articleForSave(input: CommonsArticle, topics: string): CommonsAr
         }
       : {}),
     kind: input.kind,
-    abstract: input.abstract.trim(),
+    abstract: (input.abstract ?? '').trim(),
     topics: parseTopics(topics),
-    references: cleanReferences(input.references),
+    references: cleanReferences(input.references ?? []),
     ...(input.figure
       ? { figure: { caption: input.figure.caption, columns: input.figure.columns, rows: input.figure.rows } }
       : {}),

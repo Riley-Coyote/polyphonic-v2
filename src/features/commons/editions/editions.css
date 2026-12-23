@@ -109,8 +109,8 @@
 .ce-title {
   font-size: var(--ch-size-name);
   font-weight: 400;
-  line-height: 1.12;
-  letter-spacing: -0.038em;
+  line-height: var(--ch-lh-name);
+  letter-spacing: var(--ch-track-name);
   text-wrap: balance;
 }
 .ce-by {
@@ -231,18 +231,18 @@ label.ce-name:has(input),
   padding: 0;
   background: none;
   border: 0;
-  border-bottom: 1px solid var(--ch-line);
+  border-bottom: 1px solid var(--ch-faint);
   border-radius: 0;
   caret-color: var(--ch-link);
 }
 .ce-dialog .ce-role:hover {
-  border-color: var(--ch-faint);
+  border-color: var(--ch-soft);
 }
 .ce-dialog .ce-role:focus-visible {
   outline: none;
-  box-shadow: none;
+  box-shadow: 0 1px 0 0 var(--ch-link);
   border-radius: 0;
-  border-color: var(--ch-soft);
+  border-color: var(--ch-link);
 }
 .ce-role::placeholder {
   color: var(--ch-faint);

@@ -81,6 +81,23 @@ const methodLabels: Record<CommonsCreationMethod, string> = {
   other: 'Other',
 };
 
+const ACCEPTED_VIDEO_TYPES = new Set(['video/mp4', 'video/webm', 'video/quicktime']);
+
+function resolveAcceptedVideoContentType(
+  file: File,
+): 'video/mp4' | 'video/webm' | 'video/quicktime' | null {
+  const mime = file.type.trim().toLowerCase();
+  if (ACCEPTED_VIDEO_TYPES.has(mime)) {
+    return mime as 'video/mp4' | 'video/webm' | 'video/quicktime';
+  }
+  if (!mime || mime === 'application/octet-stream') {
+    if (/\.webm$/i.test(file.name)) return 'video/webm';
+    if (/\.mov$/i.test(file.name)) return 'video/quicktime';
+    if (/\.(mp4|m4v)$/i.test(file.name)) return 'video/mp4';
+  }
+  return null;
+}
+
 function FilmEditor({
   open,
   initialReplyPolicy = 'people_and_invited_minds',
@@ -132,9 +149,12 @@ function FilmEditor({
   const [invitedHandles, setInvitedHandles] = useState<string[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const objectUrlRef = useRef<string | null>(null);
+  const uploadAbortRef = useRef<AbortController | null>(null);
 
   useEffect(
     () => () => {
+      uploadAbortRef.current?.abort();
+      uploadAbortRef.current = null;
       if (objectUrlRef.current) {
         URL.revokeObjectURL(objectUrlRef.current);
         objectUrlRef.current = null;
@@ -206,13 +226,24 @@ function FilmEditor({
       setUploadError('This file is over 95 MiB. Choose a smaller copy.');
       return;
     }
-    if (!file.size || (!file.type.startsWith('video/') && !/\.(mov|mp4|webm)$/i.test(file.name))) {
+    if (!file.size || !resolveAcceptedVideoContentType(file)) {
       setUploadError('Choose an MP4, MOV or WebM video.');
       return;
     }
+    if (objectUrlRef.current) {
+      URL.revokeObjectURL(objectUrlRef.current);
+      objectUrlRef.current = null;
+    }
+    captureId.current++;
     const url = URL.createObjectURL(file);
     objectUrlRef.current = url;
     setSelectedFile(file);
+    setPoster(null);
+    setPlaying(false);
+    setCapturing(false);
+    setScrubSec(0);
+    setDurationSec(0);
+    setFileSha256(undefined);
     setDecoding(true);
     setVideoUrl(url);
     if (!title) setTitle(fileTitle(file));
@@ -285,6 +316,14 @@ function FilmEditor({
       return;
     }
     previewVideoRef.current?.pause();
+    const contentType = resolveAcceptedVideoContentType(selectedFile);
+    if (!contentType) {
+      setUploadError('Choose an MP4, MOV or WebM video.');
+      return;
+    }
+    uploadAbortRef.current?.abort();
+    const controller = new AbortController();
+    uploadAbortRef.current = controller;
     setSubmitting(true);
     setUploadError(null);
     setUploadPct(0);
@@ -296,17 +335,13 @@ function FilmEditor({
         throw new Error('Sign in to Polyphonic to upload a film.');
       }
 
-      const contentType =
-        selectedFile.type === 'video/webm' || selectedFile.type === 'video/quicktime'
-          ? selectedFile.type
-          : 'video/mp4';
-
       const uploadedVideo = await uploadMediaToCloudflare({
         file: selectedFile,
         contentType,
         filename: selectedFile.name,
         accessToken,
         expectedSha256: fileSha256,
+        signal: controller.signal,
         onProgress: (pct) => setUploadPct(pct),
       });
 
@@ -322,6 +357,7 @@ function FilmEditor({
           contentType: 'image/jpeg',
           filename: `${selectedFile.name.replace(/\.[^.]+$/, '')}-poster.jpg`,
           accessToken,
+          signal: controller.signal,
         });
         permanentPosterUrl = uploadedPoster.url;
       }
@@ -381,8 +417,15 @@ function FilmEditor({
 
       onClose();
     } catch (err) {
-      setUploadError(err instanceof Error ? err.message : 'Film upload failed. Please try again.');
+      if (err instanceof Error && err.name === 'AbortError') {
+        setUploadError('Upload cancelled.');
+      } else {
+        setUploadError(err instanceof Error ? err.message : 'Film upload failed. Please try again.');
+      }
     } finally {
+      if (uploadAbortRef.current === controller) {
+        uploadAbortRef.current = null;
+      }
       setSubmitting(false);
       setUploadPct(null);
       setUploadStage(null);
@@ -416,7 +459,7 @@ function FilmEditor({
             <input
               ref={fileInputRef}
               type="file"
-              accept="video/mp4,video/webm,video/quicktime,video/*"
+              accept="video/mp4,video/webm,video/quicktime,.mp4,.m4v,.mov,.webm"
               hidden
               onChange={(event) => {
                 const file = event.currentTarget.files?.[0];
@@ -813,22 +856,33 @@ function FilmEditor({
           {uploadError && <p role="alert">{uploadError}</p>}
           <div>
             {submitting ? (
-              <div role="status" className="cf-upload">
-                {uploadPct !== null ? (
-                  <>
-                    <span>Uploading · {uploadPct}%</span>
-                    <progress aria-label="Film upload" max={100} value={uploadPct} />
-                  </>
-                ) : (
-                  <CommonsProgress>{uploadStage}</CommonsProgress>
-                )}
-              </div>
+              <>
+                <div role="status" className="cf-upload">
+                  {uploadPct !== null ? (
+                    <>
+                      <span>Uploading · {uploadPct}%</span>
+                      <progress aria-label="Film upload" max={100} value={uploadPct} />
+                    </>
+                  ) : (
+                    <CommonsProgress>{uploadStage}</CommonsProgress>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  className="ch-secondary"
+                  onClick={() => uploadAbortRef.current?.abort()}
+                >
+                  Cancel
+                </button>
+              </>
             ) : (
-              <span>{coauthorHandle ? 'With @' + coauthorHandle : 'Posting as ' + viewer.displayName}</span>
+              <>
+                <span>{coauthorHandle ? 'With @' + coauthorHandle : 'Posting as ' + viewer.displayName}</span>
+                <button type="submit" className="ch-primary" disabled={!canSubmit}>
+                  {coauthorHandle ? 'Request sign-off' : 'Publish film'}
+                </button>
+              </>
             )}
-            <button type="submit" className="ch-primary" disabled={!canSubmit}>
-              {coauthorHandle ? 'Request sign-off' : 'Publish film'}
-            </button>
           </div>
         </footer>
       </form>

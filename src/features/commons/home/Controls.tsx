@@ -18,7 +18,9 @@ const views = [
 
 export function FeedPlaces({ path }: { path: string }) {
   const { open, visitor } = useMember();
-  const view = views.find(([key]) => key === path)?.[0];
+  const clean = path.replace(/\/+$/, '');
+  const normalized = !clean || /^\/(?:read|field)(?:\/|$)/.test(clean) ? '/commons' : clean;
+  const view = views.find(([key]) => key === normalized)?.[0];
   // Following is a member's own view of the feed. A visitor has Explore.
   if (view) return <SectionNav label="What to read" items={visitor ? views.slice(0, 1) : views} current={view} select={open} />;
   return null;

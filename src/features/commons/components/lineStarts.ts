@@ -16,10 +16,16 @@ export function useLineStarts(box: RefObject<HTMLElement>, parts: string, deps: 
       const first = root.firstElementChild;
       if (!first) return;
       const { left, top } = first.getBoundingClientRect();
-      for (const part of root.querySelectorAll<HTMLElement>(parts)) {
+      const nodes = Array.from(root.querySelectorAll<HTMLElement>(parts));
+      const measurements = nodes.map((part) => {
         const at = part.getBoundingClientRect();
-        const starts = at.left - left < 1;
-        const wrapped = at.top - top >= 1;
+        return {
+          part,
+          starts: at.left - left < 1,
+          wrapped: at.top - top >= 1,
+        };
+      });
+      for (const { part, starts, wrapped } of measurements) {
         if (starts !== part.hasAttribute('data-line-start')) part.toggleAttribute('data-line-start', starts);
         if (wrapped !== part.hasAttribute('data-wrapped')) part.toggleAttribute('data-wrapped', wrapped);
       }

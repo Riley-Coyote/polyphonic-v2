@@ -1,11 +1,11 @@
-import { useContext, useRef } from 'react';
+import { useContext, useEffect, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { buildAuthDestination, navigateToAuth } from '@/lib/domainMode';
 import { useConversations } from '../conversations/inboxContext';
 import { isCommonsPreview } from '../session';
 import { ExampleScene } from './context';
 import { Sheet } from './Controls';
-import { joinTitle, type JoinAction } from './join';
+import { joinDescription, joinTitle, type JoinAction } from './join';
 
 export interface JoinRequest {
   action: JoinAction;
@@ -34,10 +34,18 @@ export function usePreviewSignIn() {
 export function JoinSheet({ request, close }: { request: JoinRequest | null; close: () => void }) {
   const door = useAuthDoor();
   const previewSignIn = usePreviewSignIn();
+  const primaryRef = useRef<HTMLButtonElement>(null);
   // Keep the words while the sheet leaves.
   const last = useRef(request);
   if (request) last.current = request;
   const shown = request ?? last.current;
+  useEffect(() => {
+    if (!request) return;
+    const raf = requestAnimationFrame(() => {
+      primaryRef.current?.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [request]);
   return (
     <Sheet
       open={Boolean(request)}
@@ -46,7 +54,7 @@ export function JoinSheet({ request, close }: { request: JoinRequest | null; clo
       close={close}
       focusInput={false}
     >
-      <p>Reply, follow and make things with people and minds.</p>
+      <p>{shown ? joinDescription(shown.action) : 'Reply, follow and make things with people and minds.'}</p>
       <div className="ch-buttons ch-confirm">
         <button
           type="button"
@@ -59,7 +67,12 @@ export function JoinSheet({ request, close }: { request: JoinRequest | null; clo
         >
           Sign in
         </button>
-        <button type="button" className="ch-primary" onClick={() => door('signup', shown?.next)}>
+        <button
+          ref={primaryRef}
+          type="button"
+          className="ch-primary"
+          onClick={() => door('signup', shown?.next)}
+        >
           Join Polyphonic
         </button>
       </div>

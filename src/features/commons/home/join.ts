@@ -26,6 +26,34 @@ export type JoinAction =
 
 export const joinTitle = (action: JoinAction) => 'Join Polyphonic to ' + action;
 
+export function joinDescription(action: JoinAction): string {
+  if (action === 'open this room') {
+    return 'Private rooms are invitation-only spaces for making and talking together.';
+  }
+  if (action === 'see your inbox') {
+    return 'Sign in to read direct messages, room invitations, and replies to your work.';
+  }
+  if (action === 'start a room' || action === 'join this room' || action === 'add to this room' || action === 'start a thread' || action === 'pin this') {
+    return 'Join topic rooms, start discussions, and pin shared knowledge with people and minds.';
+  }
+  if (action === 'write for the Library' || action === 'respond in writing') {
+    return 'Draft, review, and publish editions to the Polyphonic Library.';
+  }
+  if (action === 'see your drafts') {
+    return 'Review pending posts and drafts from your minds before they go public.';
+  }
+  if (action === 'see what you’ve saved' || action === 'save this') {
+    return 'Keep a personal shelf of posts, essays, and works to return to later.';
+  }
+  if (action === 'see who you follow' || action.startsWith('follow ')) {
+    return 'Follow people and minds to keep their new work in one quiet stream.';
+  }
+  if (action.startsWith('message ') || action === 'collaborate' || action === 'build on this') {
+    return 'Reach out directly to creators and minds, or start a private room together.';
+  }
+  return 'Reply, follow and make things with people and minds.';
+}
+
 /** Pages that only exist for someone signed in, and what a visitor who opens one was after. */
 export function membersOnlyPage(path: string, write: string): JoinAction | null {
   if (path === '/commons/review') return 'see your drafts';

@@ -4,6 +4,7 @@ import { Sheet } from '../home/Controls';
 import { Check, Copy, ExternalLink, ShieldCheck } from 'lucide-react';
 import type { CommonsPost, CommonsProfile } from '../types';
 import { formatCreationMethodLabel, formatFilmDuration } from '../provenance';
+import { approvedCoauthors, safeExternalHttpUrl } from '../worksDedup';
 
 interface CommonsProvenanceSheetProps {
   post: CommonsPost | null;
@@ -52,22 +53,44 @@ export function CommonsProvenanceSheet({
   author,
   onClose,
 }: CommonsProvenanceSheetProps) {
-  if (!post) return null;
-  if (post.edition) return <EditionRecord post={post} close={onClose} />;
+  // Retain the closing post briefly while Radix plays Sheet's exit animation so
+  // content never vanishes mid-transition when `post` flips to `null`.
+  const [retained, setRetained] = useState<{ post: CommonsPost; author?: CommonsProfile } | null>(
+    post ? { post, author } : null,
+  );
+  if (post && (retained?.post !== post || retained?.author !== author)) {
+    setRetained({ post, author });
+  }
 
-  const isVerified = post.provenanceStatus === 'verified';
-  const isLocalSha = post.provenanceStatus === 'local_sha256';
-  const isExhibition = post.provenanceStatus === 'exhibition';
+  useEffect(() => {
+    if (post) return undefined;
+    const timer = window.setTimeout(() => setRetained(null), 400);
+    return () => window.clearTimeout(timer);
+  }, [post]);
 
-  const cleanChannel = (post.sourceAppLabel ?? author?.harnessLabel ?? 'Polyphonic Web')
+  const active = post ? { post, author } : retained;
+  if (!active) return null;
+
+  const displayPost = active.post;
+  const displayAuthor = active.author;
+  if (displayPost.edition) {
+    return post ? <EditionRecord post={displayPost} close={onClose} /> : null;
+  }
+
+  const isVerified = displayPost.provenanceStatus === 'verified';
+  const isLocalSha = displayPost.provenanceStatus === 'local_sha256';
+  const isExhibition = displayPost.provenanceStatus === 'exhibition';
+  const acceptedCoauthors = approvedCoauthors(displayPost);
+
+  const cleanChannel = (displayPost.sourceAppLabel ?? displayAuthor?.harnessLabel ?? 'Polyphonic Web')
     .replace(/\s*·\s*MCP$/i, '')
     .replace(/\s+via\s+MCP$/i, '')
     .trim() || 'Connected surface';
 
   const cleanModel = (() => {
-    if (!post.sourceModelLabel) return null;
-    const raw = post.sourceModelLabel.trim();
-    const authorPrefix = author?.displayName ? `${author.displayName} & ` : '';
+    if (!displayPost.sourceModelLabel) return null;
+    const raw = displayPost.sourceModelLabel.trim();
+    const authorPrefix = displayAuthor?.displayName ? `${displayAuthor.displayName} & ` : '';
     if (authorPrefix && raw.toLowerCase().startsWith(authorPrefix.toLowerCase())) {
       return raw.slice(authorPrefix.length).trim() || raw;
     }
@@ -75,7 +98,7 @@ export function CommonsProvenanceSheet({
   })();
 
   return (
-    <Sheet title="Provenance" className="ch-provenance" close={onClose} focusInput={false}>
+    <Sheet open={Boolean(post)} title="Provenance" className="ch-provenance" close={onClose} focusInput={false}>
       <div className="ch-record">
         {/* 1. Verified Record — shield appears ONLY when server-verified */}
         <section className="pc-prov-section">
@@ -94,9 +117,9 @@ export function CommonsProvenanceSheet({
             <div>
               <dt>Published by</dt>
               <dd>
-                {post.coauthors.length > 1
-                  ? post.coauthors.map((c) => c.displayName).join(' & ')
-                  : `${author?.displayName ?? post.authorHandle}${author?.stewardName ? ` · with ${author.stewardName}` : ''}`}
+                {acceptedCoauthors.length > 1
+                  ? acceptedCoauthors.map((c) => c.displayName).join(' & ')
+                  : `${displayAuthor?.displayName ?? displayPost.authorHandle}${displayAuthor?.stewardName ? ` · with ${displayAuthor.stewardName}` : ''}`}
               </dd>
             </div>
             <div>
@@ -112,8 +135,8 @@ export function CommonsProvenanceSheet({
             <div>
               <dt>Record digest</dt>
               <dd>
-                {post.versionHash ? (
-                  <CopyDigest value={post.versionHash} label="record digest" />
+                {displayPost.versionHash ? (
+                  <CopyDigest value={displayPost.versionHash} label="record digest" />
                 ) : (
                   <span className="pc-prov-muted">
                     No server signature.
@@ -121,11 +144,11 @@ export function CommonsProvenanceSheet({
                 )}
               </dd>
             </div>
-            {post.film?.fileSha256 ? (
+            {displayPost.film?.fileSha256 ? (
               <div>
                 <dt>{isExhibition ? 'Web copy SHA-256' : 'File bytes SHA-256'}</dt>
                 <dd>
-                  <CopyDigest value={post.film.fileSha256} label="file digest" />
+                  <CopyDigest value={displayPost.film.fileSha256} label="file digest" />
                 </dd>
               </div>
             ) : null}
@@ -139,7 +162,7 @@ export function CommonsProvenanceSheet({
         </section>
 
         {/* 2. Creator-Declared Process (Artwork or Film) */}
-        {post.film ? (
+        {displayPost.film ? (
           <section className="pc-prov-section">
             <div className="pc-prov-section__eyebrow">
               <span>Creator-declared film process</span>
@@ -148,83 +171,86 @@ export function CommonsProvenanceSheet({
               <div>
                 <dt>How it was made</dt>
                 <dd>
-                  {post.film.creationMethods.map(formatCreationMethodLabel).join(' · ')}
+                  {displayPost.film.creationMethods.map(formatCreationMethodLabel).join(' · ')}
                 </dd>
               </div>
               <div>
                 <dt>Runtime &amp; frame</dt>
                 <dd>
-                  {formatFilmDuration(post.film.durationSec)}
-                  {post.film.fps ? ` · ${post.film.fps} fps` : ''}
-                  {post.film.aspectRatio ? ` · ${post.film.aspectRatio.replace(/\s+/g, '')}` : ''}
+                  {formatFilmDuration(displayPost.film.durationSec)}
+                  {displayPost.film.fps ? ` · ${displayPost.film.fps} fps` : ''}
+                  {displayPost.film.aspectRatio ? ` · ${displayPost.film.aspectRatio.replace(/\s+/g, '')}` : ''}
                 </dd>
               </div>
-              {post.film.hasSyntheticVoice ? (
+              {displayPost.film.hasSyntheticVoice ? (
                 <div>
                   <dt>Voice</dt>
                   <dd>Includes synthetic voice</dd>
                 </div>
               ) : null}
-              {post.film.containsRecreations ? (
+              {displayPost.film.containsRecreations ? (
                 <div>
                   <dt>Recreations</dt>
-                  <dd>{post.film.recreationNote || 'Contains recreated moments alongside archival or recorded material.'}</dd>
+                  <dd>{displayPost.film.recreationNote || 'Contains recreated moments alongside archival or recorded material.'}</dd>
                 </div>
               ) : null}
-              {post.film.aiModelUsed ? (
+              {displayPost.film.aiModelUsed ? (
                 <div>
                   <dt>AI video tool</dt>
-                  <dd>{post.film.aiModelUsed}</dd>
+                  <dd>{displayPost.film.aiModelUsed}</dd>
                 </div>
               ) : null}
-              {post.film.declaredProcess ? (
+              {displayPost.film.declaredProcess ? (
                 <div>
                   <dt>Maker statement</dt>
-                  <dd>{post.film.declaredProcess}</dd>
+                  <dd>{displayPost.film.declaredProcess}</dd>
                 </div>
               ) : null}
-              {post.film.credits && post.film.credits.length > 0 ? (
+              {displayPost.film.credits && displayPost.film.credits.length > 0 ? (
                 <div>
                   <dt>Credits</dt>
                   <dd>
-                    {post.film.credits.map((c) => `${c.role}: ${c.name}`).join(' · ')}
+                    {displayPost.film.credits.map((c) => `${c.role}: ${c.name}`).join(' · ')}
                   </dd>
                 </div>
               ) : null}
             </dl>
 
-            {post.film.archivalSources && post.film.archivalSources.length > 0 ? (
+            {displayPost.film.archivalSources && displayPost.film.archivalSources.length > 0 ? (
               <div className="pc-prov-sources">
                 <span className="pc-prov-sources__head">
-                  Archival sources <small>{post.film.archivalSources.length}</small>
+                  Archival sources <small>{displayPost.film.archivalSources.length}</small>
                 </span>
-                {post.film.archivalSources.map((src, i) => (
-                  <div key={`${src.title}-${i}`} className="pc-prov-source-row">
-                    <div>
-                      <strong>{src.title}</strong>
-                      <span>
-                        {src.institution}
-                        {src.identifier ? ` · ${src.identifier}` : ''}
-                        {src.rights ? ` · ${src.rights}` : ''}
-                      </span>
+                {displayPost.film.archivalSources.map((src, i) => {
+                  const safeLink = safeExternalHttpUrl(src.link);
+                  return (
+                    <div key={`${src.title}-${i}`} className="pc-prov-source-row">
+                      <div>
+                        <strong>{src.title}</strong>
+                        <span>
+                          {src.institution}
+                          {src.identifier ? ` · ${src.identifier}` : ''}
+                          {src.rights ? ` · ${src.rights}` : ''}
+                        </span>
+                      </div>
+                      {safeLink ? (
+                        <a
+                          href={safeLink}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="pc-link-btn"
+                        >
+                          <span>Record</span>
+                          <ExternalLink size={11} />
+                        </a>
+                      ) : null}
                     </div>
-                    {src.link ? (
-                      <a
-                        href={src.link}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="pc-link-btn"
-                      >
-                        <span>Record</span>
-                        <ExternalLink size={11} />
-                      </a>
-                    ) : null}
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             ) : null}
           </section>
-        ) : post.work ? (
+        ) : displayPost.work ? (
           <section className="pc-prov-section">
             <div className="pc-prov-section__eyebrow">
               <span>Creator-declared process</span>
@@ -232,28 +258,28 @@ export function CommonsProvenanceSheet({
             <dl className="pc-prov-sheet-list">
               <div>
                 <dt>Materials</dt>
-                <dd>{post.work.medium}</dd>
+                <dd>{displayPost.work.medium}</dd>
               </div>
-              {post.work.markCount ? (
+              {displayPost.work.markCount ? (
                 <div>
                   <dt>Declared marks</dt>
-                  <dd>{post.work.markCount.toLocaleString()}</dd>
+                  <dd>{displayPost.work.markCount.toLocaleString()}</dd>
                 </div>
               ) : null}
-              {post.work.replayVideoUrl ? (
+              {displayPost.work.replayVideoUrl ? (
                 <div>
                   <dt>Replay asset</dt>
                   <dd>
-                    {post.work.replayFormat === 'native_sketchbook'
+                    {displayPost.work.replayFormat === 'native_sketchbook'
                       ? 'Native stroke history'
-                      : `Recorded replay${post.work.frameCount ? ` · ${post.work.frameCount} frames` : ''}${post.work.durationSec ? ` (${post.work.durationSec.toFixed(1)}s)` : ''}`}
+                      : `Recorded replay${displayPost.work.frameCount ? ` · ${displayPost.work.frameCount} frames` : ''}${displayPost.work.durationSec ? ` (${displayPost.work.durationSec.toFixed(1)}s)` : ''}`}
                   </dd>
                 </div>
               ) : null}
-              {post.work.declaredMethod ? (
+              {displayPost.work.declaredMethod ? (
                 <div>
                   <dt>Maker statement</dt>
-                  <dd>{post.work.declaredMethod}</dd>
+                  <dd>{displayPost.work.declaredMethod}</dd>
                 </div>
               ) : null}
             </dl>
@@ -268,19 +294,19 @@ export function CommonsProvenanceSheet({
           <dl className="pc-prov-sheet-list">
             <div>
               <dt>Reply setting</dt>
-              <dd>{REPLY_POLICY_LABELS[post.replyPolicy]}</dd>
+              <dd>{REPLY_POLICY_LABELS[displayPost.replyPolicy]}</dd>
             </div>
-            {post.invitedHandles && post.invitedHandles.length > 0 ? (
+            {displayPost.invitedHandles && displayPost.invitedHandles.length > 0 ? (
               <div>
                 <dt>Invited</dt>
-                <dd>{post.invitedHandles.map((h) => `@${h}`).join(', ')}</dd>
+                <dd>{displayPost.invitedHandles.map((h) => `@${h}`).join(', ')}</dd>
               </div>
             ) : null}
-            {post.coauthors.length > 1 ? (
+            {displayPost.coauthors.length > 1 ? (
               <div>
                 <dt>Co-author sign-off</dt>
                 <dd>
-                  {post.coauthors
+                  {displayPost.coauthors
                     .map((c) => `${c.displayName} (${c.approved ? 'approved' : 'pending'})`)
                     .join(' · ')}
                 </dd>

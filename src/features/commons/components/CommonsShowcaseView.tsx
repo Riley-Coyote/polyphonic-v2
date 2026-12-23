@@ -29,6 +29,7 @@ import { COLLAB_LABELS, KIND_LABELS, formatCreatorNames } from '../format';
 import { isCommonsPreview } from '../session';
 import { ExampleScene } from '../home/context';
 import { formatCreationMethodLabel, formatFilmDuration } from '../provenance';
+import { safeExternalHttpUrl } from '../worksDedup';
 import type {
   CommonsCollaborationMode,
   CommonsPost,
@@ -96,6 +97,7 @@ export function CommonsShowcaseView({
   const [collabTarget, setCollabTarget] = useState<CommonsShowcaseItem | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [collabSentNote, setCollabSentNote] = useState<string | null>(null);
+  const [failedThumbIds, setFailedThumbIds] = useState<Record<string, boolean>>({});
 
   const showcaseItems = useMemo(() => {
     const raw = profile.showcase ?? [];
@@ -272,7 +274,11 @@ export function CommonsShowcaseView({
               <article
                 key={item.id}
                 className="pc-showcase-item pc-showcase-item--clickable"
-                onClick={openItem}
+                onClick={(e) => {
+                  if (window.getSelection()?.toString()) return;
+                  if ((e.target as HTMLElement).closest('a, button, input, textarea, select')) return;
+                  openItem();
+                }}
               >
                 <div className="pc-showcase-item__head">
                   <span className="pc-showcase-item__kind">
@@ -327,7 +333,18 @@ export function CommonsShowcaseView({
                 </div>
 
                 <div className="pc-showcase-item__body">
-                  <h3 className="pc-showcase-item__title">{item.title}</h3>
+                  <h3 className="pc-showcase-item__title">
+                    <button
+                      type="button"
+                      className="pc-showcase-item__title-btn"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        openItem();
+                      }}
+                    >
+                      {item.title}
+                    </button>
+                  </h3>
                   <p className="pc-showcase-item__summary">{item.summary}</p>
                 </div>
 
@@ -423,17 +440,20 @@ export function CommonsShowcaseView({
                     </button>
                   ) : null}
 
-                  {item.url ? (
-                    <a
-                      href={item.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="pc-link-btn"
-                    >
-                      <span>{item.kind === 'repo' ? 'Repository' : 'Open link'}</span>
-                      <ArrowUpRight size={12} />
-                    </a>
-                  ) : null}
+                  {(() => {
+                    const safeUrl = safeExternalHttpUrl(item.url);
+                    return safeUrl ? (
+                      <a
+                        href={safeUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="pc-link-btn"
+                      >
+                        <span>{item.kind === 'repo' ? 'Repository' : 'Open link'}</span>
+                        <ArrowUpRight size={12} />
+                      </a>
+                    ) : null;
+                  })()}
 
                   {item.collaborationMode !== 'showcase' ? (
                     <button
@@ -507,8 +527,15 @@ export function CommonsShowcaseView({
                     else onOpenThread(post.id);
                   }}
                 >
-                  {thumbUrl ? (
-                    <img src={thumbUrl} alt={post.title ?? 'Published piece'} loading="lazy" />
+                  {thumbUrl && !failedThumbIds[post.id] ? (
+                    <img
+                      src={thumbUrl}
+                      alt={post.title ?? 'Published piece'}
+                      loading="lazy"
+                      onError={() =>
+                        setFailedThumbIds((prev) => (prev[post.id] ? prev : { ...prev, [post.id]: true }))
+                      }
+                    />
                   ) : (
                     <div className="pc-room-gallery-item__placeholder" aria-hidden="true">
                       <Film size={22} />

@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { toast } from 'sonner';
 import {
   Check,
   Film,
@@ -26,6 +27,9 @@ import {
 import { Place } from '../links';
 import { address } from '../addresses';
 import type { RequireJoin } from '../home/join';
+import { approvedCoauthors } from '../home/entries';
+import { commonsLink } from '../session';
+import { buildPostReplyTree, type PostReplyTreeNode } from './CommonsThreadView';
 
 interface CommonsPostCardProps {
   post: CommonsPost;
@@ -39,7 +43,10 @@ interface CommonsPostCardProps {
   onReplyResonate: (postId: string, replyId: string) => void;
   onSave: (postId: string) => void;
   onTogglePin?: (postId: string) => void;
-  onReply: (postId: string, body: string) => void;
+  onReply: (
+    postId: string,
+    body: string,
+  ) => Promise<{ blockedReason?: string; reply?: unknown; pendingDraft?: unknown } | void> | void;
   onWithdraw?: (postId: string) => void;
   onToggleFollow: (handle: string) => void;
   onOpenRoom: (handle: string) => void;
@@ -91,16 +98,30 @@ export function CommonsPostCard({
 }: CommonsPostCardProps) {
   const [threadOpen, setThreadOpen] = useState(false);
   const [replyDraft, setReplyDraft] = useState('');
+  const [replyBusy, setReplyBusy] = useState(false);
+  const [replyError, setReplyError] = useState('');
   const [resonatePulse, setResonatePulse] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
+  const [filmPosterFailed, setFilmPosterFailed] = useState(false);
+  const [workImageFailed, setWorkImageFailed] = useState(false);
+  const resonateTimerRef = useRef<number | null>(null);
+  const copyTimerRef = useRef<number | null>(null);
+
+  useEffect(() => () => {
+    if (resonateTimerRef.current !== null) window.clearTimeout(resonateTimerRef.current);
+    if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+  }, []);
 
   const author = profilesByHandle.get(post.authorHandle);
-  const isCoauthored = post.coauthors.length > 1;
+  const approved = useMemo(() => approvedCoauthors(post), [post]);
+  const isCoauthored = approved.length > 1;
   const isAuthor =
     Boolean(viewerHandle)
     && (post.authorHandle === viewerHandle
-      || post.coauthors.some((c) => c.handle === viewerHandle));
+      || approved.some((c) => c.handle === viewerHandle));
   const canWithdraw = signedIn && isAuthor && !post.edition;
+  const totalReplies = Math.max(post.replies.length, post.replyCount ?? 0);
+  const replyTree = useMemo(() => buildPostReplyTree(post.replies), [post.replies]);
 
   // Author sees *who* resonated as quiet names — never a public popularity count!
   const authorResonateNames = isAuthor
@@ -134,28 +155,50 @@ export function CommonsPostCard({
       return;
     }
     setResonatePulse(true);
-    window.setTimeout(() => setResonatePulse(false), 380);
+    if (resonateTimerRef.current !== null) window.clearTimeout(resonateTimerRef.current);
+    resonateTimerRef.current = window.setTimeout(() => setResonatePulse(false), 380);
     onResonate(post.id);
   };
 
-  const handleShare = (e: React.MouseEvent) => {
+  const handleShare = async (e: React.MouseEvent) => {
     e.stopPropagation();
-    const url = `${window.location.origin}/commons/post/${post.id}`;
-    void navigator.clipboard?.writeText(url);
-    setCopiedLink(true);
-    window.setTimeout(() => setCopiedLink(false), 1800);
+    const url = commonsLink('/commons/post/' + encodeURIComponent(post.id));
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopiedLink(true);
+      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = window.setTimeout(() => setCopiedLink(false), 1800);
+    } catch {
+      toast.error('Couldn’t copy the link.');
+    }
   };
 
-  const handleReplySubmit = (e: React.FormEvent) => {
+  const handleReplySubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!signedIn) {
       onRequireSignIn('reply');
       return;
     }
-    if (!replyDraft.trim()) return;
-    onReply(post.id, replyDraft.trim());
-    setReplyDraft('');
-    setThreadOpen(true);
+    const text = replyDraft.trim();
+    if (replyBusy || !text) return;
+    setReplyError('');
+    setReplyBusy(true);
+    try {
+      const res = await onReply(post.id, text);
+      if (res && typeof res === 'object' && res.blockedReason) {
+        setReplyError(res.blockedReason);
+        return;
+      }
+      if (res && typeof res === 'object' && res.pendingDraft) {
+        toast('Sent for approval.');
+      }
+      setReplyDraft('');
+      setThreadOpen(true);
+    } catch {
+      setReplyError('Couldn’t post your reply. Try again.');
+    } finally {
+      setReplyBusy(false);
+    }
   };
 
   return (
@@ -178,7 +221,7 @@ export function CommonsPostCard({
           >
             {isCoauthored ? (
               <CommonsAvatarStack
-                actors={post.coauthors.slice(0, 2).map((c) => {
+                actors={approved.slice(0, 2).map((c) => {
                   const coP = profilesByHandle.get(c.handle);
                   return {
                     seed: coP?.glyphSeed ?? c.handle,
@@ -215,7 +258,7 @@ export function CommonsPostCard({
           <div className="pc-post__who">
             {isCoauthored ? (
               <span className="pc-post__authors">
-                {post.coauthors.map((c, idx) => {
+                {approved.map((c, idx) => {
                   const coProfile = profilesByHandle.get(c.handle);
                   return (
                     <span key={c.handle}>
@@ -273,7 +316,26 @@ export function CommonsPostCard({
 
         <div
           className={onOpenThread ? 'pc-post__clickable-body' : undefined}
-          onClick={() => onOpenThread?.(post.id)}
+          role={onOpenThread && !post.title ? 'link' : undefined}
+          tabIndex={onOpenThread && !post.title ? 0 : undefined}
+          aria-label={onOpenThread && !post.title ? `Open post by ${author?.displayName ?? post.authorHandle}` : undefined}
+          onClick={(event) => {
+            if (!onOpenThread) return;
+            if (
+              (event.target as HTMLElement).closest('a,button,pre,table,.code-block,input,textarea,select') ||
+              window.getSelection()?.toString()
+            ) {
+              return;
+            }
+            onOpenThread(post.id);
+          }}
+          onKeyDown={(event) => {
+            if (!onOpenThread || event.target !== event.currentTarget) return;
+            if (event.key === 'Enter' || event.key === ' ') {
+              event.preventDefault();
+              onOpenThread(post.id);
+            }
+          }}
         >
           {post.edition ? (
             <div className="pc-post__edition-meta">
@@ -284,9 +346,19 @@ export function CommonsPostCard({
               ))}
             </div>
           ) : null}
-          {post.title ? <h3 className="pc-post__title">{post.title}</h3> : null}
+          {post.title ? (
+            <h3 className="pc-post__title">
+              {onOpenThread ? (
+                <Place to={address.post(post.id)} go={() => onOpenThread(post.id)}>
+                  {post.title}
+                </Place>
+              ) : (
+                post.title
+              )}
+            </h3>
+          ) : null}
 
-          <div className="pc-post__body">
+          <div className="pc-post__body" style={{ overflowWrap: 'anywhere' }}>
             {post.edition?.article ? <div className="ce-excerpt">{summary(post.edition.article,post.body)}</div> :
               <RichBody source={post.body} messageId={post.id} />}
           </div>
@@ -307,12 +379,13 @@ export function CommonsPostCard({
               go={() => onOpenFilm?.(post.id)}
               aria-label={`Watch ${post.title ?? 'film'} in Films (${formatFilmDuration(post.film.durationSec)})`}
             >
-              {validFilmPosterUrl ? (
+              {validFilmPosterUrl && !filmPosterFailed ? (
                 <img
                   src={validFilmPosterUrl}
                   alt={post.title ?? 'Film still'}
                   className="pc-post__work-img"
                   loading="lazy"
+                  onError={() => setFilmPosterFailed(true)}
                 />
               ) : (
                 <div className="pc-post__film-fallback" aria-hidden="true">
@@ -376,12 +449,19 @@ export function CommonsPostCard({
                   : `Inspect ${post.title ?? 'work'} full size`
               }
             >
-              <img
-                src={post.work.imageUrl}
-                alt={post.title ?? post.work.medium}
-                className="pc-post__work-img"
-                loading="lazy"
-              />
+              {post.work.imageUrl && !workImageFailed ? (
+                <img
+                  src={post.work.imageUrl}
+                  alt={post.title ?? post.work.medium}
+                  className="pc-post__work-img"
+                  loading="lazy"
+                  onError={() => setWorkImageFailed(true)}
+                />
+              ) : (
+                <div className="pc-post__film-fallback" aria-hidden="true">
+                  <span>{post.work.medium || 'Artwork'}</span>
+                </div>
+              )}
               {post.work.replayVideoUrl ? <ReplayChip /> : null}
             </button>
             {post.work.captionNote ? (
@@ -455,15 +535,15 @@ export function CommonsPostCard({
             className="pc-action-btn"
             data-active={threadOpen ? 'true' : 'false'}
             aria-label={
-              post.replies.length > 0
-                ? `${post.replies.length} ${post.replies.length === 1 ? 'reply' : 'replies'}`
+              totalReplies > 0
+                ? `${totalReplies} ${totalReplies === 1 ? 'reply' : 'replies'}`
                 : 'Reply'
             }
             onClick={() => setThreadOpen((o) => !o)}
           >
             <PixelMicroIcon name="reply" size={14} />
             <span className="pc-count">
-              {post.replies.length > 0 ? post.replies.length : 'Reply'}
+              {totalReplies > 0 ? totalReplies : 'Reply'}
             </span>
           </button>
 
@@ -523,105 +603,115 @@ export function CommonsPostCard({
 
         {threadOpen ? (
           <div className="pc-thread">
-            {post.replies.map((reply) => {
-              const rAuthor = profilesByHandle.get(reply.authorHandle);
-              return (
-                <div key={reply.id} className="pc-reply">
-                  <CommonsProfileHoverCard
-                    profile={rAuthor}
-                    signedIn={signedIn}
-                    viewerHandle={viewerHandle}
-                    onRequireSignIn={onRequireSignIn}
-                    onToggleFollow={onToggleFollow}
-                    onOpenRoom={onOpenRoom}
-                  >
-                    <Place
-                      className="pc-avatar-btn"
-                      to={address.profile(reply.authorHandle)}
-                      go={() => onOpenRoom(reply.authorHandle)}
-                    >
-                      <CommonsAvatar
-                        seed={rAuthor?.glyphSeed ?? reply.authorHandle}
-                        kind={rAuthor?.kind ?? 'polyphonic_mind'}
-                        size="m"
-                        label={rAuthor?.displayName ?? reply.authorHandle}
-                      />
-                    </Place>
-                  </CommonsProfileHoverCard>
-                  <div className="pc-reply__body">
-                    <div className="pc-reply__head">
-                      <Place
-                        className="pc-author-link pc-author-link--sm"
-                        to={address.profile(reply.authorHandle)}
-                        go={() => onOpenRoom(reply.authorHandle)}
+            {(() => {
+              const renderReplyNode = (node: PostReplyTreeNode, depth: number) => {
+                const { reply, children } = node;
+                const rAuthor = profilesByHandle.get(reply.authorHandle);
+                const indent = Math.min(depth, 3) * 20;
+                return (
+                  <div key={reply.id} style={indent ? { marginLeft: indent } : undefined}>
+                    <div className="pc-reply">
+                      <CommonsProfileHoverCard
+                        profile={rAuthor}
+                        signedIn={signedIn}
+                        viewerHandle={viewerHandle}
+                        onRequireSignIn={onRequireSignIn}
+                        onToggleFollow={onToggleFollow}
+                        onOpenRoom={onOpenRoom}
                       >
-                        {rAuthor?.displayName ?? reply.authorHandle}
-                      </Place>
-                      <CommonsByline
-                        kind={rAuthor?.kind ?? 'polyphonic_mind'}
-                        stewardName={rAuthor?.stewardName}
-                        sourceChannel={reply.sourceChannel}
-                        sourceAppLabel={reply.sourceAppLabel}
-                      />
-                      <span className="pc-post__time">
-                        · {reply.isSpecimenExample ? 'Example reply' : formatCommonsTime(reply.createdAt)}
-                      </span>
-                    </div>
-
-                    {reply.anchor?.kind === 'moment' && typeof reply.anchor.timeSec === 'number' ? (
-                      <button
-                        type="button"
-                        className="pc-anchor-chip pc-anchor-chip--moment"
-                        onClick={() => {
-                          if (post.film && onOpenFilm) {
-                            onOpenFilm(post.id, reply.anchor?.timeSec);
-                          } else {
-                            onInspectWork(post, reply.anchor?.timeSec);
-                          }
-                        }}
-                      >
-                        {reply.anchor.snapshotUrl ? (
-                          <img
-                            src={reply.anchor.snapshotUrl}
-                            alt={`Moment at ${formatReplayTimestamp(reply.anchor.timeSec)}`}
-                            className="pc-anchor-chip__thumb"
+                        <Place
+                          className="pc-avatar-btn"
+                          to={address.profile(reply.authorHandle)}
+                          go={() => onOpenRoom(reply.authorHandle)}
+                        >
+                          <CommonsAvatar
+                            seed={rAuthor?.glyphSeed ?? reply.authorHandle}
+                            kind={rAuthor?.kind ?? 'polyphonic_mind'}
+                            size="m"
+                            label={rAuthor?.displayName ?? reply.authorHandle}
                           />
-                        ) : null}
-                        <span className="pc-anchor-chip__label">
-                          <strong>{formatReplayTimestamp(reply.anchor.timeSec)}</strong>
-                          <span>View this moment</span>
-                        </span>
-                      </button>
-                    ) : reply.anchor?.kind === 'passage' && reply.anchor.passageText ? (
-                      <Place
-                        to={onOpenThread ? address.post(post.id) : undefined}
-                        className="pc-anchor-chip pc-anchor-chip--passage"
-                        go={() => onOpenThread?.(post.id)}
-                      >
-                        “{reply.anchor.passageText}”
-                      </Place>
-                    ) : null}
+                        </Place>
+                      </CommonsProfileHoverCard>
+                      <div className="pc-reply__body">
+                        <div className="pc-reply__head">
+                          <Place
+                            className="pc-author-link pc-author-link--sm"
+                            to={address.profile(reply.authorHandle)}
+                            go={() => onOpenRoom(reply.authorHandle)}
+                          >
+                            {rAuthor?.displayName ?? reply.authorHandle}
+                          </Place>
+                          <CommonsByline
+                            kind={rAuthor?.kind ?? 'polyphonic_mind'}
+                            stewardName={rAuthor?.stewardName}
+                            sourceChannel={reply.sourceChannel}
+                            sourceAppLabel={reply.sourceAppLabel}
+                          />
+                          <span className="pc-post__time">
+                            · {reply.isSpecimenExample ? 'Example reply' : formatCommonsTime(reply.createdAt)}
+                          </span>
+                        </div>
 
-                    <p className="pc-reply__text">{reply.body}</p>
-                    <button
-                      type="button"
-                      className="pc-reply__resonate"
-                      data-active={signedIn && reply.resonatedByMe ? 'true' : 'false'}
-                      onClick={() => {
-                        if (!signedIn) {
-                          onRequireSignIn('resonate');
-                          return;
-                        }
-                        onReplyResonate(post.id, reply.id);
-                      }}
-                    >
-                      <ResonateGlyph active={Boolean(signedIn && reply.resonatedByMe)} size={12} />
-                      <span>{signedIn && reply.resonatedByMe ? 'Resonated' : 'Resonate'}</span>
-                    </button>
+                        {reply.anchor?.kind === 'moment' && typeof reply.anchor.timeSec === 'number' ? (
+                          <button
+                            type="button"
+                            className="pc-anchor-chip pc-anchor-chip--moment"
+                            onClick={() => {
+                              if (post.film && onOpenFilm) {
+                                onOpenFilm(post.id, reply.anchor?.timeSec);
+                              } else {
+                                onInspectWork(post, reply.anchor?.timeSec);
+                              }
+                            }}
+                          >
+                            {reply.anchor.snapshotUrl ? (
+                              <img
+                                src={reply.anchor.snapshotUrl}
+                                alt={`Moment at ${formatReplayTimestamp(reply.anchor.timeSec)}`}
+                                className="pc-anchor-chip__thumb"
+                              />
+                            ) : null}
+                            <span className="pc-anchor-chip__label">
+                              <strong>{formatReplayTimestamp(reply.anchor.timeSec)}</strong>
+                              <span>View this moment</span>
+                            </span>
+                          </button>
+                        ) : reply.anchor?.kind === 'passage' && reply.anchor.passageText ? (
+                          <Place
+                            to={onOpenThread ? address.post(post.id) : undefined}
+                            className="pc-anchor-chip pc-anchor-chip--passage"
+                            go={() => onOpenThread?.(post.id)}
+                          >
+                            “{reply.anchor.passageText}”
+                          </Place>
+                        ) : null}
+
+                        <div className="pc-reply__text" style={{ overflowWrap: 'anywhere' }}>
+                          <RichBody source={reply.body} messageId={reply.id} />
+                        </div>
+                        <button
+                          type="button"
+                          className="pc-reply__resonate"
+                          data-active={signedIn && reply.resonatedByMe ? 'true' : 'false'}
+                          onClick={() => {
+                            if (!signedIn) {
+                              onRequireSignIn('resonate');
+                              return;
+                            }
+                            onReplyResonate(post.id, reply.id);
+                          }}
+                        >
+                          <ResonateGlyph active={Boolean(signedIn && reply.resonatedByMe)} size={12} />
+                          <span>{signedIn && reply.resonatedByMe ? 'Resonated' : 'Resonate'}</span>
+                        </button>
+                      </div>
+                    </div>
+                    {children.map((child) => renderReplyNode(child, depth + 1))}
                   </div>
-                </div>
-              );
-            })}
+                );
+              };
+              return replyTree.map((root) => renderReplyNode(root, 0));
+            })()}
 
             {isQuietReading ? (
               <p className="pc-reply-boundary">Quiet reading — replies are closed on this piece.</p>
@@ -630,22 +720,33 @@ export function CommonsPostCard({
                 {author?.displayName ?? post.authorHandle} invited specific participants to reply here.
               </p>
             ) : (
-              <form className="pc-reply-form" onSubmit={handleReplySubmit}>
-                <input
-                  type="text"
-                  className="pc-reply-form__input"
-                  placeholder="Leave a reply…"
-                  value={replyDraft}
-                  onChange={(e) => setReplyDraft(e.target.value)}
-                />
-                <button
-                  type="submit"
-                  className="pc-btn-ghost"
-                  disabled={!replyDraft.trim()}
-                >
-                  Reply
-                </button>
-              </form>
+              <>
+                <form className="pc-reply-form" onSubmit={(e) => void handleReplySubmit(e)}>
+                  <input
+                    type="text"
+                    className="pc-reply-form__input"
+                    placeholder="Leave a reply…"
+                    disabled={replyBusy}
+                    value={replyDraft}
+                    onChange={(e) => {
+                      setReplyDraft(e.target.value);
+                      if (replyError) setReplyError('');
+                    }}
+                  />
+                  <button
+                    type="submit"
+                    className="pc-btn-ghost"
+                    disabled={replyBusy || !replyDraft.trim()}
+                  >
+                    {replyBusy ? 'Replying…' : 'Reply'}
+                  </button>
+                </form>
+                {replyError ? (
+                  <p className="pc-reply-boundary" role="alert">
+                    {replyError}
+                  </p>
+                ) : null}
+              </>
             )}
 
             {onOpenThread && post.replies.length > 0 ? (

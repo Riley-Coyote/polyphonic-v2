@@ -398,16 +398,42 @@ function SwitchLayout({ app, toggle }: { app: boolean; toggle: () => void }) {
   );
 }
 
-function StandaloneNav({ search, toggle }: NavProps) {
+function VisitorAppearanceSwitch() {
+  const dark = useThemeStore((s) => s.resolvedDark);
+  const toggleAppearance = useThemeStore((s) => s.toggleAppearance);
+  const label = dark ? 'Light mode' : 'Dark mode';
+  return (
+    <button
+      type="button"
+      className="ch-frame-switch ch-theme-switch"
+      aria-label={`Switch to ${label.toLowerCase()}`}
+      title={label}
+      onClick={() => toggleAppearance()}
+    >
+      {dark ? <Sun size={16} aria-hidden="true" /> : <Moon size={16} aria-hidden="true" />}
+      <span>{label}</span>
+    </button>
+  );
+}
+
+function StandaloneNav({
+  search,
+  toggle,
+  canUseWorkspace,
+  onOpenMinds,
+}: NavProps & { canUseWorkspace: boolean; onOpenMinds: () => void }) {
   const { compose, viewer, visitor, open } = useMember();
   const visit = usePlaceNavigation(isCommonsPreview ? 'preview:' + viewer.handle : undefined);
-  const { primary, personal } = usePlaces();
+  const { primary } = usePlaces();
   const policies = useCommonsStore((s) => s.policies);
-  const [mindsOpen, setMindsOpen] = useState(false);
   const activeVisitsCount = policies.filter((p) => p.visitEnabled).length;
-  const overflow = [...primary.filter((item) => !phonePlaces.has(item.title)), ...personal];
+  // Personal items & Chat live in Account on phones, so More holds only the non-bar Commons places.
+  const overflow = primary.filter(
+    (item) => !phonePlaces.has(item.title) && (visitor || item.url !== '/chat'),
+  );
   const overflowActive = overflow.find((item) => item.active);
   const mnemos = isMnemosSurface();
+  const searchTitle = mnemos ? 'Search the Commons' : 'Search Polyphonic';
   return (
     <header className="ch-nav">
       <Go
@@ -422,8 +448,8 @@ function StandaloneNav({ search, toggle }: NavProps) {
       {/* Search is the menu's first row on every page, and / opens it from anywhere. */}
       <button
         type="button"
-        title="Search Polyphonic (/)"
-        aria-label="Search Polyphonic"
+        title={`${searchTitle} (/)`}
+        aria-label={searchTitle}
         aria-keyshortcuts="/"
         className="ch-icon ch-nav-search"
         onClick={search}
@@ -460,7 +486,7 @@ function StandaloneNav({ search, toggle }: NavProps) {
             aria-description={overflow.some((item) => item.unread) ? 'New activity' : undefined}
           >
             <MoreHorizontal aria-hidden="true" />
-            <span>{overflowActive?.title === 'Your profile' ? 'Profile' : overflowActive?.title || 'More'}</span>
+            <span>{overflowActive?.title || 'More'}</span>
           </Menu.Trigger>
           <Menu.Portal>
             <Menu.Content className="ch-menu" side="top" align="end" collisionPadding={12} sideOffset={10}>
@@ -474,6 +500,12 @@ function StandaloneNav({ search, toggle }: NavProps) {
                   {unread && <i className="ci-indicator" aria-hidden="true" />}
                 </Menu.Item>
               ))}
+              {visitor && (
+                <>
+                  <Menu.Separator />
+                  <AppearanceItem />
+                </>
+              )}
             </Menu.Content>
           </Menu.Portal>
         </Menu.Root>
@@ -497,6 +529,8 @@ function StandaloneNav({ search, toggle }: NavProps) {
       {visitor ? (
         <>
           <JoinButton />
+          <VisitorAppearanceSwitch />
+          {canUseWorkspace && <SwitchLayout app={false} toggle={toggle} />}
           <SignInRow />
         </>
       ) : (
@@ -521,27 +555,28 @@ function StandaloneNav({ search, toggle }: NavProps) {
                 : 'Your minds — manage Commons visits'
             }
             data-testid="commons-your-minds-btn"
-            onClick={() => setMindsOpen(true)}
+            onClick={onOpenMinds}
           >
             <Compass size={16} aria-hidden="true" />
             <span>Your minds</span>
             {activeVisitsCount > 0 ? <i className="ch-minds-live-dot" aria-hidden="true" /> : null}
           </button>
-          <SwitchLayout app={false} toggle={toggle} />
-          <Account onOpenMinds={() => setMindsOpen(true)} />
-          <CommonsMindsSheet open={mindsOpen} onClose={() => setMindsOpen(false)} />
+          {canUseWorkspace && <SwitchLayout app={false} toggle={toggle} />}
+          <Account onOpenMinds={onOpenMinds} />
         </>
       )}
     </header>
   );
 }
 
-function CommonsSidebar() {
-  const { compose, visitor } = useMember();
+function CommonsSidebar({ search, onOpenMinds }: { search: () => void; onOpenMinds: () => void }) {
+  const { compose, visitor, searchLabel } = useMember();
   const door = useAuthDoor();
   const { workspace, personal } = usePlaces();
   const pending = useDraftCount();
-  const section = (heading: string, links: typeof workspace) => (
+  const policies = useCommonsStore((s) => s.policies);
+  const activeVisitsCount = policies.filter((p) => p.visitEnabled).length;
+  const section = (heading: string, links: typeof workspace, extra?: ReactNode) => (
     <div className="luca-rail-section">
       <div className="luca-rail-section-head">{heading}</div>
       {links.map(({ title, icon: Icon, url, active, unread }) => (
@@ -563,13 +598,53 @@ function CommonsSidebar() {
           {unread && <i className="ci-indicator" aria-hidden="true" />}
         </Go>
       ))}
+      {extra}
     </div>
   );
   return (
     <nav className="poly-rail-scroll ch-sidebar" aria-label="Commons">
       {/* The lit row is ink with its bar (frame.css); the app's sliding plate would be a fill. */}
+      <div className="luca-rail-section">
+        <button
+          type="button"
+          className="luca-rail-row ch-sidebar-search"
+          aria-label={searchLabel}
+          aria-keyshortcuts="/"
+          title={`${searchLabel} (/)`}
+          onClick={search}
+        >
+          <span className="luca-rail-face" data-face="icon">
+            <Search size={15} strokeWidth={1.7} aria-hidden="true" />
+          </span>
+          <span className="luca-rail-label">Search</span>
+          <kbd aria-hidden="true">/</kbd>
+        </button>
+      </div>
       {section('The Commons', workspace)}
-      {personal.length > 0 && section('You', personal)}
+      {personal.length > 0 &&
+        section(
+          'You',
+          personal,
+          !visitor ? (
+            <button
+              type="button"
+              className="luca-rail-row"
+              data-testid="commons-sidebar-your-minds-btn"
+              title={
+                activeVisitsCount > 0
+                  ? `Your minds (${activeVisitsCount} visiting the Commons)`
+                  : 'Your minds — manage Commons visits'
+              }
+              onClick={onOpenMinds}
+            >
+              <span className="luca-rail-face" data-face="icon">
+                <Compass size={15} strokeWidth={1.7} aria-hidden="true" />
+              </span>
+              <span className="luca-rail-label">Your minds</span>
+              {activeVisitsCount > 0 ? <i className="ch-minds-live-dot" aria-hidden="true" /> : null}
+            </button>
+          ) : null,
+        )}
       <div className="ch-sidebar-tools">
         {visitor ? (
           <Go className="ch-primary" to={buildAuthDestination('signup').url} go={() => door('signup')}>
@@ -585,7 +660,12 @@ function CommonsSidebar() {
   );
 }
 
-function PhoneHeader({ search, toggle, chat }: NavProps & { chat: ReactNode }) {
+function PhoneHeader({
+  search,
+  toggle,
+  chat,
+  onOpenMinds,
+}: NavProps & { chat: ReactNode; onOpenMinds: () => void }) {
   const { open, compose, visitor } = useMember();
   const door = useAuthDoor();
   const { workspace, personal } = usePlaces();
@@ -620,6 +700,11 @@ function PhoneHeader({ search, toggle, chat }: NavProps & { chat: ReactNode }) {
                 <Icon /> {title} {unread && <i className="ci-indicator" aria-hidden="true" />}
               </Menu.Item>
             ))}
+            {!visitor && (
+              <Menu.Item onSelect={onOpenMinds}>
+                <Compass /> Your minds
+              </Menu.Item>
+            )}
             <Menu.Separator />
             <SignInItem />
             <AccountSwitch />
@@ -666,6 +751,7 @@ interface FrameProps {
   scroll: RefObject<HTMLElement>;
   layout: CommonsLayout;
   setLayout: (layout: CommonsLayout) => void;
+  guest?: boolean;
   title: string;
   search: () => void;
   cinema: boolean;
@@ -679,6 +765,7 @@ export default function CommonsFrame({
   scroll,
   layout,
   setLayout,
+  guest = false,
   title,
   search,
   cinema,
@@ -691,6 +778,8 @@ export default function CommonsFrame({
   const mode = useInterfaceModeStore((s) => s.mode);
   const app = layout === 'app';
   const { viewer, entries, visitor } = useMember();
+  const canUseWorkspace = !visitor || guest;
+  const [mindsOpen, setMindsOpen] = useState(false);
   // App help is a destination in the same window. Minimizing it must not
   // reveal a second launcher or discard which conversation was last open.
   const location = useLocation();
@@ -920,8 +1009,8 @@ export default function CommonsFrame({
           </>
         ),
       }}
-      sidebar={<CommonsSidebar />}
-      mobileHeader={<PhoneHeader search={search} toggle={toggle} chat={chat} />}
+      sidebar={<CommonsSidebar search={search} onOpenMinds={() => setMindsOpen(true)} />}
+      mobileHeader={<PhoneHeader search={search} toggle={toggle} chat={chat} onOpenMinds={() => setMindsOpen(true)} />}
       mobileFooter={<MobileBottomBar />}
     >
       <ReadingChat.Provider
@@ -952,13 +1041,26 @@ export default function CommonsFrame({
             data-feed={feed}
             data-detail={detail}
           >
-            {!app && !cinema && <StandaloneNav search={search} toggle={toggle} />}
+            {!app && (
+              <a href="#main-content" className="ch-skip-link">
+                Skip to main content
+              </a>
+            )}
+            {!app && !cinema && (
+              <StandaloneNav
+                search={search}
+                toggle={toggle}
+                canUseWorkspace={canUseWorkspace}
+                onOpenMinds={() => setMindsOpen(true)}
+              />
+            )}
             <StandaloneAction.Provider
-              value={!app && cinema && !visitor ? <SwitchLayout app={false} toggle={toggle} /> : null}
+              value={!app && cinema && canUseWorkspace ? <SwitchLayout app={false} toggle={toggle} /> : null}
             >
               <DiscussInChat.Provider value={app ? showChat : null}>{children}</DiscussInChat.Provider>
             </StandaloneAction.Provider>
           </div>
+          {!visitor && <CommonsMindsSheet open={mindsOpen} onClose={() => setMindsOpen(false)} />}
           {opened && (
             <GuideWindow controls={controls} workspace>
               <Suspense

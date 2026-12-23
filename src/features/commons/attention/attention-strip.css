@@ -4,7 +4,7 @@
  * Uses the Commons --ch-size-* scale tokens and weights within 400/500/600. */
 
 .attn-strip,
-:root:not(.dark) .attn-strip,
+:root:not(.dark) .attn-strip:not([data-attn-strip-theme='dark']),
 .attn-strip[data-attn-strip-theme='light'] {
   --strip-bg: #ffffff;
   --strip-ink: #0b0b0c;
@@ -13,7 +13,7 @@
   --strip-hair: var(--ch-line, #e8e8ea);
 }
 
-:root.dark .attn-strip,
+:root.dark .attn-strip:not([data-attn-strip-theme='light']),
 .attn-strip[data-attn-strip-theme='dark'] {
   --strip-bg: #000000;
   --strip-ink: rgba(255, 255, 255, 0.94);
@@ -25,10 +25,6 @@
 .attn-strip {
   --strip-display: 'Newsreader', Georgia, 'Times New Roman', serif;
   --strip-sans: var(--ch-face-interface);
-
-  --ch-size-label: 13px;
-  --ch-size-text: 16.5px;
-  --ch-size-title: 28px;
 
   padding: 26px 0 22px;
   background: var(--strip-bg);
@@ -52,9 +48,8 @@
 }
 
 .attn-strip-top .attn-strip-plate {
-  --ch-size-title: 19px;
   font-family: var(--strip-display);
-  font-size: var(--ch-size-title);
+  font-size: var(--ch-size-reading);
   font-weight: 600;
   line-height: 1.1;
   letter-spacing: -0.03em;
@@ -194,12 +189,27 @@
   }
 }
 
-@media (max-width: 767px) {
-  .attn-strip {
-    --ch-size-title: 25px;
+@media (max-width: 767px), (pointer: coarse) {
+  .attn-strip-top .attn-strip-read,
+  .attn-strip-foot .attn-strip-voice,
+  .attn-strip-foot .attn-strip-notice {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
   }
 
-  .attn-strip-meta {
+  .attn-strip-top .attn-strip-read {
+    margin: -11px 0 -11px auto;
+    padding: 0;
+  }
+
+  .attn-strip-foot {
+    gap: 0 12px;
+  }
+}
+
+@media (max-width: 767px) {
+  .attn-strip-edition {
     display: none;
   }
 

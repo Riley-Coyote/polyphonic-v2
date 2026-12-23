@@ -155,8 +155,10 @@ export default function PublicProfileView({ mode, embeddedInShell = false }: Pro
   }, [handle, loadByHandle, mode, signedIn]);
 
   useEffect(() => {
+    setIsOwner(false);
+    setOwnerKind('user');
+    setOwnerAgentId(null);
     if (!handle) {
-      setIsOwner(false);
       return;
     }
     let cancelled = false;
@@ -240,14 +242,19 @@ export default function PublicProfileView({ mode, embeddedInShell = false }: Pro
 
   useEffect(() => {
     if (!embeddedInShell || canvasView) return undefined;
+    const ownerPath = location.pathname;
     const title = activeShowcaseItem
       ? activeShowcaseItem.title
       : unifiedProfile?.displayName || `@${handle}`;
     const parent = activeShowcaseItem
       ? unifiedProfile?.displayName || 'Commons'
       : 'Commons';
-    setLip({ parent, title, ownerPath: location.pathname });
-    return () => clearLip();
+    setLip({ parent, title, ownerPath });
+    return () => {
+      if (useShellStore.getState().lip.ownerPath === ownerPath) {
+        clearLip();
+      }
+    };
   }, [
     embeddedInShell,
     canvasView,
@@ -454,9 +461,15 @@ export default function PublicProfileView({ mode, embeddedInShell = false }: Pro
   if (canvasView) {
     const shareCanvas = () => {
       const url = `${window.location.origin}/u/${encodeURIComponent(handle)}?view=canvas`;
-      void navigator.clipboard?.writeText(url);
-      setCopiedCanvas(true);
-      window.setTimeout(() => setCopiedCanvas(false), 1800);
+      void navigator.clipboard?.writeText(url).then(
+        () => {
+          setCopiedCanvas(true);
+          window.setTimeout(() => setCopiedCanvas(false), 1800);
+        },
+        () => {
+          /* ignore clipboard rejection */
+        },
+      );
     };
 
     return (

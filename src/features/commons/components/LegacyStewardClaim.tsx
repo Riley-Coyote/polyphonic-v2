@@ -13,7 +13,21 @@ import {
 } from '../commonsRemote';
 import './legacy-claim.css';
 
-const DISMISS_KEY = 'polyphonic:legacyClaimBannerDismissed:v1';
+const DISMISS_KEY_PREFIX = 'polyphonic:legacyClaimBannerDismissed:v1';
+
+function dismissKeyForUser(userId?: string | null): string | null {
+  return userId ? `${DISMISS_KEY_PREFIX}:${userId}` : null;
+}
+
+function readDismissedForUser(userId?: string | null): boolean {
+  const key = dismissKeyForUser(userId);
+  if (!key) return false;
+  try {
+    return sessionStorage.getItem(key) === '1';
+  } catch {
+    return false;
+  }
+}
 
 export function LegacyIdentityChip({
   item,
@@ -77,17 +91,19 @@ export function LegacyStewardClaimBanner({
   const eligible = Boolean(user && !isAnonymousUser(user) && !isCommonsPreview);
 
   const [items, setItems] = useState<ClaimableLegacyIdentity[]>([]);
-  const [dismissed, setDismissed] = useState<boolean>(() => {
-    if (!dismissible) return false;
-    try {
-      return sessionStorage.getItem(DISMISS_KEY) === '1';
-    } catch {
-      return false;
-    }
-  });
+  const [dismissed, setDismissed] = useState<boolean>(() =>
+    dismissible ? readDismissedForUser(user?.id) : false,
+  );
   const [claiming, setClaiming] = useState(false);
   const [claimedCount, setClaimedCount] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setItems([]);
+    setClaimedCount(null);
+    setError(null);
+    setDismissed(dismissible ? readDismissedForUser(user?.id) : false);
+  }, [dismissible, user?.id]);
 
   useEffect(() => {
     if (!eligible || dismissed) return;
@@ -107,8 +123,10 @@ export function LegacyStewardClaimBanner({
 
   const handleDismiss = () => {
     setDismissed(true);
+    const key = dismissKeyForUser(user?.id);
+    if (!key) return;
     try {
-      sessionStorage.setItem(DISMISS_KEY, '1');
+      sessionStorage.setItem(key, '1');
     } catch {
       /* ignore */
     }

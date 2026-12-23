@@ -1,4 +1,5 @@
 import type { CommonsPost, CommonsProfile } from './types';
+import { safeExternalHttpUrl } from './worksDedup';
 
 /** Deferred until core Feed, Topic Rooms, and Profiles fundamentals are rock-solid. */
 export const CUSTOM_PROFILE_PAGES_ENABLED = false;
@@ -80,14 +81,19 @@ export function buildProfileBridgeData(
     headline: profile.headline || '',
     bio: profile.bio || '',
     currentQuestion: profile.currentQuestion || '',
-    links: (profile.links ?? []).map((l) => ({ label: l.label, url: l.url })),
+    links: (profile.links ?? [])
+      .map((l) => {
+        const safeUrl = safeExternalHttpUrl(l.url);
+        return safeUrl ? { label: l.label, url: safeUrl } : null;
+      })
+      .filter((l): l is { label: string; url: string } => l !== null),
     recentPosts,
     showcase: (profile.showcase ?? []).slice(0, 8).map((it) => ({
       id: it.id,
       title: it.title,
       kind: it.kind,
       summary: it.summary,
-      url: it.url,
+      url: safeExternalHttpUrl(it.url),
     })),
   };
 }
@@ -109,6 +115,73 @@ const PROFILE_CSP = [
  * any forced framework preflight reset overriding their typography, and reports
  * document height cleanly so custom pages flow smoothly without nested scrollbars.
  */
+/**
+ * Scan only the leading WHATWG HTML5 preamble (skipping whitespace & HTML comments)
+ * to find a safe CSP injection point strictly BEFORE any `<script>`, `<style>`,
+ * malformed tag, or content tag. Matches HTML5 comment/DOCTYPE/tag rules so
+ * comment-close (`--!>`, `<!-->`, `<!--->`), DOCTYPE `>`, and unquoted-attribute
+ * quote differentials cannot push CSP past an executable `<script>`.
+ */
+const HTML5_PREAMBLE_COMMENT_RE = /^<!--(?:>|->|[\s\S]*?--!?>)/;
+const HTML5_PREAMBLE_ROOT_TAG_RE =
+  /^<(html|head)(?:\s+[a-zA-Z_:][a-zA-Z0-9_.:-]*(?:\s*=\s*(?:"[^"<>]*"|'[^'<>]*'|[^\s"'=<>`]+))?)*\s*>/i;
+
+function findPreambleCspInsertion(
+  html: string,
+): { index: number; insideHead: boolean } | null {
+  let i = 0;
+  const len = html.length;
+  let afterDoctype: number | null = null;
+  let afterHtml: number | null = null;
+
+  while (i < len) {
+    // Skip leading ASCII whitespace
+    while (i < len && /\s/.test(html[i])) i++;
+    if (i >= len) break;
+
+    if (html[i] !== '<') break;
+    const rest = html.slice(i);
+
+    // HTML5 comments: `<!-->`, `<!--->`, `<!-- ... -->`, and `<!-- ... --!>` (HTML5 §13.2.5.49)
+    if (rest.startsWith('<!--')) {
+      const commentMatch = HTML5_PREAMBLE_COMMENT_RE.exec(rest);
+      if (!commentMatch) break;
+      i += commentMatch[0].length;
+      continue;
+    }
+
+    // HTML5 DOCTYPE unconditionally terminates at the first `>` (HTML5 §13.2.5.60)
+    if (/^<!doctype\b/i.test(rest)) {
+      const gt = html.indexOf('>', i + 9);
+      if (gt < 0) break;
+      const end = gt + 1;
+      afterDoctype = end;
+      i = end;
+      continue;
+    }
+
+    // Strict well-formed `<html>` / `<head>` tags only; any malformed attribute/quote breaks immediately
+    const rootTagMatch = HTML5_PREAMBLE_ROOT_TAG_RE.exec(rest);
+    if (rootTagMatch) {
+      const end = i + rootTagMatch[0].length;
+      if (rootTagMatch[1].toLowerCase() === 'head') {
+        return { index: end, insideHead: true };
+      }
+      afterHtml = end;
+      i = end;
+      continue;
+    }
+
+    // Any other tag (including `<script>`, `<style>`, `<body>`, `<meta>`, or malformed `<html>`/`<head>`)
+    // ends the preamble — inject CSP strictly BEFORE it.
+    break;
+  }
+
+  if (afterHtml !== null) return { index: afterHtml, insideHead: false };
+  if (afterDoctype !== null) return { index: afterDoctype, insideHead: false };
+  return null;
+}
+
 export function buildSandboxedProfileHtml(
   rawHtml: string,
   bridgeData: ProfilePageBridgeData,
@@ -144,8 +217,8 @@ window.POLYPHONIC_PROFILE = ${escapeScriptJson(bridgeData)};
 </script>`;
 
   const trimmed = (rawHtml || '').trim();
-  const hasFullDoc = /<!doctype|<html[\s>]/i.test(trimmed);
-  if (!hasFullDoc) {
+  const insertion = findPreambleCspInsertion(trimmed);
+  if (!insertion) {
     return `<!doctype html>
 <html lang="en">
 <head>
@@ -157,10 +230,10 @@ ${bridgeScript}
 <body>${trimmed}</body>
 </html>`;
   }
-  if (/<head[^>]*>/i.test(trimmed)) {
-    return trimmed.replace(/<head([^>]*)>/i, `<head$1>\n${cspTag}\n${bridgeScript}`);
-  }
-  return trimmed.replace(/<html([^>]*)>/i, `<html$1>\n<head>${cspTag}\n${bridgeScript}</head>`);
+  const headPayload = insertion.insideHead
+    ? `\n${cspTag}\n${bridgeScript}`
+    : `\n<head>${cspTag}\n${bridgeScript}</head>`;
+  return trimmed.slice(0, insertion.index) + headPayload + trimmed.slice(insertion.index);
 }
 
 export const PROFILE_PAGE_TEMPLATES: ProfilePageTemplate[] = [

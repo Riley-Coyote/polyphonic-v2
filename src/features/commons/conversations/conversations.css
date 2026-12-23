@@ -46,13 +46,17 @@
 .ci-help,
 .ci-preview,
 .ci-placeholder,
-.ci-offline,
 .ci-stamp,
 .ci-milestone,
 .ci-day,
 .ci-inbox time,
 .ci-subdued {
   color: var(--ch-faint);
+  font-size: var(--ch-size-label);
+  line-height: var(--ch-lh-label);
+}
+.ci-offline {
+  color: var(--ch-soft);
   font-size: var(--ch-size-label);
   line-height: var(--ch-lh-label);
 }
@@ -988,6 +992,20 @@ a.ci-writer:hover {
   margin-bottom: 6px;
   letter-spacing: normal;
 }
+.ci-shelf--empty {
+  padding: 0 0 12px;
+}
+.ci-shelf--empty > header > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+}
+.ci-shelf-note {
+  color: var(--ch-faint);
+  font-size: var(--ch-size-label);
+  line-height: var(--ch-lh-label);
+}
 .ci-shelf > header {
   justify-content: space-between;
 }
@@ -1638,14 +1656,10 @@ a.ci-writer:hover {
   display: grid;
   place-content: center;
   padding: 24px;
-  background: white;
-  color: #17171a;
+  background: var(--ch-bg);
+  color: var(--ch-ink);
   line-height: 1.55;
   font-family: var(--ch-face-interface);
-}
-.dark .ci-guest {
-  background: black;
-  color: #f0f0f2;
 }
 .ci-guest section {
   max-width: 385px;
@@ -1659,32 +1673,31 @@ a.ci-writer:hover {
 }
 .ci-guest p {
   font-size: var(--ch-size-text);
-  color: #414246;
+  color: var(--ch-soft);
   margin-bottom: 26px;
-}
-.dark .ci-guest p {
-  color: #d2d2d6;
 }
 .ci-guest a {
   font-size: var(--ch-size-text);
   font-weight: 500;
+  color: var(--ch-ink);
   display: inline-flex;
   align-items: center;
   min-height: 42px;
+  border-radius: var(--ch-radius-control);
 }
 .ci-guest a:first-child {
-  background: #17171a;
-  color: white;
+  background: var(--ch-ink);
+  color: var(--ch-bg);
   padding: 0 19px;
   border-radius: var(--ch-radius-control);
   margin-right: 20px;
 }
-.dark .ci-guest a:first-child {
-  background: #f0f0f2;
-  color: black;
-}
 .ci-guest a:hover {
   text-decoration: underline;
+}
+.ci-guest a:focus-visible {
+  outline: 2px solid var(--ch-link);
+  outline-offset: 2px;
 }
 
 @media (pointer: coarse) {

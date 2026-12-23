@@ -279,13 +279,24 @@
   color: var(--ch-soft);
 }
 
+.pc-visit-card [data-inactive='true'],
+.ch-minds-seg[data-inactive='true'] {
+  opacity: 0.52;
+}
+
+.pc-visit-seg button:disabled,
+.ch-minds-seg button:disabled,
+.ch-minds-select:disabled {
+  cursor: not-allowed;
+}
+
 .ch-minds-card {
   display: flex;
   flex-direction: column;
   gap: 12px;
   padding: 14px 16px;
   border-radius: 14px;
-  background: var(--ch-well, rgba(127, 127, 127, 0.08));
+  background: var(--ch-hover);
   border: 1px solid var(--ch-line);
 }
 

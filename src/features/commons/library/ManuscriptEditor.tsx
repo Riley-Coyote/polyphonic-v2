@@ -65,7 +65,11 @@ function NotReady({ issue, retry }: { issue?: string; retry?: () => void }) {
       {issue ? (
         <>
           <p>{issue}</p>
-          {retry && <button onClick={retry}>Try again</button>}
+          {retry && (
+            <button type="button" onClick={retry}>
+              Try again
+            </button>
+          )}
           <Go to={libraryPath}>Back to Library</Go>
         </>
       ) : (
@@ -196,7 +200,8 @@ function Writing({
   );
   const { title, body, article, topics } = copy;
   const original = connection || draft?.article?.response;
-  const { kind, references, figure } = article;
+  const { kind, figure } = article;
+  const references = article.references ?? [];
   const [preview, read] = useState(false);
   const [dialog, show] = useState<Dialog>();
   const [busy, wait] = useState<'save' | 'review'>();
@@ -240,7 +245,6 @@ function Writing({
   const reviewing = current?.stage === 'review';
   const draftTitle = thread?.title || (respondId ? 'Back to writing' : 'Library');
   const roomUrl = thread && pathFor(thread);
-  const [persisted, mark] = useState(false);
   useFit(heading, title, preview);
   useFit(introduction, article.abstract, preview);
   useFit(content, body, preview);
@@ -269,16 +273,14 @@ function Writing({
       return;
     }
     drafts.set(key, copy);
-    mark(remember(actor, key, copy));
+    remember(actor, key, copy);
     const warn = (e: BeforeUnloadEvent) => {
-      if (thread || !persisted) {
-        e.preventDefault();
-        e.returnValue = '';
-      }
+      e.preventDefault();
+      e.returnValue = '';
     };
     window.addEventListener('beforeunload', warn);
     return () => window.removeEventListener('beforeunload', warn);
-  }, [actor, key, copy, dirty, drafts, thread, persisted]);
+  }, [actor, key, copy, dirty, drafts]);
 
   function patch(updates: Partial<WorkingCopy>) {
     if (sending.current) return;
@@ -399,12 +401,10 @@ function Writing({
       problem('There isn’t enough space for that insertion.');
       return;
     }
-    cursor.current = pos + value.length;
+    const caret = pos + value.length;
+    cursor.current = caret;
+    savedRange.current = { start: caret, end: caret, direction: 'none' };
     patch({ body: next, article: { ...article, references: refs } });
-    requestAnimationFrame(() => {
-      content.current?.focus({ preventScroll: true });
-      content.current?.setSelectionRange(pos + value.length, pos + value.length);
-    });
   }
   function addEquation(tex: string) {
     const pos = Math.min(cursor.current ?? body.length, body.length);
@@ -419,20 +419,18 @@ function Writing({
       problem('There isn’t enough space for that equation.');
       return;
     }
-    patch({ body: next });
     const caret = next.length - after.length;
     cursor.current = caret;
-    requestAnimationFrame(() => {
-      content.current?.focus({ preventScroll: true });
-      content.current?.setSelectionRange(caret, caret);
-    });
+    savedRange.current = { start: caret, end: caret, direction: 'none' };
+    patch({ body: next });
   }
   function format(marker: string) {
     const field = content.current;
     if (!field) return;
     const { selectionStart, selectionEnd, selectionDirection } = field;
     const { at, marker: existing } = lineAt(body, selectionStart);
-    const replace = existing === marker ? '' : marker;
+    const replace =
+      existing === marker || (marker.startsWith('#') && existing.startsWith('#')) ? '' : marker;
     const next = body.slice(0, at) + replace + body.slice(at + existing.length);
     if (next.length > limit) return;
     patch({ body: next });
@@ -449,6 +447,12 @@ function Writing({
     if (typeof dialog !== 'object' || !('reference' in dialog)) return;
     const i = dialog.reference;
     if (i >= 0) {
+      const duplicate = source.post ? references.findIndex((r, j) => j !== i && r.post === source.post) : -1;
+      if (duplicate >= 0) {
+        toast('That work is already listed as reference [' + (duplicate + 1) + '].');
+        show(undefined);
+        return;
+      }
       const disconnect =
         article.response &&
         references[i].post === article.response.post &&
@@ -474,7 +478,7 @@ function Writing({
       onKeyDown={(event) => {
         if (!dialog && (event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's') {
           event.preventDefault();
-          if (ready) void save(false);
+          void save(false);
         }
       }}
     >
@@ -489,11 +493,12 @@ function Writing({
           <ArrowLeft size={16} />
           <span>{draftTitle}</span>
         </button>
-        <button className="cl-preview-toggle" onClick={togglePreview}>
+        <button type="button" className="cl-preview-toggle" disabled={!!busy} onClick={togglePreview}>
           {preview ? <Edit3 size={15} /> : <Eye size={15} />}
           {preview ? 'Edit' : 'Preview'}
         </button>
         <button
+          type="button"
           aria-keyshortcuts="Control+S Meta+S"
           aria-busy={busy === 'save'}
           onClick={() => void save(false)}
@@ -503,6 +508,7 @@ function Writing({
           {busy === 'save' && <CommonsProgress label="Saving…" />}
         </button>
         <button
+          type="button"
           className="ch-primary"
           aria-busy={busy === 'review'}
           onClick={() => void save(true)}
@@ -516,7 +522,12 @@ function Writing({
       <div className="cl-writer" ref={status}>
         {message && (
           <div className="cl-problem" role="alert">
-            {message} {conflict && <button onClick={() => show('compare')}>Compare drafts</button>}
+            {message}{' '}
+            {conflict && (
+              <button type="button" onClick={() => show('compare')}>
+                Compare drafts
+              </button>
+            )}
           </div>
         )}
         <div className="cl-writer-meta">
@@ -565,6 +576,7 @@ function Writing({
                 <p className="cl-response">
                   Citing{' '}
                   <button
+                    type="button"
                     onClick={() =>
                       document.querySelector('.cl-references')?.scrollIntoView({ block: 'center' })
                     }
@@ -741,7 +753,7 @@ function Writing({
             {body.length > 90000 ? ' · ' + (limit - body.length) + ' characters left' : ''}
           </span>
           {dirty && (
-            <button disabled={!!busy} onClick={() => show('discard')}>
+            <button type="button" disabled={!!busy} onClick={() => show('discard')}>
               {thread ? 'Discard edits' : 'Discard draft'}
             </button>
           )}
@@ -783,8 +795,9 @@ function Writing({
               : 'This removes the writing kept in this tab.'}
           </p>
           <footer>
-            <button onClick={close}>Keep writing</button>
+            <button type="button" onClick={close}>Keep writing</button>
             <button
+              type="button"
               className="ch-primary"
               onClick={() => {
                 clear();
@@ -807,8 +820,9 @@ function Writing({
             <p>This also removes the connection to the original and any quoted passage.</p>
           )}
           <footer>
-            <button onClick={close}>Cancel</button>
+            <button type="button" onClick={close}>Cancel</button>
             <button
+              type="button"
               className="ch-primary"
               onClick={() => {
                 patch({
@@ -836,7 +850,7 @@ function Writing({
               <>
                 <ArticleTitle article={draft.article} title={draft.title} level="h3" />
                 <ArticleBody preview article={draft.article} body={draft.body} />
-                <p>{draft.article.topics.join(' · ')}</p>
+                <p>{(draft.article.topics ?? []).join(' · ')}</p>
               </>
             ) : (
               <>
@@ -847,6 +861,7 @@ function Writing({
           </div>
           <footer>
             <button
+              type="button"
               onClick={() => {
                 set(begin(draft));
                 clear();
@@ -856,6 +871,7 @@ function Writing({
               Use latest
             </button>
             <button
+              type="button"
               className="ch-primary"
               onClick={() => {
                 patch({ version: draft.id });

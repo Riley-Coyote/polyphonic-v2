@@ -11,13 +11,20 @@ export function begin(
   respond?: ArticleReference,
   response?: ArticleResponse,
 ): WorkingCopy {
-  const article: CommonsArticle = draft?.article || {
-    kind: response ? relations[response.relation].kind : 'essay',
-    ...(response ? { response } : {}),
-    abstract: '',
-    topics: [],
-    references: respond ? [respond] : [],
-  };
+  const article: CommonsArticle = draft?.article
+    ? {
+        ...draft.article,
+        abstract: draft.article.abstract ?? '',
+        topics: draft.article.topics ?? [],
+        references: draft.article.references ?? [],
+      }
+    : {
+        kind: response ? relations[response.relation].kind : 'essay',
+        ...(response ? { response } : {}),
+        abstract: '',
+        topics: [],
+        references: respond ? [respond] : [],
+      };
   return {
     title: draft?.title || '',
     body: draft?.body || '',
@@ -35,7 +42,7 @@ export function unchanged(copy: WorkingCopy, draft?: RoomEvent) {
     copy.body.trim() !== draft.body
   )
     return false;
-  const original = articleForSave(draft.article, draft.article.topics.join(','));
+  const original = articleForSave(draft.article, (draft.article.topics ?? []).join(','));
   return JSON.stringify(original) === JSON.stringify(articleForSave(copy.article, copy.topics));
 }
 

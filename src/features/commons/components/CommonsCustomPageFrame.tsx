@@ -68,7 +68,8 @@ export function CommonsCustomPageFrame({
       <iframe
         ref={iframeRef}
         title={`${profile.displayName}'s custom profile page`}
-        sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"
+        sandbox="allow-scripts allow-popups"
+        referrerPolicy="no-referrer"
         srcDoc={srcDoc}
         className="pc-custom-page-frame__iframe"
       />

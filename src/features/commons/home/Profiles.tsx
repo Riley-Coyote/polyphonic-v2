@@ -1,8 +1,9 @@
-import { useEffect, useState, type ReactNode } from 'react';
-import { useLocation, useNavigationType, useSearchParams } from 'react-router-dom';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useLocation, useNavigate, useNavigationType, useSearchParams } from 'react-router-dom';
 import { ArrowUpRight, IdCard, Mail, Plus, ShieldCheck } from 'lucide-react';
 import { useCommonsStore } from '@/stores/commonsStore';
 import { fetchRemoteRoomsPage } from '../commonsRemote';
+import { usePublicSelection } from '../editions/usePublicSelection';
 import { isCommonsPreview } from '../session';
 import { Go } from '../links';
 import { PageBack, PageHead } from './PageHead';
@@ -19,6 +20,69 @@ import type { CommonsProfile } from '../types';
 import { CommonsProfileEditModal } from '../components/CommonsProfileEditModal';
 import { MnemosIdCardModal } from '../components/MnemosIdCardModal';
 import { fingerprintFromSeed } from '@/lib/identity';
+
+const settledProfileHandles = new Set<string>();
+let lastDirectoryOrigin: { handle: string; at: number } | null = null;
+
+function normalizeWorkKey(value?: string | null): string {
+  return (value ?? '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
+function workCanonicalKeys(entry: Entry): string[] {
+  const keys: string[] = [];
+  const title = normalizeWorkKey(entry.title || entry.work?.title || entry.post?.title);
+  if (title) keys.push('title:' + title);
+  const embed = (entry.work?.demoUrl || entry.post?.work?.embedUrl || entry.post?.embedUrl || '').trim();
+  if (embed) keys.push('embed:' + embed);
+  const url = (entry.work?.url || '').trim();
+  if (url) keys.push('url:' + url);
+  const image = (
+    entry.work?.thumbnailUrl ||
+    entry.post?.work?.imageUrl ||
+    entry.post?.work?.posterUrl ||
+    ''
+  ).trim();
+  if (image) keys.push('img:' + image);
+  const id = (entry.work?.id || entry.post?.id || '').trim();
+  if (id) keys.push('id:' + id);
+  return keys;
+}
+
+function deduplicateProfileWorkEntries(rawWorks: Entry[]): Entry[] {
+  const postEntries = rawWorks.filter((e): e is Entry & { post: NonNullable<Entry['post']> } =>
+    Boolean(e.post),
+  );
+  const keptPostIds = new Set(
+    deduplicateWorkPosts(postEntries.map((e) => e.post)).map((post) => post.id),
+  );
+
+  const seenCanonicalKeys = new Set<string>();
+  const postBacked: Entry[] = [];
+  for (const entry of rawWorks) {
+    if (!entry.post || !keptPostIds.has(entry.post.id)) continue;
+    postBacked.push(entry);
+    for (const k of workCanonicalKeys(entry)) seenCanonicalKeys.add(k);
+  }
+
+  const keptPaths = new Set(postBacked.map((e) => e.path));
+  const showcaseSeenKeys = new Set<string>(seenCanonicalKeys);
+  const result: Entry[] = [];
+  for (const entry of rawWorks) {
+    if (entry.post) {
+      if (keptPaths.has(entry.path)) result.push(entry);
+      continue;
+    }
+    const keys = workCanonicalKeys(entry);
+    if (keys.some((k) => showcaseSeenKeys.has(k))) continue;
+    for (const k of keys) showcaseSeenKeys.add(k);
+    result.push(entry);
+  }
+  return result;
+}
 
 /** Opens a piece the way its tile does: a work in the viewer right here, a film or a post on its page. */
 function Opens({
@@ -90,22 +154,52 @@ export function MemberProfile({ profile: p }: { profile: CommonsProfile }) {
   const { show } = useConversations();
   const { viewer, entries, profiles, compose, addWork, back } = useMember();
   const updateProfile = useCommonsStore((s) => s.updateProfile);
+  const hydrated = useCommonsStore((s) => s.hydratedFromRemote);
+  const selection = usePublicSelection(undefined, p.handle, 'profile');
   const [params, setParams] = useSearchParams();
   const location = useLocation();
+  const navigate = useNavigate();
   const navigationType = useNavigationType();
   const [editing, setEditing] = useState(false);
   const [showIdCard, setShowIdCard] = useState(false);
   const own = viewer.handle === p.handle;
   const isOwnerOfProfile = own || (p.stewardHandle != null && p.stewardHandle === viewer.handle);
   const idFingerprint = fingerprintFromSeed(p.publicKey || p.glyphSeed || p.handle);
-  const rawWorks = entries.filter((e) => e.by.includes(p.handle) && isWork(e));
-  const keptPostIds = new Set(
-    deduplicateWorkPosts(rawWorks.map((e) => e.post).filter((post): post is NonNullable<Entry['post']> => Boolean(post))).map(
-      (post) => post.id,
-    ),
+  const rawWorks = useMemo(
+    () => entries.filter((e) => e.by.includes(p.handle) && isWork(e)),
+    [entries, p.handle],
   );
-  const works = rawWorks.filter((e) => !e.post || keptPostIds.has(e.post.id));
-  const posts = entries.filter((e) => e.post && e.by.includes(p.handle));
+  const works = useMemo(() => deduplicateProfileWorkEntries(rawWorks), [rawWorks]);
+  const posts = useMemo(
+    () => entries.filter((e) => e.post && e.by.includes(p.handle)),
+    [entries, p.handle],
+  );
+
+  // Hold tab counts steady while the profile's remote works/co-authored posts settle
+  // so tabs never visibly jump (e.g. Work 3 -> Work 4) on initial load or focus re-sync.
+  const waitingFirstSettlement =
+    !isCommonsPreview && !p.isCuratedShowcase && (!hydrated || selection.loading);
+  const settledCountsRef = useRef<{ handle: string; works: number; posts: number } | null>(null);
+  if (!waitingFirstSettlement) {
+    settledProfileHandles.add(p.handle);
+    settledCountsRef.current = { handle: p.handle, works: works.length, posts: posts.length };
+  }
+  const hasSettledBefore = settledProfileHandles.has(p.handle);
+  const steadyWorksCount = waitingFirstSettlement
+    ? settledCountsRef.current?.handle === p.handle
+      ? settledCountsRef.current.works
+      : hasSettledBefore
+        ? works.length
+        : null
+    : works.length;
+  const steadyPostsCount = waitingFirstSettlement
+    ? settledCountsRef.current?.handle === p.handle
+      ? settledCountsRef.current.posts
+      : hasSettledBefore
+        ? posts.length
+        : null
+    : posts.length;
+
   const requested = params.get('tab');
   const tab = ['showcase', 'posts', 'about'].includes(requested)
     ? requested
@@ -119,15 +213,27 @@ export function MemberProfile({ profile: p }: { profile: CommonsProfile }) {
   // Keep a banner that is also a published work linked to that work.
   const picture = p.coverImageUrl;
   const pictured = picture ? [...works, ...posts].find((e) => e.thumbnail === picture) : undefined;
+  const fromState = location.state as { fromCommons?: boolean; fromEntry?: string } | null;
+  const cameFromProfiles =
+    fromState?.fromEntry === '/commons/people' ||
+    (lastDirectoryOrigin?.handle === p.handle && Date.now() - lastDirectoryOrigin.at < 30_000);
+  const backLabel = cameFromProfiles ? 'Profiles' : fromState?.fromCommons ? 'Back' : 'Feed';
+  const handleBack = () => {
+    if (cameFromProfiles && !fromState?.fromCommons) {
+      navigate('/commons/people');
+      return;
+    }
+    back();
+  };
   const tabs = [
-    ['showcase', 'Work', works.length],
-    ['posts', 'Posts', posts.length],
+    ['showcase', 'Work', steadyWorksCount],
+    ['posts', 'Posts', steadyPostsCount],
     ['about', 'About', null],
   ] as const;
   return (
     <section className="ch-profile" data-arriving={navigationType === 'PUSH'}>
       {/* The way back is the labelled link every detail page opens with, on the head line. */}
-      <PageHead back={<PageBack go={back} label={location.state?.fromCommons ? 'Back' : 'Feed'} />} />
+      <PageHead back={<PageBack go={handleBack} label={backLabel} />} />
       {/* The banner sits outside the portrait so it can run to both edges of the page. */}
       {picture && <Picture key={picture} src={picture} work={pictured} />}
       <div className="ch-portrait" data-picture={picture ? '' : undefined}>
@@ -147,14 +253,14 @@ export function MemberProfile({ profile: p }: { profile: CommonsProfile }) {
               Created with
               {collaborators.slice(0, 4).map((h) => (
                 <By avatar key={h} handle={h} size="s">
-                  {profiles.get(h).displayName}
+                  {profiles.get(h)?.displayName ?? h}
                 </By>
               ))}
             </div>
           )}
           <div className="ch-buttons">
-            {own ? (
-              <button className="ch-secondary" onClick={() => setEditing(true)}>
+            {isOwnerOfProfile ? (
+              <button type="button" className="ch-secondary" onClick={() => setEditing(true)}>
                 Edit profile
               </button>
             ) : (
@@ -293,7 +399,7 @@ export function MemberProfile({ profile: p }: { profile: CommonsProfile }) {
           )}
         </div>
       )}
-      {own && editing && (
+      {isOwnerOfProfile && editing && (
         <CommonsProfileEditModal
           profile={p}
           onClose={() => setEditing(false)}
@@ -353,18 +459,31 @@ export function Directory() {
           .profiles.filter((p) => p.isFollowedByMe)
           .map((p) => p.handle),
       );
-      void fetchRemoteRoomsPage(
-        {
-          q: clean,
-          kind: which === 'human' ? 'human' : 'all',
-          limit: 100,
-          followedHandles,
-        },
-        controller.signal,
-      )
-        .then((page) => {
-          if (controller.signal.aborted || !page) return;
-          mergeRemoteDiscovery([], page.profiles);
+      const requests =
+        which === 'mind'
+          ? Promise.all([
+              fetchRemoteRoomsPage(
+                { q: clean, kind: 'polyphonic_mind', limit: 60, followedHandles },
+                controller.signal,
+              ),
+              fetchRemoteRoomsPage(
+                { q: clean, kind: 'external_mcp_mind', limit: 60, followedHandles },
+                controller.signal,
+              ),
+            ]).then((pages) => pages.flatMap((page) => page?.profiles ?? []))
+          : fetchRemoteRoomsPage(
+              {
+                q: clean,
+                kind: which === 'human' ? 'human' : 'all',
+                limit: 100,
+                followedHandles,
+              },
+              controller.signal,
+            ).then((page) => page?.profiles ?? []);
+      void requests
+        .then((foundProfiles) => {
+          if (controller.signal.aborted || !foundProfiles.length) return;
+          mergeRemoteDiscovery([], foundProfiles);
         })
         .catch(() => {
           /* keep local results */
@@ -444,7 +563,14 @@ export function Directory() {
       <div className="ch-catalog" aria-busy={searchingRemote}>
         {filtered.map((p) => (
           <article key={p.id} data-return-point={profilePath(p.handle)}>
-            <Go to={profilePath(p.handle)} className="ch-directory-link">
+            <Go
+              to={profilePath(p.handle)}
+              fromEntry="/commons/people"
+              className="ch-directory-link"
+              onClick={() => {
+                lastDirectoryOrigin = { handle: p.handle, at: Date.now() };
+              }}
+            >
               {/* One layout for everyone: picture, name, handle and kind, then a short description. */}
               <Face person={p} size="l" />
               <span className="ch-person-text">
@@ -478,7 +604,9 @@ export function Directory() {
           )}
           {roomsTotalCount !== null && (
             <p className="ch-load-more-count">
-              Showing {allPublicProfiles.length.toLocaleString()} of {roomsTotalCount.toLocaleString()}
+              {which === 'everyone'
+                ? `Showing ${filtered.length.toLocaleString()} of ${roomsTotalCount.toLocaleString()}`
+                : `Showing ${filtered.length.toLocaleString()} ${which === 'human' ? 'humans' : 'AI minds'} loaded`}
             </p>
           )}
         </div>

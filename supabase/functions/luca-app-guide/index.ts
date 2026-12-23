@@ -23,6 +23,7 @@ const ALLOWED_NAV_TARGETS = new Set([
   "/commons",
   "/commons/attention",
   "/commons/library",
+  "/commons/works",
   "/commons/inbox",
   "/commons/rooms",
   "/commons/people",

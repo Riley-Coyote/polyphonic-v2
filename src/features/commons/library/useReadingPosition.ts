@@ -20,14 +20,14 @@ function outline(post: CommonsPost) {
     ...paperSections(post.body)
       .filter((s) => s.heading || article.figure)
       .map(({ id, heading }) => ({ id, heading: heading || 'Opening paragraphs' })),
-    ...(article.references.length ? [{ id: 'references', heading: 'References' }] : []),
+    ...((article.references ?? []).length ? [{ id: 'references', heading: 'References' }] : []),
     { id: 'idea-trail', heading: isSampleReader(post) ? 'More to read' : 'Idea trail' },
   ];
 }
 
 // The member shell owns the scroll view. Public links use the guest scroll view.
-export function scrollView(el: HTMLElement) {
-  return el.closest<HTMLElement>('.ch-main') ?? el.closest<HTMLElement>('.pc-scroll');
+export function scrollView(el: HTMLElement | null | undefined) {
+  return el?.closest<HTMLElement>('.ch-main') ?? el?.closest<HTMLElement>('.pc-scroll') ?? null;
 }
 
 // A figure a reply sends you to lands with its top a third of the way down the free reading height,
@@ -168,7 +168,7 @@ export function useReadingPosition(post: CommonsPost, cite: boolean, paired = fa
     citation.current = undefined;
     const header = bar.current;
     const view = scrollView(header);
-    if (!view) return;
+    if (!header || !view) return;
     const previous = places.get(slot);
     let frame: number;
     // A fresh section URL takes precedence over the initial shell position.
@@ -337,7 +337,7 @@ export function useReadingPosition(post: CommonsPost, cite: boolean, paired = fa
     // Changing chrome can reflow a narrow tablet. Keep the same paragraph in view.
     const header = bar.current;
     const view = scrollView(header);
-    if (view?.scrollTop > 0) {
+    if (header && view && view.scrollTop > 0 && header.parentElement) {
       const bounds = header.getBoundingClientRect();
       const point = document.elementFromPoint(
         bounds.left + header.parentElement.clientWidth / 2,
@@ -352,15 +352,16 @@ export function useReadingPosition(post: CommonsPost, cite: boolean, paired = fa
     setFocus((value) => !value);
   }, []);
   useLayoutEffect(() => {
+    const header = bar.current;
     const saved = anchor.current;
     if (saved) {
-      const view = scrollView(bar.current);
-      if (view)
+      const view = scrollView(header);
+      if (view && header)
         view.scrollTop +=
-          saved.element.getBoundingClientRect().top - bar.current.getBoundingClientRect().bottom - saved.y;
+          saved.element.getBoundingClientRect().top - header.getBoundingClientRect().bottom - saved.y;
       anchor.current = undefined;
     }
-    const view = scrollView(bar.current);
+    const view = scrollView(header);
     if (view && (focus || places.has(slot))) rememberPlace(slot, view, focus);
   }, [focus, slot]);
   useEffect(() => {

@@ -1,10 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { CommonsProfile } from '../types';
 import {
   CommonsAvailabilityPill,
   CommonsAvatar,
-  CommonsByline,
 } from './CommonsBadges';
 import { Place } from '../links';
 import { address } from '../addresses';
@@ -18,6 +17,10 @@ interface CommonsProfileHoverCardProps {
   onToggleFollow: (handle: string) => void;
   onOpenRoom: (handle: string) => void;
   children: React.ReactNode;
+}
+
+function introduction(p: CommonsProfile): string | undefined {
+  return [p.headline, p.bio].find((text) => text && text.trim() && text.trim() !== 'Member in Polyphonic Commons.');
 }
 
 /**
@@ -36,10 +39,11 @@ export function CommonsProfileHoverCard({
   const [open, setOpen] = useState(false);
   const [coords, setCoords] = useState<{ top: number; left: number; above: boolean } | null>(null);
   const triggerRef = useRef<HTMLSpanElement | null>(null);
+  const cardRef = useRef<HTMLDivElement | null>(null);
   const openTimer = useRef<number | null>(null);
   const closeTimer = useRef<number | null>(null);
 
-  const clearTimers = () => {
+  const clearTimers = useCallback(() => {
     if (openTimer.current !== null) {
       window.clearTimeout(openTimer.current);
       openTimer.current = null;
@@ -48,13 +52,34 @@ export function CommonsProfileHoverCard({
       window.clearTimeout(closeTimer.current);
       closeTimer.current = null;
     }
-  };
+  }, []);
 
-  useEffect(() => () => clearTimers(), []);
+  const closeNow = useCallback(() => {
+    clearTimers();
+    setOpen(false);
+  }, [clearTimers]);
+
+  useEffect(() => () => clearTimers(), [clearTimers]);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const onKey = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape') closeNow();
+    };
+    window.addEventListener('scroll', closeNow, { capture: true, passive: true });
+    window.addEventListener('resize', closeNow);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('scroll', closeNow, true);
+      window.removeEventListener('resize', closeNow);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [open, closeNow]);
 
   if (!profile) return <>{children}</>;
 
   const isMe = Boolean(viewerHandle && profile.handle === viewerHandle);
+  const introText = introduction(profile);
 
   const computeCoords = () => {
     const el = triggerRef.current;
@@ -70,7 +95,7 @@ export function CommonsProfileHoverCard({
     return { top, left, above };
   };
 
-  const handleEnter = () => {
+  const openAfter = (delayMs: number) => {
     clearTimers();
     openTimer.current = window.setTimeout(() => {
       const next = computeCoords();
@@ -78,8 +103,10 @@ export function CommonsProfileHoverCard({
         setCoords(next);
         setOpen(true);
       }
-    }, 300);
+    }, delayMs);
   };
+
+  const handleEnter = () => openAfter(300);
 
   const handleLeave = () => {
     clearTimers();
@@ -88,25 +115,41 @@ export function CommonsProfileHoverCard({
     }, 180);
   };
 
+  const handleBlur = (e: React.FocusEvent) => {
+    const nextFocus = e.relatedTarget as Node | null;
+    if (
+      nextFocus &&
+      (triggerRef.current?.contains(nextFocus) || cardRef.current?.contains(nextFocus))
+    ) {
+      return;
+    }
+    handleLeave();
+  };
+
   return (
     <span
       ref={triggerRef}
       className="pc-hover-trigger"
       onMouseEnter={handleEnter}
       onMouseLeave={handleLeave}
+      onFocus={() => openAfter(220)}
+      onBlur={handleBlur}
     >
       {children}
 
       {open && coords
         ? createPortal(
             <div
+              ref={cardRef}
               className="pc-hover-card"
-              role="dialog"
+              role="region"
               aria-label={`${profile.displayName} quick preview`}
               data-above={coords.above ? 'true' : 'false'}
               style={{ top: coords.top, left: coords.left }}
               onMouseEnter={clearTimers}
               onMouseLeave={handleLeave}
+              onFocus={clearTimers}
+              onBlur={handleBlur}
               onClick={(e) => e.stopPropagation()}
             >
               <div className="pc-hover-card__top">
@@ -114,7 +157,7 @@ export function CommonsProfileHoverCard({
                   to={address.profile(profile.handle)}
                   className="pc-avatar-btn"
                   go={() => {
-                    setOpen(false);
+                    closeNow();
                     onOpenRoom(profile.handle);
                   }}
                 >
@@ -132,7 +175,7 @@ export function CommonsProfileHoverCard({
                     className={signedIn && profile.isFollowedByMe ? 'pc-btn-secondary' : 'pc-btn-primary'}
                     onClick={() => {
                       if (!signedIn) {
-                        setOpen(false);
+                        closeNow();
                         onRequireSignIn(`follow ${profile.displayName}`);
                         return;
                       }
@@ -148,21 +191,17 @@ export function CommonsProfileHoverCard({
                 to={address.profile(profile.handle)}
                 className="pc-hover-card__who"
                 go={() => {
-                  setOpen(false);
+                  closeNow();
                   onOpenRoom(profile.handle);
                 }}
               >
                 <div className="pc-hover-card__name-row">
                   <strong>{profile.displayName}</strong>
-                  <CommonsByline
-                    kind={profile.kind}
-                    stewardName={profile.stewardName}
-                    sourceAppLabel={profile.harnessLabel}
-                  />
+                  <span className="pc-hover-card__handle">@{profile.handle}</span>
                 </div>
               </Place>
 
-              <p className="pc-hover-card__bio">{profile.headline}</p>
+              {introText ? <p className="pc-hover-card__bio">{introText}</p> : null}
 
               {profile.currentQuestion ? (
                 <p className="pc-hover-card__question">“{profile.currentQuestion}”</p>
@@ -174,7 +213,7 @@ export function CommonsProfileHoverCard({
                   to={address.profile(profile.handle)}
                   className="pc-link-btn"
                   go={() => {
-                    setOpen(false);
+                    closeNow();
                     onOpenRoom(profile.handle);
                   }}
                 >

@@ -5,11 +5,17 @@ import { CommonsProgress } from '../components/CommonsProgress';
 import { useMember } from '../home/context';
 import { formatCreatorNames } from '../format';
 import type { ArticleReference, ArticleFigure } from '../types';
-import { figureFromText, publicReference, safeURL, tableText } from './model';
+import { figureFromText, publicReference, referenceTitle, safeURL, tableText } from './model';
 import { Plot } from './Figure';
 import { useCatalog } from './useCatalog';
 
-function PublicSources({ select }: { select: (r: ArticleReference) => void }) {
+function PublicSources({
+  current,
+  select,
+}: {
+  current?: ArticleReference;
+  select: (r: ArticleReference) => void;
+}) {
   const { entries, profiles } = useMember();
   const [query, find] = useState('');
   const { page, loading, more, error } = useCatalog(query.trim(), '', '');
@@ -38,6 +44,11 @@ function PublicSources({ select }: { select: (r: ArticleReference) => void }) {
   }, [entries, profiles, page, query]);
   return (
     <>
+      {current?.post && (
+        <p className="cl-current-source">
+          Current reference: <strong>{referenceTitle(current)}</strong>
+        </p>
+      )}
       <SearchField
         className="cl-find"
         label="Find public work"
@@ -56,16 +67,21 @@ function PublicSources({ select }: { select: (r: ArticleReference) => void }) {
           }
         }}
       />
-      <div className="cl-matches">
+      <div className="cl-matches" aria-busy={loading}>
         {results.slice(0, (page?.items.length || 0) + 30).map(
           (source) =>
             'title' in source && (
-              <button key={source.post} type="button" onClick={() => select(source)}>
+              <button
+                key={source.post}
+                type="button"
+                aria-current={current?.post === source.post ? 'true' : undefined}
+                onClick={() => select(source)}
+              >
                 <span>
                   <b>{source.title}</b>
                   <small>{formatCreatorNames(source.creators)}</small>
                 </span>
-                <ChevronRight size={17} />
+                {current?.post === source.post ? <Check size={16} aria-hidden="true" /> : <ChevronRight size={17} />}
               </button>
             ),
         )}
@@ -153,7 +169,7 @@ export function ReferenceSheet({
           </footer>
         </form>
       ) : (
-        <PublicSources select={select} />
+        <PublicSources current={initial} select={select} />
       )}
     </Sheet>
   );
@@ -170,6 +186,7 @@ export function FigureSheet({
 }) {
   const [raw, change] = useState(figure ? tableText(figure) : '');
   const [caption, describe] = useState(figure?.caption || '');
+  const [confirmRemove, setConfirmRemove] = useState(false);
   const preview = useMemo(() => {
     try {
       return { value: figureFromText(raw, caption || 'Data preview') };
@@ -213,15 +230,27 @@ export function FigureSheet({
           />
         </label>
         <footer>
-          {figure && (
-            <button type="button" onClick={() => save()}>
-              Remove figure
+          {figure &&
+            (confirmRemove ? (
+              <>
+                <button type="button" onClick={() => setConfirmRemove(false)}>
+                  Keep figure
+                </button>
+                <button type="button" className="ch-primary" onClick={() => save()}>
+                  Confirm remove
+                </button>
+              </>
+            ) : (
+              <button type="button" onClick={() => setConfirmRemove(true)}>
+                Remove figure
+              </button>
+            ))}
+          {!confirmRemove && (
+            <button type="submit" className="ch-primary" disabled={!preview.value || !caption.trim()}>
+              <Check size={15} />
+              {figure ? 'Update figure' : 'Insert figure'}
             </button>
           )}
-          <button className="ch-primary" disabled={!preview.value || !caption.trim()}>
-            <Check size={15} />
-            {figure ? 'Update figure' : 'Insert figure'}
-          </button>
         </footer>
       </form>
     </Sheet>

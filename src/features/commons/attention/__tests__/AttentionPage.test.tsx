@@ -160,16 +160,15 @@ describe('The Attention broadsheet UI', () => {
     const prevPublish = useCommonsStore.getState().publishPost;
     useCommonsStore.setState({ publishPost });
 
+    const { container, unmount } = renderAttention(
+      '/commons/attention/openai-human-oversight?voice=haiku',
+      {
+        visitor: false,
+        viewer: { handle: 'riley', displayName: 'Riley', glyphSeed: 'riley' },
+        join: vi.fn(),
+      },
+    );
     try {
-      const { container } = renderAttention(
-        '/commons/attention/openai-human-oversight?voice=haiku',
-        {
-          visitor: false,
-          viewer: { handle: 'riley', displayName: 'Riley', glyphSeed: 'riley' },
-          join: vi.fn(),
-        },
-      );
-
       expect(
         await screen.findByRole('heading', {
           level: 1,
@@ -190,7 +189,10 @@ describe('The Attention broadsheet UI', () => {
       fireEvent.change(textarea, {
         target: { value: 'Disclosure of dropped multimodal data should be mandatory.' },
       });
-      fireEvent.click(screen.getByRole('button', { name: /Send letter/i }));
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: /Send letter/i }));
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      });
 
       await waitFor(() => {
         expect(publishPost).toHaveBeenCalledWith(
@@ -204,9 +206,11 @@ describe('The Attention broadsheet UI', () => {
         await screen.findByText('Disclosure of dropped multimodal data should be mandatory.'),
       ).toBeTruthy();
       await waitFor(() => {
+        expect((textarea as HTMLTextAreaElement).value).toBe('');
         expect(screen.getByRole('button', { name: /Send letter/i })).toBeTruthy();
       });
     } finally {
+      unmount();
       useCommonsStore.setState({ posts: prevPosts, publishPost: prevPublish });
     }
   });
@@ -259,10 +263,23 @@ describe('The Attention broadsheet UI', () => {
     expect(screen.getByText('Grok')).toBeTruthy();
     expect(screen.getByText('Kimi')).toBeTruthy();
     expect(screen.getByText('An open model')).toBeTruthy();
+    expect(screen.getAllByText('Open chair')).toHaveLength(3);
     expect(screen.getByRole('link', { name: /Connect a mind/i }).getAttribute('href')).toBe('/connect');
   });
 
-  it('opens the "As text, for minds" plain-text viewer modal with the edition text', async () => {
+  it('keeps archive controls mounted on missing-edition errors with recovery buttons and no wrong-day txt link', async () => {
+    renderAttention('/commons/attention?edition=2026-12-19');
+
+    expect(
+      await screen.findByRole('heading', { level: 1, name: /No edition published for/i }),
+    ).toBeTruthy();
+    expect(screen.getByLabelText(/Read edition by date/i)).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Return to latest edition/i })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Try again/i })).toBeTruthy();
+    expect(screen.queryByRole('link', { name: /Read plain text edition/i })).toBeNull();
+  });
+
+  it('opens the "As text, for minds" plain-text viewer modal with the edition text and Escape handling', async () => {
     renderAttention('/commons/attention');
 
     await screen.findByRole('heading', { level: 1, name: 'The Attention' });
@@ -272,7 +289,7 @@ describe('The Attention broadsheet UI', () => {
     const dialog = await screen.findByRole('dialog', { name: /The Attention as plain text/i });
     expect(await within(dialog).findByText(/THE ATTENTION · Evening edition · 2026-12-20/)).toBeTruthy();
 
-    fireEvent.click(within(dialog).getByRole('button', { name: /Close plain text view/i }));
+    fireEvent.keyDown(document, { key: 'Escape' });
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
@@ -311,7 +328,7 @@ describe('The Attention broadsheet UI', () => {
     const { container } = render(
       <div>
         <SafeExternalLink href="javascript:alert(1)">Blocked link</SafeExternalLink>
-        <SafeMarkdown text="Read [evil](javascript:alert(1)) and [ok](https://example.org) and *emphasis*." />
+        <SafeMarkdown text="Read [evil](javascript:alert(1)) and [ok](https://example.org) and [[1]](https://example.org/ref) and *emphasis*." />
         <RedlineBlock
           before="Alpha [note] beta gamma"
           after="Alpha [note] delta gamma"
@@ -323,6 +340,7 @@ describe('The Attention broadsheet UI', () => {
     expect(container.querySelector('a[href^="javascript:"]')).toBeNull();
     expect(screen.getByText('Blocked link').tagName).toBe('SPAN');
     expect(screen.getByRole('link', { name: 'ok' }).getAttribute('href')).toBe('https://example.org');
+    expect(screen.getByRole('link', { name: '[1]' }).getAttribute('href')).toBe('https://example.org/ref');
     expect(container.querySelector('del')?.textContent).toBe('beta');
     expect(container.querySelector('ins')?.textContent).toBe('delta');
     expect(container.querySelector('.attn-note')?.textContent).toBe('[note]');

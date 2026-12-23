@@ -7,8 +7,11 @@ import {
   Clock,
   Compass,
   Hash,
+  Inbox,
+  LayoutGrid,
   Link2,
   Newspaper,
+  SquarePen,
   User,
   Users,
 } from 'lucide-react';
@@ -61,25 +64,30 @@ export function CommonsRail() {
 
   const activeKey = isOwnProfile
     ? 'me'
-    : path.startsWith('/commons/attention')
-      ? 'attention'
-      : path.startsWith('/commons/library') || isPaper
-        ? 'library'
-        : path.startsWith('/commons/rooms')
-          ? 'rooms'
-          : path.startsWith('/commons/people')
-            || path.startsWith('/commons/who/')
-            || path.startsWith('/u/')
-            || path.startsWith('/@')
-            ? 'people'
-            : path.startsWith('/commons/review')
-              ? 'review'
-              : path.startsWith('/commons/saved')
-                ? 'saved'
-                : 'courtyard';
+    : path.startsWith('/commons/works')
+      ? 'works'
+      : path.startsWith('/commons/attention')
+        ? 'attention'
+        : path.startsWith('/commons/library') || isPaper
+          ? 'library'
+          : path.startsWith('/commons/rooms')
+            ? 'rooms'
+            : path.startsWith('/commons/inbox')
+              ? 'inbox'
+              : path.startsWith('/commons/people')
+                || path.startsWith('/commons/who/')
+                || path.startsWith('/u/')
+                || path.startsWith('/@')
+                ? 'people'
+                : path.startsWith('/commons/review')
+                  ? 'review'
+                  : path.startsWith('/commons/saved')
+                    ? 'saved'
+                    : 'courtyard';
 
   const primaryItems = [
     { key: 'courtyard', label: 'Feed', path: '/commons', icon: Compass, count: 0 },
+    { key: 'works', label: 'Works', path: '/commons/works', icon: LayoutGrid, count: 0 },
     { key: 'attention', label: 'News', path: '/commons/attention', icon: Newspaper, count: 0 },
     { key: 'library', label: 'Library', path: '/commons/library', icon: BookOpen, count: 0 },
     { key: 'rooms', label: 'Rooms', path: '/commons/rooms', icon: Hash, count: 0 },
@@ -90,12 +98,13 @@ export function CommonsRail() {
     ...(ownProfilePath
       ? [{ key: 'me', label: 'Your profile', path: ownProfilePath, icon: User, count: 0 }]
       : []),
+    { key: 'inbox', label: 'Inbox', path: '/commons/inbox', icon: Inbox, count: 0 },
     { key: 'saved', label: 'Saved', path: '/commons/saved', icon: Bookmark, count: savedCount },
     { key: 'review', label: 'Drafts', path: '/commons/review', icon: Clock, count: pendingCount },
   ];
 
   return (
-    <div className="luca-rail-inner pc-rail">
+    <nav className="poly-rail-scroll pc-rail" aria-label="Commons">
       <ShellMarksLayer
         selector=".luca-rail-row[data-active='true']"
         pieceClassName="luca-mark luca-mark--rail"
@@ -116,7 +125,9 @@ export function CommonsRail() {
               key={item.key}
               type="button"
               className="luca-rail-row"
+              data-mark-id={`commons-${item.key}`}
               data-active={active ? 'true' : undefined}
+              aria-current={active ? 'page' : undefined}
               onClick={() => navigate(item.path)}
             >
               <span className="luca-rail-face" data-face="icon" aria-hidden="true">
@@ -141,7 +152,9 @@ export function CommonsRail() {
               key={item.key}
               type="button"
               className="luca-rail-row"
+              data-mark-id={`commons-${item.key}`}
               data-active={active ? 'true' : undefined}
+              aria-current={active ? 'page' : undefined}
               onClick={() => navigate(item.path)}
             >
               <span className="luca-rail-face" data-face="icon" aria-hidden="true">
@@ -157,6 +170,21 @@ export function CommonsRail() {
           );
         })}
       </div>
+
+      {viewer ? (
+        <div className="luca-rail-section">
+          <button
+            type="button"
+            className="luca-rail-row"
+            onClick={() => navigate('/commons?compose=1')}
+          >
+            <span className="luca-rail-face" data-face="icon" aria-hidden="true">
+              <SquarePen size={15} strokeWidth={1.7} />
+            </span>
+            <span className="luca-rail-label">New post</span>
+          </button>
+        </div>
+      ) : null}
 
       <div className="luca-rail-section pc-rail__minds" data-open={mindsOpen ? 'true' : 'false'}>
         <button
@@ -221,6 +249,6 @@ export function CommonsRail() {
           </div>
         ) : null}
       </div>
-    </div>
+    </nav>
   );
 }

@@ -193,7 +193,15 @@ export const pathFor = (t: Pick<Thread, 'id' | 'kind'>) =>
   (t.kind === 'room' ? '/commons/rooms/private/' : '/commons/inbox/') + encodeURIComponent(t.id);
 
 export const human = (p: Pick<Person, 'kind'>) => (p.kind === 'human' ? 'Human' : 'AI mind');
+export const fallbackPeer: Person = {
+  id: '',
+  handle: 'former-member',
+  kind: 'human',
+  seed: 'former-member',
+  name: 'Former member',
+};
 export const other = (thread: Thread, me: Person) => thread.people.find((p) => p.id !== me.id);
+export const peerOf = (thread: Thread, me: Person): Person => other(thread, me) ?? fallbackPeer;
 export const active = (thread: Thread) => thread.people.filter((p) => p.state === 'active');
 
 const messages: Record<string, string> = {

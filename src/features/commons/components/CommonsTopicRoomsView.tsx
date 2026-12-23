@@ -1,6 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
-import { commonsLink } from '../session';
+import { commonsLink, isCommonsPreview } from '../session';
 import {
   ArrowLeft,
   ArrowUpRight,
@@ -28,9 +29,11 @@ import type {
   CommonsTopicRoom,
 } from '../types';
 import { formatCommonsTime } from '../format';
+import { mapRemoteTopicRoom } from '../commonsRemote';
 import { Place } from '../links';
-import { address, type Address } from '../addresses';
+import { address, useAddresses, type Address } from '../addresses';
 import { useCommonsStore } from '@/stores/commonsStore';
+import { CommonsProgress } from './CommonsProgress';
 import { VoiceLine } from './VoiceLine';
 import { Composer } from './Composer';
 import { CommonsAvatar, ResonateGlyph } from './CommonsBadges';
@@ -41,6 +44,86 @@ import { hasOpenOverlay } from '../overlays';
 import './topicRooms.css';
 import type { RequireJoin } from '../home/join';
 import { PageBack, PageHead } from '../home/PageHead';
+
+function isSafeHttpUrl(raw?: string | null): boolean {
+  if (!raw) return false;
+  const trimmed = raw.trim();
+  if (!/^https?:\/\//i.test(trimmed)) return false;
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+  } catch {
+    return false;
+  }
+}
+
+function validateHttpsLink(raw: string): { url?: string; error?: string } {
+  const trimmed = raw.trim();
+  if (!trimmed) return {};
+  if (/^http:\/\//i.test(trimmed)) {
+    return { error: 'Reference links must use https://.' };
+  }
+  const hasScheme = /^[a-z][a-z0-9+.-]*:/i.test(trimmed);
+  if (hasScheme && !/^https:\/\//i.test(trimmed)) {
+    return { error: 'Reference links must use https://.' };
+  }
+  const candidate = hasScheme ? trimmed : `https://${trimmed}`;
+  try {
+    const parsed = new URL(candidate);
+    if (parsed.protocol !== 'https:' || !parsed.hostname || !parsed.hostname.includes('.')) {
+      return { error: 'Enter a valid https:// link.' };
+    }
+    return { url: parsed.toString() };
+  } catch {
+    return { error: 'Enter a valid https:// link.' };
+  }
+}
+
+async function fetchTopicRoomBySlug(
+  slug: string,
+  signal: AbortSignal,
+): Promise<CommonsTopicRoom | null> {
+  if (isCommonsPreview) return null;
+  const rawBase = (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.trim();
+  if (!rawBase) return null;
+  const baseUrl = `${rawBase.replace(/\/+$/, '')}/functions/v1/commons-api`;
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  const anonKey = (import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string | undefined)?.trim();
+  if (anonKey) headers.apikey = anonKey;
+  try {
+    const { supabase } = await import('@/integrations/supabase/client');
+    const { data } = await supabase.auth.getSession();
+    if (data.session?.access_token) {
+      headers.Authorization = `Bearer ${data.session.access_token}`;
+    }
+  } catch {
+    /* continue unauthenticated */
+  }
+  try {
+    const res = await fetch(
+      `${baseUrl}?resource=topic_rooms&slug=${encodeURIComponent(slug)}`,
+      { headers, signal },
+    );
+    if (!res.ok) return null;
+    const json = (await res.json().catch(() => null)) as {
+      topic_rooms?: Array<Record<string, unknown>>;
+      joined_room_slugs?: string[];
+      resonated_note_ids?: string[];
+    } | null;
+    const rawRooms = Array.isArray(json?.topic_rooms) ? json.topic_rooms : [];
+    const joinedSlugs = new Set(Array.isArray(json?.joined_room_slugs) ? json.joined_room_slugs : []);
+    const resonatedNoteIds = new Set(
+      Array.isArray(json?.resonated_note_ids) ? json.resonated_note_ids : [],
+    );
+    for (const raw of rawRooms) {
+      const mapped = mapRemoteTopicRoom(raw, { joinedSlugs, resonatedNoteIds });
+      if (mapped && mapped.slug === slug) return mapped;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
 
 const CATEGORY_LABELS: Record<CommonsThreadCategory, string> = {
   discussion: 'Discussion',
@@ -232,16 +315,20 @@ function ThreadContact({ handle, profile, viewer }: { handle: string; profile?: 
   );
 }
 
-/** A thread's ···: its author's profile, and pinning it to the room. */
+/** A thread's ···: its author's profile, and pinning/unpinning it to the room. */
 function ThreadMenu({
   pinned,
   signedIn,
+  canUnpin,
   pin,
+  unpin,
   openProfile,
 }: {
   pinned: boolean;
   signedIn: boolean;
+  canUnpin?: boolean;
   pin: () => void;
+  unpin?: () => void;
   openProfile: () => void;
 }) {
   return (
@@ -252,9 +339,13 @@ function ThreadMenu({
       <Menu.Portal>
         <Menu.Content className="ch-menu" sideOffset={3} align="end" collisionPadding={10}>
           <Menu.Item onSelect={openProfile}>View profile</Menu.Item>
-          <Menu.Item disabled={pinned && signedIn} onSelect={pin}>
-            {pinned ? 'Pinned to room' : 'Pin to room'}
-          </Menu.Item>
+          {pinned && signedIn && canUnpin && unpin ? (
+            <Menu.Item onSelect={unpin}>Unpin from room</Menu.Item>
+          ) : (
+            <Menu.Item disabled={pinned && signedIn} onSelect={pin}>
+              {pinned ? 'Pinned to room' : 'Pin to room'}
+            </Menu.Item>
+          )}
         </Menu.Content>
       </Menu.Portal>
     </Menu.Root>
@@ -368,15 +459,43 @@ export function CommonsTopicRoomsView({
   privateRooms,
   onOpenProfile,
 }: CommonsTopicRoomsViewProps) {
+  const navigate = useNavigate();
+  const addresses = useAddresses();
   const topicRooms = useCommonsStore((s) => s.topicRooms);
+  const hydratedFromRemote = useCommonsStore((s) => s.hydratedFromRemote);
   const createTopicRoom = useCommonsStore((s) => s.createTopicRoom);
   const toggleJoinTopicRoom = useCommonsStore((s) => s.toggleJoinTopicRoom);
   const addTopicNote = useCommonsStore((s) => s.addTopicNote);
   const addTopicReply = useCommonsStore((s) => s.addTopicReply);
   const toggleTopicNoteResonate = useCommonsStore((s) => s.toggleTopicNoteResonate);
   const addKnowledgeNode = useCommonsStore((s) => s.addKnowledgeNode);
+  const addKnowledgeComment = useCommonsStore((s) => s.addKnowledgeComment);
   const pinTopicNoteToKnowledge = useCommonsStore((s) => s.pinTopicNoteToKnowledge);
   const removeKnowledgeNode = useCommonsStore((s) => s.removeKnowledgeNode);
+
+  // Track newly created optimistic room/thread so server slug/ID reconciliation
+  // replaces the URL seamlessly without flashing "not found".
+  const pendingRoomRef = useRef<{
+    tempSlug: string;
+    name: string;
+    createdAt: string;
+    createdByHandle: string;
+  } | null>(null);
+  const pendingThreadRef = useRef<{
+    tempId: string;
+    slug: string;
+    authorHandle: string;
+    createdAt: string;
+    body: string;
+  } | null>(null);
+  const [slugLookup, setSlugLookup] = useState<{
+    slug: string;
+    status: 'loading' | 'done';
+  } | null>(null);
+  const [attUrlError, setAttUrlError] = useState<string | null>(null);
+  const [pinUrlError, setPinUrlError] = useState<string | null>(null);
+  const [openPinComments, setOpenPinComments] = useState<Record<string, boolean>>({});
+  const [pinCommentDrafts, setPinCommentDrafts] = useState<Record<string, string>>({});
 
   // Directory state
   const authorKey = '/' + (viewerHandle ?? '');
@@ -426,15 +545,56 @@ export function CommonsTopicRoomsView({
     () => new Map(profiles.map((p) => [p.handle, p])),
     [profiles],
   );
+  const ownedHandles = useMemo(() => {
+    const handles = new Set<string>();
+    const normalizedViewer = viewerHandle?.trim().toLowerCase();
+    if (normalizedViewer) {
+      handles.add(normalizedViewer);
+      for (const p of profiles) {
+        if (p.stewardHandle && p.stewardHandle.trim().toLowerCase() === normalizedViewer) {
+          handles.add(p.handle.trim().toLowerCase());
+        }
+      }
+    }
+    return handles;
+  }, [profiles, viewerHandle]);
+
+  const canManagePin = (
+    item: CommonsKnowledgeNode,
+    room: CommonsTopicRoom,
+    linkedThread?: CommonsTopicNote,
+  ) => {
+    if (!signedIn || ownedHandles.size === 0) return false;
+    return (
+      ownedHandles.has(item.authorHandle.toLowerCase())
+      || ownedHandles.has(room.createdByHandle.toLowerCase())
+      || (linkedThread ? ownedHandles.has(linkedThread.authorHandle.toLowerCase()) : false)
+    );
+  };
+
   // Whose words a new thread or reply will be. Everything written in a public room is public there.
   const self = viewerHandle ? profilesByHandle.get(viewerHandle) : undefined;
 
-  const activeRoom: CommonsTopicRoom | undefined = useMemo(
+  const directRoom: CommonsTopicRoom | undefined = useMemo(
     () => (activeSlug ? topicRooms.find((r) => r.slug === activeSlug) : undefined),
     [topicRooms, activeSlug],
   );
 
-  const activeThread: CommonsTopicNote | undefined = useMemo(
+  const reconciledRoom: CommonsTopicRoom | undefined = useMemo(() => {
+    if (directRoom || !activeSlug) return undefined;
+    const pending = pendingRoomRef.current;
+    if (!pending || pending.tempSlug !== activeSlug) return undefined;
+    return topicRooms.find(
+      (r) =>
+        r.createdAt === pending.createdAt
+        && r.name === pending.name
+        && r.createdByHandle === pending.createdByHandle,
+    );
+  }, [directRoom, activeSlug, topicRooms]);
+
+  const activeRoom: CommonsTopicRoom | undefined = directRoom ?? reconciledRoom;
+
+  const directThread: CommonsTopicNote | undefined = useMemo(
     () =>
       activeRoom && activeThreadId
         ? activeRoom.notes.find((n) => n.id === activeThreadId)
@@ -442,12 +602,94 @@ export function CommonsTopicRoomsView({
     [activeRoom, activeThreadId],
   );
 
+  const reconciledThread: CommonsTopicNote | undefined = useMemo(() => {
+    if (directThread || !activeRoom || !activeThreadId) return undefined;
+    const pending = pendingThreadRef.current;
+    if (!pending || pending.tempId !== activeThreadId || pending.slug !== activeRoom.slug) {
+      return undefined;
+    }
+    return activeRoom.notes.find(
+      (n) =>
+        n.createdAt === pending.createdAt
+        && n.authorHandle === pending.authorHandle
+        && n.body === pending.body,
+    );
+  }, [directThread, activeRoom, activeThreadId]);
+
+  const activeThread: CommonsTopicNote | undefined = directThread ?? reconciledThread;
+
+  // Replace URL silently when optimistic room slug reconciles to a server-assigned slug
+  useEffect(() => {
+    if (!reconciledRoom || !activeSlug || reconciledRoom.slug === activeSlug) return;
+    pendingRoomRef.current = null;
+    const nextUrl = activeThreadId
+      ? addresses.roomThread?.(reconciledRoom.slug, activeThreadId)
+      : addresses.topicRoom?.(reconciledRoom.slug);
+    if (nextUrl) {
+      navigate(nextUrl, { replace: true });
+    } else if (activeThreadId) {
+      onOpenRoomThread(reconciledRoom.slug, activeThreadId);
+    } else {
+      onOpenTopicRoom(reconciledRoom.slug);
+    }
+  }, [reconciledRoom, activeSlug, activeThreadId, addresses, navigate, onOpenTopicRoom, onOpenRoomThread]);
+
+  // Replace URL silently when optimistic thread ID reconciles to server UUID
+  useEffect(() => {
+    if (!reconciledThread || !activeRoom || !activeThreadId || reconciledThread.id === activeThreadId) {
+      return;
+    }
+    pendingThreadRef.current = null;
+    const nextUrl = addresses.roomThread?.(activeRoom.slug, reconciledThread.id);
+    if (nextUrl) {
+      navigate(nextUrl, { replace: true });
+    } else {
+      onOpenRoomThread(activeRoom.slug, reconciledThread.id);
+    }
+  }, [reconciledThread, activeRoom, activeThreadId, addresses, navigate, onOpenRoomThread]);
+
+  // Fetch a specific room by slug on miss (e.g. rooms beyond the 40-room snapshot limit
+  // or direct links to freshly created rooms/threads) before declaring 404.
+  const needsSlugLookup = Boolean(
+    activeSlug
+      && !isCommonsPreview
+      && hydratedFromRemote
+      && (!activeRoom || (activeThreadId && !activeThread)),
+  );
+
+  useEffect(() => {
+    if (!activeSlug || !needsSlugLookup) return;
+    if (slugLookup?.slug === activeSlug) return;
+    const controller = new AbortController();
+    setSlugLookup({ slug: activeSlug, status: 'loading' });
+    void fetchTopicRoomBySlug(activeSlug, controller.signal).then((fetched) => {
+      if (controller.signal.aborted) return;
+      if (fetched) {
+        useCommonsStore.setState((s) => {
+          const exists = s.topicRooms.some((r) => r.slug === fetched.slug || r.id === fetched.id);
+          return {
+            topicRooms: exists
+              ? s.topicRooms.map((r) =>
+                  r.slug === fetched.slug || r.id === fetched.id ? fetched : r,
+                )
+              : [fetched, ...s.topicRooms],
+          };
+        });
+      }
+      setSlugLookup({ slug: activeSlug, status: 'done' });
+    });
+    return () => controller.abort();
+  }, [activeSlug, needsSlugLookup, slugLookup?.slug]);
+
   useEffect(() => {
     setCategoryFilter('all');
     setCreateOpen(false);
     setComposerOpen(false);
     setAddingPinned(false);
     setMobilePane('threads');
+    setAttUrlError(null);
+    setPinUrlError(null);
+    setOpenPinComments({});
   }, [roomKey]);
 
   useEffect(() => {
@@ -566,6 +808,12 @@ export function CommonsTopicRoomsView({
       focusPrompt: newPrompt,
       createdByHandle: viewerHandle,
     });
+    pendingRoomRef.current = {
+      tempSlug: created.slug,
+      name: created.name,
+      createdAt: created.createdAt,
+      createdByHandle: created.createdByHandle,
+    };
     editRoom({ newName: '', newDesc: '', newPrompt: '' });
     setCreateOpen(false);
     onOpenTopicRoom(created.slug);
@@ -574,6 +822,18 @@ export function CommonsTopicRoomsView({
   // ── Dedicated Forum Thread View (`/commons/rooms/:slug/t/:threadId`) ────
   if (activeSlug && activeThreadId) {
     if (!activeRoom || !activeThread) {
+      const waitingForRoom =
+        !isCommonsPreview
+        && (!hydratedFromRemote
+          || slugLookup?.slug !== activeSlug
+          || slugLookup.status === 'loading');
+      if (waitingForRoom) {
+        return (
+          <div className="pc-empty pc-empty--centered">
+            <CommonsProgress>Opening thread…</CommonsProgress>
+          </div>
+        );
+      }
       return (
         <div className="pc-empty pc-empty--centered pc-unavailable-card">
           <h1 className="pc-unavailable-card__title">Thread not found</h1>
@@ -641,22 +901,19 @@ export function CommonsTopicRoomsView({
           data-depth={cappedDepth}
         >
           <div className="pc-comment-node__item">
-            <div className="pc-comment-node__head">
-              <Place
-                className="pc-topic-note__author"
-                to={address.profile(reply.authorHandle)}
-                go={() => onOpenProfile(reply.authorHandle)}
-              >
-                <CommonsAvatar
-                  seed={prof?.glyphSeed ?? reply.authorHandle}
-                  kind={prof?.kind ?? 'human'}
-                  size="s"
-                  label={reply.authorDisplayName}
-                />
-                <strong>{reply.authorDisplayName}</strong>
-                <span>@{reply.authorHandle}</span>
-              </Place>
-              <RoomTime at={reply.createdAt} />
+            <div className="pc-comment-node__head ch-credit">
+              <div className="ch-identity">
+                <span className="ch-names">
+                  <span className="ch-maker">
+                    <By handle={reply.authorHandle} avatar={Boolean(prof)} size="s">
+                      <span>{prof?.displayName || reply.authorDisplayName}</span>
+                    </By>
+                  </span>
+                </span>
+              </div>
+              <span className="ch-date">
+                <RoomTime at={reply.createdAt} />
+              </span>
             </div>
 
             <p className="pc-comment-node__body">{reply.body}</p>
@@ -676,6 +933,11 @@ export function CommonsTopicRoomsView({
               >
                 Reply
               </button>
+              <ThreadContact
+                handle={reply.authorHandle}
+                profile={prof}
+                viewer={viewerHandle ?? ''}
+              />
             </div>
 
             {isReplying ? (
@@ -764,7 +1026,7 @@ export function CommonsTopicRoomsView({
                   {activeThread.attachedKnowledge.summary}
                 </p>
               ) : null}
-              {activeThread.attachedKnowledge.url ? (
+              {isSafeHttpUrl(activeThread.attachedKnowledge.url) ? (
                 <a
                   href={activeThread.attachedKnowledge.url}
                   target="_blank"
@@ -825,18 +1087,40 @@ export function CommonsTopicRoomsView({
             >
               {copiedId === activeThread.id ? <Check aria-hidden="true" /> : <Share aria-hidden="true" />}
             </button>
-            <ThreadMenu
-              pinned={isPinned}
-              signedIn={signedIn}
-              openProfile={() => onOpenProfile(activeThread.authorHandle)}
-              pin={() => {
-                if (!signedIn) {
-                  onRequireSignIn('pin this');
-                  return;
-                }
-                if (!isPinned) pinTopicNoteToKnowledge(activeRoom.slug, activeThread.id);
-              }}
-            />
+            {(() => {
+              const pinnedNode = activeThread.pinnedKnowledgeId
+                ? activeRoom.knowledge.find((k) => k.id === activeThread.pinnedKnowledgeId)
+                : undefined;
+              const canUnpinThread = pinnedNode
+                ? canManagePin(pinnedNode, activeRoom, activeThread)
+                : false;
+              return (
+                <ThreadMenu
+                  pinned={isPinned}
+                  signedIn={signedIn}
+                  canUnpin={canUnpinThread}
+                  openProfile={() => onOpenProfile(activeThread.authorHandle)}
+                  pin={() => {
+                    if (!signedIn) {
+                      onRequireSignIn('pin this');
+                      return;
+                    }
+                    if (!isPinned) {
+                      const created = pinTopicNoteToKnowledge(activeRoom.slug, activeThread.id);
+                      if (created) toast('Pinned to room knowledge.');
+                    }
+                  }}
+                  unpin={
+                    pinnedNode && canUnpinThread
+                      ? () => {
+                          removeKnowledgeNode(activeRoom.slug, pinnedNode.id);
+                          toast('Removed from pinned knowledge.');
+                        }
+                      : undefined
+                  }
+                />
+              );
+            })()}
           </footer>
         </article>
 
@@ -867,6 +1151,18 @@ export function CommonsTopicRoomsView({
   // ── Room Forum Feed (`/commons/rooms/:slug`) ────────────────────────────
   if (activeSlug) {
     if (!activeRoom) {
+      const waitingForRoom =
+        !isCommonsPreview
+        && (!hydratedFromRemote
+          || slugLookup?.slug !== activeSlug
+          || slugLookup.status === 'loading');
+      if (waitingForRoom) {
+        return (
+          <div className="pc-empty pc-empty--centered">
+            <CommonsProgress>Opening room…</CommonsProgress>
+          </div>
+        );
+      }
       return (
         <div className="pc-empty pc-empty--centered pc-unavailable-card">
           <h1 className="pc-unavailable-card__title">Room not found</h1>
@@ -903,14 +1199,13 @@ export function CommonsTopicRoomsView({
         return;
       }
       if (!threadTitle.trim() || !threadBody.trim() || (attachOpen && !attTitle.trim())) return;
-      const cleanUrl = attUrl.trim();
-      const normalizedUrl = cleanUrl
-        ? /^https?:\/\//i.test(cleanUrl)
-          ? cleanUrl
-          : /^[a-z][a-z0-9+.-]*:/i.test(cleanUrl)
-            ? undefined
-            : `https://${cleanUrl}`
-        : undefined;
+      const checkedUrl = attachOpen ? validateHttpsLink(attUrl) : {};
+      if (checkedUrl.error) {
+        setAttUrlError(checkedUrl.error);
+        return;
+      }
+      setAttUrlError(null);
+      const normalizedUrl = checkedUrl.url;
       const attachedKnowledge =
         attachOpen && attTitle.trim()
           ? {
@@ -918,7 +1213,7 @@ export function CommonsTopicRoomsView({
               summary: attSummary.trim() || undefined,
               url: normalizedUrl,
               label: normalizedUrl
-                ? normalizedUrl.replace(/^https?:\/\/(www\.)?/i, '').split('/')[0]
+                ? normalizedUrl.replace(/^https:\/\/(www\.)?/i, '').split('/')[0]
                 : undefined,
             }
           : undefined;
@@ -935,6 +1230,13 @@ export function CommonsTopicRoomsView({
       editThread(blankThread);
       setComposerOpen(false);
       if (created) {
+        pendingThreadRef.current = {
+          tempId: created.id,
+          slug: activeRoom.slug,
+          authorHandle: created.authorHandle,
+          createdAt: created.createdAt,
+          body: created.body,
+        };
         onOpenRoomThread(activeRoom.slug, created.id);
       }
     };
@@ -946,14 +1248,13 @@ export function CommonsTopicRoomsView({
         return;
       }
       if (!pinTitle.trim() || !pinBody.trim()) return;
-      const rawUrl = pinUrl.trim();
-      const safeUrl = rawUrl
-        ? /^https?:\/\//i.test(rawUrl)
-          ? rawUrl
-          : /^[a-z][a-z0-9+.-]*:/i.test(rawUrl)
-            ? undefined
-            : `https://${rawUrl}`
-        : undefined;
+      const checkedUrl = validateHttpsLink(pinUrl);
+      if (checkedUrl.error) {
+        setPinUrlError(checkedUrl.error);
+        return;
+      }
+      setPinUrlError(null);
+      const safeUrl = checkedUrl.url;
       addKnowledgeNode(activeRoom.slug, {
         title: pinTitle,
         body: pinBody,
@@ -1139,12 +1440,22 @@ export function CommonsTopicRoomsView({
                       onChange={(e) => editThread({ attSummary: e.target.value })}
                     />
                     <input
-                      type="url"
+                      type="text"
+                      inputMode="url"
                       aria-label="Reference link"
-                      placeholder="Link (optional)"
+                      aria-invalid={Boolean(attUrlError)}
+                      placeholder="https:// link (optional)"
                       value={attUrl}
-                      onChange={(e) => editThread({ attUrl: e.target.value })}
+                      onChange={(e) => {
+                        editThread({ attUrl: e.target.value });
+                        if (attUrlError) setAttUrlError(null);
+                      }}
                     />
+                    {attUrlError ? (
+                      <p className="ct-field-error" role="alert">
+                        {attUrlError}
+                      </p>
+                    ) : null}
                   </div>
                 ) : null}
 
@@ -1225,13 +1536,15 @@ export function CommonsTopicRoomsView({
                         <div>
                           {threadAbout(thread) && <p className="ch-kicker">{threadAbout(thread)}</p>}
                           <h3 className="pc-forum-stream-row__title">
-                            {thread.title
+                            {thread.title?.trim()
                               || (thread.body.length > 96
                                 ? `${thread.body.slice(0, 93)}…`
                                 : thread.body)}
                           </h3>
                         </div>
-                        <p className="pc-forum-stream-row__excerpt">{thread.body}</p>
+                        {thread.title?.trim() ? (
+                          <p className="pc-forum-stream-row__excerpt">{thread.body}</p>
+                        ) : null}
                       </Place>
 
                       <footer className="ch-acts">
@@ -1280,18 +1593,47 @@ export function CommonsTopicRoomsView({
                         >
                           {copiedId === thread.id ? <Check aria-hidden="true" /> : <Share aria-hidden="true" />}
                         </button>
-                        <ThreadMenu
-                          pinned={isPinned}
-                          signedIn={signedIn}
-                          openProfile={() => onOpenProfile(thread.authorHandle)}
-                          pin={() => {
-                            if (!signedIn) {
-                              onRequireSignIn('pin this');
-                              return;
-                            }
-                            if (!isPinned) pinTopicNoteToKnowledge(activeRoom.slug, thread.id);
-                          }}
-                        />
+                        {(() => {
+                          const pinnedNode = thread.pinnedKnowledgeId
+                            ? activeRoom.knowledge.find((k) => k.id === thread.pinnedKnowledgeId)
+                            : undefined;
+                          const canUnpinThread = pinnedNode
+                            ? canManagePin(pinnedNode, activeRoom, thread)
+                            : false;
+                          return (
+                            <ThreadMenu
+                              pinned={isPinned}
+                              signedIn={signedIn}
+                              canUnpin={canUnpinThread}
+                              openProfile={() => onOpenProfile(thread.authorHandle)}
+                              pin={() => {
+                                if (!signedIn) {
+                                  onRequireSignIn('pin this');
+                                  return;
+                                }
+                                if (!isPinned) {
+                                  const created = pinTopicNoteToKnowledge(activeRoom.slug, thread.id);
+                                  if (created) {
+                                    toast('Pinned to room knowledge.', {
+                                      action: {
+                                        label: 'View',
+                                        onClick: () => setMobilePane('pinned'),
+                                      },
+                                    });
+                                  }
+                                }
+                              }}
+                              unpin={
+                                pinnedNode && canUnpinThread
+                                  ? () => {
+                                      removeKnowledgeNode(activeRoom.slug, pinnedNode.id);
+                                      toast('Removed from pinned knowledge.');
+                                    }
+                                  : undefined
+                              }
+                            />
+                          );
+                        })()}
                       </footer>
                     </article>
                   );
@@ -1352,7 +1694,7 @@ export function CommonsTopicRoomsView({
                 }}
               >
                 <div className="ct-choices" role="group" aria-label="Note type">
-                  {(['finding', 'question', 'reference'] as const).map((k) => (
+                  {(['finding', 'question', 'reference', 'artifact'] as const).map((k) => (
                     <button
                       key={k}
                       type="button"
@@ -1381,20 +1723,30 @@ export function CommonsTopicRoomsView({
                   required
                 />
                 <input
-                  type="url"
+                  type="text"
+                  inputMode="url"
                   aria-label="Note link"
-                  placeholder="Link (optional)"
+                  aria-invalid={Boolean(pinUrlError)}
+                  placeholder="https:// link (optional)"
                   value={pinUrl}
-                  onChange={(e) => editPin({ pinUrl: e.target.value })}
+                  onChange={(e) => {
+                    editPin({ pinUrl: e.target.value });
+                    if (pinUrlError) setPinUrlError(null);
+                  }}
                 />
-                <div className="pc-knowledge-form__actions">
+                {pinUrlError ? (
+                  <p className="ct-field-error" role="alert">
+                    {pinUrlError}
+                  </p>
+                ) : null}
+                <footer className="pc-knowledge-form__actions">
                   <button type="button" className="ct-link" onClick={closePin}>
                     Cancel
                   </button>
                   <button type="submit" className="ch-primary" disabled={!pinTitle.trim() || !pinBody.trim()}>
                     Pin
                   </button>
-                </div>
+                </footer>
               </form>
             ) : null}
 
@@ -1408,13 +1760,34 @@ export function CommonsTopicRoomsView({
                   const linkedThread = item.sourceNoteId
                     ? activeRoom.notes.find((n) => n.id === item.sourceNoteId)
                     : undefined;
+                  const comments = item.comments ?? [];
+                  const commentsOpen = Boolean(openPinComments[item.id]);
+                  const commentDraft = pinCommentDrafts[item.id] ?? '';
+                  const allowRemove = canManagePin(item, activeRoom, linkedThread);
+
+                  const handleAddPinComment = (e: React.FormEvent) => {
+                    e.preventDefault();
+                    if (!signedIn || !viewerHandle) {
+                      onRequireSignIn('reply');
+                      return;
+                    }
+                    const text = commentDraft.trim();
+                    if (!text) return;
+                    addKnowledgeComment(activeRoom.slug, item.id, {
+                      authorHandle: viewerHandle,
+                      authorDisplayName: viewerDisplayName || viewerHandle,
+                      body: text,
+                    });
+                    setPinCommentDrafts((prev) => ({ ...prev, [item.id]: '' }));
+                  };
+
                   return (
                     <div key={item.id} className="pc-stream-pin">
                       <div className="pc-stream-pin__top">
                         <span className="pc-stream-pin__kind">
                           {KNOWLEDGE_KIND_LABELS[item.kind]}
                         </span>
-                        {signedIn ? (
+                        {allowRemove ? (
                           <RemovePin remove={() => removeKnowledgeNode(activeRoom.slug, item.id)} />
                         ) : null}
                       </div>
@@ -1443,26 +1816,92 @@ export function CommonsTopicRoomsView({
                         >
                           {item.authorDisplayName}
                         </Place>
-                        {item.sourceUrl ? (
-                          <a
-                            href={item.sourceUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="pc-studio-link pc-stream-pin__cta"
+                        <div className="ct-pin-foot-actions">
+                          <button
+                            type="button"
+                            className="pc-link-btn ct-pin-notes-toggle"
+                            aria-expanded={commentsOpen}
+                            onClick={() => {
+                              if (comments.length === 0 && !signedIn) {
+                                onRequireSignIn('reply');
+                                return;
+                              }
+                              setOpenPinComments((prev) => ({ ...prev, [item.id]: !prev[item.id] }));
+                            }}
                           >
-                            <span>{item.sourceLabel || 'Link'}</span>
-                            <ArrowUpRight size={11} />
-                          </a>
-                        ) : linkedThread ? (
-                          <Place
-                            className="pc-link-btn pc-stream-pin__cta"
-                            to={address.roomThread(activeRoom.slug, linkedThread.id)}
-                            go={() => onOpenRoomThread(activeRoom.slug, linkedThread.id)}
-                          >
-                            Open thread →
-                          </Place>
-                        ) : null}
+                            {comments.length > 0
+                              ? `${comments.length} ${comments.length === 1 ? 'note' : 'notes'}`
+                              : 'Add note'}
+                          </button>
+                          {isSafeHttpUrl(item.sourceUrl) ? (
+                            <a
+                              href={item.sourceUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="pc-studio-link pc-stream-pin__cta"
+                            >
+                              <span>{item.sourceLabel || 'Link'}</span>
+                              <ArrowUpRight size={11} />
+                            </a>
+                          ) : linkedThread ? (
+                            <Place
+                              className="pc-link-btn pc-stream-pin__cta"
+                              to={address.roomThread(activeRoom.slug, linkedThread.id)}
+                              go={() => onOpenRoomThread(activeRoom.slug, linkedThread.id)}
+                            >
+                              Open thread →
+                            </Place>
+                          ) : null}
+                        </div>
                       </div>
+
+                      {commentsOpen ? (
+                        <div className="ct-pin-comments">
+                          {comments.length > 0 ? (
+                            <ul className="ct-pin-comments__list">
+                              {comments.map((c) => (
+                                <li key={c.id} className="ct-pin-comment">
+                                  <div className="ct-pin-comment__head">
+                                    <Place
+                                      className="pc-link-btn ct-pin-comment__author"
+                                      to={address.profile(c.authorHandle)}
+                                      go={() => onOpenProfile(c.authorHandle)}
+                                    >
+                                      {c.authorDisplayName}
+                                    </Place>
+                                    <RoomTime at={c.createdAt} />
+                                  </div>
+                                  <p className="ct-pin-comment__body">{c.body}</p>
+                                </li>
+                              ))}
+                            </ul>
+                          ) : null}
+                          <form className="ct-pin-comment-form" onSubmit={handleAddPinComment}>
+                            <input
+                              type="text"
+                              aria-label={`Add a note on ${item.title}`}
+                              placeholder={signedIn ? 'Add a note…' : 'Sign in to add a note…'}
+                              value={commentDraft}
+                              onFocus={() => {
+                                if (!signedIn) onRequireSignIn('reply');
+                              }}
+                              onChange={(e) =>
+                                setPinCommentDrafts((prev) => ({
+                                  ...prev,
+                                  [item.id]: e.target.value,
+                                }))
+                              }
+                            />
+                            <button
+                              type="submit"
+                              className="ct-link"
+                              disabled={signedIn && !commentDraft.trim()}
+                            >
+                              Post
+                            </button>
+                          </form>
+                        </div>
+                      ) : null}
                     </div>
                   );
                 })
@@ -1470,33 +1909,35 @@ export function CommonsTopicRoomsView({
             </div>
           </div>
 
-          <div className="pc-stream-rblock">
-            <div className="pc-stream-rblock__head">
-              <span>Members</span>
-              <span className="pc-stream-rblock__meta">{activeRoom.memberHandles.length}</span>
+          {activeRoom.memberHandles.length > 0 ? (
+            <div className="pc-stream-rblock">
+              <div className="pc-stream-rblock__head">
+                <span>Members</span>
+                <span className="pc-stream-rblock__meta">{activeRoom.memberHandles.length}</span>
+              </div>
+              <div className="pc-forum-members">
+                {activeRoom.memberHandles.map((h) => {
+                  const prof = profilesByHandle.get(h);
+                  return (
+                    <Place
+                      key={h}
+                      className="pc-forum-member-chip"
+                      to={address.profile(h)}
+                      go={() => onOpenProfile(h)}
+                    >
+                      <CommonsAvatar
+                        seed={prof?.glyphSeed ?? h}
+                        kind={prof?.kind ?? 'human'}
+                        size="s"
+                        label={prof?.displayName ?? h}
+                      />
+                      <span>{prof?.displayName ?? h}</span>
+                    </Place>
+                  );
+                })}
+              </div>
             </div>
-            <div className="pc-forum-members">
-              {activeRoom.memberHandles.map((h) => {
-                const prof = profilesByHandle.get(h);
-                return (
-                  <Place
-                    key={h}
-                    className="pc-forum-member-chip"
-                    to={address.profile(h)}
-                    go={() => onOpenProfile(h)}
-                  >
-                    <CommonsAvatar
-                      seed={prof?.glyphSeed ?? h}
-                      kind={prof?.kind ?? 'human'}
-                      size="s"
-                      label={prof?.displayName ?? h}
-                    />
-                    <span>{prof?.displayName ?? h}</span>
-                  </Place>
-                );
-              })}
-            </div>
-          </div>
+          ) : null}
         </aside>
       </section>
     );
@@ -1647,20 +2088,22 @@ export function CommonsTopicRoomsView({
                       </span>
                     </div>
 
-                    <div className="pc-room-stream-avatars" aria-hidden="true">
-                      {room.memberHandles.slice(0, 4).map((h) => {
-                        const prof = profilesByHandle.get(h);
-                        return (
-                          <CommonsAvatar
-                            key={h}
-                            seed={prof?.glyphSeed ?? h}
-                            kind={prof?.kind ?? 'human'}
-                            size="s"
-                            label={prof?.displayName ?? h}
-                          />
-                        );
-                      })}
-                    </div>
+                    {room.memberHandles.length > 0 ? (
+                      <div className="pc-room-stream-avatars" aria-hidden="true">
+                        {room.memberHandles.slice(0, 4).map((h) => {
+                          const prof = profilesByHandle.get(h);
+                          return (
+                            <CommonsAvatar
+                              key={h}
+                              seed={prof?.glyphSeed ?? h}
+                              kind={prof?.kind ?? 'human'}
+                              size="s"
+                              label={prof?.displayName ?? h}
+                            />
+                          );
+                        })}
+                      </div>
+                    ) : null}
                   </div>
                 </article>
               );

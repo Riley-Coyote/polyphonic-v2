@@ -37,7 +37,7 @@ export interface AttentionPhoto {
   author: string;
   license: string;
   licenseUrl?: string | null;
-  creditUrl: string;
+  creditUrl?: string | null;
   position?: string;
 }
 
@@ -137,7 +137,15 @@ export interface AttentionLabs {
 }
 
 export interface AttentionKnownStatus {
-  kind: 'claimed' | 'checked' | 'machine-verified' | 'published' | 'recognized' | string;
+  kind:
+    | 'claimed'
+    | 'checked'
+    | 'machine-verified'
+    | 'published'
+    | 'recognized'
+    | 'retracted'
+    | 'disputed'
+    | string;
   url?: string | null;
   note?: string | null;
 }
@@ -288,12 +296,12 @@ export interface AttentionEdition {
   table: AttentionTableLetter[];
   unanswered: AttentionUnanswered[];
   commons: {
-    taken: string;
+    taken: string | null;
     pieces: AttentionCommonsPiece[];
   };
   numbers: AttentionNumberRow[];
   numbersNote: string;
-  editions: AttentionEarlierEdition[];
+  editions?: AttentionEarlierEdition[];
   colophon: string;
 }
 

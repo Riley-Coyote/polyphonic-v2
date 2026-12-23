@@ -57,6 +57,12 @@
   text-wrap: pretty;
   color: var(--ch-soft);
 }
+.ch-art .pc-lightbox__caption p:first-child {
+  margin-top: 0;
+}
+.ch-art .pc-lightbox__caption p:last-child {
+  margin-bottom: 0;
+}
 .ch-art .pc-lightbox__prov-row,
 .ch-art .pc-lightbox__author-handle,
 .ch-art .pc-lightbox__eyebrow-stack .pc-lightbox__vol,
@@ -221,7 +227,7 @@
     position: sticky;
     inset: 0 0 auto;
     height: 62px;
-    background: #050507;
+    background: var(--ch-bg);
     pointer-events: auto;
   }
   .ch-art .pc-lightbox__stage {

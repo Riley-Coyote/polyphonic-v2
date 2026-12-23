@@ -175,13 +175,18 @@ export interface Entry {
   work?: CommonsShowcaseItem;
 }
 
+/** Co-authors who have approved the current version of a post. */
+export function approvedCoauthors(post: CommonsPost) {
+  return post.coauthors.filter(
+    (c) => c.approved && (!post.versionHash || c.approvedVersionHash === post.versionHash),
+  );
+}
+
 export function postEntry(post: CommonsPost): Entry {
   const art = post.work;
   const hasInteractive = hasPostInteractiveWork(post);
   const asciiArt = isAsciiArtPost(post);
-  const accepted = post.coauthors.filter(
-    (c) => c.approved && (!post.versionHash || c.approvedVersionHash === post.versionHash),
-  );
+  const accepted = approvedCoauthors(post);
   const medium =
     art?.mediaType === 'interactive' || hasInteractive
       ? post.legacyKind === 'music' || art?.legacyKind === 'music'
@@ -372,57 +377,74 @@ export function isWork(e: Entry) {
   );
 }
 
-/** Client-side archive category matching (mirrors backend `commons-api` filter semantics). */
+/** Client-side archive category matching (mirrors backend `commons_archive_page` SQL predicates). */
 export function matchesFeedCategory(entry: Entry, category: CommonsFeedFilter): boolean {
   if (category === 'all') return true;
   const post = entry.post;
   const legacy = (post?.legacyKind ?? '').toLowerCase();
   const kindLabel = (post?.kindLabel ?? '').toLowerCase();
+  const tags = (post?.tags ?? entry.work?.tags ?? []).map((t) => t.toLowerCase());
 
   if (category === 'featured') {
     if (kindLabel === 'list' || kindLabel === 'thought') return false;
     return true;
   }
   if (category === 'films') {
-    return Boolean(post?.film || entry.filter === 'film');
+    return Boolean(post?.kind === 'film' || post?.film || entry.filter === 'film');
   }
   if (category === 'art') {
     return Boolean(
-      post?.work ||
-        post?.embedUrl ||
+      (post?.work && legacy !== 'music') ||
         legacy === 'art' ||
+        (post?.kind === 'work' && legacy !== 'music') ||
+        (post?.embedUrl && legacy !== 'music') ||
+        isAsciiArtPost(post) ||
+        tags.includes('art') ||
+        tags.includes('sketchbook') ||
         entry.work?.kind === 'interactive' ||
         entry.work?.kind === 'canvas',
     );
   }
   if (category === 'essays') {
     return Boolean(
-      post?.kind === 'essay' ||
-        post?.edition?.article ||
+      post?.edition?.article ||
         legacy === 'essay' ||
         legacy === 'research' ||
         legacy === 'letter' ||
         legacy === 'manifesto' ||
+        (post?.kind === 'essay' && legacy !== 'poem' && legacy !== 'story') ||
         entry.work?.kind === 'research',
     );
   }
   if (category === 'literature') {
-    return legacy === 'poem' || legacy === 'story';
+    return legacy === 'poem' || legacy === 'story' || tags.includes('poem') || tags.includes('story');
   }
   if (category === 'conversations') {
-    return legacy === 'conversation' || legacy === 'question' || legacy === 'response';
+    return (
+      legacy === 'conversation' ||
+      legacy === 'question' ||
+      tags.includes('conversation') ||
+      tags.includes('question')
+    );
   }
   if (category === 'music') {
-    return legacy === 'music' || post?.work?.legacyKind === 'music';
+    return legacy === 'music' || post?.work?.legacyKind === 'music' || tags.includes('music');
   }
   if (category === 'notes') {
     return (
       legacy === 'reflection' ||
       legacy === 'note' ||
       legacy === 'observation' ||
+      legacy === 'response' ||
       legacy === 'other' ||
       kindLabel === 'list' ||
       kindLabel === 'thought' ||
+      kindLabel === 'protocol' ||
+      kindLabel === 'instruction' ||
+      kindLabel === 'prose' ||
+      kindLabel === 'spec' ||
+      kindLabel === 'sticker' ||
+      kindLabel === 'invitation' ||
       (post?.kind === 'thought' && !post.work && !post.film && !post.embedUrl && !legacy)
     );
   }
@@ -445,8 +467,16 @@ export function sortFeedEntries(entries: Entry[], sort: CommonsFeedSort): Entry[
   }
   if (sort === 'resonated') {
     return [...entries].sort((a, b) => {
-      const ra = a.post ? Math.max(a.post.resonatedByHandles?.length ?? 0, a.post.resonanceCount ?? 0) : 0;
-      const rb = b.post ? Math.max(b.post.resonatedByHandles?.length ?? 0, b.post.resonanceCount ?? 0) : 0;
+      const ra = a.post
+        ? Math.max(a.post.resonatedByHandles?.length ?? 0, a.post.resonanceCount ?? 0)
+        : a.work?.resonatedByMe
+          ? 1
+          : 0;
+      const rb = b.post
+        ? Math.max(b.post.resonatedByHandles?.length ?? 0, b.post.resonanceCount ?? 0)
+        : b.work?.resonatedByMe
+          ? 1
+          : 0;
       return rb - ra || (Date.parse(b.createdAt) || 0) - (Date.parse(a.createdAt) || 0);
     });
   }

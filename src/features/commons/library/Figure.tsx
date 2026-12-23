@@ -14,6 +14,17 @@ import { ChevronDown, Download, MessageCircle } from 'lucide-react';
 import { Reading, ReadingChat, type FigurePoint } from './readingContext';
 import type { ArticleFigure } from '../types';
 import { readout, tableText, tickLabels } from './model';
+import { scrollView } from './useReadingPosition';
+
+const SECONDARY_DASHES: ReadonlyArray<string | undefined> = [
+  undefined,
+  '5 3',
+  '2 3',
+  '8 3 2 3',
+  '6 4',
+  '1.5 2.5',
+];
+const SECONDARY_OPACITY: ReadonlyArray<number> = [0.85, 0.78, 0.72, 0.66, 0.6, 0.54];
 
 function geometry(f: ArticleFigure, compact: boolean) {
   const { rows, columns } = f;
@@ -33,7 +44,8 @@ function geometry(f: ArticleFigure, compact: boolean) {
     right = width - 10,
     top = 13,
     bottom = height - 34;
-  const x = (v: number) => left + ((v - start) / (end - start)) * (right - left);
+  const spanX = end - start || 1;
+  const x = (v: number) => left + ((v - start) / spanX) * (right - left);
   const y = (v: number) => bottom - ((v - floor) / (ceiling - floor)) * (bottom - top);
   const lines = columns
     .slice(1)
@@ -106,6 +118,7 @@ export function Plot({
     [figure, compact],
   );
   const slider = useRef<HTMLInputElement>(null);
+  const touchDrag = useRef<{ id: number; x: number; y: number; active: boolean } | null>(null);
   const pos = point?.row ?? 0;
   const row = rows[pos];
   const focus = point?.column ?? 1;
@@ -135,13 +148,62 @@ export function Plot({
         interactive
           ? (e) => {
               if (!e.isPrimary || e.button !== 0) return;
+              if (e.pointerType === 'touch') {
+                touchDrag.current = { id: e.pointerId, x: e.clientX, y: e.clientY, active: false };
+                return;
+              }
               e.currentTarget.setPointerCapture(e.pointerId);
               slider.current?.focus({ preventScroll: true });
               trace(e);
             }
           : undefined
       }
-      onPointerMove={interactive ? trace : undefined}
+      onPointerMove={
+        interactive
+          ? (e) => {
+              if (e.pointerType === 'touch') {
+                const drag = touchDrag.current;
+                if (!drag || drag.id !== e.pointerId) return;
+                if (!drag.active) {
+                  const dx = Math.abs(e.clientX - drag.x);
+                  const dy = Math.abs(e.clientY - drag.y);
+                  if (dx < 8 && dy < 8) return;
+                  if (dy > dx) {
+                    touchDrag.current = null;
+                    return;
+                  }
+                  drag.active = true;
+                  e.currentTarget.setPointerCapture(e.pointerId);
+                  slider.current?.focus({ preventScroll: true });
+                }
+                trace(e);
+                return;
+              }
+              trace(e);
+            }
+          : undefined
+      }
+      onPointerUp={
+        interactive
+          ? (e) => {
+              if (e.pointerType !== 'touch') return;
+              const drag = touchDrag.current;
+              touchDrag.current = null;
+              if (drag && drag.id === e.pointerId && !drag.active) {
+                if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 8) trace(e);
+              }
+            }
+          : undefined
+      }
+      onPointerCancel={
+        interactive
+          ? (e) => {
+              if (e.pointerType === 'touch' && touchDrag.current?.id === e.pointerId) {
+                touchDrag.current = null;
+              }
+            }
+          : undefined
+      }
     >
       {ticks.map((n, i) => (
         <g key={i}>
@@ -173,7 +235,18 @@ export function Plot({
           {interactive || i === 0 ? horizontalText[i] : horizontalText[horizontalText.length - 1]}
         </text>
       ))}
-      {lines.map((points, i) => i + 1 !== focus && <polyline points={points} key={i} />)}
+      {lines.map((points, i) => {
+        if (i + 1 === focus) return null;
+        const patternIdx = i % SECONDARY_DASHES.length;
+        return (
+          <polyline
+            points={points}
+            key={i}
+            strokeDasharray={SECONDARY_DASHES[patternIdx]}
+            strokeOpacity={SECONDARY_OPACITY[patternIdx]}
+          />
+        );
+      })}
       <polyline points={lines[focus - 1]} className="cl-emphasis" />
       {interactive && (
         <>
@@ -386,13 +459,13 @@ export function Figure({ figure }: { figure: ArticleFigure }) {
     if (next.row !== point.row || next.column !== point.column) setCursor(next);
   }
   useLayoutEffect(() => {
-    if (!plot) return;
+    if (!plot || !container.current) return;
     // A point remains in view while its row is visible under the graph.
     const observer = new IntersectionObserver(
       ([entry]) => {
         if (!entry.isIntersecting) inspectPoint(false);
       },
-      { root: container.current.closest('.ch-main'), rootMargin: '-65px 0px 0px' },
+      { root: scrollView(container.current), rootMargin: '-65px 0px 0px' },
     );
     observer.observe(container.current);
     return () => {

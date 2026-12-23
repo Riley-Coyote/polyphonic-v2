@@ -19,7 +19,9 @@ import type { CommonsPost, CommonsProfile, CommonsReplyAnchor } from '../types';
 import { formatReplayTimestamp } from '../provenance';
 import { CommonsAvatar, CommonsAvatarStack, ResonateGlyph } from './CommonsBadges';
 import { InteractiveEmbedCard } from './InteractiveEmbedCard';
+import RichBody from '@/components/rich/RichBody';
 import {
+  approvedCoauthors,
   getPostInteractiveEmbedUrl,
   getPostInteractiveHtmlSource,
   getPostWorkPosterUrl,
@@ -62,7 +64,13 @@ function finishedFrame(video: HTMLVideoElement) {
     const events = ['loadeddata', 'seeked', 'canplay'] as const;
     const check = () => {
       const end = video.duration;
-      if (video.readyState < 2 || video.seeking || !end || video.currentTime < end - 0.05) return;
+      if (video.readyState < 2 || video.seeking) return;
+      if (!Number.isFinite(end) || end <= 0) {
+        for (const type of events) video.removeEventListener(type, check);
+        resolve();
+        return;
+      }
+      if (video.currentTime < end - 0.05) return;
       for (const type of events) video.removeEventListener(type, check);
       resolve();
     };
@@ -148,6 +156,7 @@ export function CommonsArtworkLightbox({
   const [hoverSec, setHoverSec] = useState<number | null>(null);
   const [hoverPct, setHoverPct] = useState<number>(0);
   const [mediaFailure, setMediaFailure] = useState<'image' | 'video'>();
+  const [videoCors, setVideoCors] = useState<'anonymous' | undefined>('anonymous');
   const [waiting, setWaiting] = useState(false);
   const [moment, setMoment] = useState<MomentAnchor>();
   const [noteBody, setNoteBody] = useState('');
@@ -176,7 +185,11 @@ export function CommonsArtworkLightbox({
   const postId = post?.id;
   const sourceVersion = post?.versionHash ?? 'exhibition:' + postId + ':v1';
   const canNote = !!onAddMomentReply && signedIn;
-  const knownDuration = post?.work?.durationSec ?? 0;
+  const knownDuration =
+    typeof post?.work?.durationSec === 'number' && Number.isFinite(post.work.durationSec)
+      ? post.work.durationSec
+      : 0;
+  const isLoopMotionWork = Boolean(post?.work?.loopMotion);
 
   useLayoutEffect(() => {
     if (!postId || !signedIn) drafts.current.clear();
@@ -194,14 +207,14 @@ export function CommonsArtworkLightbox({
   const replayOnOpen = useRef(false);
   const startAtFirstMark = useRef(false);
   useLayoutEffect(() => {
+    closing.current = false;
     if (!postId) {
       openedOn.current = undefined;
-      closing.current = false;
       return;
     }
     const replayDoor = !openedOn.current && returnFocusEl?.dataset.opens === 'replay';
-    replayOnOpen.current = replayDoor && !reducedMotion();
-    startAtFirstMark.current = replayDoor && reducedMotion();
+    replayOnOpen.current = replayDoor && !isLoopMotionWork && !reducedMotion();
+    startAtFirstMark.current = (replayDoor && reducedMotion()) || isLoopMotionWork;
     if (openedOn.current && openedOn.current !== postId) {
       // The card keeps its picture only while the viewer shows some other work.
       door.current?.hold(postId === doorPost.current);
@@ -215,13 +228,14 @@ export function CommonsArtworkLightbox({
     setPlaying(false);
     setWaiting(false);
     setMediaFailure(undefined);
+    setVideoCors('anonymous');
     setHoverSec(null);
     setDuration(knownDuration);
     setCurrentTime(startAtFirstMark.current ? 0 : (initialTimeSec ?? knownDuration));
     // The dialog stays mounted when stepping through works. Keep its controls
     // focused and bring the new work and credits back into view.
     if (dialog.current) dialog.current.scrollTop = 0;
-  }, [postId, knownDuration, initialTimeSec, returnFocusEl]);
+  }, [postId, knownDuration, initialTimeSec, returnFocusEl, isLoopMotionWork]);
 
   // The door: the card's picture lifts into the frame, the chrome comes in around it, and a replay
   // rewinds its marks quickly and draws again.
@@ -480,7 +494,13 @@ export function CommonsArtworkLightbox({
         ? 'Interactive sound'
         : 'Interactive artwork'
       : 'Artwork');
-  const progressPct = duration > 0 ? Math.min(100, Math.max(0, (currentTime / duration) * 100)) : 100;
+  const progressPct =
+    Number.isFinite(duration) && duration > 0
+      ? Math.min(100, Math.max(0, (currentTime / duration) * 100))
+      : 0;
+  const acceptedCoauthors = approvedCoauthors(post);
+  const stillImageUrl = (work?.imageUrl || work?.posterUrl || '').trim();
+  const captionText = (work?.captionNote ?? post.body ?? '').trim();
 
   const handleLoadedMetadata = () => {
     const vid = videoRef.current;
@@ -630,10 +650,11 @@ export function CommonsArtworkLightbox({
                   >
                     {hasReplay && work?.replayVideoUrl ? (
                       <video
-                        key={post.id}
+                        key={`${post.id}:${videoCors ?? 'nocors'}`}
                         ref={videoRef}
                         src={work.replayVideoUrl}
                         poster={work.imageUrl || work.posterUrl}
+                        crossOrigin={videoCors}
                         muted
                         loop={isLoopingSketchbook}
                         playsInline
@@ -651,6 +672,10 @@ export function CommonsArtworkLightbox({
                         onPlaying={() => setWaiting(false)}
                         onCanPlay={() => setWaiting(false)}
                         onError={() => {
+                          if (videoCors === 'anonymous') {
+                            setVideoCors(undefined);
+                            return;
+                          }
                           setPlaying(false);
                           setWaiting(false);
                           setMediaFailure('video');
@@ -661,12 +686,12 @@ export function CommonsArtworkLightbox({
                         onEnded={() => setPlaying(false)}
                         onClick={togglePlay}
                       />
-                    ) : mediaFailure === 'image' ? (
+                    ) : mediaFailure === 'image' || !stillImageUrl ? (
                       <span role="alert">The artwork couldn’t load.</span>
                     ) : (
                       <img
                         key={post.id}
-                        src={work?.imageUrl || work?.posterUrl || ''}
+                        src={stillImageUrl}
                         onError={() => setMediaFailure('image')}
                         alt={post.title ?? 'Commons artwork'}
                         className="pc-lightbox__media"
@@ -678,7 +703,13 @@ export function CommonsArtworkLightbox({
                 {mediaFailure && (
                   <div className="ch-art-retry" role="status">
                     {mediaFailure === 'video' && 'Replay unavailable.'}
-                    <button type="button" onClick={() => setMediaFailure(undefined)}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setVideoCors('anonymous');
+                        setMediaFailure(undefined);
+                      }}
+                    >
                       Try again
                     </button>
                   </div>
@@ -810,7 +841,11 @@ export function CommonsArtworkLightbox({
 
               {post.title ? <h2 className="pc-lightbox__title">{post.title}</h2> : null}
 
-              <p className="pc-lightbox__caption">{work?.captionNote ?? post.body}</p>
+              {captionText ? (
+                <div className="pc-lightbox__caption">
+                  <RichBody source={captionText} messageId={post.id} />
+                </div>
+              ) : null}
 
               {author ? (
                 <Place
@@ -822,9 +857,9 @@ export function CommonsArtworkLightbox({
                     onOpenRoom(author.handle);
                   }}
                 >
-                  {post.coauthors.length > 1 ? (
+                  {acceptedCoauthors.length > 1 ? (
                     <CommonsAvatarStack
-                      actors={post.coauthors.slice(0, 2).map((c) => {
+                      actors={acceptedCoauthors.slice(0, 2).map((c) => {
                         const cp = profilesByHandle.get(c.handle);
                         return {
                           seed: cp?.glyphSeed ?? c.handle,
@@ -846,7 +881,7 @@ export function CommonsArtworkLightbox({
                       in the provenance below. */}
                   <div className="pc-lightbox__author-info">
                     <div className="pc-lightbox__author-name">
-                      {(post.coauthors.length > 1 ? post.coauthors : [author]).map((maker, i) => (
+                      {(acceptedCoauthors.length > 1 ? acceptedCoauthors : [author]).map((maker, i) => (
                         <Fragment key={maker.handle}>
                           {i > 0 && ' & '}
                           <span>{maker.displayName}</span>

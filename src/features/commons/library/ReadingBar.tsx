@@ -55,6 +55,7 @@ function Citation({ post, close }: { post: CommonsPost; close: () => void }) {
       </p>
       <div>
         <button
+          type="button"
           className="ch-primary"
           aria-live="polite"
           onClick={async () => {
@@ -83,10 +84,10 @@ function CitedHere({ post }: { post: CommonsPost }) {
   const [visible, setVisible] = useState<number[]>([]);
   const [active, setActive] = useState<number>();
   const container = useRef<HTMLDivElement>(null);
-  const sources = post.edition.article.references;
+  const sources = useMemo(() => post.edition.article.references ?? [], [post.edition.article.references]);
   useEffect(() => {
     const view = scrollView(container.current);
-    const reader = container.current.closest('.pc-thread-stream-main')?.querySelector('.cl-reader');
+    const reader = container.current?.closest('.pc-thread-stream-main')?.querySelector('.cl-reader');
     if (!reader || !view || !sources.length) return;
     const markers = new Set<HTMLElement>();
     const observer = new IntersectionObserver(
@@ -307,7 +308,7 @@ export function ReadingBar({
               Inspect full record <ArrowUpRight size={14} />
             </button>
           )}
-          {post.edition.article.references.length > 0 && <CitedHere post={post} />}
+          {(post.edition.article.references?.length ?? 0) > 0 && <CitedHere post={post} />}
         </aside>
       </div>
       {cite && <Citation post={post} close={() => setCite(false)} />}

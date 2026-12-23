@@ -26,7 +26,12 @@ export function captureOpener(element = actionOrigin()) {
   return {
     element,
     restore() {
-      if (!element.isConnected || document.activeElement !== document.body) return;
+      const active = document.activeElement;
+      const canRestore =
+        !active ||
+        active === document.body ||
+        Boolean(active instanceof HTMLElement && active.closest('[data-state="closed"]'));
+      if (!element.isConnected || !canRestore) return;
       if (main && element.closest('[data-entry], [data-return-point]')) {
         const box = main.getBoundingClientRect();
         const y =

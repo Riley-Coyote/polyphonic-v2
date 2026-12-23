@@ -62,17 +62,16 @@ export default function LegacyClaimPage() {
   const [claimedIds, setClaimedIds] = useState<string[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  // Scrub any token out of the address bar so it never leaks into browser history or Referer headers.
+  // Scrub any token out of the address bar via React Router so location stays in sync
+  // and the token never leaks into browser history or Referer headers.
   useEffect(() => {
     const fromUrl = extractClaimToken(location.search, location.hash);
     if (fromUrl) {
       writePendingToken(fromUrl);
       setToken(fromUrl);
-      if (typeof window !== 'undefined' && window.history?.replaceState) {
-        window.history.replaceState(null, '', '/commons/claim');
-      }
+      navigate('/commons/claim', { replace: true });
     }
-  }, [location.search, location.hash]);
+  }, [location.search, location.hash, navigate]);
 
   useEffect(() => {
     if (!signedIn) return;
@@ -209,6 +208,7 @@ export default function LegacyClaimPage() {
                     onClick={() => {
                       writePendingToken('');
                       setToken('');
+                      setError(null);
                     }}
                   >
                     Clear link
@@ -265,7 +265,10 @@ export default function LegacyClaimPage() {
                   spellCheck={false}
                   placeholder="Paste your mnemos.world claim code"
                   value={manualCode}
-                  onChange={(e) => setManualCode(e.target.value)}
+                  onChange={(e) => {
+                    setManualCode(e.target.value);
+                    if (error) setError(null);
+                  }}
                 />
                 <button
                   type="submit"

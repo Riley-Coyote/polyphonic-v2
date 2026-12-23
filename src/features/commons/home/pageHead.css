@@ -23,7 +23,7 @@
   min-width: 0;
 }
 .ch-page-head[data-detail] .ch-page-band {
-  height: var(--band-height);
+  min-height: var(--band-height);
 }
 .ch-page-band::before,
 .ch-page-title::before {
@@ -54,9 +54,14 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  margin: calc(var(--band-baseline) - var(--band-mid) - var(--ch-control) / 2) 0
+  margin: max(4px, calc(var(--band-baseline) - var(--band-mid) - var(--ch-control) / 2)) 0
     0 auto;
   padding-left: 16px;
+}
+@media (max-width: 680px), (pointer: coarse) {
+  .ch-page-head {
+    --ch-control: 44px;
+  }
 }
 /* A tab row in the band: its labels sit on the baseline and its marks on the band's bottom line. */
 .ch-page-head[data-tabs] .ch-page-band > nav {

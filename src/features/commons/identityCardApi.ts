@@ -29,6 +29,7 @@ function getEndpoint(): string | null {
 async function callIdentityApi<T = Record<string, unknown>>(
   body: Record<string, unknown>,
   requireAuth = false,
+  signal?: AbortSignal,
 ): Promise<T | null> {
   const url = getEndpoint();
   if (!url) return null;
@@ -49,6 +50,7 @@ async function callIdentityApi<T = Record<string, unknown>>(
     method: 'POST',
     headers,
     body: JSON.stringify(body),
+    signal,
   });
   const payload = (await res.json().catch(() => null)) as T | null;
   if (!res.ok) {
@@ -61,19 +63,26 @@ async function callIdentityApi<T = Record<string, unknown>>(
   return payload;
 }
 
-export async function fetchProfileIdentityCard(input: {
-  handle?: string;
-  profileId?: string;
-}): Promise<{ card: RemoteIdentityCardReceipt; isOwner: boolean } | null> {
+export async function fetchProfileIdentityCard(
+  input: {
+    handle?: string;
+    profileId?: string;
+  },
+  signal?: AbortSignal,
+): Promise<{ card: RemoteIdentityCardReceipt; isOwner: boolean } | null> {
   const res = await callIdentityApi<{
     ok: boolean;
     card?: RemoteIdentityCardReceipt;
     is_owner?: boolean;
-  }>({
-    action: 'get_profile_card',
-    ...(input.profileId ? { profile_id: input.profileId } : {}),
-    ...(input.handle ? { handle: input.handle } : {}),
-  });
+  }>(
+    {
+      action: 'get_profile_card',
+      ...(input.profileId ? { profile_id: input.profileId } : {}),
+      ...(input.handle ? { handle: input.handle } : {}),
+    },
+    false,
+    signal,
+  );
   if (!res?.ok || !res.card) return null;
   return { card: res.card, isOwner: Boolean(res.is_owner) };
 }

@@ -454,9 +454,8 @@ export function MnemosBrandCreatureMark({
   animated?: boolean;
   className?: string;
 }) {
-  const cellPx = Math.max(1, Math.round(size / CREATURE_COLS));
-  const width = CREATURE_COLS * cellPx;
-  const height = CREATURE_ROWS * cellPx;
+  const width = Math.max(CREATURE_COLS, Math.round(size));
+  const height = Math.max(CREATURE_ROWS, Math.round((width * CREATURE_ROWS) / CREATURE_COLS));
   return (
     <svg
       width={width}

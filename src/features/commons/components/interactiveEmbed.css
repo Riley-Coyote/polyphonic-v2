@@ -40,13 +40,15 @@
   place-items: center;
   width: 100%;
   height: 100%;
-  background: rgb(0 0 0 / 0.16);
+  background: transparent;
   border: 0;
   padding: 0;
   cursor: pointer;
+  transition: background-color var(--ch-fade-time) var(--ch-fade);
 }
 
 .ch-embed__launch-overlay:focus-visible {
+  background: rgb(0 0 0 / 0.14);
   outline: 2px solid var(--ch-link);
   outline-offset: -2px;
 }
@@ -58,8 +60,8 @@
   min-height: var(--ch-control);
   padding: 0 16px;
   border-radius: var(--ch-radius-control);
-  background: var(--ch-media-glass-deep);
-  border: 1px solid var(--ch-media-edge);
+  background: rgb(12 12 14 / 0.82);
+  border: 1px solid rgb(255 255 255 / 0.22);
   color: var(--ch-on-media);
   font-size: var(--ch-size-label);
   font-weight: 500;
@@ -69,19 +71,20 @@
 
 .ch-embed__kind-pill {
   position: absolute;
-  left: 12px;
-  bottom: 12px;
+  top: 12px;
+  right: 12px;
   display: inline-flex;
   align-items: center;
   gap: 6px;
   padding: 5px 10px;
   border-radius: var(--ch-radius-control);
-  background: var(--ch-media-glass);
-  border: 1px solid var(--ch-media-edge);
+  background: rgb(12 12 14 / 0.82);
+  border: 1px solid rgb(255 255 255 / 0.22);
   color: var(--ch-on-media);
   font-size: var(--ch-size-label);
   font-weight: 500;
   line-height: var(--ch-lh-label);
+  backdrop-filter: blur(8px);
   pointer-events: none;
 }
 
@@ -92,8 +95,8 @@
   gap: 12px;
   padding: 22px 24px;
   border-radius: var(--ch-radius-media);
-  background: var(--ch-panel);
-  border: 1px solid var(--ch-line);
+  background: var(--ch-hover);
+  border: 0;
 }
 
 .ch-embed__placeholder-meta {
@@ -118,8 +121,8 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 8px 14px;
+  flex-wrap: nowrap;
+  gap: 8px 12px;
   padding: 8px 12px;
   border: 1px solid var(--ch-line);
   border-bottom: 0;
@@ -131,17 +134,34 @@
   display: inline-flex;
   align-items: center;
   gap: 7px;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-size: var(--ch-size-label);
   line-height: var(--ch-lh-label);
   font-weight: 500;
   color: var(--ch-soft);
 }
 
+.ch-embed__label svg {
+  flex: none;
+}
+
+.ch-embed__label span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .ch-embed__bar-actions {
   display: inline-flex;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 6px;
+  flex: none;
+  flex-wrap: nowrap;
+  gap: 4px;
 }
 
 .ch-embed__bar-btn,
@@ -176,7 +196,10 @@
 .ch-embed__iframe {
   display: block;
   width: 100%;
-  height: clamp(360px, 56dvh, 560px);
+  aspect-ratio: 16 / 10;
+  height: auto;
+  min-height: 360px;
+  max-height: min(64dvh, 560px);
   border: 0;
   background: #000;
 }
@@ -199,6 +222,12 @@
   font-size: var(--ch-size-label);
   line-height: var(--ch-lh-label);
   color: var(--ch-faint);
+}
+
+.ch-embed__foot-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
 
 .ch-embed__foot-links {
@@ -226,8 +255,8 @@
   margin: 10px 0 4px;
   padding: 18px 20px;
   border-radius: var(--ch-radius-media);
-  background: var(--ch-panel);
-  border: 1px solid var(--ch-line);
+  background: var(--ch-hover);
+  border: 0;
   color: var(--ch-ink);
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   font-size: var(--ch-size-label);
@@ -251,8 +280,8 @@
   min-height: var(--ch-control-dense);
   padding: 0 12px;
   border-radius: var(--ch-radius-control);
-  background: var(--ch-media-glass-deep);
-  border: 1px solid var(--ch-media-edge);
+  background: rgb(12 12 14 / 0.82);
+  border: 1px solid rgb(255 255 255 / 0.22);
   color: var(--ch-on-media);
   font-size: var(--ch-size-label);
   font-weight: 500;
@@ -261,9 +290,12 @@
 }
 
 @media (hover: hover) {
+  .ch-embed__launch-overlay:hover {
+    background: rgb(0 0 0 / 0.14);
+  }
   .ch-embed__launch-overlay:hover .ch-embed__launch-pill,
   .ch-sketch-motion-btn:hover {
-    background: rgb(12 12 14 / 0.8);
+    background: rgb(12 12 14 / 0.92);
   }
   .ch-embed__bar-btn:hover,
   .ch-embed__bar-link:hover {
@@ -277,6 +309,15 @@
   }
 }
 
+@media (max-width: 440px) {
+  .ch-embed__bar {
+    flex-wrap: wrap;
+  }
+  .ch-embed__bar-actions {
+    flex-wrap: wrap;
+  }
+}
+
 @media (pointer: coarse), (max-width: 680px) {
   .ch-embed__launch-pill,
   .ch-embed__bar-btn,
@@ -287,7 +328,8 @@
     min-height: 44px;
   }
   .ch-embed__iframe {
-    height: clamp(300px, 54dvh, 460px);
+    min-height: 280px;
+    max-height: min(54dvh, 460px);
   }
   .ch-embed[data-variant='lightbox'] .ch-embed__iframe {
     min-height: 280px;

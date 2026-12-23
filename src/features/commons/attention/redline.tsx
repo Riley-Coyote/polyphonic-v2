@@ -6,7 +6,7 @@ export interface DiffOp {
   text: string;
 }
 
-const MAX_LCS_TOKENS = 420;
+const MAX_LCS_TOKENS = 1200;
 
 export function tokenizeRedline(text: string): string[] {
   return String(text || '').match(/\s+|\[[^\]]*\]|[^\s]+/g) || [];
@@ -17,35 +17,31 @@ export function tokenizeRedline(text: string): string[] {
  * proofreader redline algorithm. Pure data, zero HTML strings.
  */
 export function diffWords(before: string, after: string): DiffOp[] {
-  const A = tokenizeRedline(before);
-  const B = tokenizeRedline(after);
-  const n = A.length;
-  const m = B.length;
+  const fullA = tokenizeRedline(before);
+  const fullB = tokenizeRedline(after);
 
-  if (n === 0 && m === 0) return [];
-  if (n === 0) return [{ kind: 'ins', text: after }];
-  if (m === 0) return [{ kind: 'del', text: before }];
+  if (fullA.length === 0 && fullB.length === 0) return [];
+  if (fullA.length === 0) return [{ kind: 'ins', text: after }];
+  if (fullB.length === 0) return [{ kind: 'del', text: before }];
 
-  // Guard against quadratic blow-up on unusually large passages.
-  if (n > MAX_LCS_TOKENS || m > MAX_LCS_TOKENS) {
-    return [
-      { kind: 'del', text: before.trim() },
-      { kind: 'same', text: ' ' },
-      { kind: 'ins', text: after.trim() },
-    ];
+  // Trim matching prefix and suffix so long documents with localized edits still diff cleanly.
+  let prefix = 0;
+  const minLen = Math.min(fullA.length, fullB.length);
+  while (prefix < minLen && fullA[prefix] === fullB[prefix]) {
+    prefix += 1;
   }
 
-  const L: Uint16Array[] = Array.from({ length: n + 1 }, () => new Uint16Array(m + 1));
-  for (let i = n - 1; i >= 0; i -= 1) {
-    for (let j = m - 1; j >= 0; j -= 1) {
-      L[i][j] = A[i] === B[j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
-    }
+  let suffix = 0;
+  while (
+    suffix < minLen - prefix &&
+    fullA[fullA.length - 1 - suffix] === fullB[fullB.length - 1 - suffix]
+  ) {
+    suffix += 1;
   }
 
   const ops: DiffOp[] = [];
-  let i = 0;
-  let j = 0;
   const push = (kind: DiffOp['kind'], token: string) => {
+    if (!token) return;
     const last = ops[ops.length - 1];
     if (last && last.kind === kind) {
       last.text += token;
@@ -54,27 +50,64 @@ export function diffWords(before: string, after: string): DiffOp[] {
     }
   };
 
-  while (i < n && j < m) {
-    if (A[i] === B[j]) {
-      push('same', A[i]);
-      i += 1;
-      j += 1;
-    } else if (L[i + 1][j] >= L[i][j + 1]) {
-      push('del', A[i]);
-      i += 1;
+  if (prefix > 0) {
+    push('same', fullA.slice(0, prefix).join(''));
+  }
+
+  const A = fullA.slice(prefix, fullA.length - suffix);
+  const B = fullB.slice(prefix, fullB.length - suffix);
+  const n = A.length;
+  const m = B.length;
+
+  if (n === 0 && m > 0) {
+    push('ins', B.join(''));
+  } else if (m === 0 && n > 0) {
+    push('del', A.join(''));
+  } else if (n > 0 && m > 0) {
+    const wordCountA = A.filter((t) => t.trim()).length;
+    const wordCountB = B.filter((t) => t.trim()).length;
+    if (n > MAX_LCS_TOKENS || m > MAX_LCS_TOKENS || wordCountA * wordCountB > 360000) {
+      push('del', A.join('').trim());
+      push('same', ' ');
+      push('ins', B.join('').trim());
     } else {
-      push('ins', B[j]);
-      j += 1;
+      const L: Uint16Array[] = Array.from({ length: n + 1 }, () => new Uint16Array(m + 1));
+      for (let i = n - 1; i >= 0; i -= 1) {
+        for (let j = m - 1; j >= 0; j -= 1) {
+          L[i][j] = A[i] === B[j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
+        }
+      }
+
+      let i = 0;
+      let j = 0;
+      while (i < n && j < m) {
+        if (A[i] === B[j]) {
+          push('same', A[i]);
+          i += 1;
+          j += 1;
+        } else if (L[i + 1][j] >= L[i][j + 1]) {
+          push('del', A[i]);
+          i += 1;
+        } else {
+          push('ins', B[j]);
+          j += 1;
+        }
+      }
+      while (i < n) {
+        push('del', A[i]);
+        i += 1;
+      }
+      while (j < m) {
+        push('ins', B[j]);
+        j += 1;
+      }
     }
   }
-  while (i < n) {
-    push('del', A[i]);
-    i += 1;
+
+  if (suffix > 0) {
+    push('same', fullA.slice(fullA.length - suffix).join(''));
   }
-  while (j < m) {
-    push('ins', B[j]);
-    j += 1;
-  }
+
   return ops;
 }
 
@@ -152,7 +185,9 @@ export function RedlineBlock({
   const changed = ops
     .filter((o) => o.kind !== 'same')
     .reduce((n, o) => n + o.text.trim().split(/\s+/).filter(Boolean).length, 0);
-  const total = tokenizeRedline(after).filter((t) => t.trim()).length || 1;
+  const beforeWords = tokenizeRedline(before).filter((t) => t.trim()).length;
+  const afterWords = tokenizeRedline(after).filter((t) => t.trim()).length;
+  const total = Math.max(beforeWords, afterWords, 1);
 
   if (changed / total > 0.85) {
     return (
@@ -245,7 +280,22 @@ export function SafeExternalLink({
 const isWordChar = (c: string | undefined) => Boolean(c && /[\p{L}\p{N}]/u.test(c));
 
 function parseLinkAt(source: string, i: number): { label: string; url: string; end: number } | null {
-  const closeBracket = source.indexOf(']', i + 1);
+  let bracketDepth = 0;
+  let closeBracket = -1;
+  for (let k = i; k < source.length; k += 1) {
+    if (source[k] === '\\' && k + 1 < source.length) {
+      k += 1;
+      continue;
+    }
+    if (source[k] === '[') bracketDepth += 1;
+    else if (source[k] === ']') {
+      bracketDepth -= 1;
+      if (bracketDepth === 0) {
+        closeBracket = k;
+        break;
+      }
+    }
+  }
   if (closeBracket < 0 || source[closeBracket + 1] !== '(') return null;
   let depth = 0;
   let j = closeBracket + 1;
@@ -360,10 +410,18 @@ const QUOTE_RE = /^ {0,3}>[ \t]?(.*)$/;
 const ITEM_RE = /^ {0,3}([-+*]|\d+[.)])\s+(.+)$/;
 const FENCE_RE = /^ {0,3}```/;
 
-function renderBlocks(source: string, keyPrefix: string, depth = 0): ReactNode[] {
+type MarkdownHeadingTag = 'h2' | 'h3' | 'h4' | 'h5' | 'h6';
+
+function renderBlocks(
+  source: string,
+  keyPrefix: string,
+  depth = 0,
+  headingLevel: MarkdownHeadingTag = 'h4',
+): ReactNode[] {
   if (depth > 4) {
     return [<p key={`${keyPrefix}-raw`}>{source}</p>];
   }
+  const HeadingTag = headingLevel;
   const lines = String(source || '').replace(/\r\n?/g, '\n').split('\n');
   const blocks: ReactNode[] = [];
   let blockIdx = 0;
@@ -394,9 +452,9 @@ function renderBlocks(source: string, keyPrefix: string, depth = 0): ReactNode[]
       );
     } else if (headingMatch) {
       blocks.push(
-        <h4 key={k} className="attn-md-heading">
+        <HeadingTag key={k} className="attn-md-heading">
           {renderInlineMarkdown(headingMatch[1], k)}
-        </h4>,
+        </HeadingTag>,
       );
       i += 1;
     } else if (quoteMatch) {
@@ -409,7 +467,7 @@ function renderBlocks(source: string, keyPrefix: string, depth = 0): ReactNode[]
       }
       blocks.push(
         <blockquote key={k} className="attn-md-quote">
-          {renderBlocks(qLines.join('\n'), `${k}-q`, depth + 1)}
+          {renderBlocks(qLines.join('\n'), `${k}-q`, depth + 1, headingLevel)}
         </blockquote>,
       );
     } else if (itemMatch) {
@@ -461,8 +519,16 @@ function renderBlocks(source: string, keyPrefix: string, depth = 0): ReactNode[]
   return blocks;
 }
 
-export function SafeMarkdown({ text, className }: { text: string; className?: string }) {
-  const blocks = renderBlocks(text, 'md');
+export function SafeMarkdown({
+  text,
+  className,
+  headingLevel = 'h4',
+}: {
+  text: string;
+  className?: string;
+  headingLevel?: MarkdownHeadingTag;
+}) {
+  const blocks = renderBlocks(text, 'md', 0, headingLevel);
   if (!className) return <>{blocks}</>;
   return <div className={className}>{blocks}</div>;
 }

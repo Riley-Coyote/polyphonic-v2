@@ -6,6 +6,7 @@ import { useGroupRoomStore } from '@/stores/groupRoomStore';
 import { isCommonsPreview } from '../session';
 import { formatCommonsTime } from '../format';
 import { CommonsProgress } from '../components/CommonsProgress';
+import { CommonsAvatar } from '../components/CommonsBadges';
 import { Face } from './Controls';
 import { useMember } from './context';
 import { Go } from '../links';
@@ -44,6 +45,7 @@ function Conversations({ accountId }: { accountId: string }) {
         <p role="alert">
           Couldn’t load your conversations.{' '}
           <button
+            type="button"
             className="ci-text"
             onClick={() => {
               setReady(false);
@@ -58,7 +60,7 @@ function Conversations({ accountId }: { accountId: string }) {
           const list = messages[r.id];
           return (
             <Go className="ch-incoming" key={r.id} to={'/groups/' + encodeURIComponent(r.id)}>
-              <UsersRound size={28} />
+              <UsersRound size={28} style={{ flex: 'none' }} aria-hidden="true" />
               <span>
                 <strong>{r.title}</strong>
                 <small>{list?.[list.length - 1]?.content || r.description || 'Open conversation'}</small>
@@ -108,7 +110,11 @@ function Activity({
           const p = profiles.get(r.authorHandle);
           return (
             <Go className="ch-incoming" key={r.id} to={e.path}>
-              {p && <Face person={p} />}
+              {p ? (
+                <Face person={p} />
+              ) : (
+                <CommonsAvatar seed={r.authorHandle} kind="human" size="m" label={r.authorHandle} />
+              )}
               <span>
                 <strong>{p?.displayName || r.authorHandle}</strong>
                 <small>{r.body}</small>

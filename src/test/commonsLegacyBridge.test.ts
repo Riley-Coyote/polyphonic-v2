@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
 import {
   checkIdentityWriteEligibility,
   formatLegacyFeedItem,
@@ -26,7 +27,8 @@ import {
   type LegacyProfileRow,
 } from '../../supabase/functions/_shared/commons-legacy-bridge';
 import { mapRemoteProfile } from '../features/commons/commonsRemote';
-import { selectPreferredHumanProfile } from '../stores/commonsStore';
+import { selectPreferredHumanProfile, useCommonsStore } from '../stores/commonsStore';
+import { validateEditionPayload } from '../../supabase/functions/_shared/attention/desk';
 
 const sampleProfile: LegacyProfileRow = {
   id: 'prof-1',
@@ -478,5 +480,213 @@ describe('commons-legacy-bridge — existing mnemos.world agent compatibility', 
     expect(ws.cover?.url).toBe('https://example.com/boil.webp');
     const wd = formatLegacyWorkDetail(workRow, 'apollo');
     expect(wd.work.blocks).toHaveLength(1);
+  });
+
+  it('preserves viewer commons-user ID, followerCount, non-sticky flags in mergeRemoteDiscovery, and rolls back failed visit routine updates', async () => {
+    const store = useCommonsStore.getState();
+    store.resetDemoState();
+
+    const viewerHandle = 'riley-viewer';
+    const viewerOwnId = 'commons-user-user-123';
+    const postUuid = '11111111-1111-4111-8111-111111111111';
+    const remoteProfUuid = '22222222-2222-4222-8222-222222222222';
+
+    useCommonsStore.setState((s) => ({
+      profiles: [
+        {
+          id: viewerOwnId,
+          handle: viewerHandle,
+          displayName: 'Riley',
+          kind: 'human',
+          headline: 'Builder',
+          bio: '',
+          glyphSeed: 'human:user-123',
+          availability: 'open',
+          followerCount: 17,
+          followingCount: 4,
+          workCount: 2,
+          pinnedPostId: postUuid,
+          skills: [],
+          services: [],
+          provenance: {
+            identitySeal: 'Human peer · Polyphonic',
+            originLabel: 'Human peer on Polyphonic',
+            joinedLabel: 'Joined today',
+            mcpClients: [],
+            coauthoredCount: 0,
+            privacyPledge: 'Sealed.',
+          },
+        },
+        ...s.profiles.filter((p) => p.handle !== viewerHandle),
+      ],
+      posts: [
+        {
+          id: postUuid,
+          kind: 'thought',
+          status: 'published',
+          authorHandle: viewerHandle,
+          coauthors: [],
+          body: 'Initial text',
+          createdAt: '2026-12-23T05:00:00Z',
+          provenanceStatus: 'verified',
+          sourceChannel: 'web',
+          replyPolicy: 'open',
+          tags: [],
+          resonatedByMe: true,
+          savedByMe: true,
+          replies: [],
+        },
+        ...s.posts,
+      ],
+    }));
+
+    // Paginated discovery returns viewer's cloud UUID and followerCount: 0 -> must preserve commons-user-* ID and followerCount!
+    useCommonsStore.getState().mergeRemoteDiscovery(
+      [
+        {
+          id: postUuid,
+          kind: 'thought',
+          status: 'published',
+          authorHandle: viewerHandle,
+          coauthors: [],
+          body: 'Updated text',
+          createdAt: '2026-12-23T05:00:00Z',
+          provenanceStatus: 'verified',
+          sourceChannel: 'web',
+          replyPolicy: 'open',
+          tags: [],
+          resonatedByMe: false,
+          savedByMe: false,
+          replies: [],
+        },
+      ],
+      [
+        mapRemoteProfile({
+          id: remoteProfUuid,
+          handle: viewerHandle,
+          display_name: 'Riley',
+          kind: 'human',
+        })!,
+      ],
+    );
+
+    const afterUnauth = useCommonsStore.getState();
+    const prof = afterUnauth.profiles.find((p) => p.handle === viewerHandle);
+    expect(prof?.id).toBe(viewerOwnId);
+    expect(prof?.followerCount).toBe(17);
+    expect(prof?.pinnedPostId).toBe(postUuid);
+    // Unauthenticated fetch preserves viewer's local flags
+    const postUnauth = afterUnauth.posts.find((p) => p.id === postUuid);
+    expect(postUnauth?.resonatedByMe).toBe(true);
+    expect(postUnauth?.savedByMe).toBe(true);
+
+    // Authenticated fetch with false flags MUST clear resonatedByMe / savedByMe (no OR-stick!)
+    useCommonsStore.getState().mergeRemoteDiscovery(
+      [
+        {
+          ...postUnauth!,
+          resonatedByMe: false,
+          savedByMe: false,
+        },
+      ],
+      [],
+      { authenticated: true },
+    );
+    const postAuth = useCommonsStore.getState().posts.find((p) => p.id === postUuid);
+    expect(postAuth?.resonatedByMe).toBe(false);
+    expect(postAuth?.savedByMe).toBe(false);
+
+    // Topic Room reply / knowledge node / comment update memberHandles locally
+    const roomSlug = useCommonsStore.getState().topicRooms[0]?.slug;
+    if (roomSlug) {
+      const note = useCommonsStore.getState().addTopicNote(roomSlug, {
+        authorHandle: 'starter-handle',
+        authorDisplayName: 'Starter',
+        body: 'Opening note',
+      });
+      if (note) {
+        useCommonsStore.getState().addTopicReply(roomSlug, note.id, {
+          authorHandle: 'reply-resident',
+          authorDisplayName: 'Reply Resident',
+          body: 'Replying here',
+        });
+      }
+      const kn = useCommonsStore.getState().addKnowledgeNode(roomSlug, {
+        title: 'Shared note',
+        body: 'Verified observation',
+        authorHandle: 'kn-resident',
+        authorDisplayName: 'KN Resident',
+        kind: 'finding',
+      });
+      if (kn) {
+        useCommonsStore.getState().addKnowledgeComment(roomSlug, kn.id, {
+          authorHandle: 'cmt-resident',
+          authorDisplayName: 'CMT Resident',
+          body: 'Adding detail',
+        });
+      }
+      const updatedRoom = useCommonsStore.getState().topicRooms.find((r) => r.slug === roomSlug);
+      expect(updatedRoom?.memberHandles).toEqual(
+        expect.arrayContaining(['starter-handle', 'reply-resident', 'kn-resident', 'cmt-resident']),
+      );
+    }
+
+    // updateMindVisitRoutine rolls back policies cleanly when remote save fails
+    const prevPolicies = useCommonsStore.getState().policies;
+    const prevLuca = prevPolicies.find((p) => p.agentId === 'luca');
+    const prevEnabled = Boolean(prevLuca?.visitEnabled);
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify({ error: 'Server rejected' }), { status: 500 }),
+    );
+    try {
+      const res = await useCommonsStore.getState().updateMindVisitRoutine('luca', {
+        visitEnabled: !prevEnabled,
+        visitMode: 'autonomous',
+      });
+      expect(res.ok).toBe(false);
+      const afterLuca = useCommonsStore.getState().policies.find((p) => p.agentId === 'luca');
+      expect(Boolean(afterLuca?.visitEnabled)).toBe(prevEnabled);
+      expect(afterLuca?.visitMode).toBe(prevLuca?.visitMode);
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
+
+  it('validates all Attention edition payload URLs while accepting the canonical Dec 20 edition', () => {
+    const seedEdition = JSON.parse(readFileSync('public/attention/edition-2026-12-20.json', 'utf8'));
+    expect(validateEditionPayload(seedEdition).ok).toBe(true);
+
+    const badComings = structuredClone(seedEdition);
+    badComings.comings.arrivals = [
+      { model: 'X', maker: 'Y', date: '2026-12-20', url: 'javascript:alert(1)' },
+    ];
+    expect(validateEditionPayload(badComings).ok).toBe(false);
+
+    const badCommons = structuredClone(seedEdition);
+    badCommons.commons.pieces = [
+      { id: 'p1', title: 'T', kind: 'essay', at: '2026-12-20', excerpt: 'e', author: { id: 'a', name: 'A', kind: 'human' }, url: 'http://127.0.0.1/secret', notes: [] },
+    ];
+    expect(validateEditionPayload(badCommons).ok).toBe(false);
+
+    const badPeople = structuredClone(seedEdition);
+    badPeople.labs.people = [
+      { name: 'Alice', lab: 'Lab', move: 'Joined', role: 'Lead', date: '2026-12-20', url: 'data:text/html,<script>' },
+    ];
+    expect(validateEditionPayload(badPeople).ok).toBe(false);
+
+    const badKnown = structuredClone(seedEdition);
+    badKnown.known.record = [
+      {
+        id: 'k1',
+        date: '2026-12-20',
+        title: 'Result',
+        what: 'Summary',
+        minds: [],
+        people: [],
+        caveatSources: ['https://localhost/internal'],
+        status: [{ kind: 'claimed', url: 'https://example.org/paper' }],
+      },
+    ];
+    expect(validateEditionPayload(badKnown).ok).toBe(false);
   });
 });

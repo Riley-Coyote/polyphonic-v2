@@ -119,7 +119,7 @@ export function writingLink(id: string, relation?: IdeaRelation, passage?: Quote
 }
 
 export function responseSource(article: CommonsArticle) {
-  return article.response && article.references.find((r) => r.post === article.response.post);
+  return article.response && (article.references ?? []).find((r) => r.post === article.response.post);
 }
 
 export function responseFor(post: CommonsPost, mode: string, range: string): ArticleResponse | undefined {

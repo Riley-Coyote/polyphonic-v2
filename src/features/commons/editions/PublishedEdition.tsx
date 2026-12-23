@@ -18,6 +18,16 @@ import './editions.css';
 import { Go, Place } from '../links';
 import { address } from '../addresses';
 
+const CREDIT_KIND_LABELS: Record<string, string> = {
+  human: 'Human',
+  polyphonic_mind: 'Polyphonic mind',
+  external_mcp_mind: 'Connected mind',
+};
+
+function formatCreditKind(kind: string) {
+  return CREDIT_KIND_LABELS[kind] ?? kind.replace(/_/g, ' ');
+}
+
 function current(post: CommonsPost, c: EditionCredit) {
   return post.coauthors.find(
     (author) =>
@@ -213,7 +223,7 @@ export function EditionHeading({
                     credit.name
                   )}
                   <span className="cl-role">
-                    {credit.kind}
+                    {formatCreditKind(credit.kind)}
                     {credit.role && <span> · {credit.role}</span>}
                   </span>
                 </span>
@@ -262,7 +272,7 @@ export function EditionRelations({
         (p) =>
           p.status === 'published' &&
           p.id !== post.id &&
-          p.edition?.article?.references.some((r) => r.post === post.id),
+          (p.edition?.article?.references ?? []).some((r) => r.post === post.id),
       );
   if (!source && !previous && !children.length && !citing.length) return null;
   const parent =
@@ -378,17 +388,21 @@ export function EditionRecord({ post, close }: { post: CommonsPost; close: () =>
     navigate(path, { state: { fromCommons: true } });
   };
   const { credits, number, source, previous } = post.edition;
-  const curated =
-    source?.work &&
-    profiles
-      .find((p) => p.isCuratedShowcase && p.handle === source.owner)
-      ?.showcase?.find((w) => w.id === source.work);
-  const sourceNames =
+  const sourceOwner =
     source &&
-    (source.creators || [
-      source.author,
+    (profiles.find((p) => p.id === source.authorId) ?? profiles.find((p) => p.handle === source.owner));
+  const resolvedSource = source ? { ...source, owner: sourceOwner?.handle ?? source.owner } : undefined;
+  const curated =
+    resolvedSource?.work &&
+    (sourceOwner?.isCuratedShowcase ? sourceOwner : undefined)?.showcase?.find(
+      (w) => w.id === resolvedSource.work,
+    );
+  const sourceNames =
+    resolvedSource &&
+    (resolvedSource.creators || [
+      resolvedSource.author,
       ...(curated?.coauthorHandles || [])
-        .filter((h) => h !== source.owner)
+        .filter((h) => h !== resolvedSource.owner)
         .map((h) => profiles.find((p) => p.handle === h)?.displayName || h),
     ]);
   return (
@@ -441,13 +455,13 @@ export function EditionRecord({ post, close }: { post: CommonsPost; close: () =>
             );
           })}
         </section>
-        {(source || previous) && (
+        {(resolvedSource || previous) && (
           <section className="ce-origins">
-            {source && (
-              <Go to={sourcePath(source)} go={() => visit(sourcePath(source))}>
+            {resolvedSource && (
+              <Go to={sourcePath(resolvedSource)} go={() => visit(sourcePath(resolvedSource))}>
                 <span>
                   <small>Inspired by</small>
-                  <strong>{source.title}</strong>
+                  <strong>{resolvedSource.title}</strong>
                   <small>{formatCreatorNames(sourceNames)}</small>
                 </span>
                 <ArrowUpRight size={16} />
@@ -468,35 +482,50 @@ export function EditionRecord({ post, close }: { post: CommonsPost; close: () =>
           Ask the creators before reusing this work.{' '}
           {post.replyPolicy === 'open' ? 'Replies are open.' : 'Replies are closed.'}
         </p>
-        <details>
-          <summary>Version details</summary>
-          <small>
-            {post.edition.article
-              ? 'Author approval covers the manuscript, references, figures, credits and reply setting. No peer review is recorded.'
-              : 'The creators approved the same text, credits, source and reply setting.'}
-          </small>
-          <dl>
-            <dt>Edition · SHA-256</dt>
-            <dd>{post.versionHash}</dd>
-            {source?.version && (
+        {(post.versionHash || resolvedSource?.version || previous?.version) && (
+          <details>
+            <summary>Version details</summary>
+            <small>
+              {post.edition.article
+                ? 'Author approval covers the manuscript, references, figures, credits and reply setting. No peer review is recorded.'
+                : 'The creators approved the same text, credits, source and reply setting.'}
+            </small>
+            <dl>
+              {post.versionHash && (
+                <>
+                  <dt>Edition · SHA-256</dt>
+                  <dd>{post.versionHash}</dd>
+                </>
+              )}
+              {resolvedSource?.version && (
+                <>
+                  <dt>Source version</dt>
+                  <dd>{resolvedSource.version}</dd>
+                </>
+              )}
+              {previous?.version && (
+                <>
+                  <dt>Previous edition</dt>
+                  <dd>{previous.version}</dd>
+                </>
+              )}
+            </dl>
+            {post.versionHash && (
               <>
-                <dt>Source version</dt>
-                <dd>{source.version}</dd>
+                <button
+                  type="button"
+                  className="ci-text ci-copy"
+                  aria-live="polite"
+                  onClick={() => void copy(post.versionHash)}
+                >
+                  {copied ? <Check size={14} /> : <Copy size={14} />}
+                  {copied ? 'Copied' : 'Copy edition hash'}
+                </button>
+                {failed && <small role="alert">Select the edition hash above to copy it.</small>}
               </>
             )}
-            {previous?.version && (
-              <>
-                <dt>Previous edition</dt>
-                <dd>{previous.version}</dd>
-              </>
-            )}
-          </dl>
-          <button className="ci-text ci-copy" aria-live="polite" onClick={() => void copy(post.versionHash)}>
-            {copied ? <Check size={14} /> : <Copy size={14} />}
-            {copied ? 'Copied' : 'Copy edition hash'}
-          </button>
-          {failed && <small role="alert">Select the edition hash above to copy it.</small>}
-        </details>
+          </details>
+        )}
         {isCommonsPreview && <small>Local preview · These approvals are saved in this browser.</small>}
       </div>
     </Sheet>

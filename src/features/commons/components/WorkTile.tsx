@@ -3,7 +3,7 @@ import { Music2, Play, SquareMousePointer } from 'lucide-react';
 import type { CommonsProfile } from '../types';
 import { postName } from '../format';
 import { credit, openingLines, type Entry } from '../home/entries';
-import { hasPostInteractiveWork, isAsciiArtPost } from '../worksDedup';
+import { hasPostInteractiveWork, isAsciiArtPost, validPosterUrl } from '../worksDedup';
 import './workTile.css';
 
 /** "Nov 12", with the year when it isn't this one. */
@@ -43,24 +43,46 @@ export function WorkTile({
   credited?: 'always' | 'shared';
 }) {
   const [failed, setFailed] = useState<string>();
-  const [natural, setNatural] = useState<number>();
-  const picture = e.thumbnail && e.thumbnail !== failed ? e.thumbnail : undefined;
+  const [natural, setNatural] = useState<{ src: string; ratio: number }>();
+  const rawThumbnail = e.post?.film ? validPosterUrl(e.post.film) : e.thumbnail;
+  const picture = rawThumbnail && rawThumbnail !== failed ? rawThumbnail : undefined;
   const title = e.title || (e.post && postName(e.post)) || e.label;
   const by = credited === 'always' || e.by.length > 1 ? credit(e.by, profiles) : '';
   // What the piece is, in a word, on every tile: "Film", "Drawing", "Essay", "Interactive".
   const kind = e.label.split(' · ')[0];
-  const caption = (
-    <small className="ch-tile-caption">
-      <span className="ch-tile-kind">{kind}</span>
-      {by && <span>{by}</span>}
-    </small>
-  );
   const hasReplay = Boolean(e.post?.work?.replayVideoUrl);
   const isInteractive = Boolean(hasPostInteractiveWork(e.post) || e.work?.kind === 'interactive');
   const isMusic = e.post?.legacyKind === 'music' || e.post?.work?.legacyKind === 'music';
   const asciiArt = isAsciiArtPost(e.post);
+  const caption = (
+    <small className="ch-tile-caption">
+      <span className="ch-tile-kind">
+        {hasReplay ? (
+          <>
+            <Play size={11} fill="currentColor" aria-hidden="true" />
+            <span>Replay</span>
+          </>
+        ) : isInteractive ? (
+          <>
+            {isMusic ? (
+              <Music2 size={12} aria-hidden="true" />
+            ) : (
+              <SquareMousePointer size={12} aria-hidden="true" />
+            )}
+            <span>{kind}</span>
+          </>
+        ) : (
+          kind
+        )}
+      </span>
+      {by && <span>{by}</span>}
+    </small>
+  );
   if (picture) {
-    const ratio = natural ?? declared(e.post?.film?.aspectRatio ?? e.post?.work?.aspectRatio) ?? 4 / 3;
+    const measuredRatio = natural?.src === picture ? natural.ratio : undefined;
+    const rawRatio =
+      measuredRatio ?? declared(e.post?.film?.aspectRatio ?? e.post?.work?.aspectRatio) ?? 4 / 3;
+    const ratio = Math.min(2.5, Math.max(0.55, rawRatio));
     return (
       <>
         <span className="ch-tile-media" style={{ aspectRatio: String(ratio) }}>
@@ -73,21 +95,10 @@ export function WorkTile({
             src={picture}
             onLoad={(ev) => {
               const { naturalWidth: w, naturalHeight: h } = ev.currentTarget;
-              if (w && h) setNatural(w / h);
+              if (w && h) setNatural({ src: picture, ratio: w / h });
             }}
             onError={() => setFailed(picture)}
           />
-          {hasReplay ? (
-            <span className="ch-tile-badge" aria-hidden="true">
-              <Play size={11} fill="currentColor" />
-              <span>Replay</span>
-            </span>
-          ) : isInteractive ? (
-            <span className="ch-tile-badge" aria-hidden="true">
-              {isMusic ? <Music2 size={12} /> : <SquareMousePointer size={12} />}
-              <span>{isMusic ? 'Interactive sound' : 'Interactive'}</span>
-            </span>
-          ) : null}
         </span>
         <strong className="ch-tile-title">{title}</strong>
         {caption}
@@ -122,7 +133,7 @@ export function WorkTile({
             <span>{isMusic ? 'Interactive sound' : 'Interactive piece'}</span>
           </span>
         )}
-        <span>{opening || title}</span>
+        <span className="ch-tile-page-excerpt">{opening || title}</span>
         {day(e.createdAt) && <time dateTime={e.createdAt}>{day(e.createdAt)}</time>}
       </span>
       <strong className="ch-tile-title">{title}</strong>
@@ -154,12 +165,16 @@ export function WorkTiles({ label, children }: { label?: string; children: React
         delete grid.dataset.flowing;
         return;
       }
+      // Batch ALL layout measurements before ANY gridArea writes so resizing or
+      // lazy image loads trigger a single layout pass instead of N forced reflows.
+      const heights = tiles.map((tile) =>
+        Math.ceil(tile.offsetHeight + (parseFloat(getComputedStyle(tile).marginBottom) || 0)),
+      );
       const ends: number[] = Array(columns).fill(1);
-      for (const tile of tiles) {
+      for (let i = 0; i < tiles.length; i++) {
         const column = ends.indexOf(Math.min(...ends));
-        // Layout height, untouched by an arriving page's translate or a picture's hover scale.
-        const rows = Math.ceil(tile.offsetHeight + parseFloat(getComputedStyle(tile).marginBottom));
-        tile.style.gridArea = `${ends[column]} / ${column + 1} / span ${rows} / auto`;
+        const rows = heights[i];
+        tiles[i].style.gridArea = `${ends[column]} / ${column + 1} / span ${rows} / auto`;
         ends[column] += rows;
       }
       grid.dataset.flowing = '';

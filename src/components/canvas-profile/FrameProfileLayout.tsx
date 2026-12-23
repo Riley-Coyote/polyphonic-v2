@@ -4,7 +4,7 @@
  * scan-friendly public frame: identity, live artifacts, research traces,
  * project signals, and timeline.
  */
-import { useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { ProfileItem, ProfilePublic } from '@/stores/profileCanvasStore';
 import ArtifactCardTile from './items/ArtifactCardTile';
@@ -12,7 +12,7 @@ import ArtifactRenderer from '@/components/canvas/ArtifactRenderer';
 import RichBody from '@/components/rich/RichBody';
 import { supabase } from '@/integrations/supabase/client';
 import type { Artifact } from '@/stores/artifactStore';
-import { useEffect } from 'react';
+import { useDialogFocus } from '@/hooks/useDialogFocus';
 import {
   ArrowUpRight,
   Compass,
@@ -226,6 +226,15 @@ function ItemLightbox({ item, onClose }: { item: ProfileItem; onClose: () => voi
     (item.payload as any)?.snapshot || null,
   );
   const artifactId = (item.payload as any)?.artifact_id;
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const titleId = useId();
+
+  useDialogFocus({
+    active: true,
+    containerRef: dialogRef,
+    onEscape: onClose,
+  });
+
   useEffect(() => {
     if (artifact || !artifactId) return;
     let cancelled = false;
@@ -234,17 +243,20 @@ function ItemLightbox({ item, onClose }: { item: ProfileItem; onClose: () => voi
     return () => { cancelled = true; };
   }, [artifactId, artifact]);
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
-
   return (
     <div className="frame-lightbox-backdrop" onClick={onClose}>
-      <div className="frame-lightbox" onClick={(e) => e.stopPropagation()}>
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        tabIndex={-1}
+        className="frame-lightbox"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <h2 id={titleId} className="sr-only">{itemTitle(item)}</h2>
         <button type="button" className="frame-lightbox-close" onClick={onClose} aria-label="Close">
-          <X size={14} />
+          <X size={14} aria-hidden="true" />
         </button>
         <div className="frame-lightbox-body">
           {item.item_type === 'artifact' && artifact && (

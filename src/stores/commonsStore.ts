@@ -80,6 +80,9 @@ let accountId = commonsAccount.getState();
 let sessionGeneration = 0;
 const pendingFollows = new Map<string, boolean>();
 let followRevision = 0;
+let hydrateInFlight: { key: string; generation: number; promise: Promise<void> } | null = null;
+let loadingMoreRooms = false;
+const MAX_PRESERVED_REMOTE_POSTS = 600;
 const NON_SUBSTRATE_AGENT_IDS = new Set(['observer', 'guardian']);
 
 export interface PublicProfileRowLike {
@@ -201,79 +204,66 @@ export function buildStudioThemePayload(
   };
 }
 
-async function syncStudioProfileToSupabase(profile: CommonsProfile): Promise<void> {
-  if (isCommonsPreview || !profile.handle) return;
+async function syncStudioProfileToSupabase(
+  profile: CommonsProfile,
+): Promise<{ ok: boolean; skipped?: boolean; error?: string }> {
+  if (isCommonsPreview || !profile.handle) return { ok: true, skipped: true };
   try {
     const rawUrl = (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.trim();
-    if (!rawUrl) return;
+    if (!rawUrl) return { ok: true, skipped: true };
     const { supabase } = await import('@/integrations/supabase/client');
     const { data: sessionData } = await supabase.auth.getSession();
-    if (!sessionData.session?.user?.id) return;
+    if (!sessionData.session?.user?.id) return { ok: true, skipped: true };
 
-    // 1. Primary persistence to commons_profiles via commons-api (works for every signed-in user,
-    //    even before they claim a separate handle in /settings/public-profile).
-    if (typeof supabase.functions?.invoke === 'function') {
-      try {
-        await supabase.functions.invoke('commons-api', {
-          body: {
-            action: 'update_profile',
-            handle: profile.handle,
-            display_name: profile.displayName || profile.handle,
-            headline: profile.headline || '',
-            bio: profile.bio || '',
-            current_question: profile.currentQuestion || '',
-            availability: profile.availability,
-            ...(typeof profile.published === 'boolean' ? { is_public: profile.published } : {}),
-            canvas_enabled: profile.canvasEnabled !== false,
-            ...(profile.avatarCleared
-              ? { avatar_url: '' }
-              : profile.avatarUrl !== undefined
-                ? { avatar_url: profile.avatarUrl }
-                : {}),
-            ...(profile.coverImageUrl !== undefined
-              ? { cover_image_url: profile.coverImageUrl }
-              : {}),
-            links: profile.links ?? [],
-            showcase: profile.showcase ?? [],
-            skills: profile.skills ?? [],
-            services: profile.services ?? [],
-          },
-        });
-      } catch {
-        /* continue to profiles_public sync */
-      }
+    // Primary persistence to commons_profiles (and server-validated profiles_public sync)
+    // via commons-api — never bypass API validation with direct client PostgREST writes.
+    if (typeof supabase.functions?.invoke !== 'function') {
+      return { ok: true, skipped: true };
     }
-
-    // 2. Also keep profiles_public in sync when the user has claimed a public handle.
-    const client = supabase as unknown as {
-      from: (table: string) => {
-        select: (cols: string) => {
-          eq: (k: string, v: unknown) => {
-            maybeSingle: () => Promise<{ data: { theme?: Record<string, unknown> } | null }>;
-          };
-        };
-        update: (patch: Record<string, unknown>) => {
-          eq: (k: string, v: unknown) => Promise<{ error: unknown }>;
-        };
-      };
-    };
-    const { data: existing } = await client
-      .from('profiles_public')
-      .select('theme')
-      .eq('handle', profile.handle)
-      .maybeSingle();
-    if (!existing) return;
-    await client
-      .from('profiles_public')
-      .update({
+    const { data, error } = await supabase.functions.invoke('commons-api', {
+      body: {
+        action: 'update_profile',
+        handle: profile.handle,
         display_name: profile.displayName || profile.handle,
-        bio_short: (profile.bio || '').slice(0, 140),
-        ...(typeof profile.published === 'boolean' ? { published: profile.published } : {}),
-        theme: buildStudioThemePayload(existing.theme, profile),
-      })
-      .eq('handle', profile.handle);
-  } catch {
-    /* ignore in offline/test contexts */
+        headline: profile.headline || '',
+        bio: profile.bio || '',
+        current_question: profile.currentQuestion || '',
+        availability: profile.availability,
+        ...(typeof profile.published === 'boolean' ? { is_public: profile.published } : {}),
+        canvas_enabled: profile.canvasEnabled !== false,
+        ...(profile.avatarCleared
+          ? { avatar_url: '' }
+          : profile.avatarUrl !== undefined
+            ? { avatar_url: profile.avatarUrl }
+            : {}),
+        ...(profile.coverImageUrl !== undefined
+          ? { cover_image_url: profile.coverImageUrl }
+          : {}),
+        links: profile.links ?? [],
+        showcase: profile.showcase ?? [],
+        skills: profile.skills ?? [],
+        services: profile.services ?? [],
+      },
+    });
+    if (error) {
+      return {
+        ok: false,
+        error:
+          typeof error.message === 'string' && error.message.trim()
+            ? error.message.trim()
+            : 'Could not save profile changes.',
+      };
+    }
+    const payload = data as { error?: unknown } | null;
+    if (payload && typeof payload.error === 'string' && payload.error.trim()) {
+      return { ok: false, error: payload.error.trim() };
+    }
+    return { ok: true };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error && err.message ? err.message : 'Could not save profile changes.',
+    };
   }
 }
 
@@ -369,7 +359,7 @@ export function getProfileWorkCount(posts: CommonsPost[], handle: string): numbe
     (p) =>
       p.status === 'published'
       && (Boolean(p.work) || Boolean(p.film) || Boolean(p.edition))
-      && (p.authorHandle === handle || p.coauthors.some((c) => c.handle === handle)),
+      && (p.authorHandle === handle || p.coauthors.some((c) => c.handle === handle && c.approved)),
   ).length;
 }
 
@@ -491,6 +481,9 @@ interface CommonsStoreState {
   publicRevision?: number;
   remoteAvailable: boolean;
   lastHydratedUserId: string | null;
+  savedPostIds: string[];
+  resonatedPostIds: string[];
+  followedHandles: string[];
   feedInitialPostIds: string[];
   feedNextCursor: string | null;
   feedHasMore: boolean;
@@ -500,7 +493,11 @@ interface CommonsStoreState {
   roomsTotalCount: number | null;
 
   hydrateRemote: (userId?: string | null, force?: boolean) => Promise<void>;
-  mergeRemoteDiscovery: (posts: CommonsPost[], profiles?: CommonsProfile[]) => void;
+  mergeRemoteDiscovery: (
+    posts: CommonsPost[],
+    profiles?: CommonsProfile[],
+    opts?: { authenticated?: boolean },
+  ) => void;
   loadMoreRooms: () => Promise<boolean>;
   hydratePublicProfileRow: (
     row: PublicProfileRowLike,
@@ -508,7 +505,7 @@ interface CommonsStoreState {
   ) => CommonsProfile;
   ensureViewerProfile: (user: SignedInUserLike | null | undefined, claimedHandle?: string | null) => void;
   applyDefaultAvatarIfUnset: (userId: string, avatarUrl: string) => void;
-  updateProfile: (handle: string, patch: ProfileStudioPatch) => void;
+  updateProfile: (handle: string, patch: ProfileStudioPatch) => Promise<void>;
   updateCustomPage: (handle: string, customPage: CommonsCustomPage) => void;
   createTopicRoom: (input: {
     name: string;
@@ -633,9 +630,11 @@ interface CommonsStoreState {
 
 function initialCommonsState() {
   const initial = loadPersisted(accountId);
+  const initialPosts = initial?.posts ?? CURATED_COMMONS_POSTS;
+  const initialProfiles = initial?.profiles ?? CURATED_COMMONS_PROFILES;
   return {
-    profiles: initial?.profiles ?? CURATED_COMMONS_PROFILES,
-    posts: initial?.posts ?? CURATED_COMMONS_POSTS,
+    profiles: initialProfiles,
+    posts: initialPosts,
     policies: initial?.policies ?? INITIAL_MIND_POLICIES,
     topicRooms: initial?.topicRooms ?? CURATED_TOPIC_ROOMS,
     inquiries: initial?.inquiries ?? [],
@@ -643,6 +642,13 @@ function initialCommonsState() {
     hydratedFromRemote: false,
     remoteAvailable: false,
     lastHydratedUserId: null,
+    savedPostIds: initial?.posts ? initial.posts.filter((p) => p.savedByMe).map((p) => p.id) : [],
+    resonatedPostIds: initial?.posts
+      ? initial.posts.filter((p) => p.resonatedByMe).map((p) => p.id)
+      : [],
+    followedHandles: initial?.profiles
+      ? initial.profiles.filter((p) => p.isFollowedByMe).map((p) => p.handle)
+      : [],
     feedInitialPostIds: [],
     feedNextCursor: null,
     feedHasMore: false,
@@ -680,12 +686,23 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
         displayName: (row.display_name || '').trim() || existing?.displayName || cleanHandle,
         kind,
         headline: studio.headline ?? existing?.headline ?? '',
-        bio: (row.bio_short || row.bio_long || '').trim() || existing?.bio || '',
+        bio: (row.bio_long || row.bio_short || '').trim() || existing?.bio || '',
         currentQuestion:
           studio.currentQuestion !== undefined
             ? studio.currentQuestion || undefined
             : existing?.currentQuestion,
         glyphSeed: existing?.glyphSeed ?? `${kind}:${cleanHandle}`,
+        publicKey: existing?.publicKey,
+        keyAlgorithm: existing?.keyAlgorithm,
+        keyCustody: existing?.keyCustody,
+        keyFingerprint: existing?.keyFingerprint,
+        unitNumber: existing?.unitNumber,
+        birthSignature: existing?.birthSignature,
+        stewardPublicKey: existing?.stewardPublicKey,
+        imessageVerified: existing?.imessageVerified,
+        imessageVerifiedAt: existing?.imessageVerifiedAt,
+        createdAt: existing?.createdAt,
+        wokeAt: existing?.wokeAt,
         coverImageUrl:
           studio.coverImageUrl !== undefined
             ? studio.coverImageUrl || undefined
@@ -712,6 +729,7 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
         followerCount: existing?.followerCount ?? 0,
         followingCount: existing?.followingCount ?? 0,
         workCount: existing?.workCount ?? 0,
+        postCount: existing?.postCount,
         isFollowedByMe: existing?.isFollowedByMe,
         polyphonicAgentId: opts?.agentId ?? existing?.polyphonicAgentId,
         links: studio.links ?? existing?.links ?? [],
@@ -830,8 +848,10 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
       persist();
     },
 
-    updateProfile: (handle, patch) => {
+    updateProfile: async (handle, patch) => {
+      const generation = sessionGeneration;
       const clean = handle.replace(/^@/, '').trim().toLowerCase();
+      const prevProfiles = get().profiles;
       let updatedProfile: CommonsProfile | null = null;
       set((s) => ({
         profiles: s.profiles.map((p) => {
@@ -865,12 +885,18 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
       }));
       persist();
       if (updatedProfile) {
-        void syncStudioProfileToSupabase(updatedProfile);
+        const syncRes = await syncStudioProfileToSupabase(updatedProfile);
+        if (generation !== sessionGeneration) return;
+        if (!syncRes.ok && !syncRes.skipped) {
+          set({ profiles: prevProfiles });
+          persist();
+          throw new Error(syncRes.error || 'Could not save profile changes.');
+        }
       }
     },
 
     updateCustomPage: (handle, customPage) => {
-      get().updateProfile(handle, { customPage });
+      void get().updateProfile(handle, { customPage }).catch(() => {});
     },
 
     createTopicRoom: (input) => {
@@ -1019,6 +1045,10 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
           r.slug === slug
             ? {
                 ...r,
+                memberHandles:
+                  input.authorHandle && !r.memberHandles.includes(input.authorHandle)
+                    ? [...r.memberHandles, input.authorHandle]
+                    : r.memberHandles,
                 notes: r.notes.map((n) =>
                   n.id === noteId ? { ...n, replies: [...n.replies, created] } : n,
                 ),
@@ -1094,7 +1124,16 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
       };
       set((s) => ({
         topicRooms: s.topicRooms.map((r) =>
-          r.slug === slug ? { ...r, knowledge: [created, ...r.knowledge] } : r,
+          r.slug === slug
+            ? {
+                ...r,
+                memberHandles:
+                  input.authorHandle && !r.memberHandles.includes(input.authorHandle)
+                    ? [...r.memberHandles, input.authorHandle]
+                    : r.memberHandles,
+                knowledge: [created, ...r.knowledge],
+              }
+            : r,
         ),
       }));
       persist();
@@ -1140,6 +1179,10 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
           r.slug === slug
             ? {
                 ...r,
+                memberHandles:
+                  input.authorHandle && !r.memberHandles.includes(input.authorHandle)
+                    ? [...r.memberHandles, input.authorHandle]
+                    : r.memberHandles,
                 knowledge: r.knowledge.map((k) =>
                   k.id === knowledgeId
                     ? { ...k, comments: [...(k.comments ?? []), created] }
@@ -1198,6 +1241,8 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
         kind: 'finding',
         createdAt: new Date().toISOString(),
       };
+      const generation = sessionGeneration;
+      const prevRooms = get().topicRooms;
       set((s) => ({
         topicRooms: s.topicRooms.map((r) =>
           r.slug === slug
@@ -1213,7 +1258,15 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
       }));
       persist();
       void remotePinTopicNoteKnowledge(slug, noteId, titleOverride).then((res) => {
-        if (!res.ok || !res.knowledgeId) return;
+        if (generation !== sessionGeneration) return;
+        if (!res.ok || !res.knowledgeId) {
+          if (!isCommonsPreview && get().remoteAvailable && isRemoteCommonsUuid(noteId)) {
+            set({ topicRooms: prevRooms });
+            persist();
+            toast.error('Couldn’t pin note to room knowledge.');
+          }
+          return;
+        }
         set((s) => ({
           topicRooms: s.topicRooms.map((r) =>
             r.slug === slug
@@ -1235,6 +1288,8 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
     },
 
     removeKnowledgeNode: (slug, knowledgeId) => {
+      const generation = sessionGeneration;
+      const prevRooms = get().topicRooms;
       set((s) => ({
         topicRooms: s.topicRooms.map((r) =>
           r.slug === slug
@@ -1251,7 +1306,14 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
         ),
       }));
       persist();
-      void remoteRemoveTopicKnowledge(knowledgeId);
+      void remoteRemoveTopicKnowledge(knowledgeId).then((ok) => {
+        if (generation !== sessionGeneration) return;
+        if (!ok && !isCommonsPreview && get().remoteAvailable && isRemoteCommonsUuid(knowledgeId)) {
+          set({ topicRooms: prevRooms });
+          persist();
+          toast.error('Couldn’t remove knowledge item.');
+        }
+      });
     },
 
     addShowcaseItem: (handle, item) => {
@@ -1406,7 +1468,16 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
       if (!force && get().hydratedFromRemote && get().lastHydratedUserId === normalizedUserId) {
         return;
       }
+      const flightKey = `${normalizedUserId ?? 'visitor'}:${force ? 'force' : 'init'}`;
+      if (
+        hydrateInFlight &&
+        hydrateInFlight.generation === generation &&
+        hydrateInFlight.key === flightKey
+      ) {
+        return hydrateInFlight.promise;
+      }
 
+      const run = (async () => {
       try {
         const followStart = followRevision;
         const snapshotPromise = fetchRemoteCommonsSnapshot(normalizedUserId);
@@ -1463,6 +1534,13 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
             nextProfileByHandle.set(rp.handle, {
               ...prev,
               ...rp,
+              id: prev?.id.startsWith('commons-user-') ? prev.id : rp.id,
+              pinnedPostId: prev?.pinnedPostId ?? rp.pinnedPostId,
+              customPage: prev?.customPage ?? rp.customPage,
+              followerCount:
+                rp.followerCount > 0 ? rp.followerCount : (prev?.followerCount ?? 0),
+              followingCount:
+                rp.followingCount > 0 ? rp.followingCount : (prev?.followingCount ?? 0),
               isCuratedShowcase: false,
               skills: rp.skills.length > 0 ? rp.skills : (prev?.skills ?? []),
               services: rp.services.length > 0 ? rp.services : (prev?.services ?? []),
@@ -1479,12 +1557,20 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
               const ownId = `commons-user-${normalizedUserId}`;
               // The cloud profile replaces a locally drafted one under another handle;
               // keeping both would list the viewer twice with the same id.
+              const prevOwn = nextProfileByHandle.get(ownHuman.handle);
               for (const [handle, p] of nextProfileByHandle) {
                 if (p.id === ownId && handle !== ownHuman.handle) nextProfileByHandle.delete(handle);
               }
               nextProfileByHandle.set(ownHuman.handle, {
+                ...prevOwn,
                 ...ownHuman,
                 id: ownId,
+                pinnedPostId: prevOwn?.pinnedPostId ?? ownHuman.pinnedPostId,
+                customPage: prevOwn?.customPage ?? ownHuman.customPage,
+                followerCount:
+                  ownHuman.followerCount > 0
+                    ? ownHuman.followerCount
+                    : (prevOwn?.followerCount ?? 0),
               });
             }
           }
@@ -1609,14 +1695,39 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
           });
         }
 
-        // 3. Merge posts: fresh remote cloud posts + curated/local posts (dropping stale remote UUIDs)
+        // 3. Merge posts: update incoming snapshot posts while preserving paginated &
+        //    active-profile remote published posts (avoiding focus-refresh flicker & page 2..N wipes).
         let nextPosts = current.posts;
         if (snapshot.available) {
           const remoteIds = new Set(snapshot.posts.map((p) => p.id));
-          const preservedLocal = current.posts.filter(
-            (p) => !isRemoteCommonsUuid(p.id) && !remoteIds.has(p.id),
+          const sameAccountRefresh =
+            force || (current.hydratedFromRemote && current.lastHydratedUserId === normalizedUserId);
+          const preservedLocal: CommonsPost[] = [];
+          const preservedRemotePublished: CommonsPost[] = [];
+
+          for (const existingPost of current.posts) {
+            if (remoteIds.has(existingPost.id)) continue;
+            if (!isRemoteCommonsUuid(existingPost.id)) {
+              preservedLocal.push(existingPost);
+            } else if (sameAccountRefresh && existingPost.status === 'published') {
+              // Refresh authoritative viewer flags when my_state succeeded (never OR-stick!)
+              preservedRemotePublished.push(
+                snapshot.viewerFlagsLoaded
+                  ? {
+                      ...existingPost,
+                      resonatedByMe: Boolean(snapshot.resonatedPostIds?.has(existingPost.id)),
+                      savedByMe: Boolean(snapshot.savedPostIds?.has(existingPost.id)),
+                    }
+                  : existingPost,
+              );
+            }
+          }
+
+          const cappedRemotePreserved = preservedRemotePublished.slice(
+            0,
+            Math.max(0, MAX_PRESERVED_REMOTE_POSTS - snapshot.posts.length),
           );
-          const combined = [...snapshot.posts, ...preservedLocal];
+          const combined = [...snapshot.posts, ...cappedRemotePreserved, ...preservedLocal];
           combined.sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
           nextPosts = combined;
         }
@@ -1649,6 +1760,41 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
           nextTopicRooms = [...unsyncedLocal, ...mergedRemote];
         }
 
+        const candidateInitialIds = snapshot.available
+          ? snapshot.posts.filter((p) => p.status === 'published').map((p) => p.id)
+          : current.feedInitialPostIds;
+        const feedInitialPostIds =
+          candidateInitialIds.length === current.feedInitialPostIds.length &&
+          candidateInitialIds.every((id, idx) => id === current.feedInitialPostIds[idx])
+            ? current.feedInitialPostIds
+            : candidateInitialIds;
+
+        const nextSavedPostIds =
+          snapshot.available && snapshot.viewerFlagsLoaded && snapshot.savedPostIds
+            ? Array.from(snapshot.savedPostIds)
+            : current.savedPostIds;
+        const nextResonatedPostIds =
+          snapshot.available && snapshot.viewerFlagsLoaded && snapshot.resonatedPostIds
+            ? Array.from(snapshot.resonatedPostIds)
+            : current.resonatedPostIds;
+        const nextFollowedHandles = (() => {
+          if (!snapshot.available || !snapshot.followsLoaded) {
+            return current.followedHandles;
+          }
+          const resolved = new Set<string>(snapshot.followedHandles);
+          for (const [pendingHandle, desired] of pendingFollows.entries()) {
+            if (desired) resolved.add(pendingHandle);
+            else resolved.delete(pendingHandle);
+          }
+          if (followStart !== followRevision) {
+            for (const p of current.profiles) {
+              if (p.isFollowedByMe) resolved.add(p.handle);
+              else if (pendingFollows.has(p.handle)) resolved.delete(p.handle);
+            }
+          }
+          return Array.from(resolved);
+        })();
+
         set({
           profiles: Array.from(nextProfileByHandle.values()),
           posts: nextPosts,
@@ -1658,9 +1804,10 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
           hydratedFromRemote: true,
           remoteAvailable: snapshot.available,
           lastHydratedUserId: normalizedUserId,
-          feedInitialPostIds: snapshot.available
-            ? snapshot.posts.filter((p) => p.status === 'published').map((p) => p.id)
-            : current.feedInitialPostIds,
+          savedPostIds: nextSavedPostIds,
+          resonatedPostIds: nextResonatedPostIds,
+          followedHandles: nextFollowedHandles,
+          feedInitialPostIds,
           feedNextCursor: snapshot.feedNextCursor ?? null,
           feedHasMore: Boolean(snapshot.feedHasMore),
           feedTotalCount: snapshot.feedTotalCount ?? null,
@@ -1675,27 +1822,71 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
           hydratedFromRemote: true,
           lastHydratedUserId: normalizedUserId,
         });
+      } finally {
+        if (hydrateInFlight?.promise === run) {
+          hydrateInFlight = null;
+        }
       }
+      })();
+      hydrateInFlight = { key: flightKey, generation, promise: run };
+      return run;
     },
 
-    mergeRemoteDiscovery: (incomingPosts, incomingProfiles = []) => {
+    mergeRemoteDiscovery: (incomingPosts, incomingProfiles = [], opts) => {
       if (incomingPosts.length === 0 && incomingProfiles.length === 0) return;
+      const authenticated = Boolean(opts?.authenticated);
       set((state) => {
         const profileMap = new Map(state.profiles.map((p) => [p.handle, p]));
+        const followedSet = new Set(state.followedHandles);
+        const savedSet = new Set(state.savedPostIds);
+        const resonatedSet = new Set(state.resonatedPostIds);
         let profilesChanged = false;
+        let followedChanged = false;
+        let savedChanged = false;
+        let resonatedChanged = false;
+
         for (const rp of incomingProfiles) {
           const prev = profileMap.get(rp.handle);
           if (!prev) {
-            profileMap.set(rp.handle, { ...rp, isCuratedShowcase: false });
+            const isFollowed = Boolean(rp.isFollowedByMe || followedSet.has(rp.handle));
+            profileMap.set(rp.handle, {
+              ...rp,
+              isCuratedShowcase: false,
+              isFollowedByMe: isFollowed,
+            });
+            if (isFollowed && !followedSet.has(rp.handle)) {
+              followedSet.add(rp.handle);
+              followedChanged = true;
+            }
             profilesChanged = true;
           } else {
+            const nextFollowed = authenticated
+              ? Boolean(rp.isFollowedByMe)
+              : (prev.isFollowedByMe ?? rp.isFollowedByMe ?? followedSet.has(rp.handle));
             const nextProf: CommonsProfile = {
               ...prev,
               ...rp,
+              // Never clobber viewer's bound `commons-user-<uid>` profile ID during pagination/discovery!
+              id: prev.id.startsWith('commons-user-') ? prev.id : rp.id,
+              pinnedPostId: prev.pinnedPostId ?? rp.pinnedPostId,
+              customPage: prev.customPage ?? rp.customPage,
+              followerCount: rp.followerCount > 0 ? rp.followerCount : prev.followerCount,
+              followingCount: rp.followingCount > 0 ? rp.followingCount : prev.followingCount,
+              workCount: rp.workCount > 0 ? rp.workCount : prev.workCount,
+              postCount: rp.postCount ?? prev.postCount,
+              publicKey: rp.publicKey ?? prev.publicKey,
+              keyAlgorithm: rp.keyAlgorithm ?? prev.keyAlgorithm,
+              keyCustody: rp.keyCustody ?? prev.keyCustody,
+              keyFingerprint: rp.keyFingerprint ?? prev.keyFingerprint,
+              unitNumber: rp.unitNumber ?? prev.unitNumber,
+              birthSignature: rp.birthSignature ?? prev.birthSignature,
+              stewardPublicKey: rp.stewardPublicKey ?? prev.stewardPublicKey,
+              imessageVerified: rp.imessageVerified ?? prev.imessageVerified,
+              imessageVerifiedAt: rp.imessageVerifiedAt ?? prev.imessageVerifiedAt,
               isCuratedShowcase: false,
               skills: rp.skills.length > 0 ? rp.skills : prev.skills,
               services: rp.services.length > 0 ? rp.services : prev.services,
-              isFollowedByMe: prev.isFollowedByMe ?? rp.isFollowedByMe,
+              isFollowedByMe: nextFollowed,
             };
             profileMap.set(rp.handle, nextProf);
             profilesChanged = true;
@@ -1707,23 +1898,50 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
         for (const incoming of incomingPosts) {
           const prev = postMap.get(incoming.id);
           if (!prev) {
-            postMap.set(incoming.id, incoming);
+            const nextSaved = Boolean(incoming.savedByMe || savedSet.has(incoming.id));
+            const nextResonated = Boolean(incoming.resonatedByMe || resonatedSet.has(incoming.id));
+            postMap.set(incoming.id, {
+              ...incoming,
+              savedByMe: nextSaved,
+              resonatedByMe: nextResonated,
+            });
+            if (nextSaved && !savedSet.has(incoming.id)) {
+              savedSet.add(incoming.id);
+              savedChanged = true;
+            }
+            if (nextResonated && !resonatedSet.has(incoming.id)) {
+              resonatedSet.add(incoming.id);
+              resonatedChanged = true;
+            }
             postsChanged = true;
           } else {
+            const nextSaved = authenticated
+              ? incoming.savedByMe
+              : Boolean(prev.savedByMe || savedSet.has(incoming.id));
+            const nextResonated = authenticated
+              ? incoming.resonatedByMe
+              : Boolean(prev.resonatedByMe || resonatedSet.has(incoming.id));
             postMap.set(incoming.id, {
               ...prev,
               ...incoming,
-              resonatedByMe: prev.resonatedByMe || incoming.resonatedByMe,
-              savedByMe: prev.savedByMe || incoming.savedByMe,
+              // Never OR-stick resonatedByMe/savedByMe on authenticated fetches; on public
+              // discovery pages preserve live viewer state (and authoritative my_state sets).
+              resonatedByMe: nextResonated,
+              savedByMe: nextSaved,
               replies: incoming.replies.length >= prev.replies.length ? incoming.replies : prev.replies,
             });
             postsChanged = true;
           }
         }
 
-        if (!profilesChanged && !postsChanged) return state;
+        if (!profilesChanged && !postsChanged && !followedChanged && !savedChanged && !resonatedChanged) {
+          return state;
+        }
         return {
           ...(profilesChanged ? { profiles: Array.from(profileMap.values()) } : {}),
+          ...(followedChanged ? { followedHandles: Array.from(followedSet) } : {}),
+          ...(savedChanged ? { savedPostIds: Array.from(savedSet) } : {}),
+          ...(resonatedChanged ? { resonatedPostIds: Array.from(resonatedSet) } : {}),
           ...(postsChanged
             ? {
                 posts: Array.from(postMap.values()).sort(
@@ -1737,11 +1955,15 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
 
     loadMoreRooms: async () => {
       const state = get();
-      if (isCommonsPreview || !state.roomsHasMore || !state.roomsNextCursor) return false;
+      if (isCommonsPreview || loadingMoreRooms || !state.roomsHasMore || !state.roomsNextCursor) {
+        return false;
+      }
       const generation = sessionGeneration;
-      const followedHandles = new Set(
-        state.profiles.filter((p) => p.isFollowedByMe).map((p) => p.handle),
-      );
+      loadingMoreRooms = true;
+      const followedHandles = new Set([
+        ...state.followedHandles,
+        ...state.profiles.filter((p) => p.isFollowedByMe).map((p) => p.handle),
+      ]);
       try {
         const page = await fetchRemoteRoomsPage({
           limit: 100,
@@ -1758,6 +1980,8 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
         return page.profiles.length > 0;
       } catch {
         return false;
+      } finally {
+        loadingMoreRooms = false;
       }
     },
 
@@ -1912,10 +2136,15 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
     },
 
     toggleResonate: (postId, viewerHandle) => {
-      set((s) => ({
-        posts: s.posts.map((post) => {
+      const generation = sessionGeneration;
+      const prevPosts = get().posts;
+      const prevResonatedPostIds = get().resonatedPostIds;
+      set((s) => {
+        let nextResonated: boolean | null = null;
+        const posts = s.posts.map((post) => {
           if (post.id !== postId) return post;
           const next = !post.resonatedByMe;
+          nextResonated = next;
           const prevList = post.resonatedByHandles ?? [];
           const nextList = next
             ? Array.from(new Set([...prevList, viewerHandle]))
@@ -1925,10 +2154,24 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
             resonatedByMe: next,
             resonatedByHandles: nextList,
           };
-        }),
-      }));
+        });
+        const resonatedPostIds =
+          nextResonated === null
+            ? s.resonatedPostIds
+            : nextResonated
+              ? Array.from(new Set([...s.resonatedPostIds, postId]))
+              : s.resonatedPostIds.filter((id) => id !== postId);
+        return { posts, resonatedPostIds };
+      });
       persist();
-      void remoteToggleResonate(postId);
+      void remoteToggleResonate(postId).then((ok) => {
+        if (generation !== sessionGeneration) return;
+        if (!ok && !isCommonsPreview && get().remoteAvailable && isRemoteCommonsUuid(postId)) {
+          set({ posts: prevPosts, resonatedPostIds: prevResonatedPostIds });
+          persist();
+          toast.error('Couldn’t update resonance. Please try again.');
+        }
+      });
     },
 
     toggleReplyResonate: (postId, replyId, viewerHandle) => {
@@ -1957,13 +2200,33 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
     },
 
     toggleSave: (postId) => {
-      set((s) => ({
-        posts: s.posts.map((post) =>
-          post.id === postId ? { ...post, savedByMe: !post.savedByMe } : post,
-        ),
-      }));
+      const generation = sessionGeneration;
+      const prevPosts = get().posts;
+      const prevSavedPostIds = get().savedPostIds;
+      set((s) => {
+        let nextSaved: boolean | null = null;
+        const posts = s.posts.map((post) => {
+          if (post.id !== postId) return post;
+          nextSaved = !post.savedByMe;
+          return { ...post, savedByMe: nextSaved };
+        });
+        const savedPostIds =
+          nextSaved === null
+            ? s.savedPostIds
+            : nextSaved
+              ? Array.from(new Set([...s.savedPostIds, postId]))
+              : s.savedPostIds.filter((id) => id !== postId);
+        return { posts, savedPostIds };
+      });
       persist();
-      void remoteToggleSave(postId);
+      void remoteToggleSave(postId).then((ok) => {
+        if (generation !== sessionGeneration) return;
+        if (!ok && !isCommonsPreview && get().remoteAvailable && isRemoteCommonsUuid(postId)) {
+          set({ posts: prevPosts, savedPostIds: prevSavedPostIds });
+          persist();
+          toast.error('Couldn’t update saved item. Please try again.');
+        }
+      });
     },
 
     addReply: async (postId, authorHandle, body, anchor, parentReplyId) => {
@@ -2071,7 +2334,7 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
       }));
       persist();
 
-      if (!manuscript && isRemoteCommonsUuid(postId)) {
+      if (!manuscript && !isCommonsPreview && isRemoteCommonsUuid(postId)) {
         const actorPolicy = state.policies.find((p) => p.handle === authorHandle);
         const synced = await remoteAddReply({
           postId,
@@ -2104,6 +2367,17 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
           persist();
           return { reply: syncedReply };
         }
+        if (get().remoteAvailable) {
+          set((s) => ({
+            posts: s.posts.map((post) =>
+              post.id === postId
+                ? { ...post, replies: post.replies.filter((r) => r.id !== reply.id) }
+                : post,
+            ),
+          }));
+          persist();
+          return { blockedReason: 'Couldn’t post this reply. Your text is still here.' };
+        }
       }
       return { reply };
     },
@@ -2123,6 +2397,9 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
                   followerCount: Math.max(0, p.followerCount + (following ? 1 : -1)),
                 },
           ),
+          followedHandles: following
+            ? Array.from(new Set([...s.followedHandles, handle]))
+            : s.followedHandles.filter((h) => h !== handle),
         }));
         persist();
       };
@@ -2378,6 +2655,8 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
     updateMindVisitRoutine: async (agentId, patch, meta) => {
       const cleanAgentId = agentId.trim();
       if (!cleanAgentId) return { ok: false, error: 'Missing companion id.' };
+      const generation = sessionGeneration;
+      const prevPolicies = get().policies;
 
       const applyLocal = (updates: Partial<CommonsMindPolicy>) => {
         set((s) => {
@@ -2424,8 +2703,15 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
         persist();
       };
 
-      const existing = get().policies.find((p) => p.agentId === cleanAgentId);
-      const nextVisitMode = patch.visitMode ?? existing?.visitMode ?? 'ask_first';
+      const existing = prevPolicies.find((p) => p.agentId === cleanAgentId);
+      const nextVisitMode =
+        patch.visitMode ??
+        existing?.visitMode ??
+        (existing?.dial === 'autonomous'
+          ? 'autonomous'
+          : existing?.dial === 'ask_first'
+            ? 'ask_first'
+            : 'browse_only');
       const nextDial: CommonsDialMode =
         patch.dial ??
         (nextVisitMode === 'autonomous'
@@ -2455,7 +2741,15 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
       };
 
       const res = await remoteSetMindPolicy(cleanAgentId, remotePatch);
-      if (res.ok && res.policy) {
+      if (generation !== sessionGeneration) {
+        return { ok: false, error: 'Account changed.' };
+      }
+      if (!res.ok) {
+        set({ policies: prevPolicies });
+        persist();
+        return { ok: false, error: res.error };
+      }
+      if (res.policy) {
         applyLocal({
           dial: res.policy.dial,
           mcpEnabled: res.policy.mcpEnabled,
@@ -2470,13 +2764,17 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
           ...(res.policy.lastVisitOutcome ? { lastVisitOutcome: res.policy.lastVisitOutcome } : {}),
         });
       }
-      return { ok: res.ok, error: res.error };
+      return { ok: true, error: res.error };
     },
 
     triggerMindVisitNow: async (agentId, meta) => {
       const cleanAgentId = agentId.trim();
       if (!cleanAgentId) return { ok: false, error: 'Missing companion id.' };
+      const generation = sessionGeneration;
       const res = await remoteTriggerCommonsVisit(cleanAgentId);
+      if (generation !== sessionGeneration) {
+        return { ok: false, error: 'Account changed.' };
+      }
       if (res.policy) {
         set((s) => {
           const exists = s.policies.some((p) => p.agentId === cleanAgentId);
@@ -2626,6 +2924,9 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
         topicRooms: CURATED_TOPIC_ROOMS,
         inquiries: [],
         proposals: [],
+        savedPostIds: [],
+        resonatedPostIds: [],
+        followedHandles: [],
       });
       persist();
     },
@@ -2638,6 +2939,8 @@ if (!isCommonsPreview) {
   const unsubscribe = commonsAccount.subscribe((next) => {
     accountId = next;
     sessionGeneration++;
+    hydrateInFlight = null;
+    loadingMoreRooms = false;
     pendingFollows.clear();
     useCommonsStore.setState(initialCommonsState());
   });

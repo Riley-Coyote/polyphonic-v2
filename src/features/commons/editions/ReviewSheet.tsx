@@ -262,6 +262,7 @@ export function ReviewSheet({ thread, draft, publishing, reviewKey, close }: Rev
             <>
               <p>The approved edition is on everyone’s profile.</p>
               <button
+                type="button"
                 className="ch-primary"
                 onClick={() => {
                   close();
@@ -274,7 +275,7 @@ export function ReviewSheet({ thread, draft, publishing, reviewKey, close }: Rev
           ) : (
             <>
               <p>The draft or its review has changed. Your approval won’t carry over.</p>
-              <button className="ch-secondary" onClick={close}>
+              <button type="button" className="ch-secondary" onClick={close}>
                 Back to the room
               </button>
             </>
@@ -282,7 +283,7 @@ export function ReviewSheet({ thread, draft, publishing, reviewKey, close }: Rev
         </div>
       ) : (
         <div className="ce-review-body">
-          <div className="ce-proof" role="region" aria-label="Edition preview and credits" tabIndex={0}>
+          <div className="ce-proof" role="region" aria-label="Edition preview and credits">
             <Preview
               draft={reviewing && proposal.article ? { ...draft, article: proposal.article } : draft}
               names={authors.map((c) => c.name)}
@@ -292,13 +293,14 @@ export function ReviewSheet({ thread, draft, publishing, reviewKey, close }: Rev
             <section
               className="ce-credits"
               ref={creditsSection}
-              tabIndex={0}
+              tabIndex={-1}
               aria-label="Publication details"
             >
               <div className="ce-section">
                 <h3>{preparing ? 'Who made this?' : 'Credits'}</h3>
                 {preparing && ordered.some((p) => p.id !== me.id && !publishing.editors.includes(p.id)) && (
                   <button
+                    type="button"
                     className="ci-text"
                     disabled={busy || waiting}
                     onClick={() => {
@@ -466,6 +468,7 @@ export function ReviewSheet({ thread, draft, publishing, reviewKey, close }: Rev
               <p role="alert">
                 {error}{' '}
                 <button
+                  type="button"
                   className="ci-text"
                   onClick={() => {
                     refresh();
@@ -507,6 +510,7 @@ export function ReviewSheet({ thread, draft, publishing, reviewKey, close }: Rev
                 )}
                 <div className="ce-actions">
                   <button
+                    type="button"
                     className="ci-text"
                     disabled={busy}
                     onClick={() => {
@@ -517,7 +521,7 @@ export function ReviewSheet({ thread, draft, publishing, reviewKey, close }: Rev
                     Go back
                   </button>
                   {choice !== 'changes' && (
-                    <button className="ch-primary" disabled={busy} onClick={() => decide(choice)}>
+                    <button type="button" className="ch-primary" disabled={busy} onClick={() => decide(choice)}>
                       {choice === 'cancel' ? 'Cancel review' : 'Decline publication'}
                     </button>
                   )}
@@ -532,6 +536,7 @@ export function ReviewSheet({ thread, draft, publishing, reviewKey, close }: Rev
                 <div className="ce-actions">
                   {preparing ? (
                     <button
+                      type="button"
                       className="ch-primary"
                       onClick={send}
                       disabled={busy || waiting || publishing.absent}
@@ -548,6 +553,7 @@ export function ReviewSheet({ thread, draft, publishing, reviewKey, close }: Rev
                       {credited && !yes && (
                         <>
                           <button
+                            type="button"
                             className="ci-text ci-subdued"
                             disabled={busy || waiting}
                             ref={stopReview}
@@ -559,6 +565,7 @@ export function ReviewSheet({ thread, draft, publishing, reviewKey, close }: Rev
                             {publisher ? 'Cancel review' : 'Decline'}
                           </button>
                           <button
+                            type="button"
                             className="ch-secondary"
                             disabled={busy || waiting}
                             ref={requestChanges}
@@ -570,6 +577,7 @@ export function ReviewSheet({ thread, draft, publishing, reviewKey, close }: Rev
                             Ask for changes
                           </button>
                           <button
+                            type="button"
                             className="ch-primary"
                             disabled={busy || waiting}
                             onClick={() => decide('approve')}
@@ -581,6 +589,7 @@ export function ReviewSheet({ thread, draft, publishing, reviewKey, close }: Rev
                       {yes && (
                         <>
                           <button
+                            type="button"
                             className="ci-text ci-subdued"
                             disabled={busy || waiting}
                             onClick={() => decide('revoke')}
@@ -588,7 +597,12 @@ export function ReviewSheet({ thread, draft, publishing, reviewKey, close }: Rev
                             Withdraw approval
                           </button>
                           {canPublish && (
-                            <button className="ch-primary" onClick={release} disabled={busy || waiting}>
+                            <button
+                              type="button"
+                              className="ch-primary"
+                              onClick={release}
+                              disabled={busy || waiting}
+                            >
                               {busy ? 'Publishing…' : 'Publish edition'}
                             </button>
                           )}
@@ -643,7 +657,7 @@ function Preview({
       {draft.article ? (
         <>
           <ArticleBody article={draft.article} body={draft.body} preview />
-          <p className="cl-proof-topics">{draft.article.topics.join(' · ')}</p>
+          <p className="cl-proof-topics">{(draft.article.topics ?? []).join(' · ')}</p>
         </>
       ) : (
         <div className="ce-writing">{draft.body}</div>

@@ -39,7 +39,7 @@ export function AttentionFrontStrip() {
   const labChangesCount = edition.labs?.changes?.length ?? 0;
   const voices = edition.desk.filter((m) => lead.voices.some((v) => v.reader === m.id));
   const storyPath = `/commons/attention/${encodeURIComponent(lead.slug)}`;
-  const tally = `Chosen by ${chosen.length} of ${edition.desk.length} minds`;
+  const tally = `Chosen by ${chosen.length} of ${edition.desk.length} ${edition.desk.length === 1 ? 'mind' : 'minds'}`;
 
   return (
     <section
@@ -52,7 +52,8 @@ export function AttentionFrontStrip() {
           The Attention
         </Go>
         <span className="attn-strip-meta">
-          {edition.edition} · {formatShortDate(edition.date)}
+          <span className="attn-strip-edition">{edition.edition} · </span>
+          <span>{formatShortDate(edition.date)}</span>
         </span>
         <Go to="/commons/attention" className="attn-strip-read">
           <span>Read the edition</span>

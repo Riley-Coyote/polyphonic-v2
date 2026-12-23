@@ -430,11 +430,15 @@
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 3px 0;
+  gap: 3px 16px;
+  overflow: hidden;
   font-size: var(--ch-size-label);
   letter-spacing: 0;
   line-height: var(--ch-lh-label);
   color: var(--ch-faint);
+}
+.cl-trail-label > * {
+  position: relative;
 }
 .cl-trail-label span:first-child {
   color: var(--ch-soft);
@@ -442,8 +446,10 @@
 }
 .cl-trail-label > * + *::before {
   content: '·';
-  margin-inline: 8px;
+  position: absolute;
+  left: -10px;
   color: var(--ch-faint);
+  pointer-events: none;
 }
 .cl-here > div > .cl-trail-label > span:first-child {
   color: var(--ch-link);

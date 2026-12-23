@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import { useLocation } from 'react-router-dom';
 import { useCommonsStore } from '@/stores/commonsStore';
@@ -76,7 +76,9 @@ export function ConversationProvider({ accountId, children }: { accountId: strin
                 ? 'network'
                 : result.status === 401
                   ? 'session_changed'
-                  : 'service_unavailable'),
+                  : result.status === 403
+                    ? 'inbox_unavailable'
+                    : 'service_unavailable'),
           ),
         );
       // A deployment that predates private rooms must never look like
@@ -205,19 +207,26 @@ export function ConversationProvider({ accountId, children }: { accountId: strin
     };
   }, [ready, refresh]);
 
+  const authBlocked =
+    failure instanceof InboxError &&
+    (failure.code === 'session_changed' || failure.code === 'inbox_unavailable');
+
   useEffect(() => {
     const resume = () => {
-      if (!document.hidden) refresh();
+      if (!document.hidden && !authBlocked) refresh();
     };
     document.addEventListener('visibilitychange', resume);
     window.addEventListener('online', resume);
-    const timer = !isCommonsPreview ? window.setInterval(resume, active ? 8500 : 60000) : null;
+    const timer =
+      !isCommonsPreview && !authBlocked
+        ? window.setInterval(resume, active ? 8500 : 60000)
+        : null;
     return () => {
       window.removeEventListener('online', resume);
       document.removeEventListener('visibilitychange', resume);
       if (timer !== null) window.clearInterval(timer);
     };
-  }, [active, refresh]);
+  }, [active, authBlocked, refresh]);
 
   useEffect(() => {
     if (!ready) return;
@@ -251,29 +260,39 @@ export function ConversationProvider({ accountId, children }: { accountId: strin
     };
   }, [tick, limit, ready, request, visitor]);
 
-  function go(thread: Pick<Thread, 'kind' | 'id'>, source?: Reference) {
-    if (source) drafts.set(thread.id, { body: drafts.get(thread.id)?.body || '', source });
-    show(null);
-    open(pathFor(thread));
-  }
+  const go = useCallback(
+    (thread: Pick<Thread, 'kind' | 'id'>, source?: Reference) => {
+      if (source) drafts.set(thread.id, { body: drafts.get(thread.id)?.body || '', source });
+      show(null);
+      open(pathFor(thread));
+    },
+    [drafts, show, open],
+  );
+  const loadMore = useCallback(() => grow((n) => n + 60), []);
+  const issue = useMemo(
+    () => (failure ? explainLoad(failure, 'your conversations') : undefined),
+    [failure],
+  );
+  const contextValue = useMemo(
+    () => ({
+      data,
+      request: execute,
+      issue,
+      failure,
+      refresh,
+      dialog,
+      show,
+      drafts,
+      closed,
+      go,
+      tick,
+      more,
+      loadMore,
+    }),
+    [data, execute, issue, failure, refresh, dialog, show, drafts, closed, go, tick, more, loadMore],
+  );
   return (
-    <ConversationContext.Provider
-      value={{
-        data,
-        request: execute,
-        issue: failure ? explainLoad(failure, 'your conversations') : undefined,
-        failure,
-        refresh,
-        dialog,
-        show,
-        drafts,
-        closed,
-        go,
-        tick,
-        more,
-        loadMore: () => grow((n) => n + 60),
-      }}
-    >
+    <ConversationContext.Provider value={contextValue}>
       {children}
     </ConversationContext.Provider>
   );

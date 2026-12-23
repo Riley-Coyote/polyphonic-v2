@@ -10,7 +10,7 @@ import { ResponseOrigin } from './ResponseOrigin';
 import { writingLink } from './ideas';
 import { Reference } from './Reference';
 import type { CommonsArticle, CommonsPost } from '../types';
-import { articlePath, categoryNames, libraryPath, paperSections, referenceTitle } from './model';
+import { articlePath, categoryNames, hasCitation, libraryPath, paperSections, referenceTitle } from './model';
 import { Equation } from './Equation';
 import { Figure } from './Figure';
 import { jump, scrollView } from './useReadingPosition';
@@ -56,7 +56,7 @@ export function ArticleBody({
   const root = useRef<HTMLDivElement>(null);
   const lastRef = useRef(new Map<number, { marker: HTMLElement; offset: number }>());
   const sections = useMemo(() => paperSections(body), [body]);
-  const refs = article.references;
+  const refs = article.references ?? [];
   const litRange = lit?.start != null ? { start: lit.start, end: lit.start + lit.text.length } : undefined;
   let equations = 0;
   const id = (key: string) => (preview ? 'proof-' : '') + key;
@@ -130,12 +130,33 @@ export function ArticleBody({
           </div>
         );
       }
-      if (value.startsWith('> '))
+      if (value.startsWith('> ')) {
+        const lines = value.split('\n');
+        if (lines.length === 1) {
+          return (
+            <blockquote key={start} data-passage={start + 2}>
+              {inline(value.slice(2), start + 2)}
+            </blockquote>
+          );
+        }
+        let cursor = start;
         return (
-          <blockquote key={start} data-passage={start + 2}>
-            {inline(value.slice(2), start + 2)}
+          <blockquote key={start}>
+            {lines.map((lineText) => {
+              const lineStart = cursor;
+              cursor += lineText.length + 1;
+              const prefixLen = lineText.startsWith('> ') ? 2 : lineText === '>' ? 1 : 0;
+              const contentStart = lineStart + prefixLen;
+              const content = lineText.slice(prefixLen);
+              return (
+                <span key={lineStart} className="cl-quote-line" data-passage={contentStart}>
+                  {inline(content, contentStart)}
+                </span>
+              );
+            })}
           </blockquote>
         );
+      }
       if (/^(?:- [^\n]+\n)*- [^\n]+$/.test(value)) {
         return (
           <ul key={start}>
@@ -195,7 +216,7 @@ export function ArticleBody({
       data-brief={
         (article.kind !== 'paper' &&
           !article.figure &&
-          article.references.length < 3 &&
+          refs.length < 3 &&
           body.length < 1550) ||
         undefined
       }
@@ -249,7 +270,7 @@ export function ArticleBody({
                 <li key={i} id={id('ref-' + number)} tabIndex={-1}>
                   <span>[{number}]</span>
                   <Reference source={r} preview={preview} />
-                  {body.includes('[' + number + ']') && (
+                  {hasCitation(body, number) && (
                     <button
                       type="button"
                       aria-label={'Return to citation ' + number}
@@ -278,13 +299,14 @@ export function ReadingFooter({
   login: RequireJoin;
 }) {
   const article = post.edition.article;
+  const topics = article.topics ?? [];
   const navigate = useNavigate();
   const destination = writingLink(post.id, post.replyPolicy === 'open' ? 'responds' : undefined);
   return (
     <footer className="cl-reading-footer">
-      {article.topics.length > 0 && (
+      {topics.length > 0 && (
         <div className="cl-reading-topics">
-          {article.topics.map((t) => (
+          {topics.map((t) => (
             <Link to={libraryPath + '?topic=' + encodeURIComponent(t)} key={t} state={{ fromCommons: true }}>
               {t}
             </Link>

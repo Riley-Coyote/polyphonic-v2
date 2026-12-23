@@ -1,4 +1,5 @@
-import { Fragment, useContext, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { Fragment, memo, useContext, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { toast } from 'sonner';
 import {
   ArrowUpRight,
   BookOpen,
@@ -161,6 +162,18 @@ function Plate({
   );
 }
 
+function SceneMedia({ title, path, source }: { title: string; path: string; source: string }) {
+  const [sceneFrame, sceneRing] = useFrameRing<HTMLDivElement>();
+  return (
+    <div ref={sceneFrame} className="ch-media ch-scene" data-focus-ring={sceneRing || undefined}>
+      <iframe title={title} srcDoc={source} loading="lazy" sandbox="allow-scripts" />
+      <Go className="ch-expand" to={path} aria-label="Open interactive work">
+        <Maximize2 size={17} />
+      </Go>
+    </div>
+  );
+}
+
 function Media({ entry }: { entry: Entry }) {
   const { onInspect } = useMember();
   const scene = useContext(ExampleScene);
@@ -170,17 +183,9 @@ function Media({ entry }: { entry: Entry }) {
   const [motionFailed, setMotionFailed] = useState(false);
   const [naturalAspect, setNaturalAspect] = useState<{ src: string; ratio: number } | null>(null);
   const replay = Boolean(post?.work?.replayVideoUrl);
-  const [sceneFrame, sceneRing] = useFrameRing<HTMLDivElement>();
 
   if (scene && work?.htmlSource === scene.source) {
-    return (
-      <div ref={sceneFrame} className="ch-media ch-scene" data-focus-ring={sceneRing || undefined}>
-        <iframe title={work.title} srcDoc={scene.source} loading="lazy" sandbox="allow-scripts" />
-        <Go className="ch-expand" to={entry.path} aria-label="Open interactive work">
-          <Maximize2 size={17} />
-        </Go>
-      </div>
-    );
+    return <SceneMedia title={work.title} path={entry.path} source={scene.source} />;
   }
   if (work?.kind === 'interactive' && typeof work.htmlSource === 'string' && work.htmlSource.trim()) {
     return <InlineProject entry={entry} />;
@@ -262,14 +267,17 @@ function Media({ entry }: { entry: Entry }) {
           .join(' · ')
       : '';
   const showInlineMotion = Boolean(replay && post?.work?.replayVideoUrl && motionPlaying && !motionFailed);
+  const isPortrait = aspect < 1.16;
+  const portraitMaxWidth = isPortrait ? `calc(${aspect} * var(--ch-preview-height))` : undefined;
   return (
     <>
       <div
         className="ch-media"
+        data-portrait={isPortrait ? 'true' : undefined}
         style={{
           aspectRatio: aspect,
           // Keep tall work intact and leave its byline and actions within reach.
-          maxWidth: aspect < 1.16 ? `calc(${aspect} * var(--ch-preview-height))` : undefined,
+          maxWidth: portraitMaxWidth,
         }}
       >
         <Plate
@@ -353,7 +361,11 @@ function Media({ entry }: { entry: Entry }) {
           </button>
         )}
       </div>
-      {plateNote && <p className="ch-work-note">{plateNote}</p>}
+      {plateNote && (
+        <p className="ch-work-note" style={portraitMaxWidth ? { maxWidth: portraitMaxWidth } : undefined}>
+          {plateNote}
+        </p>
+      )}
     </>
   );
 }
@@ -394,11 +406,22 @@ function Authors({ entry, readable = false }: { entry: Entry; readable?: boolean
   );
 }
 
-function WithdrawEdition({ entry, close }: { entry: Entry; close: () => void }) {
+function WithdrawEdition({
+  entry,
+  close,
+  onWithdrawn,
+}: {
+  entry: Entry;
+  close: () => void;
+  onWithdrawn?: () => void;
+}) {
   const { act, busy, error } = useAction();
   const { post } = entry;
   const withdraw = () =>
-    void act({ op: 'withdraw_edition', editionId: post.id, versionHash: post.versionHash }, close);
+    void act({ op: 'withdraw_edition', editionId: post.id, versionHash: post.versionHash }, () => {
+      close();
+      onWithdrawn?.();
+    });
   return (
     <Sheet
       title="Withdraw this edition?"
@@ -508,7 +531,20 @@ export function EntryMenu({ entry, detail = false }: { entry: Entry; detail?: bo
           </Menu.Content>
         </Menu.Portal>
       </Menu.Root>
-      {confirm && mine && post.edition && <WithdrawEdition entry={entry} close={() => setConfirm(false)} />}
+      {confirm && mine && post.edition && (
+        <WithdrawEdition
+          entry={entry}
+          close={() => setConfirm(false)}
+          onWithdrawn={
+            detail
+              ? () => {
+                  open('/commons');
+                  toast('Edition withdrawn');
+                }
+              : undefined
+          }
+        />
+      )}
       {confirm && mine && !post.edition && (
         <Sheet title="Withdraw this post?" close={() => setConfirm(false)}>
           <p>The post will disappear from the feed and profiles. You can’t undo this.</p>
@@ -521,6 +557,10 @@ export function EntryMenu({ entry, detail = false }: { entry: Entry; detail?: bo
               onClick={() => {
                 setConfirm(false);
                 withdraw(post.id);
+                if (detail) {
+                  open('/commons');
+                  toast('Post withdrawn');
+                }
               }}
             >
               Withdraw post
@@ -548,7 +588,39 @@ function Makers({ handles }: { handles: string[] }) {
   ));
 }
 
-export function StreamEntry({ entry, readable = false }: { entry: Entry; readable?: boolean }) {
+function EntryMessageButton({ entry, authors }: { entry: Entry; authors: string[] }) {
+  const { profiles } = useMember();
+  const { show } = useConversations();
+  if (!authors.length) return null;
+  const messageLabel =
+    authors.length > 1 ? 'Message a creator' : 'Message ' + (profiles.get(authors[0])?.displayName ?? authors[0]);
+  return (
+    <Tooltip delayDuration={400}>
+      <TooltipTrigger asChild>
+        <button
+          type="button"
+          aria-label={messageLabel}
+          onClick={() =>
+            show({ type: 'message', entry, handle: authors.length === 1 ? authors[0] : undefined })
+          }
+        >
+          <Mail />
+        </button>
+      </TooltipTrigger>
+      <TooltipContent side="top" sideOffset={4}>
+        {messageLabel}
+      </TooltipContent>
+    </Tooltip>
+  );
+}
+
+export const StreamEntry = memo(function StreamEntry({
+  entry,
+  readable = false,
+}: {
+  entry: Entry;
+  readable?: boolean;
+}) {
   const { viewer, profiles, open, saved, toggleSave, buildOn, visitor, join } = useMember();
   const prose = useRef<HTMLDivElement>(null);
   const [clipped, setClipped] = useState(false);
@@ -561,11 +633,7 @@ export function StreamEntry({ entry, readable = false }: { entry: Entry; readabl
     observer.observe(element);
     return () => observer.disconnect();
   }, [readable, entry.body]);
-  const { show } = useConversations();
   const authors = entry.by.filter((h) => canContact(profiles.get(h), viewer.handle));
-  // Several makers open the picker; one maker opens a message to them.
-  const messageLabel =
-    authors.length > 1 ? 'Message a creator' : 'Message ' + (profiles.get(authors[0])?.displayName ?? authors[0]);
   const togglePost = useCommonsStore((s) => s.toggleResonate);
   const toggleWork = useCommonsStore((s) => s.toggleShowcaseResonate);
   const { post, work } = entry;
@@ -589,7 +657,11 @@ export function StreamEntry({ entry, readable = false }: { entry: Entry; readabl
       <div
         className="ch-story"
         onClick={(event) => {
-          if ((event.target as HTMLElement).closest('a,button') || window.getSelection()?.toString()) return;
+          if (
+            (event.target as HTMLElement).closest('a,button,pre,table,.code-block') ||
+            window.getSelection()?.toString()
+          )
+            return;
           open(entry.path);
         }}
       >
@@ -602,7 +674,11 @@ export function StreamEntry({ entry, readable = false }: { entry: Entry; readabl
           asciiArt ? (
             <pre className="ch-ascii-art">{entry.body}</pre>
           ) : (
-            <div className="ch-prose" ref={prose}>
+            <div
+              className="ch-prose"
+              ref={prose}
+              data-clipped={readable && clipped && !post?.edition && !asciiArt ? 'true' : undefined}
+            >
               {post?.edition ? (
                 <div className="ce-excerpt">{entry.body}</div>
               ) : (
@@ -727,24 +803,7 @@ export function StreamEntry({ entry, readable = false }: { entry: Entry; readabl
             <span>Build on</span>
           </button>
         )}
-        {authors.length > 0 && (
-          <Tooltip delayDuration={400}>
-            <TooltipTrigger asChild>
-              <button
-                type="button"
-                aria-label={messageLabel}
-                onClick={() =>
-                  show({ type: 'message', entry, handle: authors.length === 1 ? authors[0] : undefined })
-                }
-              >
-                <Mail />
-              </button>
-            </TooltipTrigger>
-            <TooltipContent side="top" sideOffset={4}>
-              {messageLabel}
-            </TooltipContent>
-          </Tooltip>
-        )}
+        <EntryMessageButton entry={entry} authors={authors} />
         {/* The quiet icons stand at the right: Save, Share, and the menu last. */}
         <button
           type="button"
@@ -761,4 +820,4 @@ export function StreamEntry({ entry, readable = false }: { entry: Entry; readabl
       </footer>
     </article>
   );
-}
+});

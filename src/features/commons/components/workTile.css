@@ -41,19 +41,20 @@
 }
 .ch-tile-badge {
   position: absolute;
-  left: 10px;
-  bottom: 10px;
+  top: 10px;
+  right: 10px;
   display: inline-flex;
   align-items: center;
   gap: 5px;
   padding: 4px 10px;
   border-radius: var(--ch-radius-control);
-  background: var(--ch-media-glass-deep);
-  border: 1px solid var(--ch-media-edge);
+  background: rgb(12 12 14 / 0.82);
+  border: 1px solid rgb(255 255 255 / 0.22);
   color: var(--ch-on-media);
   font-size: var(--ch-size-label);
   font-weight: 500;
   line-height: var(--ch-lh-label);
+  backdrop-filter: blur(8px);
   pointer-events: none;
 }
 .ch-tile-page-kicker {
@@ -74,6 +75,8 @@
   white-space: pre;
   overflow: hidden;
   color: var(--ch-ink);
+  -webkit-mask-image: linear-gradient(to right, #000 0%, #000 calc(100% - 24px), transparent 100%);
+  mask-image: linear-gradient(to right, #000 0%, #000 calc(100% - 24px), transparent 100%);
 }
 .ch-tile-media img {
   display: block;
@@ -107,6 +110,9 @@
   color: var(--ch-faint);
 }
 .ch-tile-kind {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   color: var(--ch-soft);
   font-weight: 500;
 }
@@ -134,7 +140,7 @@
 .ch-tile-page[data-face='edition'] {
   font-family: var(--ch-face-edition);
 }
-.ch-tile-page > span {
+.ch-tile-page > span:not(.ch-tile-page-kicker) {
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 6;

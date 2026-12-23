@@ -39,6 +39,7 @@ import {
 } from '../provenance';
 import { CommonsAvatar, CommonsAvatarStack, CommonsByline, ResonateGlyph } from './CommonsBadges';
 import { formatCommonsTime, postName } from '../format';
+import { approvedCoauthors, safeExternalHttpUrl, validPosterUrl } from '../worksDedup';
 import './filmScreening.css';
 import { Place } from '../links';
 import { address } from '../addresses';
@@ -105,15 +106,28 @@ function prefersReducedMotion(): boolean {
   );
 }
 
+/** Derive an aligned pre-metadata bar width from declared aspectRatio so portrait and landscape films never jump. */
+function estimatePreMetadataWidthPx(aspectRatio?: string): number {
+  const [w, h] = String(aspectRatio ?? '')
+    .split(/[/:]/)
+    .map((n) => parseFloat(n));
+  if (w > 0 && h > 0) {
+    return Math.max(540, Math.min(924, Math.round(580 * (w / h))));
+  }
+  return 680;
+}
+
 interface FilmSlideProps {
   entry: ScreeningEntry;
   nextEntry?: ScreeningEntry;
   index: number;
   total: number;
   isActive: boolean;
+  shouldMountVideo: boolean;
   initialTimeSec?: number | null;
   shouldAutoResume: boolean;
   muted: boolean;
+  autoMutedCue: boolean;
   notesOpen: boolean;
   notesTab: 'notes' | 'sources';
   profilesByHandle: Map<string, CommonsProfile>;
@@ -140,9 +154,11 @@ function FilmSlide({
   entry,
   nextEntry,
   isActive,
+  shouldMountVideo,
   initialTimeSec,
   shouldAutoResume,
   muted,
+  autoMutedCue,
   notesOpen,
   notesTab,
   profilesByHandle,
@@ -163,6 +179,7 @@ function FilmSlide({
   const { post, film } = entry;
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const trackRef = useRef<HTMLDivElement | null>(null);
+  const fillRef = useRef<HTMLSpanElement | null>(null);
   const noteInputRef = useRef<HTMLTextAreaElement | null>(null);
   const voice = useReplyVoice(signedIn ? viewerHandle : null, post);
   const feedbackRef = useRef<HTMLParagraphElement>(null);
@@ -170,13 +187,17 @@ function FilmSlide({
   const wakeTimerRef = useRef<number | null>(null);
   const prevTimeBeforeJumpRef = useRef<number | null>(null);
 
+  const initialDuration =
+    typeof film.durationSec === 'number' && Number.isFinite(film.durationSec) && film.durationSec > 0
+      ? film.durationSec
+      : 0;
   const [playing, setPlaying] = useState(false);
   const [waiting, setWaiting] = useState(false);
   const [playbackError, setPlaybackError] = useState(false);
   const [ended, setEnded] = useState(false);
   const [hasStartedOnce, setHasStartedOnce] = useState(typeof initialTimeSec === 'number');
   const [currentTime, setCurrentTime] = useState(typeof initialTimeSec === 'number' ? initialTimeSec : 0);
-  const [duration, setDuration] = useState(film.durationSec);
+  const [duration, setDuration] = useState(initialDuration);
   const appliedInitialSeekRef = useRef(false);
   const [videoWidthPx, setVideoWidthPx] = useState<number | null>(null);
   const [hoverSec, setHoverSec] = useState<number | null>(null);
@@ -198,11 +219,12 @@ function FilmSlide({
   const slideRef = useRef<HTMLElement>(null);
 
   const author = profilesByHandle.get(post.authorHandle);
-  const isCoauthored = post.coauthors.length > 1;
+  const acceptedCoauthors = useMemo(() => approvedCoauthors(post), [post]);
+  const isCoauthored = acceptedCoauthors.length > 1;
   const isAuthor =
     Boolean(viewerHandle)
     && (post.authorHandle === viewerHandle
-      || post.coauthors.some((c) => c.handle === viewerHandle));
+      || acceptedCoauthors.some((c) => c.handle === viewerHandle));
   const authorResonateNames = isAuthor
     ? (post.resonatedByHandles ?? [])
         .filter((h) => h !== viewerHandle)
@@ -235,7 +257,7 @@ function FilmSlide({
     [],
   );
 
-  // Measure rendered video width so the 2px scrub bar hugs the picture with zero overhang
+  // Measure rendered video width so the scrub bar and controls stay aligned cleanly
   useEffect(() => {
     const vid = videoRef.current;
     if (!vid) return undefined;
@@ -248,7 +270,22 @@ function FilmSlide({
     const ro = new ResizeObserver(measure);
     ro.observe(vid);
     return () => ro.disconnect();
-  }, [isActive, notesOpen]);
+  }, [isActive, shouldMountVideo, notesOpen]);
+
+  // Smooth 60fps scrubber paint directly onto the fill node without re-rendering per frame
+  useEffect(() => {
+    const video = videoRef.current;
+    const bar = fillRef.current;
+    if (!playing || !video || !bar || !Number.isFinite(duration) || duration <= 0) return;
+    let frame = 0;
+    const paint = () => {
+      const pct = Math.min(100, Math.max(0, (video.currentTime / duration) * 100));
+      bar.style.width = `${pct}%`;
+      frame = requestAnimationFrame(paint);
+    };
+    paint();
+    return () => cancelAnimationFrame(frame);
+  }, [playing, duration]);
 
   // Gently recede controls after 2.2s of stillness during playback; wake on pointer or focus
   const wakeChrome = useCallback(() => {
@@ -374,8 +411,10 @@ function FilmSlide({
         setEnded(false);
       }
       vid.muted = muted;
+      setWaiting(true);
       void vid.play()
         .then(() => {
+          setWaiting(false);
           setPlaying(true);
           setHasStartedOnce(true);
           onPlaybackChange(true);
@@ -388,6 +427,7 @@ function FilmSlide({
     } else {
       vid.pause();
       setPlaying(false);
+      setWaiting(false);
       onPlaybackChange(false);
     }
   }, [ended, duration, muted, onPlaybackChange, playbackError]);
@@ -516,7 +556,21 @@ function FilmSlide({
     [closePanel, notesOpen, onToggleNotes, sourcesVisible],
   );
 
-  // Active slide keyboard shortcuts: Space = play/pause, M = mute, N = notes, Left/Right = true-FPS frame step
+  const handleFullscreen = useCallback(async () => {
+    const vid = videoRef.current;
+    if (!vid) return;
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen();
+      else if (vid.requestFullscreen) await vid.requestFullscreen();
+      else if ('webkitEnterFullscreen' in vid && typeof vid.webkitEnterFullscreen === 'function')
+        vid.webkitEnterFullscreen();
+      else toast.error('Fullscreen isn’t available in this browser.');
+    } catch {
+      toast.error('Couldn’t enter fullscreen. Try again.');
+    }
+  }, []);
+
+  // Active slide keyboard shortcuts: Space = play/pause, M = mute, N = notes, F = fullscreen, Left/Right = step
   useEffect(() => {
     if (!isActive) return undefined;
     const onKey = (e: KeyboardEvent) => {
@@ -529,8 +583,9 @@ function FilmSlide({
         closePanel();
         return;
       }
-      if (t?.closest('button, a, input, select, textarea') || t?.isContentEditable) return;
+      if (t?.closest('input, select, textarea') || t?.isContentEditable) return;
       if (e.key === ' ') {
+        if (t?.closest('button, a')) return;
         e.preventDefault();
         togglePlay();
       } else if (e.key === 'm' || e.key === 'M') {
@@ -539,15 +594,26 @@ function FilmSlide({
       } else if (e.key === 'n' || e.key === 'N') {
         e.preventDefault();
         togglePanel('notes', notesButton.current);
+      } else if (e.key === 'f' || e.key === 'F') {
+        e.preventDefault();
+        void handleFullscreen();
       } else if (
-        t === trackRef.current &&
-        ['Home', 'End', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)
+        e.key === 'ArrowLeft' ||
+        e.key === 'ArrowRight' ||
+        (t === trackRef.current && ['Home', 'End', 'ArrowUp', 'ArrowDown'].includes(e.key))
       ) {
         e.preventDefault();
         videoRef.current?.pause();
         setPlaying(false);
         onPlaybackChange(false);
-        const step = e.shiftKey ? 1 : 1 / Math.max(12, film.fps || 24);
+        const onSlider = t === trackRef.current;
+        const step = onSlider
+          ? e.shiftKey
+            ? 1
+            : 1 / Math.max(12, film.fps || 24)
+          : e.shiftKey
+            ? 5
+            : 2;
         const next = currentTime + (e.key === 'ArrowRight' || e.key === 'ArrowUp' ? step : -step);
         seekTo(e.key === 'Home' ? 0 : e.key === 'End' ? duration : next);
       }
@@ -560,6 +626,7 @@ function FilmSlide({
     onToggleMuted,
     closePanel,
     togglePanel,
+    handleFullscreen,
     notesOpen,
     duration,
     film.fps,
@@ -620,20 +687,6 @@ function FilmSlide({
     }
   };
 
-  const handleFullscreen = async () => {
-    const vid = videoRef.current;
-    if (!vid) return;
-    try {
-      if (document.fullscreenElement) await document.exitFullscreen();
-      else if (vid.requestFullscreen) await vid.requestFullscreen();
-      else if ('webkitEnterFullscreen' in vid && typeof vid.webkitEnterFullscreen === 'function')
-        vid.webkitEnterFullscreen();
-      else toast.error('Fullscreen isn’t available in this browser.');
-    } catch {
-      toast.error('Couldn’t enter fullscreen. Try again.');
-    }
-  };
-
   const handleShare = async () => {
     try {
       await navigator.clipboard.writeText(commonsLink('/commons/films/' + encodeURIComponent(post.id)));
@@ -645,7 +698,18 @@ function FilmSlide({
     }
   };
 
-  const progressPct = duration > 0 ? Math.min(100, Math.max(0, (currentTime / duration) * 100)) : 0;
+  const safeDuration = Number.isFinite(duration) && duration > 0 ? duration : 0;
+  const safeCurrentTime = Number.isFinite(currentTime) && currentTime >= 0 ? currentTime : 0;
+  const progressPct = safeDuration > 0 ? Math.min(100, Math.max(0, (safeCurrentTime / safeDuration) * 100)) : 0;
+  const safePosterUrl = validPosterUrl(film);
+  const estimatedWidthPx = useMemo(
+    () => estimatePreMetadataWidthPx(film.aspectRatio),
+    [film.aspectRatio],
+  );
+  const alignedWidthStyle = {
+    width: `${videoWidthPx ? Math.max(540, videoWidthPx) : estimatedWidthPx}px`,
+    maxWidth: '100%',
+  } as const;
   const creationSummary = [
     ...film.creationMethods.map(formatCreationMethodLabel),
     film.hasSyntheticVoice ? 'Synthetic voice' : null,
@@ -671,7 +735,7 @@ function FilmSlide({
             className="pc-film-media-box"
             role="button"
             tabIndex={0}
-            aria-label={playing ? `Pause ${post.title ?? 'film'}` : `Play ${post.title ?? 'film'} (${formatFilmDuration(duration)})`}
+            aria-label={playing ? `Pause ${post.title ?? 'film'}` : `Play ${post.title ?? 'film'} (${formatFilmDuration(safeDuration)})`}
             onClick={togglePlay}
             onKeyDown={(e) => {
               if (e.key === 'Enter' || e.key === ' ') {
@@ -680,72 +744,88 @@ function FilmSlide({
               }
             }}
           >
-            <video
-              ref={videoRef}
-              src={film.videoUrl}
-              poster={film.posterUrl}
-              crossOrigin="anonymous"
-              playsInline
-              preload={isActive ? 'metadata' : 'none'}
-              className="pc-film-video"
-              style={{ aspectRatio: film.aspectRatio }}
-              onPlay={() => setPlaying(true)}
-              onWaiting={() => setWaiting(true)}
-              onPlaying={() => setWaiting(false)}
-              onCanPlay={() => setWaiting(false)}
-              onPause={() => {
-                setPlaying(false);
-                setWaiting(false);
-              }}
-              onError={() => {
-                setPlaybackError(true);
-                setWaiting(false);
-                setPlaying(false);
-                if (isActive) onPlaybackChange(false);
-              }}
-              onLoadedMetadata={() => {
-                const vid = videoRef.current;
-                if (vid && Number.isFinite(vid.duration) && vid.duration > 0) {
-                  setDuration(vid.duration);
-                  const w = Math.round(vid.getBoundingClientRect().width);
-                  if (w > 40) setVideoWidthPx(w);
-                  if (
-                    typeof initialTimeSec === 'number'
-                    && Number.isFinite(initialTimeSec)
-                    && !appliedInitialSeekRef.current
-                  ) {
-                    appliedInitialSeekRef.current = true;
-                    const clamped = Math.max(0, Math.min(vid.duration, initialTimeSec));
-                    vid.currentTime = clamped;
-                    setCurrentTime(clamped);
-                    setHasStartedOnce(true);
+            {shouldMountVideo ? (
+              <video
+                ref={videoRef}
+                src={film.videoUrl}
+                poster={safePosterUrl}
+                crossOrigin="anonymous"
+                playsInline
+                preload={isActive ? 'metadata' : 'none'}
+                className="pc-film-video"
+                style={{ aspectRatio: film.aspectRatio }}
+                onPlay={() => setPlaying(true)}
+                onWaiting={() => setWaiting(true)}
+                onPlaying={() => setWaiting(false)}
+                onCanPlay={() => setWaiting(false)}
+                onPause={() => {
+                  setPlaying(false);
+                  setWaiting(false);
+                }}
+                onError={() => {
+                  setPlaybackError(true);
+                  setWaiting(false);
+                  setPlaying(false);
+                  if (isActive) onPlaybackChange(false);
+                }}
+                onLoadedMetadata={() => {
+                  const vid = videoRef.current;
+                  if (vid && Number.isFinite(vid.duration) && vid.duration > 0) {
+                    setDuration(vid.duration);
+                    const w = Math.round(vid.getBoundingClientRect().width);
+                    if (w > 40) setVideoWidthPx(w);
+                    if (
+                      typeof initialTimeSec === 'number'
+                      && Number.isFinite(initialTimeSec)
+                      && !appliedInitialSeekRef.current
+                    ) {
+                      appliedInitialSeekRef.current = true;
+                      const clamped = Math.max(0, Math.min(vid.duration, initialTimeSec));
+                      vid.currentTime = clamped;
+                      setCurrentTime(clamped);
+                      setHasStartedOnce(true);
+                    }
                   }
-                }
-              }}
-              onTimeUpdate={() => {
-                if (videoRef.current) setCurrentTime(videoRef.current.currentTime);
-              }}
-              onSeeked={({ currentTarget }) => {
-                // A note may open while the browser is still decoding the selected frame.
-                if (!draftAnchor || draftAnchor.snapshotUrl || draftAnchor.timeSec !== currentTarget.currentTime) return;
-                const snapshotUrl = captureCurrentFrame();
-                if (snapshotUrl) {
-                  setDraftAnchor((draft) => draft === draftAnchor ? { ...draftAnchor, snapshotUrl } : draft);
-                }
-              }}
-              onEnded={() => {
-                setPlaying(false);
-                setEnded(true);
-                onPlaybackChange(false);
-              }}
-            />
+                }}
+                onTimeUpdate={() => {
+                  if (videoRef.current) setCurrentTime(videoRef.current.currentTime);
+                }}
+                onSeeked={({ currentTarget }) => {
+                  // A note may open while the browser is still decoding the selected frame.
+                  if (!draftAnchor || draftAnchor.snapshotUrl || draftAnchor.timeSec !== currentTarget.currentTime) return;
+                  const snapshotUrl = captureCurrentFrame();
+                  if (snapshotUrl) {
+                    setDraftAnchor((draft) => draft === draftAnchor ? { ...draftAnchor, snapshotUrl } : draft);
+                  }
+                }}
+                onEnded={() => {
+                  setPlaying(false);
+                  setEnded(true);
+                  onPlaybackChange(false);
+                }}
+              />
+            ) : safePosterUrl ? (
+              <img
+                src={safePosterUrl}
+                alt={post.title ?? 'Film still'}
+                loading="lazy"
+                className="pc-film-video"
+                style={{ aspectRatio: film.aspectRatio }}
+              />
+            ) : (
+              <div
+                className="pc-film-video"
+                style={{ aspectRatio: film.aspectRatio }}
+                aria-hidden="true"
+              />
+            )}
           </div>
 
-          {/* 2px monochrome scrub line locked strictly to the rendered video width */}
+          {/* 2px monochrome scrub line aligned cleanly with the control bar below */}
           <div
             className="pc-film-scrub-wrap"
-            data-receded={playing && !chromeAwake ? 'true' : 'false'}
-            style={videoWidthPx ? { width: `${videoWidthPx}px`, maxWidth: '100%' } : undefined}
+            data-receded={playing && !chromeAwake && !(muted && autoMutedCue) ? 'true' : 'false'}
+            style={alignedWidthStyle}
           >
             <div
               ref={trackRef}
@@ -753,9 +833,9 @@ function FilmSlide({
               tabIndex={0}
               aria-label="Film timeline"
               aria-valuemin={0}
-              aria-valuemax={Number(duration.toFixed(1))}
-              aria-valuenow={Number(currentTime.toFixed(1))}
-              aria-valuetext={`${formatReplayTimestamp(currentTime)} of ${formatReplayTimestamp(duration)}`}
+              aria-valuemax={Number(safeDuration.toFixed(1))}
+              aria-valuenow={Number(safeCurrentTime.toFixed(1))}
+              aria-valuetext={`${formatReplayTimestamp(safeCurrentTime)} of ${formatReplayTimestamp(safeDuration)}`}
               className="pc-witness-scrub"
               data-scrubbing={dragging || undefined}
               onPointerMove={(e) => {
@@ -785,11 +865,15 @@ function FilmSlide({
                 </span>
               ) : null}
               <span className="pc-witness-scrub__rail">
-                <span className="pc-witness-scrub__fill" style={{ width: `${progressPct}%` }} />
+                <span
+                  ref={fillRef}
+                  className="pc-witness-scrub__fill"
+                  style={{ width: `${progressPct}%` }}
+                />
                 {/* Opt-in moment ticks appear ONLY when Notes tab is open */}
-                {isActive && notesOpen && notesTab === 'notes' && duration > 0
+                {isActive && notesOpen && notesTab === 'notes' && safeDuration > 0
                   ? momentReplies.map((r) => {
-                      const pct = Math.min(100, Math.max(0, ((r.anchor?.timeSec ?? 0) / duration) * 100));
+                      const pct = Math.min(100, Math.max(0, ((r.anchor?.timeSec ?? 0) / safeDuration) * 100));
                       return (
                         <span
                           key={r.id}
@@ -807,12 +891,8 @@ function FilmSlide({
           {/* Below-frame controls & attribution — sized cleanly to frame width (with comfortable floor for controls) */}
           <div
             className="pc-film-controls"
-            data-receded={playing && !chromeAwake ? 'true' : 'false'}
-            style={
-              videoWidthPx
-                ? { width: `${Math.max(540, videoWidthPx)}px`, maxWidth: '100%' }
-                : undefined
-            }
+            data-receded={playing && !chromeAwake && !(muted && autoMutedCue) ? 'true' : 'false'}
+            style={alignedWidthStyle}
           >
             {/* Clean single below-frame control row */}
             <div className="pc-film-bar">
@@ -836,16 +916,19 @@ function FilmSlide({
                 </button>
 
                 <span className="pc-witness-time">
-                  {formatReplayTimestamp(currentTime)} / {formatReplayTimestamp(duration)}
+                  {formatReplayTimestamp(safeCurrentTime)} / {formatReplayTimestamp(safeDuration)}
                 </span>
 
                 <button
                   type="button"
                   className="pc-film-ctrl-btn"
                   aria-label={muted ? 'Unmute sound' : 'Mute sound'}
+                  aria-pressed={muted}
+                  data-active={muted && autoMutedCue ? 'true' : undefined}
                   onClick={onToggleMuted}
                 >
                   {muted ? <VolumeX size={13} /> : <Volume2 size={13} />}
+                  {muted && playing && autoMutedCue ? <span>Unmute</span> : null}
                 </button>
 
                 {hasStartedOnce && !playing && !playbackError ? (
@@ -955,7 +1038,7 @@ function FilmSlide({
                 >
                   {isCoauthored ? (
                     <CommonsAvatarStack
-                      actors={post.coauthors.slice(0, 2).map((c) => {
+                      actors={acceptedCoauthors.slice(0, 2).map((c) => {
                         const cp = profilesByHandle.get(c.handle);
                         return {
                           seed: cp?.glyphSeed ?? c.handle,
@@ -975,7 +1058,7 @@ function FilmSlide({
                   )}
                   <span>
                     {isCoauthored
-                      ? post.coauthors.map((c) => c.displayName).join(' & ')
+                      ? acceptedCoauthors.map((c) => c.displayName).join(' & ')
                       : author?.displayName ?? post.authorHandle}
                   </span>
                 </Place>
@@ -1117,17 +1200,20 @@ function FilmSlide({
                       ) : null}
                       <div className="pc-film-source-item__foot">
                         {src.rights ? <span>{src.rights}</span> : null}
-                        {src.link ? (
-                          <a
-                            href={src.link}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="pc-link-btn"
-                          >
-                            <span>Archive record</span>
-                            <ExternalLink size={11} />
-                          </a>
-                        ) : null}
+                        {(() => {
+                          const safeLink = safeExternalHttpUrl(src.link);
+                          return safeLink ? (
+                            <a
+                              href={safeLink}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="pc-link-btn"
+                            >
+                              <span>Archive record</span>
+                              <ExternalLink size={11} />
+                            </a>
+                          ) : null;
+                        })()}
                       </div>
                     </div>
                   ))}
@@ -1321,8 +1407,14 @@ export function CommonsFilmsView({
     && screeningEntries[0]?.post.id === initialPostId && !prefersReducedMotion()
   ));
   const [muted, setMuted] = useState(wasPlaying);
+  const [autoMutedCue, setAutoMutedCue] = useState(wasPlaying);
   const [notesOpen, setNotesOpen] = useState(typeof initialTimeSec === 'number');
   const [notesTab, setNotesTab] = useState<'notes' | 'sources'>('notes');
+
+  const handleToggleMuted = useCallback(() => {
+    setAutoMutedCue(false);
+    setMuted((m) => !m);
+  }, []);
 
   useEffect(() => {
     setActiveIndex(0);
@@ -1337,6 +1429,7 @@ export function CommonsFilmsView({
   useEffect(() => {
     const scroller = scrollerRef.current;
     if (!scroller || typeof IntersectionObserver === 'undefined') return undefined;
+    slideRefs.current.length = screeningEntries.length + 1;
     const obs = new IntersectionObserver(
       (entries) => {
         for (const ent of entries) {
@@ -1480,15 +1573,17 @@ export function CommonsFilmsView({
               index={idx}
               total={screeningEntries.length}
               isActive={activeIndex === idx}
+              shouldMountVideo={Math.abs(activeIndex - idx) <= 1}
               initialTimeSec={idx === 0 ? initialTimeSec : null}
               shouldAutoResume={wasPlaying}
               muted={muted}
+              autoMutedCue={autoMutedCue}
               notesOpen={notesOpen}
               notesTab={notesTab}
               profilesByHandle={profilesByHandle}
               signedIn={signedIn}
               viewerHandle={viewerHandle}
-              onToggleMuted={() => setMuted((m) => !m)}
+              onToggleMuted={handleToggleMuted}
               onPlaybackChange={setWasPlaying}
               onToggleNotes={(open, tab) => {
                 setNotesOpen(open);

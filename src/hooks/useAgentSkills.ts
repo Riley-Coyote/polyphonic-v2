@@ -13,16 +13,42 @@ type CacheEntry = {
 };
 
 const skillsCache = new Map<string, CacheEntry>();
+const cacheListeners = new Set<() => void>();
+
+export function invalidateAgentSkillsCache(userId?: string, agentId?: string): void {
+  if (userId && agentId) {
+    skillsCache.delete(`${userId}:${agentId}`);
+  } else if (userId) {
+    const prefix = `${userId}:`;
+    for (const key of Array.from(skillsCache.keys())) {
+      if (key.startsWith(prefix)) skillsCache.delete(key);
+    }
+  } else {
+    skillsCache.clear();
+  }
+  for (const listener of cacheListeners) {
+    listener();
+  }
+}
 
 export function useAgentSkills(enabled: boolean): ComposerSkillItem[] {
   const userId = useAuthStore((s) => s.user?.id ?? null);
   const activeAgentId = useAgentScopeStore((s) => s.activeAgentId);
   const cacheKey = userId && activeAgentId ? `${userId}:${activeAgentId}` : null;
+  const [cacheVersion, setCacheVersion] = useState(0);
 
   const [skills, setSkills] = useState<ComposerSkillItem[]>(() => {
     if (!enabled || !cacheKey) return EMPTY_SKILLS;
     return skillsCache.get(cacheKey)?.items ?? EMPTY_SKILLS;
   });
+
+  useEffect(() => {
+    const bump = () => setCacheVersion((v) => v + 1);
+    cacheListeners.add(bump);
+    return () => {
+      cacheListeners.delete(bump);
+    };
+  }, []);
 
   useEffect(() => {
     if (!enabled || !userId || !activeAgentId || !cacheKey) {
@@ -71,7 +97,7 @@ export function useAgentSkills(enabled: boolean): ComposerSkillItem[] {
     return () => {
       cancelled = true;
     };
-  }, [enabled, userId, activeAgentId, cacheKey]);
+  }, [enabled, userId, activeAgentId, cacheKey, cacheVersion]);
 
   return enabled && cacheKey ? skills : EMPTY_SKILLS;
 }

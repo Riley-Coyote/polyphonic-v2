@@ -37,7 +37,12 @@ export function layoutIdeas(network: IdeaNetwork, width: number) {
       return from.length ? from.reduce((sum, n) => sum + (vertical ? n.x : n.y), 0) / from.length : 0;
     };
     // Keep siblings close to their source, with date as a stable tiebreaker.
-    layer.sort((a, b) => center(a.id) - center(b.id));
+    layer.sort(
+      (a, b) =>
+        center(a.id) - center(b.id) ||
+        a.createdAt.localeCompare(b.createdAt) ||
+        a.id.localeCompare(b.id),
+    );
     layer.forEach((node, i) => {
       const lane = i - (layer.length - 1) / 2;
       const x = vertical ? across / 2 + (lane - 0.5) * slot + 18 : (at + 0.5) * slot;

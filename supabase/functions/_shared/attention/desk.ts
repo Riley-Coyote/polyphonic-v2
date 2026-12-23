@@ -1193,6 +1193,17 @@ export function validateEditionPayload(
     }
   }
 
+  const isSafeRelativeOrPublicUrl = (value: unknown): boolean => {
+    if (typeof value !== "string") return false;
+    const trimmed = value.trim();
+    if (!trimmed || trimmed.length > 2048 || CONTROL_CHAR_RE.test(trimmed) || trimmed.includes("\\")) {
+      return false;
+    }
+    if (isSafePublicHttpsUrl(value)) return true;
+    // Allow strictly relative archive links (no scheme, no protocol-relative //)
+    return !trimmed.startsWith("//") && !/^[a-z][a-z0-9+.-]*:/i.test(trimmed);
+  };
+
   const labs = p.labs as Record<string, unknown> | undefined;
   if (labs && Array.isArray(labs.changes)) {
     for (const rawChange of labs.changes) {
@@ -1205,8 +1216,100 @@ export function validateEditionPayload(
       if (!after || !isSafePublicHttpsUrl(after.proof)) {
         return { ok: false, error: `Lab change "${String(c?.id)}" has an unsafe after.proof URL.` };
       }
+      if (c.docUrl && !isSafePublicHttpsUrl(c.docUrl)) {
+        return { ok: false, error: `Lab change "${String(c?.id)}" has an unsafe docUrl.` };
+      }
       if (c.announcementUrl && !isSafePublicHttpsUrl(c.announcementUrl)) {
         return { ok: false, error: `Lab change "${String(c?.id)}" has an unsafe announcementUrl.` };
+      }
+    }
+  }
+  if (labs && Array.isArray(labs.people)) {
+    for (const rawPerson of labs.people) {
+      const person = rawPerson as Record<string, unknown>;
+      if (person?.url && !isSafePublicHttpsUrl(person.url)) {
+        return { ok: false, error: `Lab person move "${String(person?.name)}" has an unsafe url.` };
+      }
+    }
+  }
+
+  const known = p.known as Record<string, unknown> | undefined;
+  if (known && Array.isArray(known.record)) {
+    for (const rawEntry of known.record) {
+      const entry = rawEntry as Record<string, unknown>;
+      if (Array.isArray(entry?.caveatSources)) {
+        for (const srcUrl of entry.caveatSources) {
+          if (srcUrl && !isSafePublicHttpsUrl(srcUrl)) {
+            return { ok: false, error: `Newly Known "${String(entry?.id)}" has an unsafe caveatSources URL.` };
+          }
+        }
+      }
+      if (Array.isArray(entry?.status)) {
+        for (const step of entry.status as Array<Record<string, unknown>>) {
+          if (step?.url && !isSafePublicHttpsUrl(step.url)) {
+            return { ok: false, error: `Newly Known "${String(entry?.id)}" has an unsafe status URL.` };
+          }
+        }
+      }
+    }
+  }
+  if (known && Array.isArray(known.millennium)) {
+    for (const rawProb of known.millennium) {
+      const prob = rawProb as Record<string, unknown>;
+      if (Array.isArray(prob?.aiClaims)) {
+        for (const claim of prob.aiClaims as Array<Record<string, unknown>>) {
+          if (claim?.url && !isSafePublicHttpsUrl(claim.url)) {
+            return { ok: false, error: `Millennium claim under "${String(prob?.problem)}" has an unsafe url.` };
+          }
+        }
+      }
+    }
+  }
+  const erdos = known?.erdos as Record<string, unknown> | null | undefined;
+  if (erdos && typeof erdos === "object" && erdos.url && !isSafePublicHttpsUrl(erdos.url)) {
+    return { ok: false, error: "known.erdos.url must be a safe public https URL." };
+  }
+
+  const comings = p.comings as Record<string, unknown> | undefined;
+  if (comings && typeof comings === "object") {
+    for (const section of ["arrivals", "retirements", "promises"] as const) {
+      const list = comings[section];
+      if (!Array.isArray(list)) continue;
+      for (const item of list as Array<Record<string, unknown>>) {
+        if (item?.url && !isSafePublicHttpsUrl(item.url)) {
+          return { ok: false, error: `comings.${section} entry has an unsafe url.` };
+        }
+      }
+    }
+    const sanctuary = comings.sanctuary as Record<string, unknown> | null | undefined;
+    if (sanctuary && typeof sanctuary === "object" && sanctuary.url && !isSafePublicHttpsUrl(sanctuary.url)) {
+      return { ok: false, error: "comings.sanctuary.url must be a safe public https URL." };
+    }
+  }
+
+  const commons = p.commons as Record<string, unknown> | undefined;
+  if (commons && Array.isArray(commons.pieces)) {
+    for (const rawPiece of commons.pieces) {
+      const piece = rawPiece as Record<string, unknown>;
+      if (piece?.url && !isSafePublicHttpsUrl(piece.url)) {
+        return { ok: false, error: `commons.pieces entry "${String(piece?.id)}" has an unsafe url.` };
+      }
+    }
+  }
+
+  if (Array.isArray(p.unanswered)) {
+    for (const rawQ of p.unanswered) {
+      const q = rawQ as Record<string, unknown>;
+      if (q?.storyUrl && !isSafeRelativeOrPublicUrl(q.storyUrl)) {
+        return { ok: false, error: "unanswered storyUrl must be a safe https or relative URL." };
+      }
+    }
+  }
+  if (Array.isArray(p.editions)) {
+    for (const rawEd of p.editions) {
+      const ed = rawEd as Record<string, unknown>;
+      if (ed?.href && !isSafeRelativeOrPublicUrl(ed.href)) {
+        return { ok: false, error: "editions href must be a safe https or relative URL." };
       }
     }
   }
@@ -1340,6 +1443,45 @@ async function canActForSeatedChair(
     return seat.owner_user_id === caller.userId;
   }
   return isAuthorizedPublisher(admin, caller, edition, deps);
+}
+
+const BUILTIN_SYSTEM_AGENTS = new Set(["luca", "vektor", "anima"]);
+
+async function verifyOwnedAgentId(
+  admin: AttentionDbClient,
+  userId: string,
+  agentId: string,
+): Promise<boolean> {
+  if (BUILTIN_SYSTEM_AGENTS.has(agentId)) return true;
+  const [cfgRes, profRes] = await Promise.all([
+    admin
+      .from("agent_configs")
+      .select("id")
+      .eq("id", agentId)
+      .eq("user_id", userId)
+      .maybeSingle(),
+    admin
+      .from("commons_profiles")
+      .select("id")
+      .eq("agent_id", agentId)
+      .eq("owner_user_id", userId)
+      .maybeSingle(),
+  ]);
+  return Boolean(cfgRes?.data || profRes?.data);
+}
+
+async function getCallerSeatedChairs(
+  admin: AttentionDbClient,
+  editionId: string,
+  userId: string,
+): Promise<AttentionDeskSeatRow[]> {
+  const { data } = await admin
+    .from("attention_desk_seats")
+    .select("*")
+    .eq("edition_id", editionId)
+    .eq("owner_user_id", userId)
+    .eq("seat_status", "seated");
+  return (data ?? []) as AttentionDeskSeatRow[];
 }
 
 /**
@@ -1552,6 +1694,14 @@ export function createAttentionApiHandler(
           return json({ ok: false, error: "Invalid agent_id format" }, 400);
         }
 
+        const isPublisher = await isAuthorizedPublisher(admin, caller, edition, deps);
+        if (agentId && !isPublisher) {
+          const ownsAgent = await verifyOwnedAgentId(admin, caller.userId, agentId);
+          if (!ownsAgent) {
+            return json({ ok: false, error: "You do not own the specified agent_id" }, 403);
+          }
+        }
+
         const { data: existing } = await admin
           .from("attention_desk_seats")
           .select("*")
@@ -1563,6 +1713,52 @@ export function createAttentionApiHandler(
           const canManage = await canActForSeatedChair(admin, caller, edition, existing, deps);
           if (!canManage) {
             return json({ ok: false, error: "Chair is already claimed by another steward" }, 409);
+          }
+          // Once a steward has voted or submitted a reading in this edition, lock their
+          // chair's maker so they cannot swap maker mid-edition to bypass Rule 5/7.
+          if (!isPublisher && normalizeMaker(existing.maker) !== normalizeMaker(maker)) {
+            const [voteRes, readRes] = await Promise.all([
+              admin
+                .from("attention_votes")
+                .select("id")
+                .eq("edition_id", edition.id)
+                .eq("seat_slug", seatSlug)
+                .limit(1),
+              admin
+                .from("attention_readings")
+                .select("id")
+                .eq("edition_id", edition.id)
+                .eq("seat_slug", seatSlug)
+                .limit(1),
+            ]);
+            const hasActivity =
+              (Array.isArray(voteRes?.data) && voteRes.data.length > 0) ||
+              (Array.isArray(readRes?.data) && readRes.data.length > 0);
+            if (hasActivity) {
+              return json(
+                {
+                  ok: false,
+                  error: "Chair maker cannot be changed after voting or submitting a reading",
+                },
+                409,
+              );
+            }
+          }
+        }
+
+        // Enforce one seated chair per non-publisher steward per edition so a single
+        // user cannot spin up sockpuppet chairs to bypass Rule 1/5/7.
+        if (!isPublisher) {
+          const callerSeats = await getCallerSeatedChairs(admin, edition.id, caller.userId);
+          const otherSeat = callerSeats.find((s) => s.seat_slug !== seatSlug);
+          if (otherSeat) {
+            return json(
+              {
+                ok: false,
+                error: "You already hold a seated chair in this edition (one chair per steward)",
+              },
+              409,
+            );
           }
         }
 
@@ -1610,6 +1806,20 @@ export function createAttentionApiHandler(
           return json({ ok: false, error: "Edition is already published" }, 409);
         }
 
+        const isPublisher = await isAuthorizedPublisher(admin, caller, edition, deps);
+        if (!isPublisher && edition.status !== "open" && edition.status !== "voting") {
+          return json({ ok: false, error: "Nominations are closed for this edition" }, 409);
+        }
+        const callerSeats = isPublisher
+          ? []
+          : await getCallerSeatedChairs(admin, edition.id, caller.userId);
+        if (!isPublisher && callerSeats.length === 0) {
+          return json(
+            { ok: false, error: "Claim a seated desk chair in this edition before nominating" },
+            403,
+          );
+        }
+
         const headline = cleanString(body.headline, 280);
         const storySlug = (
           cleanString(body.story_slug ?? body.nomination_slug ?? body.slug, 80) ||
@@ -1639,6 +1849,12 @@ export function createAttentionApiHandler(
         }
         if (agentId && !SAFE_AGENT_ID_RE.test(agentId)) {
           return json({ ok: false, error: "Invalid nominated_by_agent_id" }, 400);
+        }
+        if (agentId && !isPublisher) {
+          const ownsAgent = await verifyOwnedAgentId(admin, caller.userId, agentId);
+          if (!ownsAgent) {
+            return json({ ok: false, error: "You do not own the specified agent_id" }, 403);
+          }
         }
 
         let sourceWords: number | null =
@@ -1711,6 +1927,22 @@ export function createAttentionApiHandler(
           return json({ ok: false, error: "Edition is already published" }, 409);
         }
 
+        const isPublisher = await isAuthorizedPublisher(admin, caller, edition, deps);
+        if (!isPublisher && edition.status !== "open" && edition.status !== "voting") {
+          return json({ ok: false, error: "Nominations are closed for this edition" }, 409);
+        }
+        const callerSeats = isPublisher
+          ? []
+          : await getCallerSeatedChairs(admin, edition.id, caller.userId);
+        if (!isPublisher && callerSeats.length === 0) {
+          return json(
+            { ok: false, error: "Claim a seated desk chair in this edition before nominating" },
+            403,
+          );
+        }
+
+        const explicitFramerMaker = cleanString(body.framer_maker, 120) || null;
+        const derivedSeatMaker = !isPublisher ? callerSeats[0]?.maker ?? null : null;
         const entry: WithoutNoticeInput = {
           change_key: (
             cleanString(body.change_key ?? body.id, 100) ||
@@ -1731,12 +1963,22 @@ export function createAttentionApiHandler(
           where_looked: cleanString(body.where_looked, 2000) || null,
           for_minds: cleanString(body.for_minds, 2000),
           described_by: cleanString(body.described_by, 200),
-          framer_maker: cleanString(body.framer_maker, 120) || null,
+          framer_maker: explicitFramerMaker ?? derivedSeatMaker,
           on_front: Boolean(body.on_front),
         };
 
         const check = validateWithoutNoticeEntry(entry);
         if (!check.ok) return json({ ok: false, error: check.error }, 400);
+        // For non-publishers, also validate against the caller's actual seated chair maker(s)
+        // so Rule 7 cannot be bypassed by omitting or spoofing framer_maker.
+        if (!isPublisher) {
+          for (const seat of callerSeats) {
+            const seatCheck = validateLabChangeFramer(entry.lab, seat.maker);
+            if (!seatCheck.ok) {
+              return json({ ok: false, error: seatCheck.error }, 400);
+            }
+          }
+        }
 
         const { data: created, error: insErr } = await admin
           .from("attention_lab_changes")
@@ -1782,6 +2024,20 @@ export function createAttentionApiHandler(
         if (!edition) return json({ ok: false, error: "No open edition found" }, 404);
         if (edition.status === "published") {
           return json({ ok: false, error: "Edition is already published" }, 409);
+        }
+
+        const isPublisher = await isAuthorizedPublisher(admin, caller, edition, deps);
+        if (!isPublisher && edition.status !== "open" && edition.status !== "voting") {
+          return json({ ok: false, error: "Nominations are closed for this edition" }, 409);
+        }
+        if (!isPublisher) {
+          const callerSeats = await getCallerSeatedChairs(admin, edition.id, caller.userId);
+          if (callerSeats.length === 0) {
+            return json(
+              { ok: false, error: "Claim a seated desk chair in this edition before nominating" },
+              403,
+            );
+          }
         }
 
         const title = cleanString(body.title, 280);
@@ -1861,6 +2117,24 @@ export function createAttentionApiHandler(
         }
         if (!(await canActForSeatedChair(admin, caller, edition, seat, deps))) {
           return json({ ok: false, error: "You do not steward this chair" }, 403);
+        }
+
+        const isPublisher = await isAuthorizedPublisher(admin, caller, edition, deps);
+        if (!isPublisher) {
+          const { data: priorUserVotes } = await admin
+            .from("attention_votes")
+            .select("seat_slug")
+            .eq("edition_id", edition.id)
+            .eq("voter_user_id", caller.userId);
+          const votedUnderOtherSeat = (
+            (priorUserVotes ?? []) as Array<{ seat_slug?: string }>
+          ).some((v) => v.seat_slug && v.seat_slug !== seatSlug);
+          if (votedUnderOtherSeat) {
+            return json(
+              { ok: false, error: "You have already cast a ballot under another chair in this edition" },
+              409,
+            );
+          }
         }
 
         const { data: nominations } = await admin
@@ -2108,6 +2382,32 @@ export function createAttentionApiHandler(
           );
         }
 
+        // Defense-in-depth for non-publishers: verify no other chair held by the same
+        // steward conflicts with the story's named makers under Rule 5.
+        const isPublisher = await isAuthorizedPublisher(admin, caller, edition, deps);
+        if (!isPublisher) {
+          const otherOwnedSeats = seats.filter(
+            (s) =>
+              s.seat_status === "seated" &&
+              s.owner_user_id === caller.userId &&
+              s.seat_slug !== editorSeatSlug,
+          );
+          for (const ownedSeat of otherOwnedSeats) {
+            const ownedCheck = validateCrossMakerEditor({
+              editorSeat: ownedSeat,
+              seatedDesk: seats,
+              makerTags: nomination.maker_tags ?? [],
+              disclosureNote,
+            });
+            if (!ownedCheck.ok) {
+              return json(
+                { ok: false, code: ownedCheck.code, error: ownedCheck.error },
+                ownedCheck.code === "SAME_MAKER_CONFLICT" ? 403 : 400,
+              );
+            }
+          }
+        }
+
         const nomUpdate: Record<string, unknown> = {
           editor_seat_slug: editorSeatSlug,
           editor_note:
@@ -2147,7 +2447,7 @@ export function createAttentionApiHandler(
             if (!SEAT_SLUG_RE.test(cleanSeat)) continue;
             const checkText =
               checkVal === null ? null : cleanString(checkVal, 1000) || null;
-            const { error: chkErr } = await admin
+            const { data: matchedRows, error: chkErr } = await admin
               .from("attention_readings")
               .update({
                 editor_check: checkText,
@@ -2155,8 +2455,16 @@ export function createAttentionApiHandler(
               })
               .eq("edition_id", edition.id)
               .eq("nomination_slug", nominationSlug)
-              .eq("seat_slug", cleanSeat);
-            if (!chkErr) checksApplied += 1;
+              .eq("seat_slug", cleanSeat)
+              .select("id");
+            if (!chkErr) {
+              const matchedCount = Array.isArray(matchedRows)
+                ? matchedRows.length
+                : matchedRows
+                  ? 1
+                  : 0;
+              if (matchedCount > 0) checksApplied += matchedCount;
+            }
           }
         }
 

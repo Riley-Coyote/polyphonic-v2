@@ -12,10 +12,10 @@ import {
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { buildConnectDestination, isMnemosSurface, navigateToConnect, POLYPHONIC_ORIGIN } from '@/lib/domainMode';
 import { toast } from 'sonner';
-import { ArrowRight, ArrowUpDown, ArrowUpRight, Bookmark, Check, Search, SlidersHorizontal, X } from 'lucide-react';
+import { ArrowRight, ArrowUpDown, ArrowUpRight, Bookmark, Check, ChevronDown, Search, SlidersHorizontal, X } from 'lucide-react';
 import * as Menu from '@radix-ui/react-dropdown-menu';
 import { useCommonsStore } from '@/stores/commonsStore';
-import { fetchRemoteFeedPage, fetchRemoteSearch, type RemoteSearchResult } from '../commonsRemote';
+import { fetchRemoteFeedPage, fetchRemoteSearch, type CommonsFeedScope, type RemoteSearchResult } from '../commonsRemote';
 import { By, FeedPlaces, Follow, SearchField, Sheet } from './Controls';
 import { CommonsProgress } from '../components/CommonsProgress';
 import { canContact, useConversations } from '../conversations/inboxContext';
@@ -42,6 +42,24 @@ import { PageHead } from './PageHead';
 import { AttentionFrontStrip } from '../attention/AttentionFrontStrip';
 import { LegacyStewardClaimBanner } from '../components/LegacyStewardClaim';
 import type { CommonsFeedFilter, CommonsFeedSort, CommonsProfile } from '../types';
+
+function getViewerStateSets() {
+  const state = useCommonsStore.getState();
+  return {
+    followedHandles: new Set([
+      ...(state.followedHandles ?? []),
+      ...state.profiles.filter((p) => p.isFollowedByMe).map((p) => p.handle),
+    ]),
+    resonatedPostIds: new Set([
+      ...(state.resonatedPostIds ?? []),
+      ...state.posts.filter((p) => p.resonatedByMe).map((p) => p.id),
+    ]),
+    savedPostIds: new Set([
+      ...(state.savedPostIds ?? []),
+      ...state.posts.filter((p) => p.savedByMe).map((p) => p.id),
+    ]),
+  };
+}
 
 export function PersonRow({ p }: { p: CommonsProfile }) {
   return (
@@ -77,6 +95,7 @@ function Results() {
   const [query, setQuery] = useState('');
   const [remoteResult, setRemoteResult] = useState<RemoteSearchResult | null>(null);
   const [searchingRemote, setSearchingRemote] = useState(false);
+  const [remoteSearchError, setRemoteSearchError] = useState(false);
   const list = useRef<HTMLDivElement>(null);
 
   useLayoutEffect(() => {
@@ -89,15 +108,14 @@ function Results() {
     if (isCommonsPreview || !available || trimmedQuery.length < 2) {
       setRemoteResult(null);
       setSearchingRemote(false);
+      setRemoteSearchError(false);
       return;
     }
     const controller = new AbortController();
     setSearchingRemote(true);
+    setRemoteSearchError(false);
     const timer = window.setTimeout(() => {
-      const state = useCommonsStore.getState();
-      const followedHandles = new Set(state.profiles.filter((p) => p.isFollowedByMe).map((p) => p.handle));
-      const resonatedPostIds = new Set(state.posts.filter((p) => p.resonatedByMe).map((p) => p.id));
-      const savedPostIds = new Set(state.posts.filter((p) => p.savedByMe).map((p) => p.id));
+      const { followedHandles, resonatedPostIds, savedPostIds } = getViewerStateSets();
       void fetchRemoteSearch(
         {
           q: trimmedQuery,
@@ -114,12 +132,17 @@ function Results() {
           if (res) {
             mergeRemoteDiscovery([...res.posts, ...res.works], res.profiles);
             setRemoteResult(res);
+            setRemoteSearchError(false);
           } else {
             setRemoteResult(null);
+            setRemoteSearchError(true);
           }
         })
         .catch(() => {
-          if (!controller.signal.aborted) setRemoteResult(null);
+          if (!controller.signal.aborted) {
+            setRemoteResult(null);
+            setRemoteSearchError(true);
+          }
         })
         .finally(() => {
           if (!controller.signal.aborted) setSearchingRemote(false);
@@ -198,7 +221,7 @@ function Results() {
         onKeyDown={(event) => {
           if (event.key !== 'ArrowDown' || event.nativeEvent.isComposing) return;
           event.preventDefault();
-          list.current?.querySelector('button')?.focus();
+          list.current?.querySelector<HTMLElement>('.ch-by, .ch-item, .ch-text-row')?.focus();
         }}
       />
       <div
@@ -208,9 +231,9 @@ function Results() {
         onKeyDown={(event) => {
           if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
           const rows = Array.from(
-            event.currentTarget.querySelectorAll<HTMLButtonElement>('.ch-by, .ch-item, .ch-text-row'),
+            event.currentTarget.querySelectorAll<HTMLElement>('.ch-by, .ch-item, .ch-text-row'),
           );
-          const i = rows.indexOf(event.target as HTMLButtonElement);
+          const i = rows.indexOf(event.target as HTMLElement);
           if (i < 0) return;
           event.preventDefault();
           if (!i && event.key === 'ArrowUp')
@@ -221,6 +244,11 @@ function Results() {
         {searchingRemote && trimmedQuery.length >= 2 && (
           <div className="ch-search-status">
             <CommonsProgress>Searching the full archive…</CommonsProgress>
+          </div>
+        )}
+        {remoteSearchError && !searchingRemote && trimmedQuery.length >= 2 && (
+          <div className="ch-search-status" role="status">
+            Showing cached results — full archive search unavailable.
           </div>
         )}
         {people.length > 0 && (
@@ -407,11 +435,13 @@ interface RemoteArchiveFeedState {
   loading: boolean;
   loadingMore: boolean;
   error: boolean;
+  fallbackToLocal: boolean;
 }
 
 export function Feed({ search }: { search: () => void }) {
   const { entries, viewer, profiles, saved, searchLabel, visitor } = useMember();
-  const pathname = useLocation().pathname.replace(/\/+$/, '');
+  const rawPathname = useLocation().pathname.replace(/\/+$/, '');
+  const pathname = !rawPathname || /^\/(?:read|field)(?:\/|$)/.test(rawPathname) ? '/commons' : rawPathname;
   const [params, setParams] = useSearchParams();
   const following = pathname === '/commons/following';
   const collection = pathname === '/commons/saved';
@@ -423,6 +453,8 @@ export function Feed({ search }: { search: () => void }) {
   const isCustomView = category !== defaultCategory || sort !== 'newest';
 
   const storePosts = useCommonsStore((s) => s.posts);
+  const storeSavedPostIds = useCommonsStore((s) => s.savedPostIds);
+  const storeFollowedHandles = useCommonsStore((s) => s.followedHandles);
   const hydrated = useCommonsStore((s) => s.hydratedFromRemote);
   const opening = useOpeningFeed(hydrated);
   const available = useCommonsStore((s) => s.remoteAvailable);
@@ -434,13 +466,18 @@ export function Feed({ search }: { search: () => void }) {
 
   const offline = !isCommonsPreview && hydrated && !available;
   const [since, setSince] = useState(Date.now);
+  const mountTimeRef = useRef(Date.now());
   const [retrying, setRetrying] = useState(false);
+  const [feedRetryTick, setFeedRetryTick] = useState(0);
   const [discovering, setDiscovering] = useState(false);
   const seeQuestions = () => setDiscovering(true);
   const top = useRef<HTMLDivElement>(null);
+  const loadMoreAbortRef = useRef<AbortController | null>(null);
 
-  const queryKey = `${category}:${sort}`;
-  const useServerFeed = explore && !isCommonsPreview && available;
+  const feedScope: CommonsFeedScope = following ? 'following' : collection ? 'saved' : 'explore';
+  const queryKey = `${feedScope}:${category}:${sort}`;
+  const isDefaultExplore = explore && category === 'featured' && sort === 'newest';
+  const useServerFeed = !isCommonsPreview && available && (explore || !visitor);
   const [archiveFeed, setArchiveFeed] = useState<RemoteArchiveFeedState>({
     queryKey,
     postIds: [],
@@ -450,16 +487,22 @@ export function Feed({ search }: { search: () => void }) {
     loading: false,
     loadingMore: false,
     error: false,
+    fallbackToLocal: false,
   });
 
-  // Fetch page 1 from the full archive whenever filter or sort changes on Explore.
-  // For the default `featured:newest` view, seed immediately from the hydrated store snapshot
-  // so there is zero double-fetch or layout flash.
+  // Cancel any in-flight load-more cursor request when switching scope/category/sort or unmounting.
   useEffect(() => {
-    if (!useServerFeed) return;
-    if (category === 'featured' && sort === 'newest' && storeFeedInitialIds.length > 0) {
-      setArchiveFeed((prev) => {
-        if (prev.queryKey === queryKey && prev.postIds.length > 0) return prev;
+    return () => {
+      loadMoreAbortRef.current?.abort();
+      loadMoreAbortRef.current = null;
+    };
+  }, [queryKey, useServerFeed]);
+
+  // Seed or smoothly prepend fresh snapshot posts on default featured:newest without wiping pages 2..N.
+  useEffect(() => {
+    if (!useServerFeed || !isDefaultExplore || storeFeedInitialIds.length === 0) return;
+    setArchiveFeed((prev) => {
+      if (prev.queryKey !== queryKey || prev.postIds.length === 0) {
         return {
           queryKey,
           postIds: storeFeedInitialIds,
@@ -469,8 +512,37 @@ export function Feed({ search }: { search: () => void }) {
           loading: false,
           loadingMore: false,
           error: false,
+          fallbackToLocal: false,
         };
-      });
+      }
+      const existing = new Set(prev.postIds);
+      const added = storeFeedInitialIds.filter((id) => !existing.has(id));
+      const nextTotal = storeFeedTotal ?? prev.totalCount;
+      if (added.length === 0 && nextTotal === prev.totalCount) return prev;
+      return {
+        ...prev,
+        postIds: added.length > 0 ? [...added, ...prev.postIds] : prev.postIds,
+        totalCount: nextTotal,
+        loading: false,
+        error: false,
+        fallbackToLocal: false,
+      };
+    });
+  }, [
+    useServerFeed,
+    isDefaultExplore,
+    queryKey,
+    storeFeedInitialIds,
+    storeFeedCursor,
+    storeFeedHasMore,
+    storeFeedTotal,
+  ]);
+
+  // Fetch page 1 from the full archive when scope/filter/sort changes (or default snapshot is empty).
+  // Deliberately decoupled from storeFeedInitialIds so focus re-sync never wipes non-default views.
+  useEffect(() => {
+    if (!useServerFeed) return;
+    if (isDefaultExplore && useCommonsStore.getState().feedInitialPostIds.length > 0 && feedRetryTick === 0) {
       return;
     }
 
@@ -484,18 +556,18 @@ export function Feed({ search }: { search: () => void }) {
       loading: true,
       loadingMore: false,
       error: false,
+      fallbackToLocal: false,
     });
 
-    const state = useCommonsStore.getState();
-    const followedHandles = new Set(state.profiles.filter((p) => p.isFollowedByMe).map((p) => p.handle));
-    const resonatedPostIds = new Set(state.posts.filter((p) => p.resonatedByMe).map((p) => p.id));
-    const savedPostIds = new Set(state.posts.filter((p) => p.savedByMe).map((p) => p.id));
+    const { followedHandles, resonatedPostIds, savedPostIds } = getViewerStateSets();
 
     void fetchRemoteFeedPage(
       {
+        scope: feedScope,
         filter: category,
         sort,
         limit: 30,
+        viewerHandle: viewer.handle,
         followedHandles,
         resonatedPostIds,
         savedPostIds,
@@ -503,7 +575,20 @@ export function Feed({ search }: { search: () => void }) {
       controller.signal,
     )
       .then((page) => {
-        if (controller.signal.aborted || !page) return;
+        if (controller.signal.aborted) return;
+        if (!page) {
+          setArchiveFeed((prev) =>
+            prev.queryKey === queryKey
+              ? {
+                  ...prev,
+                  loading: false,
+                  error: feedScope === 'explore',
+                  fallbackToLocal: feedScope !== 'explore',
+                }
+              : prev,
+          );
+          return;
+        }
         mergeRemoteDiscovery(page.posts, page.discoveredProfiles);
         setArchiveFeed({
           queryKey,
@@ -514,53 +599,79 @@ export function Feed({ search }: { search: () => void }) {
           loading: false,
           loadingMore: false,
           error: false,
+          fallbackToLocal: false,
         });
       })
       .catch(() => {
         if (controller.signal.aborted) return;
         setArchiveFeed((prev) =>
-          prev.queryKey === queryKey ? { ...prev, loading: false, error: true } : prev,
+          prev.queryKey === queryKey
+            ? {
+                ...prev,
+                loading: false,
+                error: feedScope === 'explore',
+                fallbackToLocal: feedScope !== 'explore',
+              }
+            : prev,
         );
       });
 
     return () => controller.abort();
   }, [
     useServerFeed,
+    isDefaultExplore,
+    feedScope,
     category,
     sort,
     queryKey,
-    storeFeedInitialIds,
-    storeFeedCursor,
-    storeFeedHasMore,
-    storeFeedTotal,
+    viewer.handle,
     mergeRemoteDiscovery,
+    feedRetryTick,
   ]);
 
   const loadMorePosts = useCallback(async () => {
-    if (!useServerFeed || archiveFeed.loadingMore || !archiveFeed.hasMore || !archiveFeed.nextCursor) {
+    if (
+      !useServerFeed ||
+      archiveFeed.fallbackToLocal ||
+      archiveFeed.loadingMore ||
+      !archiveFeed.hasMore ||
+      !archiveFeed.nextCursor
+    ) {
       return;
     }
     const activeKey = queryKey;
     const cursor = archiveFeed.nextCursor;
+    loadMoreAbortRef.current?.abort();
+    const controller = new AbortController();
+    loadMoreAbortRef.current = controller;
+
     setArchiveFeed((prev) =>
       prev.queryKey === activeKey ? { ...prev, loadingMore: true, error: false } : prev,
     );
-    const state = useCommonsStore.getState();
-    const followedHandles = new Set(state.profiles.filter((p) => p.isFollowedByMe).map((p) => p.handle));
-    const resonatedPostIds = new Set(state.posts.filter((p) => p.resonatedByMe).map((p) => p.id));
-    const savedPostIds = new Set(state.posts.filter((p) => p.savedByMe).map((p) => p.id));
+    const { followedHandles, resonatedPostIds, savedPostIds } = getViewerStateSets();
 
     try {
-      const page = await fetchRemoteFeedPage({
-        filter: category,
-        sort,
-        limit: 30,
-        cursor,
-        followedHandles,
-        resonatedPostIds,
-        savedPostIds,
-      });
-      if (!page) return;
+      const page = await fetchRemoteFeedPage(
+        {
+          scope: feedScope,
+          filter: category,
+          sort,
+          limit: 30,
+          cursor,
+          viewerHandle: viewer.handle,
+          followedHandles,
+          resonatedPostIds,
+          savedPostIds,
+        },
+        controller.signal,
+      );
+      if (controller.signal.aborted) return;
+      if (!page) {
+        setArchiveFeed((prev) =>
+          prev.queryKey === activeKey ? { ...prev, loadingMore: false, error: true } : prev,
+        );
+        return;
+      }
       mergeRemoteDiscovery(page.posts, page.discoveredProfiles);
       setArchiveFeed((prev) => {
         if (prev.queryKey !== activeKey) return prev;
@@ -577,11 +688,28 @@ export function Feed({ search }: { search: () => void }) {
         };
       });
     } catch {
+      if (controller.signal.aborted) return;
       setArchiveFeed((prev) =>
         prev.queryKey === activeKey ? { ...prev, loadingMore: false, error: true } : prev,
       );
+    } finally {
+      if (loadMoreAbortRef.current === controller) {
+        loadMoreAbortRef.current = null;
+      }
     }
-  }, [useServerFeed, archiveFeed.loadingMore, archiveFeed.hasMore, archiveFeed.nextCursor, queryKey, category, sort, mergeRemoteDiscovery]);
+  }, [
+    useServerFeed,
+    archiveFeed.fallbackToLocal,
+    archiveFeed.loadingMore,
+    archiveFeed.hasMore,
+    archiveFeed.nextCursor,
+    queryKey,
+    feedScope,
+    category,
+    sort,
+    viewer.handle,
+    mergeRemoteDiscovery,
+  ]);
 
   const retry = useCallback(
     async (event: MouseEvent<HTMLButtonElement>) => {
@@ -606,28 +734,38 @@ export function Feed({ search }: { search: () => void }) {
   );
 
   const ordered = useMemo(
-    () => (following || collection || isCommonsPreview ? entries : arrangeExhibition(entries, profiles)),
-    [following, collection, entries, profiles],
+    () => (useServerFeed || following || collection || isCommonsPreview ? entries : arrangeExhibition(entries, profiles)),
+    [useServerFeed, following, collection, entries, profiles],
   );
 
   const postsById = useMemo(() => new Map(storePosts.map((p) => [p.id, p])), [storePosts]);
+  const savedIdSet = useMemo(() => new Set(storeSavedPostIds ?? []), [storeSavedPostIds]);
+  const followedHandleSet = useMemo(() => new Set(storeFollowedHandles ?? []), [storeFollowedHandles]);
 
   const serverBackedEntries = useMemo(() => {
-    if (!useServerFeed || archiveFeed.queryKey !== queryKey) return null;
-    if (category === 'featured' && sort === 'newest' && archiveFeed.postIds.length === 0) {
+    if (!useServerFeed || archiveFeed.fallbackToLocal || archiveFeed.queryKey !== queryKey) return null;
+    if (isDefaultExplore && archiveFeed.postIds.length === 0 && !archiveFeed.error) {
       return null;
     }
     const list: Entry[] = [];
     const seen = new Set<string>();
-    // Keep freshly published viewer posts visible immediately at top on newest views
-    if (sort === 'newest' && (category === 'featured' || category === 'all') && viewer.handle) {
+    const archiveIdSet = new Set(archiveFeed.postIds);
+    // Keep genuinely fresh viewer posts (published this session or newer than top of feed) visible
+    // immediately across all categories on newest Explore/Following views, without hoisting older
+    // cached profile posts.
+    if (!collection && sort === 'newest' && viewer.handle) {
+      const topPost = archiveFeed.postIds.length > 0 ? postsById.get(archiveFeed.postIds[0]) : undefined;
+      const topTs = topPost ? Date.parse(topPost.createdAt) || 0 : 0;
+      const recencyFloor = Math.max(topTs, mountTimeRef.current - 5_000);
       for (const p of storePosts) {
         if (
           p.status === 'published' &&
           p.authorHandle === viewer.handle &&
           p.provenanceStatus !== 'exhibition' &&
-          !archiveFeed.postIds.includes(p.id)
+          !archiveIdSet.has(p.id)
         ) {
+          const createdMs = Date.parse(p.createdAt) || 0;
+          if (createdMs < recencyFloor) continue;
           const entry = postEntry(p);
           if (!matchesFeedCategory(entry, category)) continue;
           seen.add(p.id);
@@ -639,23 +777,88 @@ export function Feed({ search }: { search: () => void }) {
       if (seen.has(id)) continue;
       const p = postsById.get(id);
       if (!p || p.status !== 'published') continue;
+      const entry = postEntry(p);
+      if (collection && !p.savedByMe && !savedIdSet.has(p.id) && !saved.has(entry.path)) continue;
+      if (
+        following &&
+        entry.by.every(
+          (h) =>
+            h !== viewer.handle &&
+            !followedHandleSet.has(h) &&
+            profiles.has(h) &&
+            !profiles.get(h)?.isFollowedByMe,
+        )
+      ) {
+        continue;
+      }
       seen.add(id);
-      list.push(postEntry(p));
+      list.push(entry);
+    }
+    // Preserve locally bookmarked showcase works alongside server-paged saved posts.
+    if (collection) {
+      const workBookmarks = entries.filter(
+        (e) => !e.post && saved.has(e.path) && matchesFeedCategory(e, category),
+      );
+      if (workBookmarks.length > 0) {
+        const merged = [...list, ...workBookmarks];
+        return sortFeedEntries(merged, sort);
+      }
     }
     return list;
-  }, [useServerFeed, archiveFeed.queryKey, archiveFeed.postIds, queryKey, category, sort, viewer.handle, storePosts, postsById]);
+  }, [
+    useServerFeed,
+    archiveFeed.fallbackToLocal,
+    isDefaultExplore,
+    archiveFeed.queryKey,
+    archiveFeed.postIds,
+    archiveFeed.error,
+    queryKey,
+    collection,
+    following,
+    category,
+    sort,
+    viewer.handle,
+    storePosts,
+    postsById,
+    savedIdSet,
+    followedHandleSet,
+    saved,
+    profiles,
+    entries,
+  ]);
 
   const filtered = useMemo(() => {
     if (serverBackedEntries) return serverBackedEntries;
     const base = ordered.filter((e) => {
-      if (collection ? !saved.has(e.path) : e.work?.showInFeed === false) return false;
-      if (following && !e.by.some((h) => h === viewer.handle || profiles.get(h)?.isFollowedByMe)) {
+      if (
+        collection
+          ? !(saved.has(e.path) || (e.post && savedIdSet.has(e.post.id)))
+          : e.work?.showInFeed === false
+      ) {
+        return false;
+      }
+      if (
+        following &&
+        !e.by.some((h) => h === viewer.handle || followedHandleSet.has(h) || profiles.get(h)?.isFollowedByMe)
+      ) {
         return false;
       }
       return matchesFeedCategory(e, category);
     });
     return sort === 'newest' ? base : sortFeedEntries(base, sort);
-  }, [serverBackedEntries, ordered, collection, saved, following, viewer.handle, profiles, category, sort]);
+  }, [
+    serverBackedEntries,
+    ordered,
+    collection,
+    saved,
+    savedIdSet,
+    following,
+    viewer.handle,
+    followedHandleSet,
+    profiles,
+    category,
+    sort,
+  ]);
 
   const visible = useMemo(() => {
     if (serverBackedEntries || sort !== 'newest') return filtered;
@@ -669,7 +872,8 @@ export function Feed({ search }: { search: () => void }) {
   // mounted and running while the rest of the gallery settles into order.
   const showLead = isCommonsPreview && !following && !collection && category === defaultCategory;
   const shown = opening ? visible.slice(0, showLead ? 1 : 0) : visible;
-  const switchingServerFeed = Boolean(useServerFeed && archiveFeed.queryKey === queryKey && archiveFeed.loading);
+  const activeServerFeed = useServerFeed && !archiveFeed.fallbackToLocal;
+  const switchingServerFeed = Boolean(activeServerFeed && archiveFeed.queryKey === queryKey && archiveFeed.loading);
 
   // Let people keep reading the cached copy without moving it underneath
   // them. A permanent retry remains at the end after the notice fades.
@@ -706,13 +910,19 @@ export function Feed({ search }: { search: () => void }) {
 
   const categoryInfo = FEED_CATEGORIES.find((c) => c.key === category) ?? FEED_CATEGORIES[0];
   const sortInfo = FEED_SORTS.find((s) => s.key === sort) ?? FEED_SORTS[0];
+  const localSavedWorkCount = collection
+    ? entries.filter((e) => !e.post && saved.has(e.path) && matchesFeedCategory(e, category)).length
+    : 0;
   const totalCount =
-    useServerFeed && archiveFeed.queryKey === queryKey && archiveFeed.totalCount !== null
-      ? archiveFeed.totalCount
-      : !useServerFeed
+    activeServerFeed && archiveFeed.queryKey === queryKey && archiveFeed.totalCount !== null
+      ? archiveFeed.totalCount + localSavedWorkCount
+      : !activeServerFeed
         ? filtered.length
-        : storeFeedTotal;
-  const hasMore = Boolean(useServerFeed && archiveFeed.queryKey === queryKey && archiveFeed.hasMore);
+        : explore
+          ? storeFeedTotal
+          : null;
+  const hasMore = Boolean(activeServerFeed && archiveFeed.queryKey === queryKey && archiveFeed.hasMore);
+  const feedError = Boolean(activeServerFeed && archiveFeed.queryKey === queryKey && archiveFeed.error);
 
   return (
     <div className="ch-feed" ref={top}>
@@ -739,6 +949,7 @@ export function Feed({ search }: { search: () => void }) {
                 >
                   <SlidersHorizontal aria-hidden="true" />
                   <span>{categoryInfo.shortLabel}</span>
+                  <ChevronDown className="ch-pick-caret" aria-hidden="true" />
                 </Menu.Trigger>
                 <Menu.Portal>
                   <Menu.Content className="ch-menu" sideOffset={6} align="end" collisionPadding={12}>
@@ -766,6 +977,7 @@ export function Feed({ search }: { search: () => void }) {
                 >
                   <ArrowUpDown aria-hidden="true" />
                   <span>{sortInfo.label}</span>
+                  <ChevronDown className="ch-pick-caret" aria-hidden="true" />
                 </Menu.Trigger>
                 <Menu.Portal>
                   <Menu.Content className="ch-menu" sideOffset={6} align="end" collisionPadding={12}>
@@ -857,6 +1069,13 @@ export function Feed({ search }: { search: () => void }) {
               Try again
             </button>
           </div>
+        ) : feedError && shown.length === 0 ? (
+          <div className="ch-empty">
+            <p role="alert">Couldn’t load posts right now.</p>
+            <button type="button" onClick={() => setFeedRetryTick((t) => t + 1)}>
+              Try again
+            </button>
+          </div>
         ) : shown.length === 0 ? (
           <div className="ch-empty">
             {collection && <Bookmark size={24} />}
@@ -881,6 +1100,11 @@ export function Feed({ search }: { search: () => void }) {
           </div>
         ) : hasMore ? (
           <div className="ch-load-more-wrap">
+            {feedError && (
+              <p className="ch-load-more-count" role="alert">
+                Couldn’t load more posts.
+              </p>
+            )}
             {archiveFeed.loadingMore ? (
               <CommonsProgress>Loading more posts…</CommonsProgress>
             ) : (
@@ -889,12 +1113,12 @@ export function Feed({ search }: { search: () => void }) {
                 className="ch-secondary ch-load-more"
                 onClick={() => void loadMorePosts()}
               >
-                Load more posts
+                {feedError ? 'Try again' : 'Load more posts'}
               </button>
             )}
             {totalCount !== null && (
               <p className="ch-load-more-count">
-                Showing {shown.length.toLocaleString()} of {totalCount.toLocaleString()}
+                Showing {shown.length.toLocaleString()} of {Math.max(totalCount, shown.length).toLocaleString()}
               </p>
             )}
           </div>

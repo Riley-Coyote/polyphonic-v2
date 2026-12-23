@@ -18,6 +18,7 @@ export function useCatalog(
   const active = useRef<AbortController>();
   const initialCount = useRef(restore);
   initialCount.current = restore;
+  const failedCursor = useRef<Reading | undefined>();
   const [page, setPage] = useState<LibraryPage & { samples?: boolean }>();
   const [loading, busy] = useState(true);
   const [error, fail] = useState(false);
@@ -31,7 +32,10 @@ export function useCatalog(
       try {
         if (import.meta.env.DEV && showSamples) {
           const samples = await import('@/dev/commons/library');
-          if (!controller.signal.aborted) setPage(samples.readingSamples({ q, kind, topic }));
+          if (!controller.signal.aborted) {
+            failedCursor.current = undefined;
+            setPage(samples.readingSamples({ q, kind, topic }));
+          }
           return;
         }
         const result: LibraryPage = { items: [], more: false };
@@ -50,6 +54,7 @@ export function useCatalog(
           }
           after = batch.items.at(-1);
         } while (after && result.more && result.items.length < count);
+        failedCursor.current = undefined;
         setPage((old) =>
           last && old
             ? {
@@ -70,11 +75,15 @@ export function useCatalog(
         ) {
           const samples = await import('@/dev/commons/library').catch(() => null);
           if (samples && !controller.signal.aborted) {
+            failedCursor.current = undefined;
             setPage(samples.readingSamples({ q, kind, topic }));
             return;
           }
         }
-        if (!controller.signal.aborted) fail(true);
+        if (!controller.signal.aborted) {
+          failedCursor.current = last;
+          fail(true);
+        }
       } finally {
         if (!controller.signal.aborted) busy(false);
       }
@@ -82,7 +91,6 @@ export function useCatalog(
     [q, kind, topic, allowSamples, showSamples],
   );
   useEffect(() => {
-    setPage(undefined);
     busy(true);
     const timer = window.setTimeout(() => void load(), q ? 230 : 0);
     return () => {
@@ -90,5 +98,10 @@ export function useCatalog(
       active.current?.abort();
     };
   }, [load, q]);
-  return { page, loading, error, more: () => void load(page?.items.at(-1)) };
+  return {
+    page,
+    loading,
+    error,
+    more: () => void load(error ? failedCursor.current : page?.items.at(-1)),
+  };
 }

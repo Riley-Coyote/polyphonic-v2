@@ -1,7 +1,11 @@
 import { create } from 'zustand';
 import { Session, User } from '@supabase/supabase-js';
 import { supabase } from '@/integrations/supabase/client';
-import { resetClientSessionStores } from '@/stores/sessionReset';
+
+async function runSessionReset(): Promise<void> {
+  const { resetClientSessionStores } = await import('@/stores/sessionReset');
+  resetClientSessionStores();
+}
 
 interface AuthState {
   session: Session | null;
@@ -19,7 +23,7 @@ export const useAuthStore = create<AuthState>((set) => ({
     const { data: { subscription } } = supabase.auth.onAuthStateChange(
       (event, session) => {
         if (event === 'SIGNED_OUT') {
-          resetClientSessionStores();
+          void runSessionReset();
         }
         set({ session, user: session?.user ?? null, loading: false });
       }
@@ -32,7 +36,7 @@ export const useAuthStore = create<AuthState>((set) => ({
   signOut: async () => {
     const { error } = await supabase.auth.signOut({ scope: 'local' });
     if (error) throw error;
-    resetClientSessionStores();
+    await runSessionReset();
     set({ session: null, user: null, loading: false });
   },
 }));

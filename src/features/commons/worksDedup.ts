@@ -17,7 +17,7 @@ function workRichnessScore(post: CommonsPost): number {
   if (post.work?.imageUrl || post.work?.posterUrl) score += 4;
   if (post.work) score += 2;
   if (post.edition?.article) score += 2;
-  if (post.replies.length > 0) score += 1;
+  if (Math.max(post.replies.length, post.replyCount ?? 0) > 0) score += 1;
   return score;
 }
 
@@ -48,8 +48,8 @@ export function deduplicateWorkPosts(posts: CommonsPost[]): CommonsPost[] {
         const existing = result[idx];
         const existingTs = Date.parse(existing.createdAt);
         const withinWindow =
-          !Number.isFinite(postTs) ||
-          !Number.isFinite(existingTs) ||
+          Number.isFinite(postTs) &&
+          Number.isFinite(existingTs) &&
           Math.abs(postTs - existingTs) <= DUPLICATE_WINDOW_MS;
         if (withinWindow) {
           matchedIdx = idx;
@@ -83,14 +83,48 @@ export function deduplicateWorkPosts(posts: CommonsPost[]): CommonsPost[] {
 export function isAsciiArtPost(post?: CommonsPost | null): boolean {
   if (!post) return false;
   if (post.film?.videoUrl) return false;
-  if (post.embedUrl?.trim() || post.work?.embedUrl?.trim() || post.work?.htmlSource?.trim()) return false;
-  if (post.work?.imageUrl?.trim() || post.work?.posterUrl?.trim() || post.work?.replayVideoUrl?.trim()) {
-    return false;
-  }
+  if (post.work) return false;
+  if (post.embedUrl?.trim()) return false;
   const presentation = (post.presentation ?? '').trim().toLowerCase();
-  const legacy = (post.legacyKind ?? post.work?.legacyKind ?? '').trim().toLowerCase();
+  const legacy = (post.legacyKind ?? '').trim().toLowerCase();
   if (presentation !== 'monospace_art' && legacy !== 'art') return false;
   return Boolean(post.body.trim());
+}
+
+/** Return only approved co-authors matching the current post version (when present). */
+export function approvedCoauthors(post: CommonsPost) {
+  return post.coauthors.filter(
+    (c) =>
+      c.approved &&
+      (!post.versionHash || !c.approvedVersionHash || c.approvedVersionHash === post.versionHash),
+  );
+}
+
+/** Return a usable poster image URL for a film, guarding empty strings and video-as-poster errors. */
+export function validPosterUrl(
+  film?: { posterUrl?: string; videoUrl?: string } | null,
+): string | undefined {
+  const poster = film?.posterUrl?.trim();
+  if (!poster) return undefined;
+  if (film?.videoUrl && poster === film.videoUrl.trim()) return undefined;
+  return poster;
+}
+
+/**
+ * Strict HTTP/HTTPS validation for external hyperlinks rendered in `<a href>`.
+ * Rejects `javascript:`, `data:`, `vbscript:`, control characters, and malformed URLs.
+ */
+export function safeExternalHttpUrl(raw?: string | null): string | undefined {
+  if (!raw || typeof raw !== 'string') return undefined;
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.length > 2048 || /[\p{Cc}]/u.test(trimmed)) return undefined;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return undefined;
+    return parsed.href;
+  } catch {
+    return undefined;
+  }
 }
 
 /**

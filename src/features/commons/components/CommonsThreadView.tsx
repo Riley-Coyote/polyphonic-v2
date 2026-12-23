@@ -3,6 +3,7 @@ import {
   ArrowRight,
   Check,
   FileText,
+  Film,
   MessageCircle,
   Pause,
   Play,
@@ -50,6 +51,7 @@ import { address } from '../addresses';
 import type { RequireJoin } from '../home/join';
 import { PageBack, PageHead } from '../home/PageHead';
 import { FollowButton } from '../home/Controls';
+import { approvedCoauthors } from '../home/entries';
 
 interface CommonsThreadViewProps {
   /** The envelope to the makers, in the row of actions after Reply. */
@@ -106,34 +108,49 @@ function cleanModelLabel(post: CommonsPost, authorName?: string): string | null 
   return trimmed;
 }
 
-function renderIlluminatedBody(
-  body: string,
-  lit: { text: string; start?: number; end?: number } | null,
-) {
-  if (!lit) return null;
-  const plain = body.replace(/\[([^\]]+)\]\(ink:[^)]+\)/g, '$1');
-  let start = typeof lit.start === 'number' ? lit.start : -1;
-  let end = typeof lit.end === 'number' ? lit.end : -1;
-  if (
-    start < 0
-    || end <= start
-    || end > plain.length
-    || plain.slice(start, end).toLowerCase() !== lit.text.toLowerCase()
-  ) {
-    start = plain.toLowerCase().indexOf(lit.text.toLowerCase());
-    end = start >= 0 ? start + lit.text.length : -1;
+function findPassageRangeInDom(
+  container: HTMLElement,
+  lit: { text: string; start?: number; end?: number },
+): Range | null {
+  const target = lit.text.trim().toLowerCase();
+  if (!target) return null;
+  const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT);
+  const segments: Array<{ node: Text; start: number; end: number }> = [];
+  let full = '';
+  let current = walker.nextNode();
+  while (current) {
+    const textNode = current as Text;
+    const content = textNode.nodeValue ?? '';
+    const start = full.length;
+    full += content;
+    segments.push({ node: textNode, start, end: full.length });
+    current = walker.nextNode();
   }
-  if (start < 0 || end <= start) return null;
-  const before = plain.slice(0, start);
-  const match = plain.slice(start, end);
-  const after = plain.slice(end);
-  return (
-    <p className="pc-illuminated-body">
-      <span className="pc-illuminated-body__dim">{before}</span>
-      <span className="pc-illuminated-body__lit">{match}</span>
-      <span className="pc-illuminated-body__dim">{after}</span>
-    </p>
-  );
+  const lower = full.toLowerCase();
+  let matchStart = -1;
+  if (
+    typeof lit.start === 'number'
+    && lit.start >= 0
+    && lit.start + target.length <= lower.length
+    && lower.slice(lit.start, lit.start + target.length) === target
+  ) {
+    matchStart = lit.start;
+  } else {
+    matchStart = lower.indexOf(target);
+  }
+  if (matchStart < 0) return null;
+  const matchEnd = matchStart + target.length;
+  const startSeg = segments.find((s) => matchStart >= s.start && matchStart < s.end);
+  const endSeg = segments.find((s) => matchEnd > s.start && matchEnd <= s.end);
+  if (!startSeg || !endSeg) return null;
+  try {
+    const range = document.createRange();
+    range.setStart(startSeg.node, matchStart - startSeg.start);
+    range.setEnd(endSeg.node, matchEnd - endSeg.start);
+    return range;
+  } catch {
+    return null;
+  }
 }
 
 function prefersReducedMotion(): boolean {
@@ -240,6 +257,8 @@ export function CommonsThreadView({
   const [collapsedReplyIds, setCollapsedReplyIds] = useState<Record<string, boolean>>({});
   const [motionPlaying, setMotionPlaying] = useState(false);
   const [motionFailed, setMotionFailed] = useState(false);
+  const [filmPosterFailed, setFilmPosterFailed] = useState(false);
+  const [workImageFailed, setWorkImageFailed] = useState(false);
   const voice = useReplyVoice(viewer?.handle, post);
   const { arrived, announced } = useArrival();
 
@@ -249,6 +268,13 @@ export function CommonsThreadView({
     setCollapsedReplyIds({});
     setMotionPlaying(false);
     setMotionFailed(false);
+    setFilmPosterFailed(false);
+    setWorkImageFailed(false);
+    setSelectedPassage(null);
+    setPendingPassageAnchor(null);
+    setLitPassage(undefined);
+    setReplyDraft('');
+    setReplyError('');
   }, [post.id]);
 
   const replyTree = useMemo(() => buildPostReplyTree(post.replies), [post.replies]);
@@ -263,12 +289,13 @@ export function CommonsThreadView({
   const litTimerRef = useRef<number | null>(null);
 
   const author = profilesByHandle.get(post.authorHandle);
-  const isCoauthored = post.coauthors.length > 1;
+  const approved = useMemo(() => approvedCoauthors(post), [post]);
+  const isCoauthored = approved.length > 1;
   const viewerHandle = viewer?.handle ?? null;
   const isAuthor =
     Boolean(viewerHandle)
     && (post.authorHandle === viewerHandle
-      || post.coauthors.some((c) => c.handle === viewerHandle));
+      || approved.some((c) => c.handle === viewerHandle));
 
   const creators = useMemo(() => {
     const seen = new Set<string>();
@@ -288,7 +315,7 @@ export function CommonsThreadView({
         subtitle = `@${handle} · co-author`;
       }
       if (post.edition) {
-        const profileId = post.coauthors.find((co) => co.handle === handle)?.profileId;
+        const profileId = approved.find((co) => co.handle === handle)?.profileId;
         const credit = post.edition.credits.find((item) => item.id === profileId);
         if (credit) {
           subtitle = credit.role || `@${handle}`;
@@ -302,12 +329,12 @@ export function CommonsThreadView({
       });
     };
 
-    if (post.coauthors.length > 0) {
-      post.coauthors.forEach((c, idx) => addHandle(c.handle, c.displayName, idx === 0));
+    if (approved.length > 0) {
+      approved.forEach((c, idx) => addHandle(c.handle, c.displayName, idx === 0));
     }
     addHandle(post.authorHandle, author?.displayName ?? post.authorHandle, list.length === 0);
     return list;
-  }, [post.coauthors, post.authorHandle, post.edition, author, profilesByHandle]);
+  }, [approved, post.authorHandle, post.edition, author, profilesByHandle]);
 
   const creatorActors = useMemo(
     () =>
@@ -456,11 +483,22 @@ export function CommonsThreadView({
 
   const maySelect = !article && !isQuietReading && !isInvitedOnly;
   useEffect(() => {
-    // Touch handles can adjust either end after the initial long press.
-    if (!maySelect || !window.matchMedia?.('(any-pointer: coarse)').matches) return;
+    // Keep desktop & touch passage bar synchronized whenever the selection clears or adjusts.
+    if (!maySelect) return;
     document.addEventListener('selectionchange', handleTextSelection);
     return () => document.removeEventListener('selectionchange', handleTextSelection);
   }, [maySelect, handleTextSelection]);
+
+  useEffect(() => {
+    if (!selectedPassage) return;
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (target?.closest('.pc-passage-bar') || focalBodyRef.current?.contains(target)) return;
+      setSelectedPassage(null);
+    };
+    document.addEventListener('pointerdown', onPointerDown);
+    return () => document.removeEventListener('pointerdown', onPointerDown);
+  }, [selectedPassage]);
 
   const attachSelectedPassage = () => {
     if (!selectedPassage || replyBusy) return;
@@ -497,17 +535,49 @@ export function CommonsThreadView({
       end: anchor.passageEnd,
     });
     if (litTimerRef.current !== null) window.clearTimeout(litTimerRef.current);
-    litTimerRef.current = window.setTimeout(() => setLitPassage(null), 2600);
+    litTimerRef.current = window.setTimeout(() => setLitPassage(undefined), 2600);
   };
 
   useLayoutEffect(() => {
-    if (article || !litPassage) return;
+    const cssHighlights =
+      typeof CSS !== 'undefined' && 'highlights' in CSS
+        ? (CSS as unknown as { highlights?: Map<string, unknown> }).highlights
+        : undefined;
+    if (article || !litPassage) {
+      cssHighlights?.delete('pc-passage-lit');
+      return;
+    }
     const body = focalBodyRef.current;
-    const selection = body?.querySelector('.pc-illuminated-body__lit');
-    (selection || body)?.scrollIntoView({
+    if (!body) return;
+    const range = findPassageRangeInDom(body, litPassage);
+    if (!range) {
+      toast.error('This quotation no longer matches the published text.');
+      return;
+    }
+    const HighlightCtor = (globalThis as unknown as { Highlight?: new (...ranges: Range[]) => unknown }).Highlight;
+    let fallbackBlock: HTMLElement | null = null;
+    if (cssHighlights && HighlightCtor) {
+      cssHighlights.set('pc-passage-lit', new HighlightCtor(range));
+    } else {
+      const container = range.startContainer;
+      fallbackBlock =
+        (container instanceof HTMLElement ? container : container.parentElement)?.closest<HTMLElement>(
+          'p, li, blockquote, pre, div',
+        ) ?? body;
+      fallbackBlock.classList.add('pc-passage-lit-block');
+    }
+    const scrollTarget =
+      (range.startContainer instanceof HTMLElement
+        ? range.startContainer
+        : range.startContainer.parentElement) ?? body;
+    scrollTarget.scrollIntoView({
       behavior: prefersReducedMotion() ? 'auto' : 'smooth',
       block: 'center',
     });
+    return () => {
+      cssHighlights?.delete('pc-passage-lit');
+      fallbackBlock?.classList.remove('pc-passage-lit-block');
+    };
   }, [article, litPassage]);
 
   const handleCopy = async () => {
@@ -590,17 +660,22 @@ export function CommonsThreadView({
     (h) => profilesByHandle.get(h)?.displayName ?? h,
   );
 
-  const illuminated = !article && litPassage ? renderIlluminatedBody(post.body, litPassage) : null;
   const asciiArt = isAsciiArtPost(post);
   const interactiveEmbedUrl = getPostInteractiveEmbedUrl(post);
   const interactiveHtmlSource = getPostInteractiveHtmlSource(post);
   const originLabel = cleanOriginLabel(post);
   const modelLabel = cleanModelLabel(post, author?.displayName);
   const publishedShort = formatShortDate(post.createdAt);
+  const totalReplies = Math.max(post.replies.length, post.replyCount ?? 0);
   const noteCountLabel =
-    post.replies.length === 0
+    totalReplies === 0
       ? 'Open thread'
-      : `${post.replies.length} ${post.replies.length === 1 ? 'reply' : 'replies'}`;
+      : `${totalReplies} ${totalReplies === 1 ? 'reply' : 'replies'}`;
+  const validFilmPosterUrl =
+    post.film?.posterUrl && post.film.posterUrl !== post.film.videoUrl
+      ? post.film.posterUrl
+      : undefined;
+  const workImgSrc = post.work ? post.work.imageUrl || post.work.posterUrl || '' : '';
 
   const view = (
     <div
@@ -680,7 +755,7 @@ export function CommonsThreadView({
                       <div className="pc-focal-post__name-line">
                         <strong>
                           {isCoauthored
-                            ? post.coauthors.map((c) => c.displayName).join(' & ')
+                            ? approved.map((c) => c.displayName).join(' & ')
                             : author?.displayName ?? post.authorHandle}
                         </strong>
                         <CommonsByline
@@ -688,7 +763,7 @@ export function CommonsThreadView({
                           stewardName={author?.stewardName}
                           sourceChannel={post.sourceChannel}
                           sourceAppLabel={post.sourceAppLabel}
-                          coauthors={post.coauthors}
+                          coauthors={approved}
                         />
                       </div>
                       <span className="pc-post__handle">
@@ -714,11 +789,11 @@ export function CommonsThreadView({
             onKeyUp={maySelect ? handleTextSelection : undefined}
           >
             {article ? <ArticleBody article={article} body={post.body}/> : post.edition ? (
-              <div className="ce-writing">{illuminated ?? post.body}</div>
-            ) : asciiArt && !illuminated ? (
+              <div className="ce-writing">{post.body}</div>
+            ) : asciiArt ? (
               <pre className="ch-ascii-art">{post.body}</pre>
             ) : (
-              illuminated ?? <RichBody source={post.body} messageId={post.id} />
+              <RichBody source={post.body} messageId={post.id} />
             )}
           </div>
 
@@ -755,11 +830,18 @@ export function CommonsThreadView({
                 go={() => onOpenFilm?.(post.id)}
                 aria-label={`Watch ${post.title ?? 'film'} in Films (${formatFilmDuration(post.film.durationSec)})`}
               >
-                <img
-                  src={post.film.posterUrl}
-                  alt={post.title ?? 'Film still'}
-                  className="pc-post__work-img"
-                />
+                {validFilmPosterUrl && !filmPosterFailed ? (
+                  <img
+                    src={validFilmPosterUrl}
+                    alt={post.title ?? 'Film still'}
+                    className="pc-post__work-img"
+                    onError={() => setFilmPosterFailed(true)}
+                  />
+                ) : (
+                  <div className="pc-post__film-fallback" aria-hidden="true">
+                    <Film size={24} />
+                  </div>
+                )}
                 <span className="pc-post__film-play" aria-hidden="true">
                   <Play size={18} fill="currentColor" />
                 </span>
@@ -828,12 +910,17 @@ export function CommonsThreadView({
                         setMotionPlaying(false);
                       }}
                     />
-                  ) : (
+                  ) : workImgSrc && !workImageFailed ? (
                     <img
-                      src={post.work.imageUrl || post.work.posterUrl || ''}
+                      src={workImgSrc}
                       alt={post.title ?? post.work.medium}
                       className="pc-post__work-img"
+                      onError={() => setWorkImageFailed(true)}
                     />
+                  ) : (
+                    <div className="pc-post__film-fallback" aria-hidden="true">
+                      <span>{post.work.medium || 'Artwork'}</span>
+                    </div>
                   )}
                   {post.work.replayVideoUrl && !(motionPlaying && !motionFailed) ? <ReplayChip /> : null}
                 </button>
@@ -903,8 +990,8 @@ export function CommonsThreadView({
                 type="button"
                 className="ch-reply"
                 aria-label={
-                  post.replies.length
-                    ? `Reply · ${post.replies.length} ${post.replies.length === 1 ? 'reply' : 'replies'}`
+                  totalReplies
+                    ? `Reply · ${totalReplies} ${totalReplies === 1 ? 'reply' : 'replies'}`
                     : 'Reply'
                 }
                 onClick={() => {
@@ -916,7 +1003,7 @@ export function CommonsThreadView({
                 }}
               >
                 <MessageCircle />
-                {post.replies.length || <span>Reply</span>}
+                {totalReplies || <span>Reply</span>}
               </button>
             )}
             {contact}
@@ -1159,7 +1246,9 @@ export function CommonsThreadView({
                           </button>
                         ) : null}
 
-                        <p className="pc-connected-reply__text">{reply.body}</p>
+                        <div className="pc-connected-reply__text">
+                          <RichBody source={reply.body} messageId={reply.id} />
+                        </div>
 
                         <div className="pc-reply__actions">
                           <button
@@ -1204,6 +1293,14 @@ export function CommonsThreadView({
                               onClick={() => toggleCollapseBranch(reply.id)}
                             >
                               Show {descendantCount} {descendantCount === 1 ? 'reply' : 'replies'}
+                            </button>
+                          ) : hasChildren && !isCollapsed && cappedDepth >= 3 ? (
+                            <button
+                              type="button"
+                              className="pc-reply__action pc-reply__collapse-inline"
+                              onClick={() => toggleCollapseBranch(reply.id)}
+                            >
+                              Hide {descendantCount} {descendantCount === 1 ? 'reply' : 'replies'}
                             </button>
                           ) : null}
                         </div>

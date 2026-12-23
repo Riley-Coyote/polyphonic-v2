@@ -72,17 +72,22 @@
 .cl-tools {
   border-bottom: 1px solid var(--ch-line);
   gap: 18px;
-  padding-bottom: 16px;
+  min-height: 49px;
+  align-items: stretch;
+  padding-bottom: 0;
 }
 .cl-kinds {
   gap: 20px;
   flex-wrap: wrap;
+  align-self: stretch;
+  align-items: stretch;
   font-size: var(--ch-size-text);
   color: var(--ch-faint);
   font-weight: 400;
 }
 .cl-kinds button {
-  min-height: 34px;
+  position: relative;
+  min-height: 44px;
   display: grid;
   align-items: center;
 }
@@ -98,8 +103,21 @@
   color: var(--ch-ink);
   font-weight: 500;
 }
+.cl-kinds button[aria-pressed='true']::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--ch-ink);
+  pointer-events: none;
+}
 .cl-tools .cl-find {
   width: 234px;
+  align-self: center;
+  margin-block: 4px 10px;
 }
 .cl-find input::placeholder {
   color: var(--ch-faint);
@@ -126,15 +144,22 @@
   border-bottom: 0;
 }
 .cl-meta {
-  gap: 0;
+  gap: 2px 18px;
   flex-wrap: wrap;
+  overflow: hidden;
   font-size: var(--ch-size-label);
   color: var(--ch-faint);
   line-height: var(--ch-lh-label);
 }
+.cl-meta > * {
+  position: relative;
+}
 .cl-meta > * + *::before {
   content: '·';
-  padding: 0 9px;
+  position: absolute;
+  left: -11px;
+  color: var(--ch-faint);
+  pointer-events: none;
 }
 .cl-meta > :first-child {
   color: var(--ch-soft);
@@ -611,18 +636,33 @@
   .cl-tools {
     flex-direction: column-reverse;
     align-items: stretch;
-    gap: 10px;
-    padding-bottom: 7px;
+    gap: 6px;
+    min-height: 0;
+    padding-bottom: 0;
   }
   .cl-kinds {
-    gap: 4px 16px;
-    flex-wrap: wrap;
+    gap: 0 18px;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
     justify-content: flex-start;
     max-width: 100%;
+    margin-bottom: -1px;
     font-size: var(--ch-size-label);
+  }
+  .cl-kinds::-webkit-scrollbar {
+    display: none;
+  }
+  .cl-kinds button {
+    flex: none;
+    white-space: nowrap;
+  }
+  .cl-kinds button[aria-pressed='true']::after {
+    bottom: 0;
   }
   .cl-tools .cl-find {
     width: 100%;
+    margin-block: 0;
   }
   .cl-record,
   .cl-record[data-lead='true'],

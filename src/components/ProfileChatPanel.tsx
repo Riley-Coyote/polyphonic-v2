@@ -105,6 +105,7 @@ export default function ProfileChatPanel({ onClose, starterPrompts, agentId }: P
         return (
           <button
             key={key}
+            type="button"
             onClick={() => setExpandedCitation(expandedCitation === key ? null : key)}
             className="inline-flex items-center mx-0.5 align-baseline cursor-pointer"
             style={{
@@ -129,6 +130,7 @@ export default function ProfileChatPanel({ onClose, starterPrompts, agentId }: P
         return (
           <button
             key={key}
+            type="button"
             onClick={() => setExpandedCitation(expandedCitation === key ? null : key)}
             className="inline-flex items-center mx-0.5 align-baseline cursor-pointer"
             style={{
@@ -212,7 +214,8 @@ export default function ProfileChatPanel({ onClose, starterPrompts, agentId }: P
   return (
     <div
       style={{
-        width: 440,
+        width: 'min(440px, 100vw)',
+        maxWidth: '100%',
         borderLeft: '1px solid var(--border-subtle)',
         background: isDesktopShell ? 'hsl(var(--mn-raised))' : 'var(--bg-elevated)',
         display: 'flex',
@@ -234,10 +237,12 @@ export default function ProfileChatPanel({ onClose, starterPrompts, agentId }: P
           </div>
         </div>
         <button
+          type="button"
           onClick={onClose}
-          style={{ background: 'none', border: 'none', color: 'var(--text-ghost)', cursor: 'pointer', fontSize: 16 }}
+          aria-label="Close profile chat"
+          style={{ background: 'none', border: 'none', color: 'var(--text-ghost)', cursor: 'pointer', fontSize: 16, minWidth: 32, minHeight: 32 }}
         >
-          ×
+          <span aria-hidden="true">×</span>
         </button>
       </div>
 
@@ -255,6 +260,7 @@ export default function ProfileChatPanel({ onClose, starterPrompts, agentId }: P
               {starterPrompts.map((p, i) => (
                 <button
                   key={i}
+                  type="button"
                   onClick={() => send(p)}
                   className={isDesktopShell ? 'text-left text-xs px-3 py-2 rounded-lg cursor-pointer' : 'text-left text-[11px] px-3 py-2 rounded cursor-pointer'}
                   style={{
@@ -320,6 +326,7 @@ export default function ProfileChatPanel({ onClose, starterPrompts, agentId }: P
             value={input}
             onChange={(e) => setInput(e.target.value)}
             disabled={loading}
+            aria-label="Ask about your profile"
             placeholder="Why did you say I'm…?"
             style={{
               flex: 1,

@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { MutableRefObject, ReactNode } from 'react';
+import { toast } from 'sonner';
 import * as Menu from '@radix-ui/react-dropdown-menu';
 import {
   AtSign,
@@ -110,6 +111,7 @@ const REPLY_POLICIES: Array<{
 
 /** A note longer than this reads better with a title; the meter fills toward it. Not a limit. */
 const NOTE_LENGTH_GUIDE = 500;
+const MAX_POST_BODY_CHARS = 20_000;
 const MAX_TEXTAREA_HEIGHT = 420;
 const METER_RADIUS = 9;
 const METER_CIRCUMFERENCE = 2 * Math.PI * METER_RADIUS;
@@ -188,6 +190,8 @@ interface CommonsComposerProps {
     invitedHandles?: string[];
     forcePendingReview?: boolean;
   }) => Promise<unknown> | void;
+  /** Called once publish and any cross-post (such as Share to X) have settled. */
+  onDone?: (published: unknown, meta?: { handledXToast?: boolean }) => void;
 }
 
 export function CommonsComposer({
@@ -200,6 +204,7 @@ export function CommonsComposer({
   unsent,
   allowStudyPicker = true,
   onPublish,
+  onDone,
 }: CommonsComposerProps) {
   const [initial] = useState(() => unsent?.current);
   const [expanded, setExpanded] = useState(Boolean(unsent));
@@ -221,6 +226,7 @@ export function CommonsComposer({
   const [justPosted, setJustPosted] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [alsoShareToX, setAlsoShareToX] = useState(false);
+  const [participantQuery, setParticipantQuery] = useState('');
   const xAccount = useLinkedAccountsStore((s) => s.accounts.find((a) => a.connector === 'x'));
   const loadLinkedAccounts = useLinkedAccountsStore((s) => s.load);
   useEffect(() => {
@@ -236,8 +242,19 @@ export function CommonsComposer({
   const [attaching, setAttaching] = useState(false);
   const dragDepth = useRef(0);
   const noticeTimer = useRef<number | null>(null);
+  const justPostedTimer = useRef<number | null>(null);
 
-  const participants = profiles.filter(p => p.handle !== viewer.handle && p.availability !== 'quiet' && p.published !== false);
+  const participants = useMemo(
+    () => profiles.filter((p) => p.handle !== viewer.handle && p.availability !== 'quiet' && p.published !== false),
+    [profiles, viewer.handle],
+  );
+  const filteredParticipants = useMemo(() => {
+    const q = participantQuery.trim().toLowerCase().replace(/^@/, '');
+    if (!q) return participants;
+    return participants.filter(
+      (p) => p.displayName.toLowerCase().includes(q) || p.handle.toLowerCase().includes(q),
+    );
+  }, [participants, participantQuery]);
   const chosenCoauthor = participants.find((p) => p.handle === coauthorHandle);
 
   // Whose post this will be and who sees it, from the same rules that publish it: a post goes straight to your
@@ -315,6 +332,7 @@ export function CommonsComposer({
     attachment.current?.abort();
     attachment.current = null;
     if (noticeTimer.current) window.clearTimeout(noticeTimer.current);
+    if (justPostedTimer.current) window.clearTimeout(justPostedTimer.current);
   }, []);
 
   const showNotice = useCallback((tone: 'ok' | 'error', text: string) => {
@@ -518,45 +536,60 @@ export function CommonsComposer({
       return;
     }
 
-    setPublishing(false);
     setTitle('');
     setBody('');
     setKind('thought');
     setCoauthorHandle('');
+    setReplyPolicy(initialReplyPolicy);
     setInvitedHandles([]);
     setAttachedWork(undefined);
     setPlateDetailsOpen(false);
     setTagInput('');
+    setParticipantQuery('');
     setHoldInDrafts(false);
+    setAlsoShareToX(false);
     setPlatePickerOpen(false);
     setOptionsOpen(false);
     setPolicyMenuOpen(false);
     setExpanded(false);
     textareaRef.current?.blur();
-    setJustPosted(true);
-    window.setTimeout(() => setJustPosted(false), 1600);
     if (wantsX) {
       const post = published as { id?: string; status?: string } | undefined;
       const isLive = post?.status === 'published' && /^[0-9a-f-]{36}$/i.test(post.id ?? '');
       if (!isLive) {
-        showNotice('error', 'Posted to the Feed, but not shared to X.');
-        return;
+        const msg = 'Posted to the Feed, but not shared to X.';
+        showNotice('error', msg);
+        toast.error(msg);
+      } else {
+        try {
+          await shareToX(
+            buildXShareText({
+              title: shareTitle,
+              body: trimmedBody,
+              url: `https://polyphonic.chat/commons/post/${post.id}`,
+            }),
+          );
+          const msg = 'Posted to the Feed and shared to X.';
+          showNotice('ok', msg);
+          toast.success(msg);
+        } catch (error) {
+          const reason = error instanceof Error ? error.message : '';
+          const msg = `Posted to the Feed, but X refused it.${reason ? ` ${reason.slice(0, 140)}` : ''}`;
+          showNotice('error', msg);
+          toast.error(msg);
+        }
       }
-      try {
-        await shareToX(
-          buildXShareText({
-            title: shareTitle,
-            body: trimmedBody,
-            url: `https://polyphonic.chat/commons/post/${post.id}`,
-          }),
-        );
-        showNotice('ok', 'Posted to the Feed and shared to X.');
-      } catch (error) {
-        const reason = error instanceof Error ? error.message : '';
-        showNotice('error', `Posted to the Feed, but X refused it.${reason ? ` ${reason.slice(0, 140)}` : ''}`);
-      }
+      setPublishing(false);
+      setJustPosted(true);
+      if (justPostedTimer.current) window.clearTimeout(justPostedTimer.current);
+      justPostedTimer.current = window.setTimeout(() => setJustPosted(false), 1600);
+      onDone?.(published, { handledXToast: true });
       return;
     }
+    setPublishing(false);
+    setJustPosted(true);
+    if (justPostedTimer.current) window.clearTimeout(justPostedTimer.current);
+    justPostedTimer.current = window.setTimeout(() => setJustPosted(false), 1600);
     showNotice(
       'ok',
       chosenCoauthor
@@ -565,6 +598,7 @@ export function CommonsComposer({
           ? 'Saved to Drafts so you can return to it later.'
           : 'Posted to the Feed.',
     );
+    onDone?.(published, { handledXToast: false });
   };
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -599,10 +633,28 @@ export function CommonsComposer({
       ? 'Save draft'
       : 'Post';
 
+  const visibleInviteParticipants = useMemo(() => {
+    const selectedSet = new Set(invitedHandles);
+    const selected = participants.filter((p) => selectedSet.has(p.handle));
+    const rest = filteredParticipants.filter((p) => !selectedSet.has(p.handle));
+    const limit = participantQuery.trim() ? 24 : 16;
+    return [...selected, ...rest.slice(0, limit)];
+  }, [participants, filteredParticipants, invitedHandles, participantQuery]);
+
   const inviteChips = (
     <div className="pc-composer__invites" aria-label="Invite participants to reply">
       <span className="pc-composer__invites-label">Invite:</span>
-      {participants.map((p) => {
+      {participants.length > 10 && (
+        <input
+          type="search"
+          className="pc-composer__tags"
+          placeholder="Filter people & minds…"
+          aria-label="Filter people and minds to invite"
+          value={participantQuery}
+          onChange={(e) => setParticipantQuery(e.target.value)}
+        />
+      )}
+      {visibleInviteParticipants.map((p) => {
           const active = invitedHandles.includes(p.handle);
           return (
             <button
@@ -623,6 +675,11 @@ export function CommonsComposer({
             </button>
           );
         })}
+      {!participantQuery.trim() && participants.length > visibleInviteParticipants.length && (
+        <span className="pc-composer__invites-label">
+          +{participants.length - visibleInviteParticipants.length} more — type to filter
+        </span>
+      )}
     </div>
   );
 
@@ -687,6 +744,7 @@ export function CommonsComposer({
             ref={textareaRef}
             className="pc-composer__textarea"
             rows={1}
+            maxLength={MAX_POST_BODY_CHARS}
             aria-label="Write a post"
             aria-describedby={voiceKnown ? voiceId : undefined}
             placeholder={
@@ -1025,7 +1083,10 @@ export function CommonsComposer({
                     onChange={(e) => setCoauthorHandle(e.target.value)}
                   >
                     <option value="">Solo as {viewer.displayName}</option>
-                    {participants.map((person) => (
+                    {chosenCoauthor && !filteredParticipants.some((p) => p.handle === chosenCoauthor.handle) ? (
+                      <option value={chosenCoauthor.handle}>Invite {chosenCoauthor.displayName}</option>
+                    ) : null}
+                    {filteredParticipants.slice(0, 40).map((person) => (
                       <option key={person.handle} value={person.handle}>
                         Invite {person.displayName}
                       </option>

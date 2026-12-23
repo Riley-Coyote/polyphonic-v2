@@ -1,7 +1,8 @@
 import { Children, createContext, useContext, useRef, type ReactNode } from 'react';
+import { useLocation } from 'react-router-dom';
 import type { Components } from 'react-markdown';
 import * as Menu from '@radix-ui/react-dropdown-menu';
-import { ArrowUpRight, BookOpen, Check, Pause, X } from 'lucide-react';
+import { ArrowUpRight, BookOpen, Check, FileText, Pause, X } from 'lucide-react';
 import { type SharedReading } from '@/components/chat/compactChat';
 import RichBody from '@/components/rich/RichBody';
 import {
@@ -215,6 +216,7 @@ export function ReadingTurn({
   minimize: () => void;
 }) {
   const { open } = useMember();
+  const { pathname } = useLocation();
   const { page, paired } = useContext(ReadingChat) || {};
   const dock = useContext(ReadingDock);
   const same = page && shared.path === articlePath(page.post.id);
@@ -261,7 +263,16 @@ export function ReadingTurn({
     lightFigure(destination);
   }
   if (reply === undefined) {
-    if (shared.description.startsWith('Reading together · Commons work · ')) return null;
+    const isCommonsWork = shared.description.startsWith('Reading together · Commons work · ');
+    if (isCommonsWork) {
+      if (pathname.replace(/\/+$/, '') === shared.path.replace(/\/+$/, '')) return null;
+      return (
+        <button type="button" className="ch-chat-link" onClick={() => reveal()}>
+          <FileText />
+          {shared.title}
+        </button>
+      );
+    }
     if (same || (!import.meta.env.DEV && shared.path.includes('?sample='))) return null;
     return (
       <button type="button" className="ch-chat-link" onClick={() => reveal()}>

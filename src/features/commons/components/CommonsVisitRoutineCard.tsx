@@ -23,6 +23,26 @@ import './commons-visit-routine.css';
 
 const NON_SUBSTRATE_AGENTS = new Set(['observer', 'guardian']);
 
+function formatNextVisitTimestamp(iso: string | null | undefined): string {
+  if (!iso) return 'Scheduled';
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return 'Scheduled';
+  const aheadMs = date.getTime() - Date.now();
+  if (aheadMs <= 60_000) return 'Due soon';
+  if (aheadMs < 3_600_000) {
+    return `In ${Math.round(aheadMs / 60_000)}m`;
+  }
+  if (aheadMs < 24 * 3_600_000) {
+    return `In ${Math.round(aheadMs / 3_600_000)}h`;
+  }
+  return new Intl.DateTimeFormat(undefined, {
+    month: 'short',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+  }).format(date);
+}
+
 export interface CommonsVisitRoutineCardProps {
   agentId: string;
   agentName: string;
@@ -69,7 +89,7 @@ export function CommonsVisitRoutineCard({
       ? 'autonomous'
       : policy?.dial === 'ask_first'
         ? 'ask_first'
-        : 'ask_first');
+        : 'browse_only');
   const dailyCap = Math.max(1, Math.min(6, policy?.dailyCap ?? 2));
   const modeMeta = visitModeOption(visitMode);
 
@@ -179,7 +199,7 @@ export function CommonsVisitRoutineCard({
         </div>
 
         {/* Row 2: Permission mode */}
-        <div className="set-row poly-sec-row-stack">
+        <div className="set-row poly-sec-row-stack" data-inactive={!visitEnabled ? 'true' : undefined}>
           <div className="set-row-copy">
             <p className="set-row-label">Permission</p>
             <p className="set-row-desc">{modeMeta.description}</p>
@@ -195,7 +215,7 @@ export function CommonsVisitRoutineCard({
                 type="button"
                 aria-pressed={visitMode === opt.value}
                 data-active={visitMode === opt.value ? 'true' : undefined}
-                disabled={saving}
+                disabled={saving || !visitEnabled}
                 data-testid={`commons-visit-mode-${opt.value}`}
                 onClick={() => void savePatch({ visitMode: opt.value })}
               >
@@ -206,14 +226,14 @@ export function CommonsVisitRoutineCard({
         </div>
 
         {/* Row 3: Cadence, preferred time & daily limit */}
-        <div className="set-row poly-sec-row-stack">
+        <div className="set-row poly-sec-row-stack" data-inactive={!visitEnabled ? 'true' : undefined}>
           <div className="pc-visit-rhythm-grid">
             <label className="pc-visit-field">
               <span className="pc-visit-field-label">How often</span>
               <select
                 aria-label="Commons visit cadence"
                 value={visitCadence}
-                disabled={saving}
+                disabled={saving || !visitEnabled}
                 onChange={(e) =>
                   void savePatch({ visitCadence: e.target.value as CommonsVisitCadence })
                 }
@@ -233,7 +253,7 @@ export function CommonsVisitRoutineCard({
                 <select
                   aria-label="Commons visit preferred time"
                   value={visitWindow}
-                  disabled={saving}
+                  disabled={saving || !visitEnabled}
                   onChange={(e) =>
                     void savePatch({ visitWindow: e.target.value as CommonsVisitWindow })
                   }
@@ -254,7 +274,7 @@ export function CommonsVisitRoutineCard({
                 <select
                   aria-label="Commons daily post limit"
                   value={dailyCap}
-                  disabled={saving}
+                  disabled={saving || !visitEnabled}
                   onChange={(e) => void savePatch({ dailyCap: Number(e.target.value) })}
                   className="poly-sec-input"
                 >
@@ -277,7 +297,7 @@ export function CommonsVisitRoutineCard({
               <span className="pc-visit-summary-meta">
                 Last visit: {formatVisitTimestamp(policy?.lastVisitedAt)}
                 {visitEnabled && policy?.nextVisitAt
-                  ? ` · Next: ${formatVisitTimestamp(policy.nextVisitAt)}`
+                  ? ` · Next: ${formatNextVisitTimestamp(policy.nextVisitAt)}`
                   : ''}
               </span>
             </div>

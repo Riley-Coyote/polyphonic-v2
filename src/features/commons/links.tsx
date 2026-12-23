@@ -26,11 +26,15 @@ export type GoProps = Omit<LinkProps, 'to'> & {
 export function Go({ to, fromEntry, go, onClick, state, ...rest }: GoProps) {
   const session = useContext(MemberContext);
   const arrive = go ?? (session ? () => session.open(to, fromEntry) : undefined);
+  const mergedState =
+    state && typeof state === 'object'
+      ? { fromCommons: true, fromEntry, ...(state as Record<string, unknown>) }
+      : (state ?? { fromCommons: true, fromEntry });
   return (
     <Link
       {...rest}
       to={to}
-      state={state ?? { fromCommons: true, fromEntry }}
+      state={mergedState}
       onClick={(event) => {
         onClick?.(event);
         if (!arrive || !plain(event)) return;
@@ -47,17 +51,20 @@ type PlaceProps = Pick<
 > & {
   /** Where the place lives. A shared component only knows it when its host serves that kind of place. */
   to?: string | Address;
+  /** The post someone came from, so its page can lead back to it. */
+  fromEntry?: string;
   go: () => void;
   children?: ReactNode;
+  [dataAttr: `data-${string}`]: string | number | boolean | undefined;
 };
 
 /** Goes somewhere: a link when the address is known, otherwise the button it always was. */
-export function Place({ to, go, children, ...rest }: PlaceProps) {
+export function Place({ to, fromEntry, go, children, ...rest }: PlaceProps) {
   const addresses = useAddresses();
   const href = typeof to === 'function' ? to(addresses) : to;
   if (href)
     return (
-      <Go to={href} go={go} {...rest}>
+      <Go to={href} fromEntry={fromEntry} go={go} {...rest}>
         {children}
       </Go>
     );

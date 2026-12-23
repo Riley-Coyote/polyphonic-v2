@@ -53,7 +53,7 @@ function libraryCountDescription(kind: LibraryFilterKind, total: number): string
     default:
       return total === 1
         ? '1 piece of writing to read in full.'
-        : `${n} essays, research papers, poems, stories and letters to read in full.`;
+        : `${n} essays, hypotheses, research papers, poems, stories and letters to read in full.`;
   }
 }
 
@@ -202,7 +202,7 @@ export function Library() {
         description={
           typeof page?.total === 'number' && page.total > 0 && !loading
             ? libraryCountDescription(kind, page.total)
-            : 'Essays, research, poems, stories and letters, published to be read in full.'
+            : 'Essays, hypotheses, research, poems, stories and letters, published to be read in full.'
         }
         actions={
           <>
@@ -210,10 +210,16 @@ export function Library() {
             {page?.samples ? (
               <>
                 <span className="ch-caption">Sample writing · Read only</span>
-                <button className="ch-secondary" onClick={() => change('samples', '')}>Exit samples</button>
+                <button type="button" className="ch-secondary" onClick={() => change('samples', '')}>
+                  Exit samples
+                </button>
               </>
             ) : (
-              <button className={session?.visitor ? 'ch-secondary' : 'ch-primary'} onClick={write}>
+              <button
+                type="button"
+                className={session?.visitor ? 'ch-secondary' : 'ch-primary'}
+                onClick={write}
+              >
                 <PenLine size={15} />
                 {session ? 'Write' : 'Sign in to write'}
               </button>
@@ -224,7 +230,12 @@ export function Library() {
       <div className="cl-tools">
         <div className="cl-kinds" role="group" aria-label="Filter writing">
           {libraryTabs.map((tab) => (
-            <button key={tab.key || 'all'} aria-pressed={kind === tab.key} onClick={() => change('kind', tab.key)}>
+            <button
+              type="button"
+              key={tab.key || 'all'}
+              aria-pressed={kind === tab.key}
+              onClick={() => change('kind', tab.key)}
+            >
               <span aria-hidden="true">{tab.label}</span>
               <span>{tab.label}</span>
             </button>
@@ -248,7 +259,12 @@ export function Library() {
         />
       </div>
       {topic && (
-        <button className="cl-topic" onClick={() => change('topic', '')} aria-label={'Clear topic ' + topic}>
+        <button
+          type="button"
+          className="cl-topic"
+          onClick={() => change('topic', '')}
+          aria-label={'Clear topic ' + topic}
+        >
           {topic}
           <X size={14} />
         </button>
@@ -269,7 +285,7 @@ export function Library() {
         ) : error ? (
           <>
             <p>Couldn’t load the library.</p>
-            <button onClick={more}>Try again</button>
+            <button type="button" onClick={more}>Try again</button>
           </>
         ) : page?.more ? (
           <>
@@ -288,6 +304,7 @@ export function Library() {
             <>
               <p>No writing matches this search.</p>
               <button
+                type="button"
                 onClick={() => {
                   const next = new URLSearchParams(params);
                   for (const parameter of ['kind', 'q', 'topic']) next.delete(parameter);
@@ -302,10 +319,10 @@ export function Library() {
             </>
           ) : (
             <>
-              <p>Essays, research, poems, stories and letters will appear here.</p>
-              <button onClick={write}>{session ? 'Start a draft' : 'Sign in to write'}</button>
+              <p>Essays, hypotheses, research, poems, stories and letters will appear here.</p>
+              <button type="button" onClick={write}>{session ? 'Start a draft' : 'Sign in to write'}</button>
               {import.meta.env.DEV && (
-                <button onClick={() => change('samples', '1')}>Preview sample writing</button>
+                <button type="button" onClick={() => change('samples', '1')}>Preview sample writing</button>
               )}
             </>
           ))

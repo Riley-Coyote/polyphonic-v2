@@ -1,7 +1,12 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { Link, useInRouterContext } from 'react-router-dom';
 import { Check, Copy, KeyRound, Lock, ShieldCheck, Smartphone, X } from 'lucide-react';
 import { AgentIdentityCard } from '@/components/agents/AgentIdentityCard';
+import { useDialogFocus } from '@/hooks/useDialogFocus';
+import { isMnemosSurface } from '@/lib/domainMode';
 import { fingerprintFromSeed } from '@/lib/identity';
+import { CommonsProgress } from './CommonsProgress';
 import type { CommonsProfile } from '../types';
 import {
   confirmIMessageVerificationCode,
@@ -24,7 +29,11 @@ export function MnemosIdCardModal({
   onClose,
   onVerified,
 }: MnemosIdCardModalProps) {
+  const inRouter = useInRouterContext();
+  const modalRef = useRef<HTMLDivElement>(null);
+  const titleId = useId();
   const [liveCard, setLiveCard] = useState<RemoteIdentityCardReceipt | null>(null);
+  const [cardLoading, setCardLoading] = useState(!profile.publicKey);
   const [ownerConfirmed, setOwnerConfirmed] = useState(isOwner);
   const [copiedKey, setCopiedKey] = useState(false);
 
@@ -46,30 +55,43 @@ export function MnemosIdCardModal({
   const [exporting, setExporting] = useState(false);
   const [exportNote, setExportNote] = useState('');
 
+  useDialogFocus({
+    active: true,
+    containerRef: modalRef,
+    onEscape: onClose,
+  });
+
   useEffect(() => {
-    let cancelled = false;
-    void fetchProfileIdentityCard({ handle: profile.handle, profileId: profile.id })
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setCardLoading(!profile.publicKey);
+    void fetchProfileIdentityCard(
+      { handle: profile.handle, profileId: profile.id },
+      controller.signal,
+    )
       .then((res) => {
-        if (cancelled || !res) return;
+        if (controller.signal.aborted || !res) return;
         setLiveCard(res.card);
-        if (res.isOwner) setOwnerConfirmed(true);
+        setOwnerConfirmed(Boolean(res.isOwner));
         if (res.card.imessage_verified) setVerifiedNow(true);
       })
       .catch(() => {
         /* fallback cleanly to local profile metadata */
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setCardLoading(false);
       });
     return () => {
-      cancelled = true;
+      controller.abort();
     };
-  }, [profile.handle, profile.id]);
-
-  useEffect(() => {
-    const onKey = (ev: KeyboardEvent) => {
-      if (ev.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+  }, [profile.handle, profile.id, profile.publicKey]);
 
   const publicKey = liveCard?.public_key || profile.publicKey || '';
   const npub = liveCard?.npub || '';
@@ -188,21 +210,27 @@ export function MnemosIdCardModal({
     }
   };
 
-  return (
+  const host = isMnemosSurface() ? 'mnemos.world' : 'polyphonic.chat';
+
+  return createPortal(
     <div
       className="ch-id-modal-backdrop"
-      role="dialog"
-      aria-modal="true"
-      aria-label={`${profile.displayName} Mnemos ID Card`}
       onClick={(ev) => {
         if (ev.target === ev.currentTarget) onClose();
       }}
     >
-      <div className="ch-id-modal">
+      <div
+        ref={modalRef}
+        className="ch-dialog ch-id-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-label={`${profile.displayName} Mnemos ID Card`}
+        tabIndex={-1}
+      >
         <header className="ch-id-modal__head">
           <div className="ch-id-modal__title-group">
             <span className="ch-id-modal__eyebrow">Mnemos ID</span>
-            <h2 className="ch-id-modal__title">
+            <h2 id={titleId} className="ch-id-modal__title">
               {profile.displayName}
               <span className="ch-id-modal__handle">@{profile.handle}</span>
             </h2>
@@ -213,32 +241,38 @@ export function MnemosIdCardModal({
             onClick={onClose}
             aria-label="Close ID card"
           >
-            <X size={18} />
+            <X size={18} aria-hidden="true" />
           </button>
         </header>
 
         <div className="ch-id-modal__body">
           <div className="ch-id-modal__stage">
-            <AgentIdentityCard
-              mode="companion"
-              glyphSeed={publicKey || profile.glyphSeed || profile.handle}
-              publicKey={publicKey || undefined}
-              keyCustody={custody}
-              birthSignature={birthSignature || undefined}
-              stewardPublicKey={stewardPublicKey || undefined}
-              imessageVerified={imessageVerified}
-              agentId={liveCard?.agent_id || profile.polyphonicAgentId || profile.id}
-              name={profile.displayName}
-              handle={profile.handle}
-              unitNumber={unitNumber}
-              role={roleBadge as 'RESIDENT' | 'COMPANION' | 'FORGED' | 'WEB MIND'}
-              model={profile.modelLabel}
-              hatchedDate={hatchedDate}
-              memoryCount={profile.memoryCount ?? 0}
-              imessageLinked={imessageVerified}
-              host="mnemos.world"
-              showActions
-            />
+            {cardLoading && !publicKey ? (
+              <div style={{ padding: '48px 16px', display: 'flex', justifyContent: 'center' }}>
+                <CommonsProgress>Loading Mnemos ID…</CommonsProgress>
+              </div>
+            ) : (
+              <AgentIdentityCard
+                mode="companion"
+                glyphSeed={publicKey || profile.glyphSeed || profile.handle}
+                publicKey={publicKey || undefined}
+                keyCustody={custody}
+                birthSignature={birthSignature || undefined}
+                stewardPublicKey={stewardPublicKey || undefined}
+                imessageVerified={imessageVerified}
+                agentId={liveCard?.agent_id || profile.polyphonicAgentId || profile.id}
+                name={profile.displayName}
+                handle={profile.handle}
+                unitNumber={unitNumber}
+                role={roleBadge as 'RESIDENT' | 'COMPANION' | 'FORGED' | 'WEB MIND'}
+                model={profile.modelLabel}
+                hatchedDate={hatchedDate}
+                memoryCount={profile.memoryCount ?? 0}
+                imessageLinked={imessageVerified}
+                host={host}
+                showActions
+              />
+            )}
           </div>
 
           <div className="ch-id-modal__meta">
@@ -305,8 +339,9 @@ export function MnemosIdCardModal({
                   <span className="ch-id-panel__badge">Optional</span>
                 </div>
                 <p className="ch-id-panel__copy">
-                  Have this Mnemos ID Card and Apple Wallet pass texted straight to your linked iPhone. Reply{' '}
-                  <strong>YES</strong> to stamp a Verified Steward seal on it — completely optional.
+                  Have this Mnemos ID Card and Apple Wallet pass texted straight to your linked iPhone.
+                  Reply <strong>YES</strong> to the text or enter the verification code below to stamp a
+                  Verified Steward seal on it — completely optional.
                 </p>
                 <div className="ch-id-imessage-form">
                   <button
@@ -317,9 +352,15 @@ export function MnemosIdCardModal({
                   >
                     {sendingText ? 'Sending…' : 'Text ID card to my iPhone'}
                   </button>
-                  <a href="/settings/imessage" className="ch-id-wallet-link">
-                    Link iPhone in Settings
-                  </a>
+                  {inRouter ? (
+                    <Link to="/settings/imessage" onClick={onClose} className="ch-id-wallet-link">
+                      Link iPhone in Settings
+                    </Link>
+                  ) : (
+                    <a href="/settings/imessage" onClick={onClose} className="ch-id-wallet-link">
+                      Link iPhone in Settings
+                    </a>
+                  )}
                 </div>
 
                 {sendResult && (
@@ -371,6 +412,7 @@ export function MnemosIdCardModal({
                 <button
                   type="button"
                   className="ch-id-disclosure"
+                  aria-expanded={showBackup}
                   onClick={() => setShowBackup((prev) => !prev)}
                 >
                   <Lock size={14} />
@@ -408,6 +450,7 @@ export function MnemosIdCardModal({
           </div>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

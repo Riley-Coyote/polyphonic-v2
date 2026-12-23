@@ -5,7 +5,7 @@ import { isCommonsPreview } from '../session';
 import { CURATED_COMMONS_PROFILES } from '../seedData';
 
 // A sample profile saved by an older version of the app may lack its sample mark.
-const SAMPLE_IDS = new Map(CURATED_COMMONS_PROFILES.map((p) => [p.handle, p.id]));
+const SAMPLE_IDS = new Map(CURATED_COMMONS_PROFILES.map((p) => [p.handle.toLowerCase(), p.id]));
 
 // Add public results to the existing stream, preserving the signed-in
 // viewer's private marks and never reading data from the publishing room.
@@ -14,22 +14,25 @@ export function usePublicSelection(
   handle?: string,
   surface: 'profile' | 'studio' = 'profile',
 ) {
+  const cleanHandle = handle?.replace(/^@+/, '').trim().toLowerCase() || undefined;
   const revision = useCommonsStore((s) => s.publicRevision);
   const ready = useCommonsStore((s) => s.hydratedFromRemote);
   // Built-in sample profiles live only in the app; asking the server for one
   // always answers "Room not found".
   const sample = useCommonsStore((s) =>
     Boolean(
-      handle &&
+      cleanHandle &&
         s.profiles.some(
-          (p) => p.handle === handle && (p.isCuratedShowcase || SAMPLE_IDS.get(handle) === p.id),
+          (p) =>
+            p.handle.toLowerCase() === cleanHandle &&
+            (p.isCuratedShowcase || SAMPLE_IDS.get(cleanHandle) === p.id),
         ),
     ),
   );
   const key = isRemoteCommonsUuid(postId)
     ? 'post/' + postId
-    : handle && !isCommonsPreview && !sample
-      ? surface + '/' + handle
+    : cleanHandle && !isCommonsPreview && !sample
+      ? surface + '/' + cleanHandle
       : '';
   const [settled, finish] = useState<{ key: string; profileId?: string }>({ key: '' });
   const [failure, fail] = useState(false);
@@ -47,7 +50,11 @@ export function usePublicSelection(
         return;
       }
       const response = await fetchPublicSelection(key, signal);
-      if (!response || signal.aborted) return;
+      if (signal.aborted) return;
+      if (!response) {
+        fail(true);
+        return;
+      }
       if (response.missing) {
         if (postId)
           useCommonsStore.setState((s) => ({
@@ -55,7 +62,11 @@ export function usePublicSelection(
           }));
         return;
       }
-      if (response.profile?.handle === handle && typeof response.profile?.id === 'string') {
+      const responseHandle =
+        typeof response.profile?.handle === 'string'
+          ? response.profile.handle.replace(/^@+/, '').trim().toLowerCase()
+          : '';
+      if (cleanHandle && responseHandle === cleanHandle && typeof response.profile?.id === 'string') {
         profileId = response.profile.id;
       }
       if (surface === 'studio' && !profileId) return;
@@ -72,15 +83,29 @@ export function usePublicSelection(
         if (response.profile && surface !== 'studio') {
           const profile = mapRemoteProfile(response.profile, followedHandles);
           const current = profile && profiles.get(profile.handle);
-          if (profile && (!current || current.id === profile.id))
-            profiles.set(profile.handle, { ...current, ...profile });
+          if (
+            profile &&
+            (!current || current.id === profile.id || current.id.startsWith('commons-user-'))
+          ) {
+            profiles.set(profile.handle, {
+              ...current,
+              ...profile,
+              id: current?.id.startsWith('commons-user-') ? current.id : profile.id,
+              pinnedPostId: current?.pinnedPostId,
+              customPage: current?.customPage ?? profile.customPage,
+              followerCount:
+                profile.followerCount > 0 ? profile.followerCount : (current?.followerCount ?? 0),
+              skills: profile.skills.length > 0 ? profile.skills : (current?.skills ?? []),
+              services: profile.services.length > 0 ? profile.services : (current?.services ?? []),
+            });
+          }
         }
         for (const row of response.posts) {
           if (row.status !== 'published') continue;
           const mapped = mapRemotePost(row, options);
           if (!mapped) continue;
           for (const author of mapped.discoveredProfiles)
-            if (!profiles.has(author.handle) && !(surface === 'studio' && author.handle === handle))
+            if (!profiles.has(author.handle) && !(surface === 'studio' && author.handle === cleanHandle))
               profiles.set(author.handle, author);
           posts.set(mapped.post.id, mapped.post);
         }
@@ -98,7 +123,7 @@ export function usePublicSelection(
         if (!signal.aborted) finish({ key, profileId });
       });
     return () => controller.abort();
-  }, [key, handle, surface, postId, ready, revision, attempt]);
+  }, [key, cleanHandle, surface, postId, ready, revision, attempt]);
   return {
     loading: Boolean(key && (!ready || settled.key !== key)),
     profileId: settled.key === key ? settled.profileId : undefined,

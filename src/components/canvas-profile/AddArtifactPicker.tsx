@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuthStore } from '@/stores/authStore';
 import type { Artifact } from '@/stores/artifactStore';
+import { useDialogFocus } from '@/hooks/useDialogFocus';
 import { X } from 'lucide-react';
 
 interface Props {
@@ -13,6 +14,14 @@ export default function AddArtifactPicker({ onClose, onPick }: Props) {
   const user = useAuthStore((s) => s.user);
   const [items, setItems] = useState<Artifact[]>([]);
   const [loading, setLoading] = useState(true);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const titleId = useId();
+
+  useDialogFocus({
+    active: true,
+    containerRef: dialogRef,
+    onEscape: onClose,
+  });
 
   useEffect(() => {
     if (!user) return;
@@ -26,17 +35,25 @@ export default function AddArtifactPicker({ onClose, onPick }: Props) {
       style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(8px)', zIndex: 100, display: 'grid', placeItems: 'center' }}
     >
       <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        tabIndex={-1}
         onClick={(e) => e.stopPropagation()}
         style={{
           width: 'min(720px, 92vw)', maxHeight: '80vh', overflow: 'auto',
           background: 'var(--surface-2)', border: '1px solid var(--border)', borderRadius: 16, padding: 22,
+          outline: 'none',
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 }}>
-          <div style={{ fontFamily: 'var(--font-mono)', fontSize: 11, letterSpacing: 'var(--track-mono)', color: 'var(--text-soft)', textTransform: 'uppercase' }}>
+          <div id={titleId} style={{ fontFamily: 'var(--font-mono)', fontSize: 11, letterSpacing: 'var(--track-mono)', color: 'var(--text-soft)', textTransform: 'uppercase' }}>
             choose an artifact
           </div>
-          <button type="button" onClick={onClose} className="code-icon-btn"><X size={12} /></button>
+          <button type="button" onClick={onClose} className="code-icon-btn" aria-label="Close artifact picker">
+            <X size={12} aria-hidden="true" />
+          </button>
         </div>
         {loading && <div style={{ color: 'var(--text-ghost)' }}>Loading…</div>}
         {!loading && items.length === 0 && (

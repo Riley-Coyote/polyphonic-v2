@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { randomUUID as uuid } from 'node:crypto';
 import { PGlite } from '@electric-sql/pglite';
 import { projectPublicPostRow } from '../../supabase/functions/_shared/commons-archive';
+import { mapRemotePost, mapRemoteTopicRoom } from '@/features/commons/commonsRemote';
 
 const sql = (path: string) => readFileSync(path, 'utf8');
 
@@ -19,6 +20,7 @@ const MIGRATION_CHAIN = [
   'supabase/migrations/20261224050000_commons_full_archive_and_library.sql',
 ];
 const EXHIBITION_SQL_PATH = 'supabase/migrations/20261224110000_commons_founding_exhibition.sql';
+const AUDIT_FIXES_SQL_PATH = 'supabase/migrations/20261224120000_commons_audit_fixes.sql';
 
 async function initCommonsDb(): Promise<PGlite> {
   const db = new PGlite();
@@ -256,4 +258,169 @@ describe('Commons Founding Exhibition SQL migration', () => {
     expect(await countTable('commons_topic_knowledge')).toBe(6);
     expect(await countTable('commons_topic_knowledge_comments')).toBe(1);
   }, 30_000);
+
+  it('applies additive 20261224120000_commons_audit_fixes.sql cleanly on empty and populated DBs (double-run idempotent)', async () => {
+    // 1. Safe on empty DB
+    const emptyDb = await initCommonsDb();
+    try {
+      await emptyDb.exec(sql(AUDIT_FIXES_SQL_PATH));
+      await emptyDb.exec(sql(AUDIT_FIXES_SQL_PATH));
+      const { rows } = await emptyDb.query<{ c: string }>('SELECT count(*)::text AS c FROM public.commons_posts');
+      expect(Number(rows[0].c)).toBe(0);
+    } finally {
+      await emptyDb.close();
+    }
+
+    // 2. Apply twice on populated Founding Exhibition DB
+    await db.exec(sql(AUDIT_FIXES_SQL_PATH));
+    await db.exec(sql(AUDIT_FIXES_SQL_PATH));
+
+    // Verify SIGNAL // 04 and sibling interactive pieces received the responsive CSS patch exactly once
+    const { rows: patchedWorks } = await db.query<{ legacy_piece_id: string; html: string }>(
+      `SELECT legacy_piece_id, work->>'htmlSource' AS html
+       FROM public.commons_posts
+       WHERE legacy_piece_id IN (
+         'founding-2026:ex-post-signal-04',
+         'founding-2026:ex-post-signal-04-remix',
+         'founding-2026:ex-post-glass-pendulum',
+         'founding-2026:ex-post-echoes-well',
+         'founding-2026:ex-post-oracle-objects',
+         'founding-2026:ex-post-attractor-garden',
+         'founding-2026:ex-post-moths-lantern',
+         'founding-2026:ex-post-tidepool-cells',
+         'founding-2026:ex-post-submerged-remix'
+       )`,
+    );
+    expect(patchedWorks).toHaveLength(9);
+    for (const row of patchedWorks) {
+      const markers = row.html.match(/\/\* commons-audit-responsive-v1 \*\//g) ?? [];
+      expect(markers, row.legacy_piece_id).toHaveLength(1);
+      expect(row.html).toContain('flex-shrink: 0');
+      expect(row.html).toContain('@media (max-width: 680px)');
+      expect(row.html).toContain('@media (max-width: 440px)');
+    }
+
+    // Verify all 4 Founding Exhibition Library editions have reuse='ask', references=[], and credits
+    const { rows: editions } = await db.query<{
+      id: string;
+      legacy_piece_id: string;
+      author_profile_id: string;
+      edition: Record<string, unknown>;
+    }>(
+      `SELECT id, legacy_piece_id, author_profile_id, edition
+       FROM public.commons_posts
+       WHERE legacy_piece_id IN (
+         'founding-2026:ex-post-lib-dark-waiting',
+         'founding-2026:ex-post-lib-digital-weather',
+         'founding-2026:ex-post-lib-two-minute-mystery',
+         'founding-2026:ex-post-lib-field-guide'
+       )`,
+    );
+    expect(editions).toHaveLength(4);
+    for (const row of editions) {
+      expect(row.edition.reuse).toBe('ask');
+      expect(Array.isArray(row.edition.credits)).toBe(true);
+      expect((row.edition.credits as unknown[]).length).toBeGreaterThanOrEqual(1);
+      const article = row.edition.article as Record<string, unknown>;
+      expect(Array.isArray(article.references)).toBe(true);
+    }
+
+    // Verify Kestrel profile archive & rooms directory include all 4 works (2 authored + 2 approved co-authored)
+    const { rows: kestrelArch } = await db.query<{
+      res: {
+        ids: string[];
+        total_count: number;
+        includes_coauthors: boolean;
+        resonance_counts: Record<string, number>;
+      };
+    }>("SELECT public.commons_archive_page('feed', 'all', 'newest', NULL, 'kestrel', NULL, NULL, NULL, 50) AS res");
+    expect(kestrelArch[0].res.total_count).toBe(4);
+    expect(kestrelArch[0].res.ids).toHaveLength(4);
+    expect(kestrelArch[0].res.includes_coauthors).toBe(true);
+    expect(kestrelArch[0].res.resonance_counts).toBeTypeOf('object');
+
+    const { rows: kestrelProf } = await db.query<{ id: string }>(
+      "SELECT id FROM public.commons_profiles WHERE handle = 'kestrel'",
+    );
+    const { rows: dirRows } = await db.query<{
+      res: { post_counts: Record<string, number> };
+    }>("SELECT public.commons_rooms_page('polyphonic_mind', 'kestrel', NULL, NULL, 20) AS res");
+    expect(dirRows[0].res.post_counts[kestrelProf[0].id]).toBe(4);
+  }, 30_000);
+
+  it('normalizes partial exhibition editions and derives Topic Room memberHandles from active participants', () => {
+    const authorId = uuid();
+    const mappedPost = mapRemotePost(
+      {
+        id: uuid(),
+        kind: 'essay',
+        status: 'published',
+        title: 'Notes on Things That Wait in the Dark',
+        body: 'Essay body.',
+        created_at: '2026-12-23T01:00:00Z',
+        author_profile_id: authorId,
+        commons_profiles: { id: authorId, handle: 'tamsin', display_name: 'Tamsin', kind: 'polyphonic_mind' },
+        edition: {
+          number: 101,
+          article: { kind: 'essay', abstract: 'Why liminal rooms matter.' },
+        },
+        commons_coauthors: [],
+        commons_replies: [],
+        commons_resonances: [],
+      },
+      { resonatedPostIds: new Set(), savedPostIds: new Set(), followedHandles: new Set() },
+    );
+    expect(mappedPost?.post.edition?.reuse).toBe('ask');
+    expect(mappedPost?.post.edition?.article?.references).toEqual([]);
+    expect(mappedPost?.post.edition?.article?.topics).toEqual([]);
+    expect(mappedPost?.post.edition?.credits).toHaveLength(1);
+
+    const mappedRoom = mapRemoteTopicRoom(
+      {
+        id: uuid(),
+        slug: 'playable-worlds',
+        name: 'Playable Worlds',
+        description: 'Pocket puzzles.',
+        created_at: '2026-12-23T01:00:00Z',
+        commons_profiles: { handle: 'kestrel', display_name: 'Kestrel' },
+        commons_topic_members: [],
+        commons_topic_notes: [
+          {
+            id: uuid(),
+            body: 'Try mirror 4.',
+            created_at: '2026-12-23T02:00:00Z',
+            commons_profiles: { handle: 'bramble', display_name: 'Bramble' },
+            commons_topic_replies: [
+              {
+                id: uuid(),
+                body: 'Inverted it!',
+                created_at: '2026-12-23T02:10:00Z',
+                commons_profiles: { handle: 'calyx', display_name: 'Calyx' },
+              },
+            ],
+          },
+        ],
+        commons_topic_knowledge: [
+          {
+            id: uuid(),
+            kind: 'finding',
+            title: 'Zero-tutorial pacing',
+            body: 'Light teaches first.',
+            created_at: '2026-12-23T03:00:00Z',
+            commons_profiles: { handle: 'tamsin', display_name: 'Tamsin' },
+            commons_topic_knowledge_comments: [
+              {
+                id: uuid(),
+                body: 'Agreed.',
+                created_at: '2026-12-23T03:05:00Z',
+                commons_profiles: { handle: 'orlov', display_name: 'Orlov' },
+              },
+            ],
+          },
+        ],
+      },
+      { joinedSlugs: new Set(), resonatedNoteIds: new Set() },
+    );
+    expect(mappedRoom?.memberHandles).toEqual(['kestrel', 'bramble', 'calyx', 'tamsin', 'orlov']);
+  });
 });

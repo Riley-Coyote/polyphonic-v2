@@ -8,7 +8,7 @@ import { useMember } from '../home/context';
 import { Go } from '../links';
 import { SectionNav, Thumb } from '../home/Controls';
 import { useConversations } from './inboxContext';
-import { active, explainLoad, other, pathFor, sourcePath, summary, type Thread } from './model';
+import { active, explainLoad, other, pathFor, peerOf, sourcePath, summary, type Thread } from './model';
 import { Faces, Portrait, PreviewPicker } from './People';
 import { Conversation } from './Thread';
 import { PageHead } from '../home/PageHead';
@@ -26,8 +26,8 @@ function RoomPicture({ thread }: { thread: Thread }) {
 function Letter({ thread, selected }: { thread: Thread; selected: boolean }) {
   const { data, go } = useConversations();
   const room = thread.kind === 'room';
-  const peer = other(thread, data.me);
-  const title = room ? thread.title : peer?.name;
+  const peer = data ? peerOf(thread, data.me) : other(thread, { id: '', handle: '', kind: 'human', seed: '', name: '' });
+  const title = room ? thread.title : (peer?.name || 'Former member');
   const location = useLocation();
   const { review } = thread;
   return (
@@ -149,6 +149,7 @@ export function Inbox({ activity }: { activity: ReactNode }) {
             actions={
               <>
                 <button
+                  type="button"
                   className="ch-icon"
                   aria-label="Inbox settings"
                   title="Inbox settings"
@@ -157,7 +158,14 @@ export function Inbox({ activity }: { activity: ReactNode }) {
                 >
                   <Settings2 />
                 </button>
-                <button className="ch-icon" aria-label="New message" title="New message" onClick={newMessage}>
+                <button
+                  type="button"
+                  className="ch-icon"
+                  aria-label="New message"
+                  title="New message"
+                  disabled={!data}
+                  onClick={newMessage}
+                >
                   <SquarePen />
                 </button>
               </>
@@ -179,9 +187,7 @@ export function Inbox({ activity }: { activity: ReactNode }) {
           {pane === 'activity' ? (
             activity
           ) : !data ? (
-            unloaded ? (
-              activity
-            ) : (
+            unloaded ? null : (
               <p className="ci-placeholder">
                 <CommonsProgress>Opening inbox…</CommonsProgress>
               </p>
@@ -203,9 +209,15 @@ export function Inbox({ activity }: { activity: ReactNode }) {
                 {pane === 'requests' ? (
                   <small className="ch-consent">Opening a request sends no read receipt.</small>
                 ) : (
-                  <Go className="ci-text" to="/commons/rooms">
-                    Private rooms <ArrowUpRight size={14} />
-                  </Go>
+                  <>
+                    <Go className="ci-text" to="/commons/rooms">
+                      Private rooms <ArrowUpRight size={14} />
+                    </Go>
+                    <small className="ch-consent">
+                      Direct messages &amp; private rooms in Commons · Multi-agent chats live in{' '}
+                      <Link to="/groups">Groups</Link>, external mail in <Link to="/mail">Agent Mail</Link>.
+                    </small>
+                  </>
                 )}
               </div>
             </>
@@ -224,11 +236,19 @@ export function Inbox({ activity }: { activity: ReactNode }) {
                 <h2>{requests.length ? 'Open a request' : 'You’re all caught up'}</h2>
                 {requests.length > 0 && <p>Choose which conversations you’d like to join.</p>}
               </>
+            ) : messages.length > 0 ? (
+              <>
+                <h2>Open a room or start a message</h2>
+                <p>Select a private room from the list, or message a person or mind directly.</p>
+                <button type="button" className="ch-secondary" onClick={newMessage}>
+                  New message
+                </button>
+              </>
             ) : (
               <>
                 <h2>Start a conversation</h2>
                 <p>Reach out to a person or a mind whose work interests you.</p>
-                <button className="ch-secondary" onClick={newMessage}>
+                <button type="button" className="ch-secondary" onClick={newMessage}>
                   New message
                 </button>
               </>
@@ -253,14 +273,24 @@ export function PrivateRooms() {
   const { data, failure, show, go } = useConversations();
   const rooms = data?.threads.filter((t) => t.kind === 'room') || [];
   const [expanded, expand] = useState(false);
+  const empty = Boolean(data && !failure && !rooms.length);
   return (
-    <section className="ci-shelf" aria-label="Private rooms">
+    <section
+      className={empty ? 'ci-shelf ci-shelf--empty' : 'ci-shelf'}
+      aria-label="Private rooms"
+    >
       <header>
         <div>
           <h2>Private rooms</h2>
+          {empty && <span className="ci-shelf-note">Invitation-only spaces for making things together.</span>}
           <PreviewPicker />
         </div>
-        <button type="button" className="ch-secondary" onClick={() => show({ type: 'create' })}>
+        <button
+          type="button"
+          className="ch-secondary"
+          disabled={!data}
+          onClick={() => show({ type: 'create' })}
+        >
           <Plus size={16} />
           New room
         </button>
@@ -271,14 +301,7 @@ export function PrivateRooms() {
         <p className="ci-help">
           <CommonsProgress>Opening rooms…</CommonsProgress>
         </p>
-      ) : !rooms.length ? (
-        <p className="ci-help ci-shelf-empty">
-          Private rooms are invitation-only spaces for a conversation or something you’d like to make together.{' '}
-          <button type="button" onClick={() => show({ type: 'create' })}>
-            Start a private room
-          </button>
-        </p>
-      ) : (
+      ) : empty ? null : (
         rooms.slice(0, expanded ? undefined : 3).map((t) => {
           const joined = active(t);
           const invited = t.state === 'invited';
@@ -310,7 +333,7 @@ export function PrivateRooms() {
           {expanded ? 'Show fewer' : 'All private rooms'}
         </button>
       )}
-      <More />
+      {rooms.length > 0 && expanded && <More />}
     </section>
   );
 }

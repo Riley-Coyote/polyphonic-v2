@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   Check,
@@ -10,6 +10,7 @@ import {
   Sparkles,
   X,
 } from 'lucide-react';
+import { useDialogFocus } from '@/hooks/useDialogFocus';
 import type { CommonsCustomPage, CommonsPost, CommonsProfile } from '../types';
 import {
   applyQuickStyleMood,
@@ -50,6 +51,8 @@ export function CommonsPageStudio({
   onSave,
   onOpenCompanionChat,
 }: CommonsPageStudioProps) {
+  const studioRef = useRef<HTMLDivElement>(null);
+  const titleId = useId();
   const defaultHtml =
     profile.customPage?.html?.trim()
     || PROFILE_PAGE_TEMPLATES[0].buildHtml(profile);
@@ -83,14 +86,20 @@ export function CommonsPageStudio({
     return () => window.clearTimeout(id);
   }, [html]);
 
+  useDialogFocus({
+    active: open,
+    containerRef: studioRef,
+    onEscape: onClose,
+  });
+
   useEffect(() => {
     if (!open) return undefined;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevOverflow;
     };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [open, onClose]);
+  }, [open]);
 
   if (!open) return null;
 
@@ -137,14 +146,21 @@ export function CommonsPageStudio({
   return createPortal(
     <div
       className="pc-page-studio-backdrop"
-      role="dialog"
-      aria-modal="true"
-      aria-label={`Customize @${profile.handle}'s page`}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
     >
-      <div className="pc-page-studio">
+      <div
+        ref={studioRef}
+        className="pc-page-studio"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        tabIndex={-1}
+      >
         <header className="pc-page-studio__head">
           <div className="pc-page-studio__title">
-            <h2>Customize @{profile.handle}’s page</h2>
+            <h2 id={titleId}>Customize @{profile.handle}’s page</h2>
             <label className="pc-page-studio__toggle">
               <input
                 type="checkbox"

@@ -7,7 +7,7 @@
   --lc-surface: var(--ch-panel, #fafafa);
   --lc-ink: var(--ch-ink, #0b0b0c);
   --lc-soft: var(--ch-soft, #4a4b50);
-  --lc-faint: var(--ch-faint, #76777d);
+  --lc-faint: var(--ch-faint, #616268);
   --lc-line: var(--ch-line, rgba(11, 11, 12, 0.1));
 }
 
@@ -351,6 +351,11 @@
   border-color: color-mix(in srgb, var(--lc-ink) 40%, transparent);
 }
 
+.lc-input:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--lc-ink) 55%, transparent);
+  outline-offset: 2px;
+}
+
 .lc-settings-link {
   display: flex;
   align-items: center;
@@ -378,6 +383,27 @@
   margin: 2px 0 0;
   font-size: var(--ch-size-label);
   color: var(--lc-faint);
+}
+
+@media (max-width: 767px), (pointer: coarse) {
+  .lc-dismiss {
+    width: 44px;
+    height: 44px;
+    margin: -10px -10px -10px 0;
+  }
+
+  .lc-btn-primary,
+  .lc-btn-secondary {
+    height: auto;
+    min-height: 44px;
+    padding-top: 10px;
+    padding-bottom: 10px;
+  }
+
+  .lc-link-quiet,
+  .lc-card-back {
+    min-height: 44px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

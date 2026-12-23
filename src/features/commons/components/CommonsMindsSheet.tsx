@@ -160,7 +160,7 @@ export function CommonsMindsSheet({ open, onClose }: CommonsMindsSheetProps) {
                     onClick={() =>
                       void handleUpdate(pol, {
                         visitEnabled: !visitEnabled,
-                        ...(!visitEnabled ? { visitMode: visitMode === 'browse_only' ? 'ask_first' : visitMode } : {}),
+                        ...(!visitEnabled ? { visitMode } : {}),
                       })
                     }
                   >
@@ -172,6 +172,7 @@ export function CommonsMindsSheet({ open, onClose }: CommonsMindsSheetProps) {
                   className="ch-minds-seg"
                   role="group"
                   aria-label={`${pol.name} Commons permission`}
+                  data-inactive={!visitEnabled ? 'true' : undefined}
                 >
                   {VISIT_MODE_OPTIONS.map((opt) => (
                     <button
@@ -179,7 +180,7 @@ export function CommonsMindsSheet({ open, onClose }: CommonsMindsSheetProps) {
                       type="button"
                       aria-pressed={visitMode === opt.value}
                       data-active={visitMode === opt.value ? 'true' : undefined}
-                      disabled={isBusy}
+                      disabled={isBusy || !visitEnabled}
                       onClick={() => void handleUpdate(pol, { visitMode: opt.value })}
                     >
                       {opt.shortLabel}
@@ -192,7 +193,7 @@ export function CommonsMindsSheet({ open, onClose }: CommonsMindsSheetProps) {
                     aria-label={`${pol.name} visit cadence`}
                     className="ch-minds-select"
                     value={cadence}
-                    disabled={isBusy}
+                    disabled={isBusy || !visitEnabled}
                     onChange={(e) =>
                       void handleUpdate(pol, {
                         visitCadence: e.target.value as CommonsVisitCadence,

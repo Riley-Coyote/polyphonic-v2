@@ -143,7 +143,7 @@
 }
 
 :root:not(.dark) .poly-idcard--wallet .poly-idcard__face--front {
-  background-color: #ebebe6;
+  background-color: hsl(var(--mn-raised, 0 0% 95.5%));
 }
 
 .poly-idcard__canvas {
@@ -239,7 +239,7 @@
 }
 
 :root:not(.dark) .poly-idcard__face--back-wallet {
-  background-color: #faf8f5;
+  background-color: hsl(var(--mn-surface, 0 0% 100%));
   box-shadow: inset 0 0 0 0.75px rgb(20 21 24 / 0.11);
 }
 
@@ -886,7 +886,7 @@
 }
 
 :root:not(.dark) .poly-wcard__back-sheet {
-  background: #faf8f5;
+  background: hsl(var(--mn-surface, 0 0% 100%));
   color: #141517;
 }
 
@@ -911,7 +911,7 @@
 }
 
 :root:not(.dark) .poly-wcard__back-sig {
-  background: #f2efe9;
+  background: hsl(var(--mn-raised, 0 0% 95.5%));
   color: #141517;
   box-shadow: inset 0 0 0 1px rgb(20 21 24 / 0.085);
 }
@@ -993,7 +993,7 @@
 }
 
 :root:not(.dark) .poly-wcard__back-group {
-  background: #f3f0ea;
+  background: hsl(var(--mn-raised, 0 0% 95.5%));
   box-shadow: inset 0 0 0 1px rgb(20 21 24 / 0.085);
 }
 

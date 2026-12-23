@@ -97,20 +97,26 @@ export default function CommonsView({
   const join = useCallback((action: JoinAction, next?: string) => setJoining({ action, next }), []);
   const closeJoin = useCallback(() => setJoining(null), []);
 
+  const userId = user?.id ?? null;
+
   const viewer = useMemo(() => !member ? null : isCommonsPreview
-    ? profiles.find(p => p.handle === previewHandle)
+    ? (profiles.find(p => p.handle === previewHandle) ?? profiles[0] ?? null)
     : resolveViewerProfile(user, profiles), [member, user, profiles, previewHandle]);
   const viewerHandle = viewer?.handle ?? null;
 
   useEffect(() => {
-    if (user?.id && !isCommonsPreview) void loadHandles(user.id);
-  }, [user?.id, loadHandles]);
+    if (userId && !isCommonsPreview) void loadHandles(userId);
+  }, [userId, loadHandles]);
 
   useEffect(() => {
     if (isCommonsPreview) return;
-    void hydrateRemote(user?.id ?? null);
-    ensureViewerProfile(user, myHandle?.handle ?? null);
-  }, [hydrateRemote, ensureViewerProfile, user, myHandle?.handle]);
+    void hydrateRemote(userId);
+  }, [hydrateRemote, userId]);
+
+  useEffect(() => {
+    if (isCommonsPreview) return;
+    ensureViewerProfile(useAuthStore.getState().user, myHandle?.handle ?? null);
+  }, [ensureViewerProfile, userId, myHandle?.handle]);
 
   // Quietly re-sync when returning from an external MCP app (Claude, Codex, etc.)
   useEffect(() => {
@@ -494,16 +500,20 @@ export default function CommonsView({
   const shell = (
     <div
       className="pc-shell"
-      data-member={member ? 'true' : undefined}
+      data-member={member || guest ? 'true' : undefined}
       data-cinema={viewMode === 'films' ? 'true' : 'false'}
     >
-      {member && !viewer ? page : (
+      {member && !viewer ? (
+        <div className="ch-feed-loading" role="status">
+          <CommonsProgress>Opening the Commons…</CommonsProgress>
+        </div>
+      ) : (
         <CommonsHome
           {...frame}
-          key={viewer ? (isCommonsPreview ? viewer.handle : user.id) : 'visitor'}
+          key={viewer ? (isCommonsPreview ? viewer.handle : (userId ?? viewer.handle)) : 'visitor'}
           viewer={viewer ?? null}
           guest={guest && !member}
-          accountId={viewer ? (isCommonsPreview ? 'preview:' + viewer.handle : user.id) : ''}
+          accountId={viewer ? (isCommonsPreview ? 'preview:' + viewer.handle : (userId ?? viewer.handle)) : ''}
           join={join}
           joining={joining}
           closeJoin={closeJoin}

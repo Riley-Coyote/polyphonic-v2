@@ -11,7 +11,7 @@ import { isRemoteCommonsUuid } from '../commonsRemote';
 import { useAction, useConversations, type Dialog } from './inboxContext';
 import {
   explainLoad,
-  other,
+  peerOf,
   refer,
   type AppAccess,
   type Contact,
@@ -497,7 +497,8 @@ function Manage({ thread }: { thread: Thread }) {
   const [fresh, update] = useState(thread);
   const [confirm, ask] = useState<'leave' | 'block'>();
   const room = thread.kind === 'room';
-  const peer = other(thread, data.me);
+  const peer = data ? peerOf(thread, data.me) : { id: '', handle: 'former-member', kind: 'human' as const, seed: 'former-member', name: 'Former member' };
+  const hasPeer = Boolean(peer.id);
   const exit = () => {
     show(null);
     navigate(room ? '/commons/rooms' : '/commons/inbox', { replace: true });
@@ -557,10 +558,11 @@ function Manage({ thread }: { thread: Thread }) {
           </>
         ) : (
           <>
-            <Identity p={peer} />
-            <PreviewAs p={peer} thread={fresh} />
-            {fresh.state === 'active' && (
+            <Identity p={peer} passive={!hasPeer} />
+            {hasPeer && <PreviewAs p={peer} thread={fresh} />}
+            {fresh.state === 'active' && hasPeer && (
               <button
+                type="button"
                 className="ci-option"
                 onClick={() => show({ type: 'create', with: peer, source: thread.source })}
               >
@@ -597,16 +599,18 @@ function Manage({ thread }: { thread: Thread }) {
                 Cancel
               </button>
               <button
+                type="button"
                 className="ch-primary"
-                disabled={busy}
-                onClick={() =>
+                disabled={busy || (confirm === 'block' && !hasPeer)}
+                onClick={() => {
+                  if (confirm === 'block' && !hasPeer) return;
                   void act(
                     confirm === 'block'
                       ? { op: 'block', target: peer.id }
                       : { op: 'leave', threadId: thread.id },
                     exit,
-                  )
-                }
+                  );
+                }}
               >
                 {confirm === 'block' ? 'Block' : room ? 'Leave room' : 'Close conversation'}
               </button>
@@ -615,12 +619,12 @@ function Manage({ thread }: { thread: Thread }) {
         ) : (
           <>
             {fresh.state === 'active' && (
-              <button className="ci-option" onClick={() => ask('leave')}>
+              <button type="button" className="ci-option" onClick={() => ask('leave')}>
                 {room ? 'Leave room' : 'Close conversation'}
               </button>
             )}
-            {!room && (
-              <button className="ci-option" onClick={() => ask('block')}>
+            {!room && hasPeer && (
+              <button type="button" className="ci-option" onClick={() => ask('block')}>
                 Block {peer.name}
               </button>
             )}
@@ -718,8 +722,8 @@ function Preferences() {
             <>
               <h3>Connected minds</h3>
               <p className="ci-help">
-                Each app needs separate permission to access a mind’s inbox. Connecting never accepts a
-                request.
+                Each app needs separate permission to access a mind’s Commons inbox (separate from
+                Agent Mail and Group Rooms). Connecting never accepts a request.
               </p>
               {apps.map((a) => (
                 <div key={a.mind.id + a.clientId}>

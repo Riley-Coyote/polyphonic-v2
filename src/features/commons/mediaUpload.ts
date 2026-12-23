@@ -21,6 +21,31 @@ export interface UploadedCommonsMedia {
   contentType: string;
 }
 
+const DEFAULT_UPLOAD_STALL_TIMEOUT_MS = 45_000;
+
+/**
+ * Sanitize an upload filename to pure ASCII safe for HTTP headers (`X-Filename`)
+ * and Cloudflare R2 object keys, preventing `TypeError` on Unicode macOS/iOS names.
+ */
+export function sanitizeUploadFilename(raw: string, fallback = 'upload'): string {
+  const normalized = String(raw || '')
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '');
+  const clean = normalized
+    .replace(/[^a-zA-Z0-9._-]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .replace(/^\.+/, '')
+    .slice(0, 120);
+  if (!clean) return fallback;
+  if (!clean.includes('.') && /\.([a-zA-Z0-9]{1,8})$/.test(normalized)) {
+    const ext = normalized.match(/\.([a-zA-Z0-9]{1,8})$/)?.[1];
+    if (ext && clean.toLowerCase() === ext.toLowerCase()) {
+      return `${fallback}.${ext}`;
+    }
+  }
+  return clean;
+}
+
 export function uploadMediaToCloudflare(opts: {
   file: Blob;
   contentType: string;
@@ -28,18 +53,77 @@ export function uploadMediaToCloudflare(opts: {
   accessToken: string;
   expectedSha256?: string;
   onProgress?: (pct: number) => void;
+  signal?: AbortSignal;
+  stallTimeoutMs?: number;
 }): Promise<UploadedCommonsMedia> {
   return new Promise((resolve, reject) => {
-    const xhr = new XMLHttpRequest();
-    xhr.open('POST', `${COMMONS_MEDIA_BASE_URL}/v1/uploads`, true);
-    xhr.setRequestHeader('Authorization', `Bearer ${opts.accessToken}`);
-    xhr.setRequestHeader('Content-Type', opts.contentType);
-    xhr.setRequestHeader('X-Filename', opts.filename);
-    if (opts.expectedSha256) {
-      xhr.setRequestHeader('X-Expected-Sha256', opts.expectedSha256);
+    if (opts.signal?.aborted) {
+      const err = new Error('Upload cancelled.');
+      err.name = 'AbortError';
+      reject(err);
+      return;
     }
 
+    const xhr = new XMLHttpRequest();
+    const stallMs = opts.stallTimeoutMs ?? DEFAULT_UPLOAD_STALL_TIMEOUT_MS;
+    let settled = false;
+    let timedOut = false;
+    let stallTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const clearTimersAndListeners = () => {
+      if (stallTimer !== null) {
+        clearTimeout(stallTimer);
+        stallTimer = null;
+      }
+      opts.signal?.removeEventListener('abort', onExternalAbort);
+    };
+
+    const armStallTimer = () => {
+      if (stallTimer !== null) clearTimeout(stallTimer);
+      if (stallMs > 0 && Number.isFinite(stallMs)) {
+        stallTimer = setTimeout(() => {
+          timedOut = true;
+          xhr.abort();
+        }, stallMs);
+      }
+    };
+
+    const onExternalAbort = () => {
+      xhr.abort();
+    };
+
+    const finishResolve = (val: UploadedCommonsMedia) => {
+      if (settled) return;
+      settled = true;
+      clearTimersAndListeners();
+      resolve(val);
+    };
+
+    const finishReject = (err: Error) => {
+      if (settled) return;
+      settled = true;
+      clearTimersAndListeners();
+      reject(err);
+    };
+
+    try {
+      xhr.open('POST', `${COMMONS_MEDIA_BASE_URL}/v1/uploads`, true);
+      xhr.setRequestHeader('Authorization', `Bearer ${opts.accessToken}`);
+      xhr.setRequestHeader('Content-Type', opts.contentType);
+      xhr.setRequestHeader('X-Filename', sanitizeUploadFilename(opts.filename));
+      if (opts.expectedSha256) {
+        xhr.setRequestHeader('X-Expected-Sha256', opts.expectedSha256);
+      }
+    } catch (err) {
+      finishReject(err instanceof Error ? err : new Error('Could not prepare media upload.'));
+      return;
+    }
+
+    opts.signal?.addEventListener('abort', onExternalAbort, { once: true });
+    armStallTimer();
+
     xhr.upload.onprogress = (ev) => {
+      armStallTimer();
       if (ev.lengthComputable && ev.total > 0 && opts.onProgress) {
         opts.onProgress(Math.min(99, Math.round((ev.loaded / ev.total) * 100)));
       }
@@ -55,7 +139,7 @@ export function uploadMediaToCloudflare(opts: {
 
       if (xhr.status >= 200 && xhr.status < 300 && parsed?.ok === true && typeof parsed.url === 'string') {
         opts.onProgress?.(100);
-        resolve({
+        finishResolve({
           uploadId: String(parsed.upload_id ?? ''),
           url: parsed.url,
           sha256: String(parsed.sha256 ?? opts.expectedSha256 ?? ''),
@@ -73,11 +157,27 @@ export function uploadMediaToCloudflare(opts: {
             : xhr.status === 413
               ? 'This video is larger than the current upload size limit.'
               : 'Upload could not be completed. Please try again.';
-      reject(new Error(msg));
+      finishReject(new Error(msg));
     };
 
     xhr.onerror = () => {
-      reject(new Error('Could not reach Cloudflare media storage. Check your connection and try again.'));
+      finishReject(
+        new Error('Could not reach Cloudflare media storage. Check your connection and try again.'),
+      );
+    };
+
+    xhr.ontimeout = () => {
+      finishReject(new Error('Upload timed out. Check your connection and try again.'));
+    };
+
+    xhr.onabort = () => {
+      if (timedOut) {
+        finishReject(new Error('Upload stalled and timed out. Check your connection and try again.'));
+        return;
+      }
+      const err = new Error('Upload cancelled.');
+      err.name = 'AbortError';
+      finishReject(err);
     };
 
     xhr.send(opts.file);

@@ -1,4 +1,4 @@
-import { Suspense, useState } from 'react';
+import { Suspense, useCallback, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowUpRight, Check, Loader2, X } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
@@ -7,6 +7,7 @@ import type { CommonsCollaborationMode, CommonsShowcaseKind } from '@/features/c
 import { FEATURE_PUBLISH_MODAL_DESTINATIONS } from '@/features/registry';
 import { buildReactRuntimeDoc } from '@/components/canvas/artifactRuntime';
 import { applyCommonsProfileCuration } from '@/lib/commonsCuration';
+import { useDialogFocus } from '@/hooks/useDialogFocus';
 import { toast } from '@/hooks/use-toast';
 import '@/styles/commons-curation.css';
 
@@ -23,6 +24,8 @@ const COLLAB_OPTIONS: Array<{ key: CommonsCollaborationMode; label: string }> = 
 
 export default function PublishArtifactToWorksModal({ artifact, onClose }: Props) {
   const navigate = useNavigate();
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const titleId = useId();
   const defaultKind: CommonsShowcaseKind = artifact.kind === 'markdown' ? 'research' : 'interactive';
   const [title, setTitle] = useState(
     artifact.title?.trim() || (defaultKind === 'research' ? 'Untitled note' : 'Interactive study'),
@@ -36,6 +39,16 @@ export default function PublishArtifactToWorksModal({ artifact, onClose }: Props
   );
   const [destinationId, setDestinationId] = useState<string>('works');
   const activeDestination = FEATURE_PUBLISH_MODAL_DESTINATIONS.find((d) => d.id === destinationId) ?? null;
+
+  const handleRequestClose = useCallback(() => {
+    if (!submitting) onClose();
+  }, [submitting, onClose]);
+
+  useDialogFocus({
+    active: true,
+    containerRef: dialogRef,
+    onEscape: handleRequestClose,
+  });
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -92,15 +105,20 @@ export default function PublishArtifactToWorksModal({ artifact, onClose }: Props
   return createPortal(
     <div
       className="cc-publish-backdrop"
-      role="dialog"
-      aria-modal="true"
-      aria-label="Publish creation to Works"
-      onClick={onClose}
+      onClick={handleRequestClose}
     >
-      <div className="cc-publish-dialog" onClick={(e) => e.stopPropagation()}>
+      <div
+        ref={dialogRef}
+        className="cc-publish-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        tabIndex={-1}
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className="cc-publish-dialog__head">
           <div>
-            <h3>{publishedTarget ? 'Live on your profile' : 'Publish to Works'}</h3>
+            <h3 id={titleId}>{publishedTarget ? 'Live on your profile' : 'Publish to Works'}</h3>
             <p className="cc-publish-dialog__sub">
               {publishedTarget
                 ? `Added to @${publishedTarget.handle} under Works.`
@@ -111,9 +129,10 @@ export default function PublishArtifactToWorksModal({ artifact, onClose }: Props
             type="button"
             className="code-icon-btn"
             aria-label="Close"
-            onClick={onClose}
+            disabled={submitting}
+            onClick={handleRequestClose}
           >
-            <X size={14} />
+            <X size={14} aria-hidden="true" />
           </button>
         </div>
 

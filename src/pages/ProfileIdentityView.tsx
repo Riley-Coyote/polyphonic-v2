@@ -58,12 +58,14 @@ const ORDER: IdentityDocType[] = ['soul', 'convictions', 'user_model', 'self_mod
 
 function formatUpdated(value?: string) {
   if (!value) return 'Not updated yet';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return 'Not updated yet';
   return new Intl.DateTimeFormat(undefined, {
     month: 'short',
     day: 'numeric',
     hour: 'numeric',
     minute: '2-digit',
-  }).format(new Date(value));
+  }).format(date);
 }
 
 function IdentityDocument({ docType, doc, agentName }: { docType: IdentityDocType; doc?: IdentityDoc; agentName: string }) {
@@ -197,6 +199,7 @@ function PatchEntry({ patch }: { patch: IdentityPatch }) {
 }
 
 function formatTimeAgo(d: Date): string {
+  if (Number.isNaN(d.getTime())) return '—';
   const diff = Math.max(0, Date.now() - d.getTime());
   const m = Math.round(diff / 60000);
   if (m < 1) return 'just now';
@@ -210,6 +213,7 @@ function formatTimeAgo(d: Date): string {
 
 export default function ProfileIdentityView() {
   const user = useAuthStore((s) => s.user);
+  const userId = user?.id;
   const activeAgentId = useAgentScopeStore((s) => s.activeAgentId);
   const activeAgentName = useAgentScopeStore((s) => s.availableAgents.find((a) => a.id === s.activeAgentId)?.name ?? 'Luca');
   const [docs, setDocs] = useState<IdentityDoc[]>([]);
@@ -220,18 +224,18 @@ export default function ProfileIdentityView() {
     let cancelled = false;
 
     async function load() {
-      if (!user) return;
+      if (!userId) return;
       setLoading(true);
       const [docsResult, patchesResult] = await Promise.allSettled([
         supabase
           .from('agent_identity')
           .select('doc_type, content, version, updated_at')
-          .eq('user_id', user.id)
+          .eq('user_id', userId)
           .eq('agent_id', activeAgentId),
         supabase
           .from('agent_identity_patches')
           .select('id, doc_type, section, operation, patch_content, rationale, status, confidence, applied_at, created_at')
-          .eq('user_id', user.id)
+          .eq('user_id', userId)
           .eq('agent_id', activeAgentId)
           .in('status', ['applied', 'queued'])
           .order('applied_at', { ascending: false, nullsFirst: false })
@@ -246,9 +250,9 @@ export default function ProfileIdentityView() {
       setLoading(false);
     }
 
-    load();
+    void load();
     return () => { cancelled = true; };
-  }, [user, activeAgentId]);
+  }, [userId, activeAgentId]);
 
   const docsByType = useMemo(() => {
     return new Map(docs.map((doc) => [doc.doc_type, doc]));
@@ -256,7 +260,10 @@ export default function ProfileIdentityView() {
 
   return (
     <div className="flex flex-col flex-1 min-h-0 overflow-y-auto">
-      <div className="profile-page-frame" style={{ padding: '44px 48px 80px', maxWidth: 1280 }}>
+      <div
+        className="profile-page-frame"
+        style={{ padding: 'clamp(20px, 4vw, 44px) clamp(16px, 4vw, 48px) 80px', maxWidth: 1280 }}
+      >
         <div style={{ marginBottom: 36 }}>
           <div
             style={{
@@ -273,8 +280,8 @@ export default function ProfileIdentityView() {
           <h1
             style={{
               fontFamily: 'var(--font-sans)',
-              fontSize: 42,
-              lineHeight: 1,
+              fontSize: 'clamp(26px, 5vw, 42px)',
+              lineHeight: 1.06,
               color: 'var(--text-primary)',
               margin: 0,
             }}
@@ -294,10 +301,7 @@ export default function ProfileIdentityView() {
           </p>
         </div>
 
-        <div
-          className="profile-identity-grid grid gap-10"
-          style={{ gridTemplateColumns: 'minmax(0, 1fr) 280px' }}
-        >
+        <div className="profile-identity-grid grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_280px] gap-10">
           <div>
             {loading ? (
               <p style={{ color: 'var(--text-ghost)', fontSize: 14 }}>Loading identity documents...</p>

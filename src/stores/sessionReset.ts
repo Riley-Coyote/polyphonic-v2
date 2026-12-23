@@ -1,42 +1,60 @@
 import { supabase } from '@/integrations/supabase/client';
+import { useAccountPortabilityStore } from '@/stores/accountPortabilityStore';
 import { useAgentConsultStore } from '@/stores/agentConsultStore';
 import { useAgentScopeStore } from '@/stores/agentScopeStore';
 import { useAgentSettingsStore } from '@/stores/agentSettingsStore';
+import { useAgentSocialChannelStore } from '@/stores/agentSocialChannelStore';
 import { useArtifactStore } from '@/stores/artifactStore';
 import { useAttachmentStore } from '@/stores/attachmentStore';
 import { useBrowserSessionStore } from '@/stores/browserSessionStore';
 import { useCanvasStore } from '@/stores/canvasStore';
 import { useCheckpointStore } from '@/stores/checkpointStore';
 import { useCognitiveStore } from '@/stores/cognitiveStore';
+import { useCommonsStore } from '@/stores/commonsStore';
+import { useCompanionShelfStore } from '@/stores/companionShelfStore';
 import { useDigestStore } from '@/stores/digestStore';
 import { useDrawerStore } from '@/stores/drawerStore';
+import { useGenesisStore } from '@/stores/genesisStore';
+import { useGroupRoomStore } from '@/stores/groupRoomStore';
 import { useGroupSessionStore } from '@/stores/groupSessionStore';
 import { useHandleStore } from '@/stores/handleStore';
 import { useHypomnemaStore } from '@/stores/hypomnemaStore';
 import { useImportStore } from '@/stores/importStore';
 import { useLinkedAccountsStore } from '@/stores/linkedAccountsStore';
+import { useLiveMindStore } from '@/stores/liveMindStore';
+import { useMailClientStore } from '@/stores/mailClientStore';
 import { useMemoryCandidatesStore } from '@/stores/memoryCandidatesStore';
 import { invalidateMemoryLoads, useMemoryStore } from '@/stores/memoryStore';
 import { useNotificationStore } from '@/stores/notificationStore';
 import { useObservabilityStore } from '@/stores/observabilityStore';
 import { useObserverStore } from '@/stores/observerStore';
 import { usePermissionModalStore } from '@/stores/permissionModalStore';
+import { usePortraitGateStore } from '@/stores/portraitGateStore';
 import { useProfileCanvasStore } from '@/stores/profileCanvasStore';
 import { useProjectStore } from '@/stores/projectStore';
+import { useResearchStore } from '@/stores/researchStore';
 import { defaultSettings, useSettingsStore } from '@/stores/settingsStore';
 import { useSubAgentStore } from '@/stores/subAgentStore';
 import { useThreadStore } from '@/stores/threadStore';
+import { useTokenGateStore } from '@/stores/tokenGateStore';
+
+const COMPANION_SHELF_STORAGE_KEY = 'polyphonic:companion-shelf:v1';
 
 export function resetClientSessionStores(): void {
   void (supabase as unknown as { removeAllChannels?: () => Promise<unknown> }).removeAllChannels?.();
 
   useThreadStore.setState({
     threads: [],
+    threadsById: {},
     currentThreadId: null,
     messages: [],
+    messagesById: {},
     isStreaming: false,
     streamingContent: '',
     streamingThinking: '',
+    hasOlderMessages: false,
+    loadingOlderMessages: false,
+    realtimeDegraded: false,
   });
   useProjectStore.setState({ projects: [], loading: false, error: null });
   useLinkedAccountsStore.getState().reset();
@@ -103,11 +121,13 @@ export function resetClientSessionStores(): void {
   useCheckpointStore.setState({
     checkpoints: [],
     loading: false,
+    error: null,
     expandedIds: new Set(),
     openFiles: {},
     selectedForCompare: [null, null],
     compareResult: null,
     compareLoading: false,
+    compareError: null,
   });
   useImportStore.setState({
     stage: 'idle',
@@ -148,10 +168,57 @@ export function resetClientSessionStores(): void {
     pendingCancel: null,
   });
   useAgentConsultStore.setState({ byThread: {} });
-  useAgentSettingsStore.setState({ agents: [], loading: false, draftById: {} });
+  useAgentSettingsStore.setState({
+    agents: [],
+    loading: false,
+    loaded: false,
+    error: null,
+    draftById: {},
+  });
   useMemoryCandidatesStore.setState({ items: [], loading: false, error: null });
   useBrowserSessionStore.setState({ sessions: {} });
   useGroupSessionStore.getState().reset();
+  const groupRoomState = useGroupRoomStore.getState() as ReturnType<
+    typeof useGroupRoomStore.getState
+  > & { reset?: () => void };
+  if (typeof groupRoomState.reset === 'function') {
+    groupRoomState.reset();
+  } else {
+    useGroupRoomStore.setState({
+      rooms: [],
+      membersByRoom: {},
+      agentsByRoom: {},
+      messagesByRoom: {},
+      hasOlderByRoom: {},
+      loadingOlderRoomId: null,
+      jobsByRoom: {},
+      memoryByRoom: {},
+      roundtableByRoom: {},
+      replyModeByRoom: {},
+      loadingRooms: false,
+      loadingRoomId: null,
+      creatingRoom: false,
+      error: null,
+      inviteUrl: null,
+      inviteUrlByRoom: {},
+      realtimeDegraded: false,
+    });
+  }
+  useLiveMindStore.getState().clear();
+  useLiveMindStore.setState({ activeContext: null, expandedMind: null });
+  useMailClientStore.getState().reset();
+  const socialChannelState = useAgentSocialChannelStore.getState() as ReturnType<
+    typeof useAgentSocialChannelStore.getState
+  > & { reset?: () => void };
+  if (typeof socialChannelState.reset === 'function') {
+    socialChannelState.reset();
+  } else {
+    useAgentSocialChannelStore.setState({
+      byAgentId: {},
+      loadingByAgentId: {},
+      errorByAgentId: {},
+    });
+  }
   useObservabilityStore.setState({
     agents: [
       { agent: 'luca', status: 'idle', tokensSinceMidnight: 0, lastActivityAt: null },
@@ -176,4 +243,54 @@ export function resetClientSessionStores(): void {
   useAgentScopeStore.setState({ activeAgentId: 'luca' });
   useDrawerStore.setState({ active: null, payload: null });
   usePermissionModalStore.setState({ active: null });
+  useTokenGateStore.getState().reset();
+  useAccountPortabilityStore.setState({
+    exportStatus: 'idle',
+    exportError: null,
+    exportJobId: null,
+    exportFileName: null,
+    exportUrl: null,
+    exportExpiresAt: null,
+    exportCounts: {},
+    exportWarnings: [],
+    importStatus: 'idle',
+    previewStatus: 'idle',
+    importError: null,
+    selectedFileName: null,
+    archiveText: null,
+    preview: null,
+    importJobId: null,
+    importCounts: {},
+    importWarnings: [],
+    rollbackStatus: 'idle',
+  });
+  useResearchStore.setState({
+    cards: [],
+    loading: false,
+    saving: false,
+    error: null,
+    selectedCardId: null,
+  });
+  useCompanionShelfStore.setState({
+    activeTab: 'live',
+    topStage: 'mind',
+    savedPrompts: [],
+    savedMessagesByThread: {},
+    marginNoteByThread: {},
+  });
+  if (typeof window !== 'undefined') {
+    try {
+      window.localStorage.removeItem(COMPANION_SHELF_STORAGE_KEY);
+    } catch {
+      // Ignore storage access failures during sign-out cleanup.
+    }
+  }
+  usePortraitGateStore.getState().reset();
+  useGenesisStore.getState().dismiss();
+  useGenesisStore.setState({ args: null });
+  useCommonsStore.setState({
+    savedPostIds: [],
+    resonatedPostIds: [],
+    followedHandles: [],
+  });
 }

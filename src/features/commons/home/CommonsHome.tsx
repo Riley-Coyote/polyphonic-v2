@@ -1,4 +1,4 @@
-import { lazy, Suspense, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { pageWidth, type CommonsLayout } from './layout';
@@ -72,6 +72,15 @@ interface HomeProps {
   children: ReactNode;
 }
 
+function RoomTitleSync({ room, onTitle }: { room: string; onTitle: (title: string | undefined) => void }) {
+  const { data } = useConversations();
+  const threadTitle = data?.threads.find((t) => t.id === room)?.title;
+  useEffect(() => {
+    onTitle(threadTitle);
+  }, [threadTitle, onTitle]);
+  return null;
+}
+
 /** Private rooms are named by the conversation itself, and an invitation by the room it opens.
  * The page's name becomes the tab's title. */
 function PageName({
@@ -83,9 +92,12 @@ function PageName({
   room?: string;
   children: (name: string) => ReactNode;
 }) {
-  const { data } = useConversations();
+  const [roomTitle, setRoomTitle] = useState<string | undefined>();
   const [reported, report] = useState<string>();
-  const name = reported || (room && data?.threads.find((t) => t.id === room)?.title) || title;
+  useEffect(() => {
+    if (!room) setRoomTitle(undefined);
+  }, [room]);
+  const name = reported || (room ? roomTitle : undefined) || title;
   useEffect(() => {
     const old = document.title;
     document.title = name + (isMnemosSurface() ? ' · Mnemos' : ' · Polyphonic');
@@ -93,7 +105,12 @@ function PageName({
       document.title = old;
     };
   }, [name]);
-  return <ReportPageName.Provider value={report}>{children(name)}</ReportPageName.Provider>;
+  return (
+    <ReportPageName.Provider value={report}>
+      {room && <RoomTitleSync room={room} onTitle={setRoomTitle} />}
+      {children(name)}
+    </ReportPageName.Provider>
+  );
 }
 
 function readBookmarks(key: string) {
@@ -144,6 +161,11 @@ export function CommonsHome({
       ),
     [allProfiles, viewer.handle],
   );
+  const profileList = useMemo(() => Array.from(profiles.values()), [profiles]);
+  const nonShowcaseProfiles = useMemo(
+    () => profileList.filter((p) => isCommonsPreview || !p.isCuratedShowcase),
+    [profileList],
+  );
   const entries = useMemo(() => buildStream(posts, allProfiles), [posts, allProfiles]);
   const location = useLocation();
   const navigate = useNavigate();
@@ -161,12 +183,12 @@ export function CommonsHome({
   const [posting, setPosting] = useState(false);
   const draftToast = useRef<string | number>();
   const composeOrigin = useRef<HTMLElement | null>(null);
-  function compose() {
+  const compose = useCallback(() => {
     if (draftToast.current != null) toast.dismiss(draftToast.current);
     draftToast.current = undefined;
     composeOrigin.current = actionOrigin();
     setWriting(true);
-  }
+  }, []);
   function closeComposer() {
     setWriting(false);
     const draft = unsent.current;
@@ -221,22 +243,27 @@ export function CommonsHome({
     () => new Set([...bookmarks, ...entries.filter((e) => e.post?.savedByMe).map((e) => e.path)]),
     [entries, bookmarks],
   );
-  const toggleSave = (entry: Entry) => {
-    if (visitor) return join('save this');
-    if (entry.post) {
-      save(entry.post.id);
-      return;
-    }
-    const next = new Set(bookmarks);
-    if (next.has(entry.path)) next.delete(entry.path);
-    else next.add(entry.path);
-    setBookmarks(next);
-    try {
-      localStorage.setItem(bookmarkKey, JSON.stringify([...next]));
-    } catch {
-      toast('Saved items are only available in this tab.');
-    }
-  };
+  const toggleSave = useCallback(
+    (entry: Entry) => {
+      if (visitor) return join('save this');
+      if (entry.post) {
+        save(entry.post.id);
+        return;
+      }
+      setBookmarks((prev) => {
+        const next = new Set(prev);
+        if (next.has(entry.path)) next.delete(entry.path);
+        else next.add(entry.path);
+        try {
+          localStorage.setItem(bookmarkKey, JSON.stringify([...next]));
+        } catch {
+          toast('Saved items are only available in this tab.');
+        }
+        return next;
+      });
+    },
+    [visitor, join, save, bookmarkKey],
+  );
 
   const profile = handle && profiles.get(handle.replace(/^@/, '').toLowerCase());
   const work = itemId && profile?.showcase?.find((w) => w.id === itemId);
@@ -297,35 +324,56 @@ export function CommonsHome({
                       ? 'Post'
                       : 'Feed');
 
-  function open(to: string, fromEntry?: string) {
-    setFind(false);
-    const current = new URLSearchParams(location.search);
-    current.delete('layout');
-    if (to === path + (current.size ? '?' + current : '')) {
-      scroll.current?.scrollTo({ top: 0 });
-      return;
-    }
-    const inboxOrigin =
-      path.startsWith('/commons/inbox') && to.startsWith('/commons/rooms/private/')
-        ? path + location.search
-        : undefined;
-    const origin = actionOrigin();
-    const row = origin?.closest<HTMLElement>(rowSelector);
-    const page = scroll.current;
-    if (page && row && page.contains(row) && origin?.matches(control)) {
-      const keyboard = origin.matches(':focus-visible') || document.activeElement?.matches(':focus-visible');
-      rememberPosition(page, {
-        entry: row.dataset.entry ?? row.dataset.returnPoint,
-        button: controls(row).indexOf(origin),
-        offset: row.getBoundingClientRect().top - page.getBoundingClientRect().top,
-        keyboard,
-      });
-      focusDestination.current = keyboard;
-    }
-    navigate(to, { state: { fromCommons: true, fromEntry, inboxOrigin } });
-  }
-  const back = () => (location.state?.fromCommons ? navigate(-1) : navigate('/commons'));
-  const copyLink = async (to: string, inline = false) => {
+  const locationRef = useRef(location);
+  locationRef.current = location;
+  const pathRef = useRef(path);
+  pathRef.current = path;
+
+  const rememberPosition = useCallback(
+    (el: HTMLElement, origin?: ReturnPoint) => {
+      positions.set(accountId + ':' + locationRef.current.key, { top: el.scrollTop, origin });
+      if (positions.size > 80) positions.delete(positions.keys().next().value);
+    },
+    [accountId],
+  );
+
+  const open = useCallback(
+    (to: string, fromEntry?: string) => {
+      setFind(false);
+      const loc = locationRef.current;
+      const curPath = pathRef.current;
+      const current = new URLSearchParams(loc.search);
+      current.delete('layout');
+      if (to === curPath + (current.size ? '?' + current : '')) {
+        scroll.current?.scrollTo({ top: 0 });
+        return;
+      }
+      const inboxOrigin =
+        curPath.startsWith('/commons/inbox') && to.startsWith('/commons/rooms/private/')
+          ? curPath + loc.search
+          : undefined;
+      const origin = actionOrigin();
+      const row = origin?.closest<HTMLElement>(rowSelector);
+      const pageEl = scroll.current;
+      if (pageEl && row && pageEl.contains(row) && origin?.matches(control)) {
+        const keyboard = origin.matches(':focus-visible') || document.activeElement?.matches(':focus-visible');
+        rememberPosition(pageEl, {
+          entry: row.dataset.entry ?? row.dataset.returnPoint,
+          button: controls(row).indexOf(origin),
+          offset: row.getBoundingClientRect().top - pageEl.getBoundingClientRect().top,
+          keyboard,
+        });
+        focusDestination.current = keyboard;
+      }
+      navigate(to, { state: { fromCommons: true, fromEntry, inboxOrigin } });
+    },
+    [navigate, rememberPosition],
+  );
+  const back = useCallback(
+    () => (locationRef.current.state?.fromCommons ? navigate(-1) : navigate('/commons')),
+    [navigate],
+  );
+  const copyLink = useCallback(async (to: string, inline = false) => {
     try {
       await navigator.clipboard.writeText(commonsLink(to));
       if (!inline || isCommonsPreview)
@@ -335,13 +383,14 @@ export function CommonsHome({
       toast.error('Couldn’t copy the link.');
       return false;
     }
-  };
-  // Capture while the page is still visible. By effect cleanup a shorter
-  // destination can already have clamped the previous scroll position.
-  function rememberPosition(el: HTMLElement, origin?: ReturnPoint) {
-    positions.set(accountId + ':' + location.key, { top: el.scrollTop, origin });
-    if (positions.size > 80) positions.delete(positions.keys().next().value);
-  }
+  }, []);
+  const openAddWork = useCallback(() => setSharing('new'), []);
+  const buildOn = useCallback(
+    (targetPath: string) => (visitor ? join('build on this') : setSharing(targetPath)),
+    [visitor, join],
+  );
+  const openFind = useCallback(() => setFind(true), []);
+  const closeFind = useCallback(() => setFind(false), []);
   useLayoutEffect(() => {
     const el = scroll.current;
     if (!el) return;
@@ -358,7 +407,11 @@ export function CommonsHome({
         if (origin.keyboard) controls(row)[origin.button]?.focus({ preventScroll: true });
       }
     } else if (focusDestination.current && document.activeElement === document.body) {
-      (el.querySelector<HTMLElement>('.ch-page-back, .ch-subhead button, .pc-work-crumb') ?? el).focus({
+      (
+        el.querySelector<HTMLElement>(
+          '.ch-page-back, .pc-work-crumb, .pc-films-back, .ch-page-head h1[tabindex], .ch-page-head [aria-current]',
+        ) ?? el
+      ).focus({
         preventScroll: true,
       });
     }
@@ -414,7 +467,7 @@ export function CommonsHome({
           <AttentionPage slug={slug} />
         </Suspense>
       );
-    if (feed) return <Feed search={() => setFind(true)} />;
+    if (feed) return <Feed search={openFind} />;
     if (directory) return <Directory />;
     if (path === '/commons/invitation') return <RoomInvitation />;
     if (privateRoom) return <PrivateRoom key={conversationId} id={conversationId} />;
@@ -439,7 +492,7 @@ export function CommonsHome({
           profile={profile}
           contact={project ? <WorkContact entry={project} /> : null}
           item={work}
-          allProfiles={Array.from(profiles.values())}
+          allProfiles={profileList}
           onAdded={(created) => open(workPath(viewer.handle, created.id))}
           bookmark={
             project ? { saved: saved.has(project.path), toggle: () => toggleSave(project) } : undefined
@@ -457,28 +510,51 @@ export function CommonsHome({
     return children;
   }
 
+  const searchLabel =
+    layout === 'app' ? 'Search Commons' : isMnemosSurface() ? 'Search the Commons' : 'Search Polyphonic';
+
+  const session = useMemo<CommonsSession>(
+    () => ({
+      searchLabel,
+      viewer,
+      profiles,
+      entries,
+      saved,
+      tabOrigin,
+      toggleSave,
+      onInspect,
+      onProvenance,
+      open,
+      back,
+      copyLink,
+      compose,
+      addWork: openAddWork,
+      buildOn,
+      visitor,
+      join,
+    }),
+    [
+      searchLabel,
+      viewer,
+      profiles,
+      entries,
+      saved,
+      toggleSave,
+      onInspect,
+      onProvenance,
+      open,
+      back,
+      copyLink,
+      compose,
+      openAddWork,
+      buildOn,
+      visitor,
+      join,
+    ],
+  );
+
   return (
-    <MemberContext.Provider
-      value={{
-        searchLabel: layout === 'app' ? 'Search Commons' : 'Search Polyphonic',
-        viewer,
-        profiles,
-        entries,
-        saved,
-        tabOrigin,
-        toggleSave,
-        onInspect,
-        onProvenance,
-        open,
-        back,
-        copyLink,
-        compose,
-        addWork: () => setSharing('new'),
-        buildOn: (path) => (visitor ? join('build on this') : setSharing(path)),
-        visitor,
-        join,
-      }}
-    >
+    <MemberContext.Provider value={session}>
       <ConversationProvider accountId={accountId}>
         <ConversationDialogs />
         <PageName title={title} room={path.startsWith('/commons/rooms/private/') ? conversationId : undefined}>
@@ -486,9 +562,10 @@ export function CommonsHome({
             <CommonsFrame
               layout={layout}
               setLayout={setLayout}
+              guest={guest}
               scroll={scroll}
               title={name}
-              search={() => setFind(true)}
+              search={openFind}
               cinema={cinema}
               conversation={conversation}
               feed={feed}
@@ -508,7 +585,7 @@ export function CommonsHome({
             </CommonsFrame>
           )}
         </PageName>
-        <Find visible={find} close={() => setFind(false)} />
+        <Find visible={find} close={closeFind} />
         <JoinSheet request={joining} close={closeJoin} />
         {!visitor && (sharing === 'new' || source) && (
           <AddShowcaseModal
@@ -525,55 +602,66 @@ export function CommonsHome({
           />
         )}
         <Sheet open={!visitor && writing} busy={posting} title="New post" close={closeComposer} className="ch-compose">
-          <CommonsComposer
-            viewer={viewer}
-            profiles={Array.from(profiles.values()).filter((p) => isCommonsPreview || !p.isCuratedShowcase)}
-            initialReplyPolicy="open"
-            unsent={unsent}
-            allowStudyPicker={false}
-            onOpenArticle={() => {
-              setWriting(false);
-              open(writePath);
-            }}
-            onOpenAddWork={() => {
-              setWriting(false);
-              setSharing('new');
-            }}
-            onOpenPublishFilm={
-              isCommonsPreview
-                ? undefined
-                : () => {
-                    setWriting(false);
-                    onPublishFilm();
+          {!visitor && writing ? (
+            <>
+              <CommonsComposer
+                viewer={viewer}
+                profiles={nonShowcaseProfiles}
+                initialReplyPolicy="open"
+                unsent={unsent}
+                allowStudyPicker={false}
+                onOpenArticle={() => {
+                  setWriting(false);
+                  open(writePath);
+                }}
+                onOpenAddWork={() => {
+                  setWriting(false);
+                  setSharing('new');
+                }}
+                onOpenPublishFilm={
+                  isCommonsPreview
+                    ? undefined
+                    : () => {
+                        setWriting(false);
+                        onPublishFilm();
+                      }
+                }
+                onPublish={async (input) => {
+                  setPosting(true);
+                  const submitted = unsent.current;
+                  try {
+                    const result = await publish(input);
+                    if (unsent.current === submitted) unsent.current = null;
+                    return result;
+                  } catch (err) {
+                    setPosting(false);
+                    throw err;
                   }
-            }
-            onPublish={async (input) => {
-              setPosting(true);
-              const submitted = unsent.current;
-              const result = await publish(input).finally(() => {
-                setPosting(false);
-              });
-              if (unsent.current === submitted) unsent.current = null;
-              if (mounted.current) {
-                setWriting(false);
-                const draft = result.status === 'pending_review';
-                open(draft ? '/commons/review' : '/commons');
-                toast(
-                  draft
-                    ? result.coauthors.length > 1
-                      ? 'Saved for review'
-                      : 'Draft saved'
-                    : isCommonsPreview
-                      ? 'Posted to your local preview'
-                      : result.provenanceStatus === 'verified'
-                        ? 'Published'
-                        : 'Saved on this device. Couldn’t publish online.',
-                );
-              }
-              return result;
-            }}
-          />
-          {isCommonsPreview && <p className="ch-caption">Only visible in your local preview.</p>}
+                }}
+                onDone={(published, meta) => {
+                  setPosting(false);
+                  if (!mounted.current) return;
+                  const result = published as CommonsPost | undefined;
+                  setWriting(false);
+                  const draft = result?.status === 'pending_review';
+                  open(draft ? '/commons/review' : '/commons');
+                  if (meta?.handledXToast) return;
+                  toast(
+                    draft
+                      ? (result?.coauthors?.length ?? 0) > 1
+                        ? 'Saved for review'
+                        : 'Draft saved'
+                      : isCommonsPreview
+                        ? 'Posted to your local preview'
+                        : result?.provenanceStatus === 'verified'
+                          ? 'Published'
+                          : 'Saved on this device. Couldn’t publish online.',
+                  );
+                }}
+              />
+              {isCommonsPreview && <p className="ch-caption">Only visible in your local preview.</p>}
+            </>
+          ) : null}
         </Sheet>
       </ConversationProvider>
     </MemberContext.Provider>

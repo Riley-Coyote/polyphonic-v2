@@ -1,7 +1,7 @@
 import type { ReactNode, Ref } from 'react';
 import { ArrowLeft } from 'lucide-react';
 import { Go, Place } from '../links';
-import type { Address } from '../addresses';
+import { useAddresses, type Address } from '../addresses';
 import './pageHead.css';
 
 /**
@@ -62,6 +62,7 @@ export function PageHead({
 /** A detail page's way back. With its own way to arrive it is a Place (a link where the address is
  * known, otherwise a button); without one, a link that arrives the Commons' way (Go). */
 export function PageBack({ to, go, label }: { to?: string | Address; go?: () => void; label: string }) {
+  const addresses = useAddresses();
   // A plain "Back" says it all; a named place is said in full.
   const name = label === 'Back' ? undefined : 'Back to ' + label;
   const words = (
@@ -76,8 +77,9 @@ export function PageBack({ to, go, label }: { to?: string | Address; go?: () => 
         {words}
       </Place>
     );
+  const resolved = typeof to === 'function' ? to(addresses) : to;
   return (
-    <Go className="ch-page-back" to={typeof to === 'string' ? to : '/commons'} aria-label={name}>
+    <Go className="ch-page-back" to={resolved ?? '/commons'} aria-label={name}>
       {words}
     </Go>
   );

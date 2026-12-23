@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ChevronRight } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { Sheet } from '../home/Controls';
@@ -9,13 +9,18 @@ import { categoryNames, editArticlePath } from './model';
 export function WritingIndex() {
   const { data, more, loadMore, drafts } = useConversations();
   const [show, open] = useState(false);
+  const [checking, setChecking] = useState(false);
+  const threadCount = data?.threads.length ?? 0;
+  useEffect(() => {
+    setChecking(false);
+  }, [threadCount, more, show]);
   if (!data) return null;
   const saved = data.threads.filter((t) => t.manuscript);
   const local = pendingPages(data.me.id, drafts);
   if (!saved.length && !local.length && !more) return null;
   return (
     <>
-      <button className="cl-my-writing" onClick={() => open(true)}>
+      <button type="button" className="cl-my-writing" onClick={() => open(true)}>
         Your drafts
         {saved.length + local.length > 0 && <small>{saved.length + local.length}</small>}
       </button>
@@ -51,8 +56,16 @@ export function WritingIndex() {
             ))}
             {!local.length && !saved.length && <p>No drafts in your recent rooms.</p>}
             {more && (
-              <button type="button" onClick={loadMore}>
-                Check earlier rooms
+              <button
+                type="button"
+                disabled={checking}
+                aria-busy={checking}
+                onClick={() => {
+                  setChecking(true);
+                  loadMore();
+                }}
+              >
+                {checking ? 'Checking earlier rooms…' : 'Check earlier rooms'}
               </button>
             )}
           </div>

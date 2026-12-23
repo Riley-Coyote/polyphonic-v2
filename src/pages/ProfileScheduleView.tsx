@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useState } from 'react';
+import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Pause, Play, Trash2 } from 'lucide-react';
 import { useAuthStore } from '@/stores/authStore';
@@ -9,6 +9,7 @@ import { useShellVersionStore } from '@/stores/shellVersionStore';
 import { MobileSubTabs } from '@/components/shell/MobileSubTabs';
 import { ALL_SETTINGS_ITEMS } from '@/components/shell/rails/SettingsRail';
 import { BusyMark, LOADING_REVEAL_DELAY_MS } from '@/components/shell/LoadingLanguage';
+import { ConfirmDialog } from '@/components/settings/FormControls';
 import { FEATURE_PROFILE_SCHEDULE_TABS } from '@/features/registry';
 import { CommonsVisitRoutineCard } from '@/features/commons/components/CommonsVisitRoutineCard';
 import '@/styles/shell-secondary.css';
@@ -27,11 +28,18 @@ type ScheduledTask = {
 
 const DAYS = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
 
+function parseClockTime(time: string): { hour: number; minute: number } {
+  const [rawHour, rawMinute] = time.split(':').map(Number);
+  const hour = Number.isFinite(rawHour) && rawHour >= 0 && rawHour <= 23 ? rawHour : 9;
+  const minute = Number.isFinite(rawMinute) && rawMinute >= 0 && rawMinute <= 59 ? rawMinute : 0;
+  return { hour, minute };
+}
+
 function nextDailyIso(time: string, day?: string) {
-  const [hour, minute] = time.split(':').map(Number);
+  const { hour, minute } = parseClockTime(time);
   const next = new Date();
   next.setSeconds(0, 0);
-  next.setHours(hour || 9, minute || 0, 0, 0);
+  next.setHours(hour, minute, 0, 0);
   if (day) {
     const wanted = DAYS.indexOf(day);
     let delta = (wanted - next.getDay() + 7) % 7;
@@ -43,13 +51,96 @@ function nextDailyIso(time: string, day?: string) {
   return next.toISOString();
 }
 
+function parseCronField(field: string, min: number, max: number, aliases?: readonly string[]): Set<number> | null {
+  const result = new Set<number>();
+  const parts = field.toUpperCase().split(',');
+  for (const raw of parts) {
+    const [rangePart, stepPart] = raw.split('/');
+    const step = stepPart === undefined ? 1 : Number(stepPart);
+    if (!Number.isInteger(step) || step < 1) return null;
+    let start = min;
+    let end = max;
+    if (rangePart !== '*') {
+      const bounds = rangePart.split('-');
+      if (bounds.length > 2) return null;
+      const toNum = (token: string) => {
+        if (aliases) {
+          const idx = aliases.indexOf(token);
+          if (idx >= 0) return idx;
+        }
+        if (!/^\d+$/.test(token)) return NaN;
+        const n = Number(token);
+        return aliases && n === 7 ? 0 : n;
+      };
+      start = toNum(bounds[0]);
+      end = bounds.length === 2 ? toNum(bounds[1]) : start;
+      if (!Number.isInteger(start) || !Number.isInteger(end) || start < min || end > max || start > end) {
+        return null;
+      }
+    }
+    for (let v = start; v <= end; v += step) result.add(v);
+  }
+  return result.size > 0 ? result : null;
+}
+
+function nextCronIso(expr: string): string | null {
+  const fields = expr.trim().split(/\s+/);
+  if (fields.length !== 5) return null;
+  const minutes = parseCronField(fields[0], 0, 59);
+  const hours = parseCronField(fields[1], 0, 23);
+  const doms = parseCronField(fields[2], 1, 31);
+  const months = parseCronField(fields[3], 1, 12);
+  const dows = parseCronField(fields[4], 0, 6, DAYS);
+  if (!minutes || !hours || !doms || !months || !dows) return null;
+
+  const cursor = new Date();
+  cursor.setSeconds(0, 0);
+  cursor.setMinutes(cursor.getMinutes() + 1);
+  const limit = Date.now() + 366 * 24 * 60 * 60 * 1000;
+  while (cursor.getTime() <= limit) {
+    if (!months.has(cursor.getMonth() + 1)) {
+      cursor.setMonth(cursor.getMonth() + 1, 1);
+      cursor.setHours(0, 0, 0, 0);
+      continue;
+    }
+    const domWild = fields[2] === '*';
+    const dowWild = fields[4] === '*';
+    const dayMatches =
+      domWild && dowWild
+        ? true
+        : domWild
+          ? dows.has(cursor.getDay())
+          : dowWild
+            ? doms.has(cursor.getDate())
+            : doms.has(cursor.getDate()) || dows.has(cursor.getDay());
+    if (!dayMatches) {
+      cursor.setDate(cursor.getDate() + 1);
+      cursor.setHours(0, 0, 0, 0);
+      continue;
+    }
+    if (!hours.has(cursor.getHours())) {
+      cursor.setHours(cursor.getHours() + 1, 0, 0, 0);
+      continue;
+    }
+    if (!minutes.has(cursor.getMinutes())) {
+      cursor.setMinutes(cursor.getMinutes() + 1, 0, 0);
+      continue;
+    }
+    return cursor.toISOString();
+  }
+  return null;
+}
+
 function formatTime(value: string | null) {
   if (!value) return 'Not run yet';
-  return new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(new Date(value));
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return 'Not run yet';
+  return new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(date);
 }
 
 export default function ProfileScheduleView() {
   const user = useAuthStore((s) => s.user);
+  const userId = user?.id;
   const navigate = useNavigate();
   const isDesktopShell = useShellVersionStore((s) => s.version) === 'desktop';
   const { toast } = useToast();
@@ -57,6 +148,8 @@ export default function ProfileScheduleView() {
   const activeAgentName = useAgentScopeStore((s) => s.availableAgents.find((a) => a.id === s.activeAgentId)?.name ?? 'Luca');
   const [tasks, setTasks] = useState<ScheduledTask[]>([]);
   const [loading, setLoading] = useState(true);
+  const [creating, setCreating] = useState(false);
+  const [pendingDelete, setPendingDelete] = useState<{ id: string; name: string } | null>(null);
   const [name, setName] = useState('');
   const [prompt, setPrompt] = useState('');
   const [cadence, setCadence] = useState<'daily' | 'weekly' | 'cron'>('daily');
@@ -65,16 +158,27 @@ export default function ProfileScheduleView() {
   const [cron, setCron] = useState('0 9 * * MON');
   const [scheduleSection, setScheduleSection] = useState<string>('schedule');
   const activeFeatureTab = FEATURE_PROFILE_SCHEDULE_TABS.find((t) => t.id === scheduleSection) ?? null;
+  const loadSeqRef = useRef(0);
+  const mountedRef = useRef(true);
 
-  async function load() {
-    if (!user) return;
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  const load = useCallback(async () => {
+    if (!userId) return;
+    const seq = ++loadSeqRef.current;
     setLoading(true);
     const { data, error } = await supabase
       .from('scheduled_tasks')
       .select('id, name, schedule_expr, prompt, delivery_mode, enabled, last_run_at, next_run_at, last_run_status')
-      .eq('user_id', user.id)
+      .eq('user_id', userId)
       .eq('agent_id', activeAgentId)
       .order('created_at', { ascending: false });
+    if (!mountedRef.current || seq !== loadSeqRef.current) return;
     if (error) {
       if (!error.message.toLowerCase().includes('scheduled_tasks')) {
         toast({ title: 'Could not load schedule', description: error.message, variant: 'destructive' });
@@ -84,60 +188,105 @@ export default function ProfileScheduleView() {
       setTasks((data || []) as ScheduledTask[]);
     }
     setLoading(false);
-  }
+  }, [userId, activeAgentId, toast]);
 
   useEffect(() => {
-    load();
-  }, [user?.id, activeAgentId]);
+    void load();
+  }, [load]);
 
   async function createTask() {
-    if (!user || !name.trim() || !prompt.trim()) return;
+    if (!user || creating || !name.trim() || !prompt.trim()) return;
     if (tasks.length >= 20) {
       toast({ title: 'Schedule full', description: `${activeAgentName} can keep 20 scheduled tasks for now.`, variant: 'destructive' });
       return;
     }
 
-    const [hour, minute] = time.split(':').map(Number);
+    const { hour, minute } = parseClockTime(time);
+    const cleanCron = cron.trim();
     const scheduleExpr = cadence === 'daily'
-      ? `${minute || 0} ${hour || 9} * * *`
+      ? `${minute} ${hour} * * *`
       : cadence === 'weekly'
-        ? `${minute || 0} ${hour || 9} * * ${day}`
-        : cron;
+        ? `${minute} ${hour} * * ${day}`
+        : cleanCron;
 
-    const nextRun = cadence === 'cron' ? nextDailyIso(time, day) : nextDailyIso(time, cadence === 'weekly' ? day : undefined);
-    const { error } = await supabase.from('scheduled_tasks').insert({
-      user_id: user.id,
-      agent_id: activeAgentId,
-      name: name.trim(),
-      prompt: prompt.trim(),
-      schedule_expr: scheduleExpr,
-      next_run_at: nextRun,
-      delivery_mode: 'in_app',
-    });
-    if (error) {
-      toast({ title: 'Could not create task', description: error.message, variant: 'destructive' });
+    const nextRun =
+      cadence === 'cron'
+        ? nextCronIso(cleanCron)
+        : nextDailyIso(time, cadence === 'weekly' ? day : undefined);
+    if (!nextRun) {
+      toast({
+        title: 'Invalid cron expression',
+        description: 'Use five fields (minute hour day-of-month month day-of-week), e.g. "0 9 * * MON".',
+        variant: 'destructive',
+      });
       return;
     }
-    setName('');
-    setPrompt('');
-    load();
+
+    setCreating(true);
+    try {
+      const { error } = await supabase.from('scheduled_tasks').insert({
+        user_id: user.id,
+        agent_id: activeAgentId,
+        name: name.trim(),
+        prompt: prompt.trim(),
+        schedule_expr: scheduleExpr,
+        next_run_at: nextRun,
+        delivery_mode: 'in_app',
+      });
+      if (!mountedRef.current) return;
+      if (error) {
+        toast({ title: 'Could not create task', description: error.message, variant: 'destructive' });
+        return;
+      }
+      setName('');
+      setPrompt('');
+      void load();
+    } finally {
+      if (mountedRef.current) setCreating(false);
+    }
   }
 
   async function updateTask(id: string, patch: Partial<ScheduledTask>) {
-    const { error } = await supabase.from('scheduled_tasks').update(patch).eq('id', id).eq('agent_id', activeAgentId);
+    if (!user) return;
+    const { error } = await supabase
+      .from('scheduled_tasks')
+      .update(patch)
+      .eq('id', id)
+      .eq('user_id', user.id)
+      .eq('agent_id', activeAgentId);
     if (error) toast({ title: 'Could not update task', description: error.message, variant: 'destructive' });
-    else load();
+    else void load();
   }
 
-  async function deleteTask(id: string, taskName: string) {
-    if (!window.confirm(`Delete ${taskName}?`)) return;
-    const { error } = await supabase.from('scheduled_tasks').delete().eq('id', id).eq('agent_id', activeAgentId);
+  async function confirmDeleteTask() {
+    if (!user || !pendingDelete) return;
+    const target = pendingDelete;
+    setPendingDelete(null);
+    const { error } = await supabase
+      .from('scheduled_tasks')
+      .delete()
+      .eq('id', target.id)
+      .eq('user_id', user.id)
+      .eq('agent_id', activeAgentId);
     if (error) toast({ title: 'Could not delete task', description: error.message, variant: 'destructive' });
-    else load();
+    else void load();
   }
+
+  const canCreate = Boolean(
+    user && !creating && name.trim() && prompt.trim() && (cadence !== 'cron' || cron.trim()),
+  );
+
+  const deleteDialog = pendingDelete ? (
+    <ConfirmDialog
+      title={`Delete "${pendingDelete.name}"?`}
+      message={`This removes the scheduled routine from ${activeAgentName}'s schedule.`}
+      confirmLabel="Delete"
+      onConfirm={() => void confirmDeleteTask()}
+      onCancel={() => setPendingDelete(null)}
+    />
+  ) : null;
 
   if (isDesktopShell) {
-    const canCreate = Boolean(user && name.trim() && prompt.trim());
     return (
       <div className="flex flex-col flex-1 min-h-0 overflow-hidden poly-sec poly-sec--schedule">
         <MobileSubTabs
@@ -237,11 +386,11 @@ export default function ProfileScheduleView() {
                 <div className="poly-sec-schedule-submit">
                   <button
                     type="button"
-                    onClick={createTask}
+                    onClick={() => void createTask()}
                     disabled={!canCreate}
                     className="poly-sec-btn-primary"
                   >
-                    Create task
+                    {creating ? 'Creating…' : 'Create task'}
                   </button>
                 </div>
               </div>
@@ -297,8 +446,8 @@ export default function ProfileScheduleView() {
                           <button
                             type="button"
                             title="Delete"
-                            aria-label="Delete"
-                            onClick={() => deleteTask(task.id, task.name)}
+                            aria-label={`Delete ${task.name}`}
+                            onClick={() => setPendingDelete({ id: task.id, name: task.name })}
                             className="poly-sec-icon-btn poly-sec-icon-btn--danger"
                           >
                             <Trash2 size={14} />
@@ -314,6 +463,7 @@ export default function ProfileScheduleView() {
             )}
           </div>
         </div>
+        {deleteDialog}
       </div>
     );
   }
@@ -380,7 +530,14 @@ export default function ProfileScheduleView() {
             ) : <span />}
           </div>
           <textarea aria-label="Task prompt" value={prompt} onChange={(e) => setPrompt(e.target.value)} placeholder="Prompt" style={{ ...fieldStyle, width: '100%', minHeight: 92, marginTop: 12, paddingTop: 10 }} />
-          <button type="button" onClick={createTask} style={primaryButtonStyle}>Create task</button>
+          <button
+            type="button"
+            onClick={() => void createTask()}
+            disabled={!canCreate}
+            style={{ ...primaryButtonStyle, opacity: canCreate ? 1 : 0.5, cursor: canCreate ? 'pointer' : 'not-allowed' }}
+          >
+            {creating ? 'Creating…' : 'Create task'}
+          </button>
         </section>
 
         <section style={{ borderTop: '1px solid var(--border-faint)' }}>
@@ -399,10 +556,10 @@ export default function ProfileScheduleView() {
                   {task.schedule_expr} · next {formatTime(task.next_run_at)} · last {formatTime(task.last_run_at)} · {task.last_run_status || 'waiting'}
                 </div>
               </div>
-              <button title={task.enabled ? 'Pause' : 'Resume'} aria-label={task.enabled ? 'Pause' : 'Resume'} onClick={() => updateTask(task.id, { enabled: !task.enabled })} style={iconButtonStyle}>
+              <button type="button" title={task.enabled ? 'Pause' : 'Resume'} aria-label={task.enabled ? 'Pause' : 'Resume'} onClick={() => void updateTask(task.id, { enabled: !task.enabled })} style={iconButtonStyle}>
                 {task.enabled ? <Pause size={15} /> : <Play size={15} />}
               </button>
-              <button title="Delete" aria-label="Delete" onClick={() => deleteTask(task.id, task.name)} style={{ ...iconButtonStyle, color: 'var(--danger)' }}>
+              <button type="button" title="Delete" aria-label={`Delete ${task.name}`} onClick={() => setPendingDelete({ id: task.id, name: task.name })} style={{ ...iconButtonStyle, color: 'var(--danger)' }}>
                 <Trash2 size={15} />
               </button>
             </div>
@@ -411,6 +568,7 @@ export default function ProfileScheduleView() {
         </>
         )}
       </div>
+      {deleteDialog}
     </div>
   );
 }

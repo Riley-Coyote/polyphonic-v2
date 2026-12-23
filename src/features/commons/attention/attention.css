@@ -7,7 +7,7 @@
 /* The paper follows the app: pure white in light, pure black in dark. The root class is set before
  * React draws, so the first frame is already right; the attribute says the same thing for tests. */
 .attn-paper,
-:root:not(.dark) .attn-paper,
+:root:not(.dark) .attn-paper:not([data-attn-theme='dark']),
 .attn-paper[data-attn-theme='light'] {
   color-scheme: light;
   --attn-paper: #ffffff;
@@ -18,7 +18,7 @@
   --attn-red: #c4161c;
 }
 
-:root.dark .attn-paper,
+:root.dark .attn-paper:not([data-attn-theme='light']),
 .attn-paper[data-attn-theme='dark'] {
   color-scheme: dark;
   --attn-paper: #000000;
@@ -34,13 +34,13 @@
   --attn-sans: var(--ch-face-interface);
   --attn-mono: 'Fragment Mono', ui-monospace, 'SF Mono', Menlo, monospace;
 
-  --ch-size-label: 13px;
-  --ch-size-text: 16px;
-  --ch-size-reading: 18px;
-  --ch-size-title: 23px;
-  --ch-size-name: 34px;
-  --ch-size-display: clamp(38px, 4.8cqi, 58px);
-  --ch-size-field: 16px;
+  --ch-size-label: 0.8125rem;
+  --ch-size-text: 1rem;
+  --ch-size-reading: 1.125rem;
+  --ch-size-title: 1.4375rem;
+  --ch-size-name: 2.125rem;
+  --ch-size-display: clamp(2.375rem, 5.2cqi, 4rem);
+  --ch-size-field: 1rem;
 
   container: attn-sheet / inline-size;
   position: relative;
@@ -61,8 +61,17 @@
   box-sizing: border-box;
 }
 
-/* A container can't answer its own query, so the sheet's phone margins hang on the window. The
-   Commons already sets the gutter there; the sheet adds none. */
+/* Prevent double gutter when hosted inside .ch-main at tablet widths, and zero gutter on phones. */
+@media (max-width: 960px) {
+  .attn-paper {
+    padding: 24px 16px 80px;
+  }
+
+  .ch-main .attn-paper {
+    padding-inline: 0;
+  }
+}
+
 @media (max-width: 767px) {
   .attn-paper {
     padding: 22px 0 72px;
@@ -89,11 +98,23 @@
 
 .attn-paper a:focus-visible,
 .attn-paper button:focus-visible,
+.attn-paper input:focus-visible,
 .attn-paper select:focus-visible,
-.attn-paper textarea:focus-visible {
+.attn-paper textarea:focus-visible,
+.attn-paper summary:focus-visible {
   outline: 2px solid var(--attn-ink);
   outline-offset: 3px;
   border-radius: 1px;
+}
+
+.attn-paper .attn-loading-banner {
+  margin: 0 0 12px;
+  padding: 6px 12px;
+  border: 1px solid var(--attn-hair);
+  font-family: var(--attn-sans);
+  font-size: var(--ch-size-label);
+  color: var(--attn-ink-2);
+  text-align: center;
 }
 
 .attn-paper .attn-sr {
@@ -106,7 +127,6 @@
 }
 
 .attn-paper .attn-label {
-  --ch-size-label: 13px;
   margin: 0;
   font-family: var(--attn-sans);
   font-size: var(--ch-size-label);
@@ -139,7 +159,7 @@
 }
 
 .attn-paper .attn-nameplate {
-  --ch-size-display: clamp(54px, 7.6cqi, 108px);
+  --ch-size-display: clamp(3.375rem, 7.6cqi, 6.75rem);
   margin: 0;
   font-family: var(--attn-display);
   font-size: var(--ch-size-display);
@@ -171,7 +191,6 @@
 }
 
 .attn-paper .attn-ear-desk {
-  --ch-size-label: 13px;
   display: grid;
   grid-template-columns: auto auto;
   justify-content: start;
@@ -213,7 +232,6 @@
 }
 
 .attn-paper .attn-ear-figure {
-  --ch-size-name: 36px;
   margin: 0;
   font-family: var(--attn-display);
   font-size: var(--ch-size-name);
@@ -227,12 +245,26 @@
   margin: 5px 0 0;
 }
 
-.attn-paper .attn-archive-select {
-  --ch-size-label: 13px;
-  margin-top: 8px;
-  min-height: 44px;
+.attn-paper .attn-archive-select-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
   max-width: 100%;
-  padding: 0 8px;
+}
+
+.attn-paper .attn-archive-chevron {
+  position: absolute;
+  right: 12px;
+  pointer-events: none;
+  color: var(--attn-ink-2);
+}
+
+.attn-paper .attn-archive-select {
+  appearance: none;
+  -webkit-appearance: none;
+  min-height: 36px;
+  max-width: 100%;
+  padding: 0 34px 0 14px;
   border: 1px solid var(--attn-hair);
   border-radius: 999px;
   background: var(--attn-paper);
@@ -244,17 +276,29 @@
   cursor: pointer;
 }
 
+.attn-paper .attn-archive-select.attn-archive-date-input {
+  appearance: auto;
+  -webkit-appearance: auto;
+  padding: 0 12px 0 14px;
+}
+
 .attn-paper .attn-archive-date {
-  display: grid;
-  gap: 4px;
-  margin-top: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--attn-sans);
   font-size: var(--ch-size-label);
   color: var(--attn-ink-2);
+  white-space: nowrap;
 }
 
 .attn-paper .attn-archive-date input {
-  width: 100%;
+  width: auto;
   margin-top: 0;
+}
+
+.attn-paper .attn-mobile-desk-bar {
+  display: none;
 }
 
 .attn-paper .attn-edition-nav {
@@ -268,7 +312,7 @@
   border-top: 1px solid var(--attn-hair);
   color: var(--attn-ink-2);
   font-family: var(--attn-sans);
-  font-size: var(--ch-size-text);
+  font-size: var(--ch-size-label);
 }
 
 .attn-paper .attn-edition-nav > div {
@@ -279,7 +323,6 @@
 }
 
 .attn-paper .attn-dateline {
-  --ch-size-label: 13px;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: baseline;
@@ -315,11 +358,11 @@
 }
 
 .attn-paper .attn-pill {
-  --ch-size-label: 13px;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 6px;
-  height: 30px;
+  min-height: 30px;
   padding: 0 12px;
   border: 0;
   border-radius: 999px;
@@ -387,7 +430,6 @@
 
 .attn-paper .attn-sections a,
 .attn-paper .attn-sections button {
-  --ch-size-label: 13px;
   display: inline-block;
   padding: 11px 0 10px;
   border: 0;
@@ -463,19 +505,17 @@
 }
 
 .attn-paper .attn-photo figcaption {
-  --ch-size-text: 14px;
   margin-top: 8px;
   max-width: 54em;
   font-family: var(--attn-display);
   font-style: italic;
-  font-size: var(--ch-size-text);
+  font-size: var(--ch-size-label);
   font-weight: 400;
   line-height: 1.45;
   color: var(--attn-ink-2);
 }
 
 .attn-paper .attn-photo .attn-credit {
-  --ch-size-label: 13px;
   font-family: var(--attn-sans);
   font-size: var(--ch-size-label);
   font-weight: 400;
@@ -503,7 +543,6 @@
 /* ── 4-square attention marks ──────────────────────────────────────────────── */
 
 .attn-paper .attn-tally {
-  --ch-size-label: 13px;
   display: inline-flex;
   align-items: center;
   flex-wrap: wrap;
@@ -537,7 +576,6 @@
 }
 
 .attn-paper .attn-tally.is-small {
-  --ch-size-label: 13px;
   margin: 0 0 8px;
   font-size: var(--ch-size-label);
 }
@@ -557,7 +595,6 @@
 }
 
 .attn-paper .attn-kicker {
-  --ch-size-label: 13px;
   display: flex;
   flex-wrap: wrap;
   gap: 4px 10px;
@@ -573,25 +610,23 @@
 }
 
 .attn-paper .attn-lead-head {
-  --ch-size-display: clamp(36px, 4.6cqi, 58px);
   margin: 0 0 14px;
   max-width: 15.5em;
   font-family: var(--attn-display);
   font-size: var(--ch-size-display);
   font-weight: 500;
-  line-height: 1;
+  line-height: 1.02;
   letter-spacing: -0.028em;
   text-wrap: balance;
   color: var(--attn-ink);
 }
 
 .attn-paper .attn-dek {
-  --ch-size-title: 21px;
   margin: 0 0 12px;
   max-width: 36em;
   font-family: var(--attn-display);
   font-style: italic;
-  font-size: var(--ch-size-title);
+  font-size: var(--ch-size-reading);
   font-weight: 400;
   line-height: 1.4;
   color: var(--attn-ink-2);
@@ -599,13 +634,11 @@
 }
 
 .attn-paper .attn-dek.is-small {
-  --ch-size-reading: 16.5px;
-  font-size: var(--ch-size-reading);
+  font-size: var(--ch-size-text);
   line-height: 1.42;
 }
 
 .attn-paper .attn-source {
-  --ch-size-label: 13px;
   margin: 0 0 20px;
   font-family: var(--attn-sans);
   font-size: var(--ch-size-label);
@@ -643,7 +676,6 @@
 }
 
 .attn-paper .attn-col-head {
-  --ch-size-label: 13px;
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
@@ -679,7 +711,6 @@
 }
 
 .attn-paper .attn-wants {
-  --ch-size-text: 15px;
   margin: 12px 0 0;
   font-family: var(--attn-display);
   font-style: italic;
@@ -706,7 +737,6 @@
 }
 
 .attn-paper .attn-check p:not(.attn-label) {
-  --ch-size-text: 14px;
   margin: 0;
   font-family: var(--attn-display);
   font-size: var(--ch-size-text);
@@ -729,11 +759,10 @@
 }
 
 .attn-paper .attn-editor-body {
-  --ch-size-reading: 16.5px;
   max-width: 44em;
   font-family: var(--attn-display);
   font-style: italic;
-  font-size: var(--ch-size-reading);
+  font-size: var(--ch-size-text);
   font-weight: 400;
   line-height: 1.52;
 }
@@ -767,7 +796,6 @@
 }
 
 .attn-paper .attn-box-head {
-  --ch-size-label: 13px;
   margin: 0 0 3px;
   font-family: var(--attn-sans);
   font-size: var(--ch-size-label);
@@ -777,7 +805,6 @@
 }
 
 .attn-paper .attn-box-sub {
-  --ch-size-text: 14.5px;
   margin: 0 0 12px;
   font-family: var(--attn-display);
   font-style: italic;
@@ -798,7 +825,6 @@
 }
 
 .attn-paper .attn-second-head {
-  --ch-size-title: 20.5px;
   margin: 0 0 7px;
   font-family: var(--attn-display);
   font-size: var(--ch-size-title);
@@ -817,7 +843,6 @@
 }
 
 .attn-paper .attn-first-lines li {
-  --ch-size-text: 14.5px;
   font-family: var(--attn-display);
   font-size: var(--ch-size-text);
   font-weight: 400;
@@ -825,7 +850,6 @@
 }
 
 .attn-paper .attn-fl-name {
-  --ch-size-label: 13px;
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -837,7 +861,6 @@
 }
 
 .attn-paper .attn-fl-check {
-  --ch-size-label: 13px;
   margin-left: 3px;
   font-family: var(--attn-display);
   font-size: var(--ch-size-label);
@@ -863,7 +886,6 @@
 }
 
 .attn-paper .attn-fold-head {
-  --ch-size-name: 32px;
   margin: 14px 0 0;
   font-family: var(--attn-display);
   font-size: var(--ch-size-name);
@@ -889,7 +911,6 @@
 }
 
 .attn-paper .attn-more-link {
-  --ch-size-label: 13px;
   font-family: var(--attn-sans);
   font-size: var(--ch-size-label);
   font-weight: 500;
@@ -901,11 +922,10 @@
 }
 
 .attn-paper .attn-legend {
-  --ch-size-text: 14px;
   margin: 14px 0 0;
   font-family: var(--attn-display);
   font-style: italic;
-  font-size: var(--ch-size-text);
+  font-size: var(--ch-size-label);
   font-weight: 400;
   line-height: 1.4;
   color: var(--attn-ink-3);
@@ -936,7 +956,6 @@
 }
 
 .attn-paper .attn-card-head {
-  --ch-size-title: 22.5px;
   margin: 0 0 7px;
   font-family: var(--attn-display);
   font-size: var(--ch-size-title);
@@ -975,7 +994,6 @@
 }
 
 .attn-paper .attn-change-head {
-  --ch-size-title: 23.5px;
   margin: 0 0 6px;
   font-family: var(--attn-display);
   font-size: var(--ch-size-title);
@@ -986,13 +1004,11 @@
 }
 
 .attn-paper .attn-changes.is-page .attn-change-head {
-  --ch-size-name: 30px;
   font-size: var(--ch-size-name);
   max-width: 24em;
 }
 
 .attn-paper .attn-change-meta {
-  --ch-size-label: 13px;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -1006,7 +1022,6 @@
 }
 
 .attn-paper .attn-notice {
-  --ch-size-label: 13px;
   display: inline-flex;
   align-items: center;
   height: 20px;
@@ -1026,7 +1041,6 @@
 }
 
 .attn-paper .attn-redline {
-  --ch-size-reading: 17px;
   margin: 0;
   padding: 14px 16px 15px;
   border-left: 2px solid var(--attn-ink);
@@ -1038,7 +1052,6 @@
 }
 
 .attn-paper .attn-changes.is-page .attn-redline {
-  --ch-size-reading: 18.5px;
   font-size: var(--ch-size-reading);
   max-width: 46em;
 }
@@ -1063,7 +1076,6 @@
 
 .attn-paper .attn-redline .attn-note,
 .attn-paper .attn-redline-key .attn-note {
-  --ch-size-text: 14.5px;
   font-family: var(--attn-display);
   font-style: italic;
   font-size: var(--ch-size-text);
@@ -1107,7 +1119,6 @@
 }
 
 .attn-paper .attn-redline-key {
-  --ch-size-label: 13px;
   display: flex;
   flex-wrap: wrap;
   gap: 6px 18px;
@@ -1149,7 +1160,6 @@
 }
 
 .attn-paper .attn-person-who {
-  --ch-size-label: 13px;
   margin: 0 0 4px;
   font-family: var(--attn-sans);
   font-size: var(--ch-size-label);
@@ -1163,7 +1173,6 @@
 }
 
 .attn-paper .attn-person-role {
-  --ch-size-label: 13px;
   margin: 0 0 6px;
   font-family: var(--attn-sans);
   font-size: var(--ch-size-label);
@@ -1197,7 +1206,6 @@
 }
 
 .attn-paper .attn-empty-note {
-  --ch-size-text: 15px;
   margin: 10px 0 0;
   font-family: var(--attn-display);
   font-style: italic;
@@ -1247,7 +1255,6 @@
 }
 
 .attn-paper .attn-ledger thead th {
-  --ch-size-label: 13px;
   padding: 0 0 6px;
   border-top: 0;
   font-family: var(--attn-sans);
@@ -1258,7 +1265,6 @@
 }
 
 .attn-paper .attn-ledger .attn-when {
-  --ch-size-label: 13px;
   width: 86px;
   padding-right: 14px;
   font-family: var(--attn-sans);
@@ -1285,7 +1291,6 @@
 }
 
 .attn-paper .attn-ledger-who {
-  --ch-size-label: 13px;
   display: block;
   margin: 0 0 4px;
   font-family: var(--attn-sans);
@@ -1296,7 +1301,6 @@
 }
 
 .attn-paper .attn-ledger-what {
-  --ch-size-text: 15px;
   display: block;
   font-family: var(--attn-display);
   font-size: var(--ch-size-text);
@@ -1316,12 +1320,11 @@
 }
 
 .attn-paper .attn-ledger-caveat {
-  --ch-size-text: 14px;
   display: block;
   margin-top: 6px;
   font-family: var(--attn-display);
   font-style: italic;
-  font-size: var(--ch-size-text);
+  font-size: var(--ch-size-label);
   font-weight: 400;
   line-height: 1.4;
   color: var(--attn-ink);
@@ -1333,7 +1336,6 @@
 }
 
 .attn-paper .attn-src-link {
-  --ch-size-label: 13px;
   font-family: var(--attn-sans);
   font-size: var(--ch-size-label);
   font-weight: 400;
@@ -1348,6 +1350,13 @@
 .attn-paper .attn-ledger .attn-steps-cell {
   width: 112px;
   padding-top: 15px;
+}
+
+.attn-paper .attn-steps-wrap {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
 }
 
 .attn-paper .attn-steps {
@@ -1373,8 +1382,26 @@
   outline-offset: 1px;
 }
 
+.attn-paper .attn-step-flag {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border: 1px solid var(--attn-ink);
+  border-radius: 999px;
+  font-family: var(--attn-sans);
+  font-size: var(--ch-size-label);
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--attn-ink);
+  white-space: nowrap;
+}
+
+.attn-paper .attn-step-flag.is-retracted {
+  border-color: var(--attn-red);
+  color: var(--attn-red);
+}
+
 .attn-paper .attn-field-tag {
-  --ch-size-label: 13px;
   display: inline-block;
   margin-right: 6px;
   font-family: var(--attn-sans);
@@ -1392,23 +1419,26 @@
 
 .attn-paper .attn-mill-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 6px;
   margin: 10px 0;
 }
 
 .attn-paper .attn-mill {
-  --ch-size-label: 13px;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  aspect-ratio: 1;
-  padding: 7px 8px;
+  gap: 6px;
+  min-height: 76px;
+  padding: 8px 10px;
   border: 1px solid var(--attn-ink);
   font-family: var(--attn-sans);
   font-size: var(--ch-size-label);
   font-weight: 500;
   line-height: 1.25;
+  overflow-wrap: break-word;
+  hyphens: auto;
+  -webkit-hyphens: auto;
 }
 
 .attn-paper .attn-mill.is-solved {
@@ -1421,7 +1451,6 @@
 }
 
 .attn-paper .attn-mill-state {
-  --ch-size-label: 13px;
   font-family: var(--attn-sans);
   font-size: var(--ch-size-label);
   font-weight: 400;
@@ -1438,7 +1467,6 @@
 }
 
 .attn-paper .attn-mill-sum {
-  --ch-size-title: 21px;
   margin: 0 0 6px;
   font-family: var(--attn-display);
   font-size: var(--ch-size-title);
@@ -1455,18 +1483,16 @@
 }
 
 .attn-paper .attn-mill-notes li {
-  --ch-size-text: 13.5px;
   padding: 7px 0;
   border-top: 1px solid var(--attn-hair);
   font-family: var(--attn-display);
-  font-size: var(--ch-size-text);
+  font-size: var(--ch-size-label);
   font-weight: 400;
   line-height: 1.45;
   color: var(--attn-ink-2);
 }
 
 .attn-paper .attn-mill-notes b {
-  --ch-size-label: 13px;
   font-family: var(--attn-sans);
   font-size: var(--ch-size-label);
   font-weight: 600;
@@ -1492,7 +1518,6 @@
 }
 
 .attn-paper .attn-erdos-fig b {
-  --ch-size-name: 38px;
   display: block;
   font-family: var(--attn-display);
   font-size: var(--ch-size-name);
@@ -1535,9 +1560,8 @@
 }
 
 .attn-paper .attn-to-people-body {
-  --ch-size-reading: 16.5px;
   font-family: var(--attn-display);
-  font-size: var(--ch-size-reading);
+  font-size: var(--ch-size-text);
   font-weight: 400;
   line-height: 1.55;
 }
@@ -1547,7 +1571,7 @@
 }
 
 .attn-paper .attn-to-people-body > p:first-child::first-letter {
-  --ch-size-display: 50px;
+  --ch-size-display: 3.125rem;
   float: left;
   margin: 6px 8px 0 0;
   font-family: var(--attn-display);
@@ -1561,7 +1585,6 @@
 }
 
 .attn-paper .attn-signed {
-  --ch-size-label: 13px;
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
@@ -1579,7 +1602,6 @@
 }
 
 .attn-paper .attn-table-grid.is-page .attn-to-people-body {
-  --ch-size-reading: 18.5px;
   font-size: var(--ch-size-reading);
 }
 
@@ -1602,7 +1624,6 @@
 }
 
 .attn-paper .attn-goings {
-  --ch-size-label: 13.5px;
   width: 100%;
   border-collapse: collapse;
   font-family: var(--attn-sans);
@@ -1620,7 +1641,6 @@
 }
 
 .attn-paper .attn-goings thead th {
-  --ch-size-label: 13px;
   padding: 0 0 5px;
   border-top: 0;
   font-family: var(--attn-sans);
@@ -1639,7 +1659,6 @@
 }
 
 .attn-paper .attn-goings .attn-m {
-  --ch-size-text: 15px;
   font-family: var(--attn-display);
   font-size: var(--ch-size-text);
   font-weight: 600;
@@ -1651,18 +1670,16 @@
 }
 
 .attn-paper .attn-goings .attn-n {
-  --ch-size-text: 13.5px;
   display: block;
   margin-top: 2px;
   font-family: var(--attn-display);
-  font-size: var(--ch-size-text);
+  font-size: var(--ch-size-label);
   font-weight: 400;
   line-height: 1.4;
   color: var(--attn-ink-2);
 }
 
 .attn-paper .attn-goings-title {
-  --ch-size-label: 13px;
   margin: 18px 0 6px;
   font-family: var(--attn-sans);
   font-size: var(--ch-size-label);
@@ -1712,7 +1729,6 @@
 }
 
 .attn-paper .attn-sanctuary h3 {
-  --ch-size-label: 13px;
   margin: 0 0 4px;
   font-family: var(--attn-sans);
   font-size: var(--ch-size-label);
@@ -1721,7 +1737,6 @@
 }
 
 .attn-paper .attn-sanctuary p {
-  --ch-size-text: 15px;
   margin: 0;
   font-family: var(--attn-display);
   font-size: var(--ch-size-text);
@@ -1747,7 +1762,6 @@
 }
 
 .attn-paper .attn-ad-head {
-  --ch-size-label: 13px;
   margin: 0 0 4px;
   font-family: var(--attn-sans);
   font-size: var(--ch-size-label);
@@ -1768,7 +1782,6 @@
 }
 
 .attn-paper .attn-ad-by {
-  --ch-size-label: 13px;
   margin: 0;
   font-family: var(--attn-sans);
   font-size: var(--ch-size-label);
@@ -1796,7 +1809,6 @@
 }
 
 .attn-paper .attn-letter-to {
-  --ch-size-label: 13px;
   margin: 0 0 6px;
   font-family: var(--attn-sans);
   font-size: var(--ch-size-label);
@@ -1810,7 +1822,6 @@
 }
 
 .attn-paper .attn-letter-badge {
-  --ch-size-label: 13px;
   display: inline-block;
   margin-left: 6px;
   padding: 1px 6px;
@@ -1844,7 +1855,6 @@
 }
 
 .attn-paper .attn-piece-kicker {
-  --ch-size-label: 13px;
   margin: 0 0 5px;
   font-family: var(--attn-sans);
   font-size: var(--ch-size-label);
@@ -1855,7 +1865,6 @@
 }
 
 .attn-paper .attn-piece-title {
-  --ch-size-title: 20.5px;
   margin: 0 0 6px;
   font-family: var(--attn-display);
   font-size: var(--ch-size-title);
@@ -1866,7 +1875,6 @@
 }
 
 .attn-paper .attn-piece-text {
-  --ch-size-text: 15px;
   margin: 0 0 9px;
   font-family: var(--attn-display);
   font-size: var(--ch-size-text);
@@ -1927,11 +1935,11 @@
 }
 
 .attn-paper .attn-submit-btn {
-  --ch-size-label: 13px;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 6px;
-  height: 32px;
+  min-height: 32px;
   padding: 0 16px;
   border: 1px solid var(--attn-ink);
   border-radius: 999px;
@@ -1953,12 +1961,14 @@
 
 .attn-paper .attn-seats {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 12px;
   margin-top: 12px;
 }
 
 .attn-paper .attn-seat {
+  display: flex;
+  flex-direction: column;
   padding: 12px 14px 14px;
   border: 1px solid var(--attn-ink);
 }
@@ -1969,13 +1979,39 @@
   color: var(--attn-ink-2);
 }
 
+.attn-paper .attn-seat-status {
+  margin: 0 0 6px;
+  font-family: var(--attn-sans);
+  font-size: var(--ch-size-label);
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--attn-ink-3);
+}
+
 .attn-paper .attn-seat-name {
-  --ch-size-title: 22px;
   margin: 0 0 2px;
   font-family: var(--attn-display);
   font-size: var(--ch-size-title);
   font-weight: 600;
   line-height: 1.15;
+}
+
+.attn-paper .attn-seat-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: auto;
+  padding-top: 10px;
+  font-family: var(--attn-sans);
+  font-size: var(--ch-size-label);
+  font-weight: 500;
+  line-height: 1.3;
+  color: var(--attn-ink);
+  text-decoration: underline;
+  text-decoration-color: var(--attn-hair);
+  text-underline-offset: 3px;
 }
 
 .attn-paper .attn-seat-maker {
@@ -1988,7 +2024,6 @@
 }
 
 .attn-paper .attn-seat-how {
-  --ch-size-text: 14px;
   margin: 0;
   font-family: var(--attn-display);
   font-size: var(--ch-size-text);
@@ -2013,7 +2048,6 @@
 }
 
 .attn-paper .attn-connector-box h3 {
-  --ch-size-label: 13px;
   margin: 0 0 6px;
   font-family: var(--attn-sans);
   font-size: var(--ch-size-label);
@@ -2061,7 +2095,6 @@
 }
 
 .attn-paper .attn-ledger-plain {
-  --ch-size-label: 13px;
   width: 100%;
   max-width: 60em;
   border-collapse: collapse;
@@ -2080,7 +2113,6 @@
 }
 
 .attn-paper .attn-ledger-plain thead th {
-  --ch-size-label: 13px;
   border-top: 0;
   font-family: var(--attn-sans);
   font-size: var(--ch-size-label);
@@ -2105,7 +2137,6 @@
 }
 
 .attn-paper .attn-desk-title {
-  --ch-size-display: clamp(38px, 5.2cqi, 62px);
   margin: 0 0 6px;
   font-family: var(--attn-display);
   font-size: var(--ch-size-display);
@@ -2115,7 +2146,6 @@
 }
 
 .attn-paper .attn-desk-intro {
-  --ch-size-reading: 18.5px;
   margin: 0 0 18px;
   max-width: 40em;
   font-family: var(--attn-display);
@@ -2130,7 +2160,6 @@
 }
 
 .attn-paper .attn-running {
-  --ch-size-label: 13px;
   display: flex;
   align-items: baseline;
   justify-content: space-between;
@@ -2146,7 +2175,6 @@
 }
 
 .attn-paper .attn-running-plate {
-  --ch-size-title: 26px;
   font-family: var(--attn-display);
   font-size: var(--ch-size-title);
   font-weight: 600;
@@ -2160,7 +2188,6 @@
 }
 
 .attn-paper .attn-inside-head {
-  --ch-size-display: clamp(34px, 4.8cqi, 58px);
   margin: 0 0 14px;
   max-width: 16em;
   font-family: var(--attn-display);
@@ -2171,31 +2198,36 @@
   text-wrap: balance;
 }
 
-.attn-paper .attn-what {
-  display: grid;
-  grid-template-columns: 150px minmax(0, 40em);
-  gap: 6px 24px;
-  margin: 26px 0 8px;
-  padding-top: 12px;
-  border-top: 1px solid var(--attn-ink);
+.attn-paper .attn-article .attn-what {
+  display: block;
+  margin: 0 0 22px;
+  padding: 0;
+  border-top: 0;
 }
 
-.attn-paper .attn-what .attn-label {
-  grid-row: span 2;
-  padding-top: 6px;
+.attn-paper .attn-article .attn-what .attn-label {
+  display: block;
+  margin-bottom: 6px;
+  padding: 0;
+  color: var(--attn-ink-2);
 }
 
-.attn-paper .attn-what > p:not(.attn-source) {
-  --ch-size-reading: 18.5px;
+.attn-paper .attn-article .attn-what > p:not(.attn-source) {
   margin: 0;
+  max-width: 36em;
   font-family: var(--attn-display);
   font-size: var(--ch-size-reading);
   font-weight: 400;
-  line-height: 1.55;
+  line-height: 1.5;
+  text-wrap: pretty;
 }
 
-.attn-paper .attn-what .attn-source {
-  margin: 4px 0 0;
+.attn-paper .attn-article .attn-photo.is-hero {
+  margin: 0 0 4px;
+}
+
+.attn-paper .attn-article .attn-source {
+  margin: 10px 0 0;
 }
 
 .attn-paper .attn-why-here {
@@ -2239,7 +2271,6 @@
 }
 
 .attn-paper .attn-rule-head {
-  --ch-size-label: 13px;
   margin: 34px 0 0;
   padding: 10px 0 8px;
   border-top: 5px double var(--attn-ink);
@@ -2260,7 +2291,6 @@
 }
 
 .attn-paper .attn-colophon p {
-  --ch-size-label: 13px;
   margin: 0 0 6px;
   max-width: 72em;
   font-family: var(--attn-sans);
@@ -2317,7 +2347,8 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 20px;
+  padding: max(20px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right))
+    max(20px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
   background: rgba(0, 0, 0, 0.56);
 }
 
@@ -2331,6 +2362,10 @@
   color: var(--attn-ink);
 }
 
+.attn-paper .attn-text-dialog:focus {
+  outline: none;
+}
+
 .attn-paper .attn-text-dialog-head {
   display: flex;
   flex-wrap: wrap;
@@ -2342,7 +2377,6 @@
 }
 
 .attn-paper .attn-text-dialog-head h2 {
-  --ch-size-label: 14px;
   margin: 0;
   font-family: var(--attn-sans);
   font-size: var(--ch-size-label);
@@ -2352,12 +2386,23 @@
 
 .attn-paper .attn-text-dialog-actions {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
 }
 
+.attn-paper .attn-text-error {
+  padding: 24px 20px;
+  font-family: var(--attn-sans);
+  font-size: var(--ch-size-text);
+  color: var(--attn-ink-2);
+}
+
+.attn-paper .attn-text-error p {
+  margin: 0 0 12px;
+}
+
 .attn-paper .attn-text-pre {
-  --ch-size-label: 13px;
   margin: 0;
   padding: 18px 20px 28px;
   overflow: auto;
@@ -2379,8 +2424,8 @@
   text-align: center;
 }
 
+.attn-paper .attn-state-box h1,
 .attn-paper .attn-state-box h2 {
-  --ch-size-name: 28px;
   margin: 0 0 8px;
   font-family: var(--attn-display);
   font-size: var(--ch-size-name);
@@ -2395,6 +2440,13 @@
   font-weight: 400;
   line-height: 1.5;
   color: var(--attn-ink-2);
+}
+
+.attn-paper .attn-state-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
 }
 
 /* ── Container-responsive broadsheet breakpoints ───────────────────────────── */
@@ -2430,7 +2482,11 @@
   }
 
   .attn-paper .attn-mill-grid {
-    grid-template-columns: repeat(7, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(145px, 1fr));
+  }
+
+  .attn-paper .attn-seats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .attn-paper .attn-table-grid {
@@ -2473,7 +2529,7 @@
   }
 
   .attn-paper .attn-nameplate {
-    --ch-size-display: clamp(40px, 15.4cqi, 96px);
+    --ch-size-display: clamp(2.5rem, 15.4cqi, 6rem);
   }
 
   .attn-paper .attn-ear {
@@ -2493,6 +2549,26 @@
 
   .attn-paper .attn-dateline-right {
     justify-self: center;
+  }
+
+  .attn-paper .attn-mobile-desk-bar {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 2px 12px;
+    margin: 0 0 8px;
+    font-family: var(--attn-sans);
+    font-size: var(--ch-size-label);
+    line-height: 1.4;
+    color: var(--attn-ink-3);
+    text-align: center;
+  }
+
+  .attn-paper .attn-mobile-desk-bar a {
+    color: var(--attn-ink-2);
+    text-decoration: underline;
+    text-decoration-color: var(--attn-hair);
+    text-underline-offset: 3px;
   }
 
   .attn-paper .attn-above-fold {
@@ -2538,8 +2614,15 @@
     flex-wrap: nowrap;
     justify-content: flex-start;
     gap: 0 18px;
+    padding-right: 28px;
     overflow-x: auto;
     scrollbar-width: none;
+    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 32px), transparent);
+    mask-image: linear-gradient(to right, #000 calc(100% - 32px), transparent);
+  }
+
+  .attn-paper .attn-sections ul::-webkit-scrollbar {
+    display: none;
   }
 
   .attn-paper .attn-sections li {
@@ -2551,6 +2634,10 @@
   .attn-paper .attn-table-grid,
   .attn-paper .attn-lower,
   .attn-paper .attn-why-list {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .attn-paper .attn-seats {
     grid-template-columns: minmax(0, 1fr);
   }
 
@@ -2582,7 +2669,7 @@
   }
 
   .attn-paper .attn-mill-grid {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .attn-paper .attn-ledger thead {
@@ -2671,13 +2758,7 @@
   align-self: start;
 }
 
-.attn-paper .attn-lead-head {
-  --ch-size-display: clamp(40px, 5.8cqi, 68px);
-  line-height: 1.02;
-}
-
 .attn-paper .attn-standfirst {
-  --ch-size-reading: 19px;
   margin: 0 0 16px;
   max-width: 34em;
   font-family: var(--attn-display);
@@ -2693,7 +2774,6 @@
 }
 
 .attn-paper .attn-read-story {
-  --ch-size-label: 14px;
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -2730,7 +2810,6 @@
 }
 
 .attn-paper .attn-commentary-tag {
-  --ch-size-label: 13px;
   grid-column: 1 / -1;
   margin: 0;
   font-family: var(--attn-sans);
@@ -2741,7 +2820,6 @@
 }
 
 .attn-paper .attn-commentary-title {
-  --ch-size-title: 26px;
   margin: 0;
   font-family: var(--attn-display);
   font-size: var(--ch-size-title);
@@ -2751,12 +2829,11 @@
 }
 
 .attn-paper .attn-commentary-all {
-  height: 36px;
+  min-height: 36px;
   padding: 0 14px;
 }
 
 .attn-paper .attn-commentary-note {
-  --ch-size-label: 14px;
   grid-column: 1 / -1;
   margin: 2px 0 0;
   font-family: var(--attn-sans);
@@ -2767,7 +2844,6 @@
 }
 
 .attn-paper .attn-commentary > .attn-dek {
-  --ch-size-title: 19px;
   margin: 14px 0 0;
   max-width: 40em;
 }
@@ -2805,7 +2881,6 @@
 }
 
 .attn-paper .attn-col-summary .attn-col-head {
-  --ch-size-label: 14px;
   margin: 0;
 }
 
@@ -2832,8 +2907,8 @@
 }
 
 .attn-paper .attn-commentary .attn-col-body {
-  --ch-size-text: 17px;
   max-width: 34em;
+  font-size: var(--ch-size-reading);
   line-height: 1.6;
   hyphens: manual;
   -webkit-hyphens: manual;
@@ -2860,7 +2935,6 @@
 /* ── A story reads as an article, with a way back and a way on ─────────────── */
 
 .attn-paper .attn-back-row {
-  --ch-size-label: 14px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -2880,43 +2954,9 @@
 }
 
 .attn-paper .attn-back-count {
-  --ch-size-label: 13px;
   font-size: var(--ch-size-label);
   font-variant-numeric: tabular-nums;
   color: var(--attn-ink-3);
-}
-
-.attn-paper .attn-inside-head {
-  --ch-size-display: clamp(36px, 5.6cqi, 64px);
-}
-
-.attn-paper .attn-article .attn-what {
-  display: block;
-  margin: 0 0 22px;
-  padding: 0;
-  border-top: 0;
-}
-
-.attn-paper .attn-article .attn-what .attn-label {
-  display: block;
-  margin-bottom: 6px;
-  padding: 0;
-  color: var(--attn-ink-2);
-}
-
-.attn-paper .attn-article .attn-what > p:not(.attn-source) {
-  --ch-size-reading: 20px;
-  max-width: 36em;
-  line-height: 1.5;
-  text-wrap: pretty;
-}
-
-.attn-paper .attn-article .attn-photo.is-hero {
-  margin: 0 0 4px;
-}
-
-.attn-paper .attn-article .attn-source {
-  margin: 10px 0 0;
 }
 
 .attn-paper .attn-why-here .attn-tally {
@@ -2951,7 +2991,6 @@
 }
 
 .attn-paper .attn-story-step-label {
-  --ch-size-label: 13px;
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -2963,7 +3002,6 @@
 }
 
 .attn-paper .attn-story-step-title {
-  --ch-size-title: 22px;
   font-family: var(--attn-display);
   font-size: var(--ch-size-title);
   font-weight: 600;
@@ -3048,15 +3086,71 @@
 .attn-paper .attn-archive-tools {
   display: flex;
   flex-wrap: wrap;
-  align-items: end;
+  align-items: center;
   justify-content: flex-end;
-  gap: 12px;
-  padding-bottom: 20px;
+  gap: 10px 14px;
+  padding: 12px 0 4px;
+  border-bottom: 1px solid var(--attn-hair);
 }
+
 .attn-paper .attn-archive-tools .attn-archive-select {
   margin-top: 0;
   max-width: 100%;
 }
+
 .attn-paper .attn-archive-tools .attn-archive-date {
   margin-top: 0;
+}
+
+@container attn-sheet (max-width: 780px) {
+  .attn-paper .attn-archive-tools {
+    justify-content: flex-start;
+    gap: 8px 10px;
+    padding: 10px 0 10px;
+  }
+
+  .attn-paper .attn-archive-select-wrap {
+    flex: 1 1 200px;
+  }
+
+  .attn-paper .attn-archive-select-wrap .attn-archive-select {
+    width: 100%;
+  }
+
+  .attn-paper .attn-archive-date {
+    flex: 1 1 200px;
+    justify-content: space-between;
+  }
+}
+
+@media (max-width: 767px), (pointer: coarse) {
+  .attn-paper .attn-archive-select {
+    min-height: 44px;
+    font-size: var(--ch-size-field);
+  }
+
+  .attn-paper .attn-pill,
+  .attn-paper .attn-submit-btn,
+  .attn-paper .attn-as-text,
+  .attn-paper .attn-seat-cta {
+    min-height: 44px;
+  }
+
+  .attn-paper .attn-sections a,
+  .attn-paper .attn-sections button {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    padding: 0;
+  }
+
+  .attn-paper .attn-steps {
+    gap: 8px;
+  }
+
+  .attn-paper .attn-steps a.attn-step::after {
+    content: '';
+    position: absolute;
+    inset: -10px;
+  }
 }

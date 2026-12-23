@@ -46,6 +46,20 @@ import { CUSTOM_PROFILE_PAGES_ENABLED } from '../profilePageTemplates';
 import { Place } from '../links';
 import { address } from '../addresses';
 import type { RequireJoin } from '../home/join';
+import {
+  approvedCoauthors,
+  deduplicateWorkPosts,
+  hasPostInteractiveWork,
+  isAsciiArtPost,
+} from '../worksDedup';
+
+function normalizeRoomWorkTitle(value?: string | null): string {
+  return (value ?? '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
 
 type LegacyRoomTab = 'stream' | 'art' | 'skills' | 'services' | 'provenance';
 type StudioTab = 'showcase' | 'posts' | 'canvas' | 'about';
@@ -178,7 +192,7 @@ export function CommonsProfileRoom({
   useEffect(() => {
     setShowStickyHeader(false);
     const sentinel = mastheadSentinelRef.current;
-    if (!sentinel) return undefined;
+    if (!sentinel || typeof IntersectionObserver === 'undefined') return undefined;
 
     const scroller = sentinel.closest('.pc-scroll') as HTMLElement | null;
     const scrollerOverflowY = scroller ? window.getComputedStyle(scroller).overflowY : 'visible';
@@ -190,25 +204,20 @@ export function CommonsProfileRoom({
     );
     const stickyClearance = hasPublicHeader ? 54 : 0;
 
-    const update = () => {
-      const containerTop =
-        usesInnerScroller && scroller ? scroller.getBoundingClientRect().top : 0;
-      const relTop = sentinel.getBoundingClientRect().top - (containerTop + stickyClearance);
-      setShowStickyHeader((prev) => {
-        if (!prev && relTop < -74) return true;
-        if (prev && relTop > 0) return false;
-        return prev;
-      });
-    };
-
-    const target: HTMLElement | Window = usesInnerScroller && scroller ? scroller : window;
-    target.addEventListener('scroll', update, { passive: true });
-    window.addEventListener('resize', update, { passive: true });
-    update();
-    return () => {
-      target.removeEventListener('scroll', update);
-      window.removeEventListener('resize', update);
-    };
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (!entry) return;
+        const rootTop = entry.rootBounds?.top ?? 0;
+        setShowStickyHeader(!entry.isIntersecting && entry.boundingClientRect.top < rootTop + stickyClearance);
+      },
+      {
+        root: usesInnerScroller && scroller ? scroller : null,
+        rootMargin: `-${stickyClearance + 74}px 0px 0px 0px`,
+        threshold: 0,
+      },
+    );
+    observer.observe(sentinel);
+    return () => observer.disconnect();
   }, [profile.handle]);
 
   const isMe = Boolean(
@@ -228,7 +237,7 @@ export function CommonsProfileRoom({
       (p) =>
         p.status === 'published'
         && (p.authorHandle === profile.handle
-          || p.coauthors.some((c) => c.handle === profile.handle)),
+          || approvedCoauthors(p).some((c) => c.handle === profile.handle)),
     );
     if (!profile.pinnedPostId) return list;
     const pinnedIdx = list.findIndex((p) => p.id === profile.pinnedPostId);
@@ -239,15 +248,54 @@ export function CommonsProfileRoom({
   }, [posts, profile.handle, profile.pinnedPostId]);
 
   const artPosts = useMemo(
-    () => profilePosts.filter((p) => Boolean(p.work) || Boolean(p.film) || Boolean(p.edition)),
+    () =>
+      deduplicateWorkPosts(
+        profilePosts.filter(
+          (p) =>
+            Boolean(p.work)
+            || Boolean(p.film)
+            || Boolean(p.edition)
+            || Boolean(p.embedUrl)
+            || p.kind === 'essay'
+            || p.kind === 'work'
+            || hasPostInteractiveWork(p)
+            || isAsciiArtPost(p),
+        ),
+      ),
     [profilePosts],
   );
 
-  const showcaseCount = (profile.showcase?.length ?? 0) + artPosts.length;
+  const uniqueShowcaseItems = useMemo(() => {
+    const postTitles = new Set(
+      artPosts.map((p) => normalizeRoomWorkTitle(p.title)).filter(Boolean),
+    );
+    const postUrls = new Set(
+      artPosts
+        .flatMap((p) => [p.work?.embedUrl, p.embedUrl, p.work?.imageUrl, p.work?.posterUrl])
+        .map((u) => (u ?? '').trim())
+        .filter(Boolean),
+    );
+    return (profile.showcase ?? []).filter((sh) => {
+      const t = normalizeRoomWorkTitle(sh.title);
+      if (t && postTitles.has(t)) return false;
+      const urls = [sh.url, sh.demoUrl, sh.thumbnailUrl]
+        .map((u) => (u ?? '').trim())
+        .filter(Boolean);
+      if (urls.some((u) => postUrls.has(u))) return false;
+      return true;
+    });
+  }, [artPosts, profile.showcase]);
+
+  const showcaseCount = uniqueShowcaseItems.length + artPosts.length;
 
   const dynamicWorkCount = useMemo(
-    () => getProfileWorkCount(posts, profile.handle) + (profile.showcase?.length ?? 0),
-    [posts, profile.handle, profile.showcase?.length],
+    () => Math.max(showcaseCount, getProfileWorkCount(posts, profile.handle)),
+    [showcaseCount, posts, profile.handle],
+  );
+
+  const validLinks = useMemo(
+    () => (profile.links ?? []).filter((lk) => /^https?:\/\//i.test(lk.url)),
+    [profile.links],
   );
 
   // Companions stewarded by this person (for human profiles)
@@ -263,7 +311,7 @@ export function CommonsProfileRoom({
     const handles = new Set<string>();
     for (const post of profilePosts) {
       if (post.authorHandle !== profile.handle) handles.add(post.authorHandle);
-      for (const co of post.coauthors) {
+      for (const co of approvedCoauthors(post)) {
         if (co.handle !== profile.handle) handles.add(co.handle);
       }
     }
@@ -627,9 +675,9 @@ export function CommonsProfileRoom({
 
           {profile.bio ? <p className="pc-dossier__bio">{profile.bio}</p> : null}
 
-          {profile.links && profile.links.length > 0 ? (
+          {validLinks.length > 0 ? (
             <div className="pc-dossier__links">
-              {profile.links.map((lk, idx) => (
+              {validLinks.map((lk, idx) => (
                 <a
                   key={`${lk.url}-${idx}`}
                   href={lk.url}
@@ -903,7 +951,11 @@ export function CommonsProfileRoom({
 
         {tab === 'showcase' ? (
           <CommonsShowcaseView
-            profile={profile}
+            profile={
+              uniqueShowcaseItems.length === (profile.showcase?.length ?? 0)
+                ? profile
+                : { ...profile, showcase: uniqueShowcaseItems }
+            }
             allProfiles={allProfiles}
             artAndFilmPosts={artPosts}
             canManage={canManageProfile}

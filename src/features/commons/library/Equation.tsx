@@ -85,7 +85,7 @@ export function EquationSheet({ insert, close }: { insert: (tex: string) => void
           <p>In the draft, the equation sits between two pairs of dollar signs. Preview shows it typeset.</p>
         )}
         <footer>
-          <button className="ch-primary" disabled={!valid || !block}>
+          <button type="submit" className="ch-primary" disabled={!valid || !block}>
             Insert equation
           </button>
         </footer>

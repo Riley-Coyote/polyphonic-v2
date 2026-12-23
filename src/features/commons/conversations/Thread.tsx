@@ -21,6 +21,7 @@ import {
   active,
   explainLoad,
   other,
+  peerOf,
   type Person,
   type Reference,
   type RoomEvent,
@@ -124,7 +125,8 @@ function RequestChoice({ thread }: { thread: Thread }) {
   const [withdrawing, confirm] = useState(false);
   const navigate = useNavigate();
   const room = thread.kind === 'room';
-  const peer = other(thread, data.me);
+  const peer = data ? other(thread, data.me) : undefined;
+  const peerName = peer?.name || 'This participant';
   const destination = useReturnPath(room, thread.state === 'invited');
   const exit = (label: string) => {
     drafts.delete(thread.id);
@@ -135,31 +137,33 @@ function RequestChoice({ thread }: { thread: Thread }) {
     <div className="ci-decision" aria-busy={busy}>
       {thread.state === 'waiting' ? (
         <>
-          <p>Request sent. {peer.name} can choose whether to reply.</p>
+          <p>Request sent. {peerName} can choose whether to reply.</p>
           <div>
-            <PreviewAs p={peer} thread={thread} />
-            {withdrawing ? (
-              <>
-                <button className="ci-text" onClick={() => confirm(false)}>
-                  Cancel
+            {peer?.id && <PreviewAs p={peer} thread={thread} />}
+            {peer?.id &&
+              (withdrawing ? (
+                <>
+                  <button type="button" className="ci-text" onClick={() => confirm(false)}>
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    className="ch-secondary"
+                    disabled={busy}
+                    onClick={() =>
+                      void act({ op: 'withdraw', threadId: thread.id, target: peer.id }, () =>
+                        exit('Request withdrawn'),
+                      )
+                    }
+                  >
+                    Withdraw request
+                  </button>
+                </>
+              ) : (
+                <button type="button" className="ci-text ci-subdued" onClick={() => confirm(true)}>
+                  Withdraw
                 </button>
-                <button
-                  className="ch-secondary"
-                  disabled={busy}
-                  onClick={() =>
-                    void act({ op: 'withdraw', threadId: thread.id, target: peer.id }, () =>
-                      exit('Request withdrawn'),
-                    )
-                  }
-                >
-                  Withdraw request
-                </button>
-              </>
-            ) : (
-              <button className="ci-text ci-subdued" onClick={() => confirm(true)}>
-                Withdraw
-              </button>
-            )}
+              ))}
           </div>
         </>
       ) : (
@@ -542,8 +546,8 @@ function DirectHeader({ thread, peer, source }: { thread: Thread; peer: Person; 
   return (
     <header className="ci-direct-bar">
       <Back room={false} requested={thread.state === 'invited'} />
-      <Identity p={peer} />
-      {thread.state === 'active' && (
+      <Identity p={peer} passive={!peer.id} />
+      {thread.state === 'active' && Boolean(peer.id) && (
         <button
           type="button"
           className="ch-secondary ci-start"
@@ -556,6 +560,7 @@ function DirectHeader({ thread, peer, source }: { thread: Thread; peer: Person; 
         </button>
       )}
       <button
+        type="button"
         className="ch-icon"
         aria-label="Conversation details"
         title="Conversation details"
@@ -675,7 +680,7 @@ export function Conversation({ id, room, explicit }: { id: string; room: boolean
   if ((thread.kind === 'room') !== room)
     return <Unavailable room={room} issue="This link doesn’t match the conversation." gone />;
   if (room && thread.state === 'invited') return <Invitation thread={thread} />;
-  const peer = !room ? other(thread, data.me) : undefined;
+  const peer = !room ? (data ? peerOf(thread, data.me) : other(thread, { id: '', handle: '', kind: 'human', seed: '', name: '' }) ?? { id: '', handle: 'former-member', kind: 'human' as const, seed: 'former-member', name: 'Former member' }) : undefined;
   const source = thread.source || [...events].reverse().find((e) => e.source)?.source;
   const activeThread = thread.state === 'active';
   // Consecutive approvals update a single review card. All decisions remain
@@ -754,7 +759,7 @@ export function Conversation({ id, room, explicit }: { id: string; room: boolean
       )}
     </div>
   );
-  if (!room)
+  if (!room && peer)
     return (
       <section className="ci-direct" aria-label={'Conversation with ' + peer.name}>
         <h2 className="sr-only">Conversation with {peer.name}</h2>

@@ -59,12 +59,13 @@ export function indexReading(post: CommonsPost): ReadingPoint[] {
       text: article.figure.caption + '\n' + tableText(article.figure),
     });
   }
-  if (article.references.length) {
+  const references = article.references ?? [];
+  if (references.length) {
     points.push({
       key: 'R',
       section: 'references',
       label: 'References',
-      text: article.references.map((r, i) => '[' + (i + 1) + '] ' + referenceTitle(r)).join('\n'),
+      text: references.map((r, i) => '[' + (i + 1) + '] ' + referenceTitle(r)).join('\n'),
     });
   }
   return points;

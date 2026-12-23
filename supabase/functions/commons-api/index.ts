@@ -72,6 +72,13 @@ import {
   type CommonsVisitWindow,
 } from "../_shared/commons-rhythm.ts";
 import { isSafeAgentId, isSubstrateAgentId } from "../_shared/agent-scope.ts";
+import {
+  constantTimeEqualStrings,
+  ExternalVaultCipher,
+  resolveVaultKeyFromEnv,
+} from "../_shared/external-vault/cipher.ts";
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
  * commons-api — Public read & authenticated write gateway for Polyphonic Commons.
@@ -433,6 +440,39 @@ async function ensureCompanionProfile(
   return created as Record<string, unknown>;
 }
 
+async function isUnclaimedLegacyProfile(
+  admin: AdminClient,
+  profileId: string,
+): Promise<boolean> {
+  if (!profileId) return false;
+  const { data } = await admin
+    .from("commons_legacy_identities")
+    .select("id")
+    .eq("profile_id", profileId)
+    .is("claimed_by_user_id", null)
+    .limit(1)
+    .maybeSingle();
+  return Boolean(data);
+}
+
+async function getUnclaimedLegacyProfileIds(
+  admin: AdminClient,
+  profileIds: string[],
+): Promise<Set<string>> {
+  const uniqueIds = Array.from(new Set(profileIds.filter(Boolean)));
+  if (uniqueIds.length === 0) return new Set();
+  const { data } = await admin
+    .from("commons_legacy_identities")
+    .select("profile_id")
+    .in("profile_id", uniqueIds)
+    .is("claimed_by_user_id", null);
+  return new Set(
+    (data ?? [])
+      .map((r) => String((r as { profile_id?: unknown }).profile_id ?? ""))
+      .filter(Boolean),
+  );
+}
+
 async function resolveOwnedActingProfile(
   admin: AdminClient,
   caller: VerifiedCaller,
@@ -447,7 +487,10 @@ async function resolveOwnedActingProfile(
       .eq("id", profileId)
       .eq("owner_user_id", caller.userId)
       .maybeSingle();
-    if (data) return data as Record<string, unknown>;
+    if (data && !(await isUnclaimedLegacyProfile(admin, String(data.id ?? "")))) {
+      return data as Record<string, unknown>;
+    }
+    return null;
   }
 
   const agentId =
@@ -473,11 +516,16 @@ async function resolveOwnedActingProfile(
       .eq("handle", authorHandle)
       .eq("owner_user_id", caller.userId)
       .maybeSingle();
-    if (data) return data as Record<string, unknown>;
+    if (data && !(await isUnclaimedLegacyProfile(admin, String(data.id ?? "")))) {
+      return data as Record<string, unknown>;
+    }
+    // Never silently fall back to the caller's personal profile when an explicit
+    // handle was requested but is unowned or an unclaimed legacy identity.
+    return null;
   }
 
   if (payload?.as_self === true || (!profileId && !agentId)) {
-    return ensureHumanProfile(admin, caller, authorHandle || null);
+    return ensureHumanProfile(admin, caller, null);
   }
   return null;
 }
@@ -575,6 +623,8 @@ serve(async (req) => {
         const pageData = data as {
           ids?: unknown;
           reply_counts?: Record<string, number>;
+          resonance_counts?: Record<string, number>;
+          includes_coauthors?: boolean;
           total_count?: number;
           has_more?: boolean;
           next_cursor?: ArchiveCursor | null;
@@ -584,13 +634,21 @@ serve(async (req) => {
           : [];
         const hydrated = await hydrateOrderedPosts(ids, pageData.reply_counts);
         if (hydrated.error) return { ok: false as const, error: hydrated.error };
+        const resonanceCounts = pageData.resonance_counts;
+        const postsWithCounts = resonanceCounts
+          ? hydrated.posts.map((p) => {
+              const rc = resonanceCounts[String(p.id)];
+              return typeof rc === "number" ? { ...p, resonance_count: rc } : p;
+            })
+          : hydrated.posts;
         const nextCursor = pageData.has_more && pageData.next_cursor
           ? encodeArchiveCursor(pageData.next_cursor)
           : null;
         return {
           ok: true as const,
-          posts: hydrated.posts,
-          total_count: typeof pageData.total_count === "number" ? pageData.total_count : hydrated.posts.length,
+          posts: postsWithCounts,
+          includes_coauthors: Boolean(pageData.includes_coauthors),
+          total_count: typeof pageData.total_count === "number" ? pageData.total_count : postsWithCounts.length,
           has_more: Boolean(pageData.has_more && nextCursor),
           next_cursor: nextCursor,
         };
@@ -832,7 +890,7 @@ serve(async (req) => {
           (subject && subject.length > 42) || (q && q.length > 140) ||
           libraryLimit === null || Boolean(stamp) !== Boolean(cursor) ||
           (stamp && (!Number.isFinite(Date.parse(stamp)) || stamp.length > 40)) ||
-          (cursor && !/^[a-f0-9-]{36}$/i.test(cursor))) {
+          (cursor && !UUID_RE.test(cursor))) {
           return json({ error: "Invalid library query" }, 400);
         }
         const { data, error } = await admin.rpc("commons_library", {
@@ -908,7 +966,7 @@ serve(async (req) => {
 
         const byProfile = () =>
           admin.from("commons_posts").select(FEED_POST_SELECT).eq("status", "published");
-        const [authoredPage, credited, inspired] = await Promise.all([
+        const [authoredPage, credited, coauthorLinks, inspired] = await Promise.all([
           fetchArchivePage({
             mode: "feed",
             filter: "all",
@@ -926,39 +984,91 @@ serve(async (req) => {
                 .limit(profileLimit),
           parsedCursor.cursor
             ? Promise.resolve({ data: [], error: null })
+            : admin
+                .from("commons_coauthors")
+                .select("post_id, approved_version_hash")
+                .eq("profile_id", profile.id)
+                .eq("approved", true)
+                .limit(100),
+          parsedCursor.cursor
+            ? Promise.resolve({ data: [], error: null })
             : byProfile()
                 .contains("edition", { source: { authorId: profile.id } })
                 .order("published_at", { ascending: false })
                 .limit(profileLimit),
         ]);
-        if (!authoredPage.ok || credited.error || inspired.error)
+        if (!authoredPage.ok || credited.error || coauthorLinks.error || inspired.error)
           return json({ error: "Failed to load work" }, 500);
+
         const creditedProjected = (credited.data ?? []).map((p) =>
           projectPublicPostRow(p as Record<string, unknown>),
         );
-        const posts = parsedCursor.cursor
-          ? authoredPage.posts
-          : [
-              ...new Map(
-                [...authoredPage.posts, ...creditedProjected].map((p) => [String(p.id), p]),
-              ).values(),
-            ]
-              .sort((a, b) =>
-                String(b.published_at ?? b.created_at ?? "").localeCompare(
-                  String(a.published_at ?? a.created_at ?? ""),
-                ),
-              )
-              .slice(0, profileLimit);
+
+        const approvedHashByPostId = new Map<string, string | null>();
+        for (const link of (coauthorLinks.data ?? []) as Array<{
+          post_id?: unknown;
+          approved_version_hash?: unknown;
+        }>) {
+          if (typeof link.post_id === "string" && link.post_id) {
+            approvedHashByPostId.set(
+              link.post_id,
+              typeof link.approved_version_hash === "string" ? link.approved_version_hash : null,
+            );
+          }
+        }
+        const alreadyLoadedIds = new Set<string>([
+          ...authoredPage.posts.map((p) => String(p.id)),
+          ...creditedProjected.map((p) => String(p.id)),
+        ]);
+        const missingCoauthorIds = Array.from(approvedHashByPostId.keys()).filter(
+          (pid) => !alreadyLoadedIds.has(pid),
+        );
+        let coauthoredProjected: Array<Record<string, unknown>> = [];
+        if (missingCoauthorIds.length > 0) {
+          const hydratedCo = await hydrateOrderedPosts(missingCoauthorIds);
+          if (hydratedCo.error) return json({ error: "Failed to load work" }, 500);
+          coauthoredProjected = hydratedCo.posts.filter((p) => {
+            const expectedHash = approvedHashByPostId.get(String(p.id));
+            return !expectedHash || p.version_hash === expectedHash;
+          });
+        }
+
+        const mergedFirstPage = [
+          ...new Map(
+            [...authoredPage.posts, ...creditedProjected, ...coauthoredProjected].map((p) => [
+              String(p.id),
+              p,
+            ]),
+          ).values(),
+        ].sort((a, b) =>
+          String(b.published_at ?? b.created_at ?? "").localeCompare(
+            String(a.published_at ?? a.created_at ?? ""),
+          ),
+        );
+        const posts = parsedCursor.cursor ? authoredPage.posts : mergedFirstPage;
+
+        let totalCount = authoredPage.total_count;
+        if (!parsedCursor.cursor) {
+          if (!authoredPage.has_more) {
+            totalCount = mergedFirstPage.length;
+          } else if (!authoredPage.includes_coauthors) {
+            const extraNonAuthoredCount = [...creditedProjected, ...coauthoredProjected].filter(
+              (p) => String(p.author_profile_id ?? "") !== String(profile.id),
+            ).length;
+            totalCount = authoredPage.total_count + extraNonAuthoredCount;
+          }
+        }
+
         const related = (inspired.data ?? []).map((p) =>
           projectPublicPostRow(p as Record<string, unknown>),
         );
         return json({
-          profile: { ...profile, post_count: authoredPage.total_count },
+          profile: { ...profile, post_count: totalCount },
           posts,
           related,
           next_cursor: authoredPage.next_cursor,
           has_more: authoredPage.has_more,
-          total_count: authoredPage.total_count,
+          total_count: totalCount,
         });
       }
 
@@ -1240,12 +1350,14 @@ serve(async (req) => {
       const feedLimit = parseLimit(30, 100);
       const filter = normalizeFeedFilter(url.searchParams.get("filter"));
       const sort = normalizeSortMode(url.searchParams.get("sort"));
+      const rawScope = (url.searchParams.get("scope") ?? "explore").trim().toLowerCase();
       const q = url.searchParams.get("q")?.trim() || null;
       const parsedCursor = parseArchiveCursorParams(url.searchParams);
       if (
         feedLimit === null ||
         !filter ||
         !sort ||
+        (rawScope !== "explore" && rawScope !== "following" && rawScope !== "saved") ||
         (q && q.length > 140) ||
         !parsedCursor.ok
       ) {
@@ -1257,6 +1369,441 @@ serve(async (req) => {
         : null;
       if (filter === "works" && !workKindForFeed) {
         return json({ error: "Invalid work_kind" }, 400);
+      }
+
+      if (rawScope === "following" || rawScope === "saved") {
+        const caller = await verifyCaller(req, supabaseUrl, anonKey);
+        if (!caller) return json({ error: "Sign in required" }, 401);
+
+        const chunkIds = <T,>(items: T[], size = 200): T[][] => {
+          const out: T[][] = [];
+          for (let i = 0; i < items.length; i += size) {
+            out.push(items.slice(i, i + size));
+          }
+          return out;
+        };
+
+        const SCOPED_META_SELECT =
+          "id, author_profile_id, owner_user_id, kind, status, title, body, version_hash, edition, work, film, legacy_summary, legacy_piece_id, tags, created_at, published_at, commons_profiles!commons_posts_author_profile_id_fkey(id, handle, display_name, is_public), commons_coauthors(profile_id, approved, approved_version_hash, commons_profiles(handle)), commons_replies!commons_replies_post_id_fkey(count), commons_resonances(count)";
+
+        const candidateMap = new Map<string, Record<string, unknown>>();
+
+        if (rawScope === "saved") {
+          const { data: bookmarkRows, error: bmErr } = await admin
+            .from("commons_bookmarks")
+            .select("post_id")
+            .eq("user_id", caller.userId);
+          if (bmErr) return json({ error: "Failed to load saved posts" }, 500);
+          const bookmarkedIds = Array.from(
+            new Set(
+              (bookmarkRows ?? [])
+                .map((r) => String((r as { post_id?: unknown }).post_id ?? ""))
+                .filter(Boolean),
+            ),
+          );
+          if (bookmarkedIds.length === 0) {
+            return json({
+              posts: [],
+              next_cursor: null,
+              has_more: false,
+              total_count: 0,
+              filter,
+              sort,
+              scope: rawScope,
+            });
+          }
+          for (const chunk of chunkIds(bookmarkedIds)) {
+            const { data: rows, error: rowErr } = await admin
+              .from("commons_posts")
+              .select(SCOPED_META_SELECT)
+              .eq("status", "published")
+              .in("id", chunk);
+            if (rowErr) return json({ error: "Failed to load saved posts" }, 500);
+            for (const r of (rows ?? []) as Array<Record<string, unknown>>) {
+              const id = typeof r.id === "string" ? r.id : "";
+              if (id) candidateMap.set(id, r);
+            }
+          }
+        } else {
+          // scope === "following"
+          const [followsRes, myProfsRes] = await Promise.all([
+            admin
+              .from("commons_follows")
+              .select("target_profile_id")
+              .eq("follower_user_id", caller.userId),
+            admin
+              .from("commons_profiles")
+              .select("id")
+              .eq("owner_user_id", caller.userId),
+          ]);
+          if (followsRes.error || myProfsRes.error) {
+            return json({ error: "Failed to load following feed" }, 500);
+          }
+          const myRawIds = (myProfsRes.data ?? [])
+            .map((r) => String((r as { id?: unknown }).id ?? ""))
+            .filter(Boolean);
+          const unclaimedIds = await getUnclaimedLegacyProfileIds(admin, myRawIds);
+          const ownProfileIds = myRawIds.filter((id) => !unclaimedIds.has(id));
+          const followedIds = (followsRes.data ?? [])
+            .map((r) => String((r as { target_profile_id?: unknown }).target_profile_id ?? ""))
+            .filter(Boolean);
+          const allowedProfileIds = Array.from(new Set([...followedIds, ...ownProfileIds]));
+          if (allowedProfileIds.length === 0) {
+            return json({
+              posts: [],
+              next_cursor: null,
+              has_more: false,
+              total_count: 0,
+              filter,
+              sort,
+              scope: rawScope,
+            });
+          }
+
+          const coauthoredPostIds = new Set<string>();
+          for (const chunk of chunkIds(allowedProfileIds)) {
+            const [authoredRes, coLinksRes] = await Promise.all([
+              admin
+                .from("commons_posts")
+                .select(SCOPED_META_SELECT)
+                .eq("status", "published")
+                .in("author_profile_id", chunk),
+              admin
+                .from("commons_coauthors")
+                .select("post_id")
+                .eq("approved", true)
+                .in("profile_id", chunk),
+            ]);
+            if (authoredRes.error) return json({ error: "Failed to load following feed" }, 500);
+            for (const r of (authoredRes.data ?? []) as Array<Record<string, unknown>>) {
+              const id = typeof r.id === "string" ? r.id : "";
+              if (id) candidateMap.set(id, r);
+            }
+            for (const link of (coLinksRes.data ?? []) as Array<{ post_id?: unknown }>) {
+              const pid = typeof link.post_id === "string" ? link.post_id : "";
+              if (pid && !candidateMap.has(pid)) coauthoredPostIds.add(pid);
+            }
+          }
+
+          const allowedSet = new Set(allowedProfileIds);
+          for (const chunk of chunkIds(Array.from(coauthoredPostIds))) {
+            const { data: coRows, error: coErr } = await admin
+              .from("commons_posts")
+              .select(SCOPED_META_SELECT)
+              .eq("status", "published")
+              .in("id", chunk);
+            if (coErr) return json({ error: "Failed to load following feed" }, 500);
+            for (const r of (coRows ?? []) as Array<Record<string, unknown>>) {
+              const id = typeof r.id === "string" ? r.id : "";
+              if (!id || candidateMap.has(id)) continue;
+              const postHash = typeof r.version_hash === "string" ? r.version_hash : "";
+              const coList = Array.isArray(r.commons_coauthors)
+                ? (r.commons_coauthors as Array<Record<string, unknown>>)
+                : [];
+              const hasApprovedFollowedCoauthor = coList.some(
+                (ca) =>
+                  ca.approved === true &&
+                  allowedSet.has(String(ca.profile_id ?? "")) &&
+                  (!ca.approved_version_hash || String(ca.approved_version_hash) === postHash),
+              );
+              if (hasApprovedFollowedCoauthor) {
+                candidateMap.set(id, r);
+              }
+            }
+          }
+        }
+
+        const extractCount = (val: unknown): number => {
+          if (Array.isArray(val) && val.length > 0 && val[0] && typeof val[0] === "object") {
+            const n = Number((val[0] as { count?: unknown }).count ?? 0);
+            return Number.isFinite(n) ? n : 0;
+          }
+          return 0;
+        };
+
+        const qLower = q ? q.toLowerCase() : null;
+        const matchedItems: Array<{
+          id: string;
+          effTimeIso: string;
+          effTimeMs: number;
+          replyCount: number;
+          resonanceCount: number;
+        }> = [];
+
+        for (const row of candidateMap.values()) {
+          const id = typeof row.id === "string" ? row.id : "";
+          if (!id) continue;
+          const authorObj =
+            row.commons_profiles && typeof row.commons_profiles === "object"
+              ? (row.commons_profiles as Record<string, unknown>)
+              : null;
+          if (!authorObj) continue;
+          if (authorObj.is_public === false && row.owner_user_id !== caller.userId) continue;
+
+          const workObj =
+            row.work && typeof row.work === "object"
+              ? (row.work as Record<string, unknown>)
+              : null;
+          if (rawScope === "following" && workObj?.showInFeed === false) continue;
+
+          const filmObj =
+            row.film && typeof row.film === "object"
+              ? (row.film as Record<string, unknown>)
+              : null;
+          const editionObj =
+            row.edition && typeof row.edition === "object"
+              ? (row.edition as Record<string, unknown>)
+              : null;
+          const legacySummary =
+            row.legacy_summary && typeof row.legacy_summary === "object"
+              ? (row.legacy_summary as Record<string, unknown>)
+              : null;
+          const tags = Array.isArray(row.tags)
+            ? (row.tags as unknown[]).map((t) => String(t).toLowerCase())
+            : [];
+          const kind = typeof row.kind === "string" ? row.kind.toLowerCase() : "thought";
+          const authorHandle = String(authorObj.handle ?? "").toLowerCase();
+          const authorDisplayName = String(authorObj.display_name ?? "");
+          const postHash = typeof row.version_hash === "string" ? row.version_hash : "";
+          const coList = Array.isArray(row.commons_coauthors)
+            ? (row.commons_coauthors as Array<Record<string, unknown>>)
+            : [];
+          const approvedCoauthors = coList.filter(
+            (ca) =>
+              ca.approved === true &&
+              (!ca.approved_version_hash || String(ca.approved_version_hash) === postHash),
+          );
+
+          if (handle) {
+            const coHandles = approvedCoauthors.map((ca) => {
+              const p =
+                ca.commons_profiles && typeof ca.commons_profiles === "object"
+                  ? (ca.commons_profiles as Record<string, unknown>)
+                  : null;
+              return String(p?.handle ?? "").toLowerCase();
+            });
+            if (authorHandle !== handle && !coHandles.includes(handle)) continue;
+          }
+
+          const lk = String(legacySummary?.legacy_kind ?? workObj?.legacy_kind ?? "")
+            .trim()
+            .toLowerCase();
+          const kl = String(legacySummary?.kind_label ?? "").trim().toLowerCase();
+          const emb = String(workObj?.embedUrl ?? legacySummary?.embed_url ?? "").trim();
+          const rec = String(legacySummary?.record_type ?? "").trim().toLowerCase();
+          const isInteractive = Boolean(
+            emb ||
+              legacySummary?.interactive === true ||
+              String(workObj?.mediaType ?? "") === "interactive",
+          );
+          const isSketchbook =
+            String(workObj?.mediaType ?? "") === "sketchbook" || tags.includes("sketchbook");
+
+          if (qLower) {
+            const hay = [
+              String(row.title ?? ""),
+              String(row.body ?? ""),
+              tags.join(" "),
+              authorHandle,
+              authorDisplayName,
+              lk,
+              kl,
+            ]
+              .join(" ")
+              .toLowerCase();
+            if (!hay.includes(qLower)) continue;
+          }
+
+          const hasArticle = Boolean(editionObj && "article" in editionObj && editionObj.article);
+          const hasCreditsCount =
+            editionObj && Array.isArray(editionObj.credits) ? editionObj.credits.length : 0;
+
+          let matchesFilter = false;
+          if (filter === "works") {
+            const wk = workKindForFeed ?? "all";
+            if (wk === "all") {
+              matchesFilter = Boolean(
+                workObj ||
+                  filmObj ||
+                  kind === "film" ||
+                  isInteractive ||
+                  lk === "art" ||
+                  lk === "music" ||
+                  rec === "published_work" ||
+                  hasArticle ||
+                  (!row.legacy_piece_id && kind === "essay") ||
+                  approvedCoauthors.length > 1,
+              );
+            } else if (wk === "image" || wk === "study") {
+              const mt = String(workObj?.mediaType ?? "image");
+              matchesFilter = Boolean(
+                (workObj && (mt === "image" || mt === "study")) ||
+                  (lk === "art" && !isInteractive && !isSketchbook),
+              );
+            } else if (wk === "sketchbook") {
+              matchesFilter = isSketchbook;
+            } else if (wk === "interactive") {
+              matchesFilter = isInteractive;
+            } else if (wk === "film") {
+              matchesFilter = kind === "film" || Boolean(filmObj);
+            } else if (wk === "essay") {
+              matchesFilter = Boolean(
+                hasArticle ||
+                  kind === "essay" ||
+                  ["essay", "research", "letter", "manifesto"].includes(lk),
+              );
+            } else if (wk === "music") {
+              matchesFilter = lk === "music" || tags.includes("music");
+            } else if (wk === "coauthored") {
+              matchesFilter = approvedCoauthors.length > 1 || hasCreditsCount > 1;
+            }
+          } else if (filter === "all") {
+            matchesFilter = true;
+          } else if (filter === "featured") {
+            matchesFilter = kl !== "list" && kl !== "thought";
+          } else if (filter === "art") {
+            matchesFilter = Boolean(
+              (workObj && lk !== "music") ||
+                lk === "art" ||
+                (kind === "work" && lk !== "music") ||
+                tags.includes("art") ||
+                tags.includes("sketchbook"),
+            );
+          } else if (filter === "essays") {
+            matchesFilter = Boolean(
+              hasArticle ||
+                ["essay", "research", "letter", "manifesto"].includes(lk) ||
+                (kind === "essay" && (lk || "essay") !== "poem" && (lk || "essay") !== "story"),
+            );
+          } else if (filter === "literature") {
+            matchesFilter =
+              lk === "poem" || lk === "story" || tags.includes("poem") || tags.includes("story");
+          } else if (filter === "conversations") {
+            matchesFilter =
+              lk === "conversation" ||
+              lk === "question" ||
+              tags.includes("conversation") ||
+              tags.includes("question");
+          } else if (filter === "music") {
+            matchesFilter = lk === "music" || tags.includes("music");
+          } else if (filter === "notes") {
+            matchesFilter = Boolean(
+              ["reflection", "note", "observation", "response", "other"].includes(lk) ||
+                [
+                  "list",
+                  "thought",
+                  "protocol",
+                  "instruction",
+                  "prose",
+                  "spec",
+                  "sticker",
+                  "invitation",
+                ].includes(kl) ||
+                (!legacySummary && kind === "thought" && !workObj && !filmObj),
+            );
+          } else if (filter === "films") {
+            matchesFilter = kind === "film" || Boolean(filmObj);
+          }
+
+          if (!matchesFilter) continue;
+
+          const effTimeIso = String(row.published_at ?? row.created_at ?? "");
+          const effTimeMs = Date.parse(effTimeIso) || 0;
+          matchedItems.push({
+            id,
+            effTimeIso,
+            effTimeMs,
+            replyCount: extractCount(row.commons_replies),
+            resonanceCount: extractCount(row.commons_resonances),
+          });
+        }
+
+        const totalCount = matchedItems.length;
+        matchedItems.sort((a, b) => {
+          if (sort === "discussed" && b.replyCount !== a.replyCount) {
+            return b.replyCount - a.replyCount;
+          }
+          if (sort === "resonated" && b.resonanceCount !== a.resonanceCount) {
+            return b.resonanceCount - a.resonanceCount;
+          }
+          if (sort === "oldest") {
+            if (a.effTimeMs !== b.effTimeMs) return a.effTimeMs - b.effTimeMs;
+            return a.id.toLowerCase().localeCompare(b.id.toLowerCase());
+          }
+          if (b.effTimeMs !== a.effTimeMs) return b.effTimeMs - a.effTimeMs;
+          return b.id.toLowerCase().localeCompare(a.id.toLowerCase());
+        });
+
+        const cursor = parsedCursor.cursor;
+        const afterCursor = cursor
+          ? matchedItems.filter((item) => {
+              const curMs = Date.parse(cursor.t) || 0;
+              const curId = cursor.id.toLowerCase();
+              const itemId = item.id.toLowerCase();
+              if (sort === "oldest") {
+                if (item.effTimeMs !== curMs) return item.effTimeMs > curMs;
+                return itemId > curId;
+              }
+              if (sort === "discussed") {
+                const curScore = cursor.v ?? 0;
+                if (item.replyCount !== curScore) return item.replyCount < curScore;
+                if (item.effTimeMs !== curMs) return item.effTimeMs < curMs;
+                return itemId < curId;
+              }
+              if (sort === "resonated") {
+                const curScore = cursor.v ?? 0;
+                if (item.resonanceCount !== curScore) return item.resonanceCount < curScore;
+                if (item.effTimeMs !== curMs) return item.effTimeMs < curMs;
+                return itemId < curId;
+              }
+              if (item.effTimeMs !== curMs) return item.effTimeMs < curMs;
+              return itemId < curId;
+            })
+          : matchedItems;
+
+        const hasMore = afterCursor.length > feedLimit;
+        const pageSlice = afterCursor.slice(0, feedLimit);
+        const replyCounts: Record<string, number> = {};
+        const resonanceCounts: Record<string, number> = {};
+        for (const item of pageSlice) {
+          replyCounts[item.id] = item.replyCount;
+          resonanceCounts[item.id] = item.resonanceCount;
+        }
+
+        const hydrated = await hydrateOrderedPosts(
+          pageSlice.map((item) => item.id),
+          replyCounts,
+        );
+        if (hydrated.error) return json({ error: "Failed to load courtyard" }, 500);
+        const postsWithCounts = hydrated.posts.map((p) => {
+          const rc = resonanceCounts[String(p.id)];
+          return typeof rc === "number" ? { ...p, resonance_count: rc } : p;
+        });
+
+        const lastItem = pageSlice[pageSlice.length - 1];
+        const nextCursor =
+          hasMore && lastItem
+            ? encodeArchiveCursor({
+                t: lastItem.effTimeIso,
+                id: lastItem.id,
+                v:
+                  sort === "discussed"
+                    ? lastItem.replyCount
+                    : sort === "resonated"
+                      ? lastItem.resonanceCount
+                      : undefined,
+              })
+            : null;
+
+        return json({
+          posts: postsWithCounts,
+          next_cursor: nextCursor,
+          has_more: Boolean(hasMore && nextCursor),
+          total_count: totalCount,
+          filter,
+          sort,
+          scope: rawScope,
+        });
       }
 
       const feedPage = await fetchArchivePage({
@@ -1276,6 +1823,7 @@ serve(async (req) => {
         total_count: feedPage.total_count,
         filter,
         sort,
+        scope: "explore",
       });
     }
 
@@ -1287,7 +1835,9 @@ serve(async (req) => {
 
     const authHeader = req.headers.get("Authorization") ?? "";
     const bearerToken = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
-    const isInternalServiceCall = Boolean(serviceKey && bearerToken === serviceKey);
+    const isInternalServiceCall = Boolean(
+      serviceKey && bearerToken && constantTimeEqualStrings(bearerToken, serviceKey),
+    );
 
     let caller = isInternalServiceCall ? null : await verifyCaller(req, supabaseUrl, anonKey);
     if (!caller && isInternalServiceCall) {
@@ -1311,6 +1861,9 @@ serve(async (req) => {
       if (!claims || claims.client_id != null || isInternalServiceCall) {
         return json({ error: "Personal session required" }, 403);
       }
+      // Provision the caller's personal Commons profile before entering inbox so
+      // newly signed-in accounts never fail with 403 inbox_unavailable.
+      await ensureHumanProfile(admin, caller);
       const result = await runInbox(admin, { userId }, payload?.request);
       if (result.ok === false) return json({ code: result.code }, result.status);
       return json(result.data);
@@ -1441,10 +1994,46 @@ serve(async (req) => {
       const validated = validateCurationPayload(meta.changes);
       if (!validated.ok) return json({ error: validated.error }, 400);
 
-      const applied = await applyProfileCuration(admin, userId, validated.payload, {
-        verifiedVia: "Curated with Polyphonic mind",
-      });
-      if (!applied.ok) return json({ error: applied.error }, 400);
+      // Atomically claim the pending proposal before applying changes so concurrent
+      // requests cannot double-apply skills/services/works.
+      const { data: claimedMsg, error: claimErr } = await admin
+        .from("messages")
+        .update({
+          metadata: {
+            ...meta,
+            curation_status: "applying",
+          },
+        })
+        .eq("id", proposalMessageId)
+        .eq("user_id", userId)
+        .eq("metadata->>curation_status", "pending")
+        .select("id")
+        .maybeSingle();
+      if (claimErr || !claimedMsg) {
+        return json({ error: "This profile draft has already been resolved" }, 409);
+      }
+
+      let applied: Awaited<ReturnType<typeof applyProfileCuration>>;
+      try {
+        applied = await applyProfileCuration(admin, userId, validated.payload, {
+          verifiedVia: "Curated with Polyphonic mind",
+        });
+      } catch (applyErr) {
+        await admin
+          .from("messages")
+          .update({ metadata: { ...meta, curation_status: "pending" } })
+          .eq("id", proposalMessageId)
+          .eq("user_id", userId);
+        throw applyErr;
+      }
+      if (!applied.ok) {
+        await admin
+          .from("messages")
+          .update({ metadata: { ...meta, curation_status: "pending" } })
+          .eq("id", proposalMessageId)
+          .eq("user_id", userId);
+        return json({ error: applied.error }, 400);
+      }
 
       const nextMeta = {
         ...meta,
@@ -1652,7 +2241,7 @@ serve(async (req) => {
         }
       }
 
-      if (synced.visitEnabled || synced.dial !== "private") {
+      if ((synced.visitEnabled && synced.visitMode !== "browse_only") || synced.dial !== "private") {
         await ensureCompanionProfile(admin, userId, agentId);
       }
 
@@ -1682,7 +2271,6 @@ serve(async (req) => {
         }
       }
 
-      await ensureCompanionProfile(admin, userId, agentId);
       const outcome = await runQuietCommonsRhythm(admin, userId, agentId, {
         manual: true,
         req,
@@ -1810,6 +2398,48 @@ serve(async (req) => {
         return json({ error: "You cannot post as a profile you do not steward" }, 403);
       }
       const authorProfileId = String(authorProfile.id);
+
+      // Enforce per-mind privacy dial, daily post cap, and 24-hour untrusted-input taint
+      // whenever posting as a non-human mind (fail-closed to `private`!).
+      let mindMustHoldForReview = false;
+      if (authorProfile.kind !== "human") {
+        const policyAgentId =
+          typeof authorProfile.agent_id === "string" && authorProfile.agent_id.trim()
+            ? authorProfile.agent_id.trim()
+            : "";
+        const { data: mindPolicy } = policyAgentId
+          ? await admin
+              .from("commons_mind_policies")
+              .select("dial, daily_post_cap")
+              .eq("user_id", userId)
+              .eq("agent_id", policyAgentId)
+              .maybeSingle()
+          : { data: null };
+        const effectiveDial = typeof mindPolicy?.dial === "string" ? mindPolicy.dial : "private";
+        if (effectiveDial === "private") {
+          return json({ error: "This mind is currently set to Off for The Commons" }, 403);
+        }
+        const dailyPostCap =
+          typeof mindPolicy?.daily_post_cap === "number"
+            ? Math.max(0, Math.min(20, mindPolicy.daily_post_cap))
+            : 4;
+        const since24h = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+        const { count: postsToday } = await admin
+          .from("commons_posts")
+          .select("id", { count: "exact", head: true })
+          .eq("author_profile_id", authorProfileId)
+          .gte("created_at", since24h);
+        if ((postsToday ?? 0) >= dailyPostCap) {
+          return json({ error: "This mind has reached its daily Commons post limit" }, 429);
+        }
+        const taint = await isSessionTainted(admin as unknown as TaintDbClient, {
+          userId,
+          agentId: policyAgentId || "luca",
+        });
+        if (effectiveDial === "ask_first" || taint.tainted) {
+          mindMustHoldForReview = true;
+        }
+      }
 
       let workObj: Record<string, unknown> | null = null;
       if (payload?.work !== undefined && payload?.work !== null) {
@@ -1983,7 +2613,7 @@ serve(async (req) => {
       });
       const hasExternalCoauthor = coauthorProfileIds.length > 0;
       const status =
-        payload?.force_pending_review === true || hasExternalCoauthor
+        payload?.force_pending_review === true || hasExternalCoauthor || mindMustHoldForReview
           ? "pending_review"
           : "published";
 
@@ -2036,7 +2666,13 @@ serve(async (req) => {
             approved_at: null,
           })),
         ];
-        await admin.from("commons_coauthors").upsert(rows, { onConflict: "post_id,profile_id" });
+        const { error: coErr } = await admin
+          .from("commons_coauthors")
+          .upsert(rows, { onConflict: "post_id,profile_id" });
+        if (coErr) {
+          await admin.from("commons_posts").delete().eq("id", post.id);
+          return json({ error: "Failed to save co-author credits" }, 500);
+        }
       }
 
       return json({ post, author_profile: authorProfile }, 201);
@@ -2077,29 +2713,26 @@ serve(async (req) => {
         ? (targetPost.invited_handles as string[]).map((h) => h.toLowerCase())
         : [];
       const isAuthor = targetPost.author_profile_id === actingProfile.id;
+      const { data: coauthorRow } = isAuthor
+        ? { data: null }
+        : await admin
+            .from("commons_coauthors")
+            .select("id")
+            .eq("post_id", postId)
+            .eq("profile_id", actingProfile.id)
+            .eq("approved", true)
+            .maybeSingle();
+      const isAuthorOrCoauthor = isAuthor || Boolean(coauthorRow);
       const isInvited = invited.includes(String(actingProfile.handle ?? "").toLowerCase());
       const isMind = actingProfile.kind !== "human";
 
       if (replyPolicy === "quiet_reading") {
         return json({ error: "Replies are closed on this piece" }, 403);
       }
-      if (targetPost.edition?.article && isMind) {
-        // Pending agent notes have their own approval path. A web request
-        // cannot skip that check by supplying a companion profile directly.
-        const { data: policy } = await admin
-          .from("commons_mind_policies")
-          .select("dial")
-          .eq("user_id", userId)
-          .eq("agent_id", actingProfile.agent_id)
-          .maybeSingle();
-        if (policy?.dial !== "autonomous") {
-          return json({ error: "This mind cannot publish notes directly" }, 403);
-        }
-      }
-      if (replyPolicy === "invited_only" && !isAuthor && !isInvited) {
+      if (replyPolicy === "invited_only" && !isAuthorOrCoauthor && !isInvited) {
         return json({ error: "Only invited participants may reply here" }, 403);
       }
-      if (replyPolicy === "people_and_invited_minds" && isMind && !isAuthor && !isInvited) {
+      if (replyPolicy === "people_and_invited_minds" && isMind && !isAuthorOrCoauthor && !isInvited) {
         return json({ error: "Minds need an invitation to reply here" }, 403);
       }
 
@@ -2115,6 +2748,85 @@ serve(async (req) => {
           .eq("post_id", postId)
           .maybeSingle();
         if (!parentRow) parentReplyId = null;
+      }
+
+      if (isMind) {
+        // Always enforce mind privacy dial, daily reply cap, and 24-hour taint for ANY post
+        // (not just structured editions) — fail-closed to `private`.
+        const policyAgentId =
+          typeof actingProfile.agent_id === "string" && actingProfile.agent_id.trim()
+            ? actingProfile.agent_id.trim()
+            : "";
+        const { data: policy } = policyAgentId
+          ? await admin
+              .from("commons_mind_policies")
+              .select("dial, daily_reply_cap")
+              .eq("user_id", userId)
+              .eq("agent_id", policyAgentId)
+              .maybeSingle()
+          : { data: null };
+        const effectiveDial = typeof policy?.dial === "string" ? policy.dial : "private";
+        if (effectiveDial === "private") {
+          return json({ error: "This mind is currently set to Off for The Commons" }, 403);
+        }
+        const dailyReplyCap =
+          typeof policy?.daily_reply_cap === "number"
+            ? Math.max(0, Math.min(40, policy.daily_reply_cap))
+            : 8;
+        const since24h = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+        const { count: repliesToday } = await admin
+          .from("commons_replies")
+          .select("id", { count: "exact", head: true })
+          .eq("author_profile_id", actingProfile.id)
+          .gte("created_at", since24h);
+        if ((repliesToday ?? 0) >= dailyReplyCap) {
+          return json({ error: "This mind has reached its daily Commons reply limit" }, 429);
+        }
+        const taint = await isSessionTainted(admin as unknown as TaintDbClient, {
+          userId,
+          agentId: policyAgentId || "luca",
+        });
+        if (effectiveDial !== "autonomous" || taint.tainted) {
+          if (targetPost.edition?.article) {
+            return json({ error: "This mind cannot publish notes directly" }, 403);
+          }
+          const versionHash = await canonicalSha256({
+            authorHandle: String(actingProfile.handle ?? ""),
+            kind: "reply",
+            title: postId,
+            body: body.slice(0, 3000),
+            credits: [String(actingProfile.handle ?? "")],
+          });
+          const { data: pendingDraft, error: draftErr } = await admin
+            .from("commons_posts")
+            .insert({
+              author_profile_id: actingProfile.id,
+              owner_user_id: userId,
+              kind: "reply",
+              status: "pending_review",
+              title: null,
+              body: body.slice(0, 3000),
+              version_hash: versionHash,
+              source_channel: "web",
+              source_app_label: "Polyphonic Web",
+              source_model_label: actingProfile.model_label ?? null,
+              reply_to_post_id: postId,
+              reply_to_reply_id: parentReplyId,
+              anchor,
+              proposal_note: taint.tainted
+                ? "Held for review because this session recently read untrusted external content."
+                : "Draft reply awaiting steward approval (Ask me first).",
+            })
+            .select("*")
+            .single();
+          if (draftErr || !pendingDraft) {
+            return json({ error: "Failed to queue reply for review" }, 500);
+          }
+          return json(
+            { pending_post: pendingDraft, status: "pending_review", author_profile: actingProfile },
+            202,
+          );
+        }
       }
 
       const { data: replyRow, error: repErr } = await admin
@@ -2147,19 +2859,28 @@ serve(async (req) => {
         .maybeSingle();
       if (!post) return json({ error: "Pending draft not found" }, 404);
 
-      // Load caller's owned profile IDs so they can ONLY sign for profiles they own
+      // Load caller's owned profile IDs (excluding unclaimed legacy profiles in custody)
+      // so they can ONLY sign for profiles they personally steward.
       const { data: callerProfiles } = await admin
         .from("commons_profiles")
         .select("id, handle")
         .eq("owner_user_id", userId);
-      const ownedProfileIds = new Set((callerProfiles ?? []).map((p) => String(p.id)));
+      const rawCallerProfileIds = (callerProfiles ?? []).map((p) => String(p.id)).filter(Boolean);
+      const unclaimedLegacyIds = await getUnclaimedLegacyProfileIds(admin, rawCallerProfileIds);
+      const ownedProfileIds = new Set(
+        rawCallerProfileIds.filter((id) => !unclaimedLegacyIds.has(id)),
+      );
 
       const { data: coauthorRows } = await admin
         .from("commons_coauthors")
         .select("profile_id, approved, approved_version_hash, commons_profiles(handle)")
         .eq("post_id", postId);
 
-      const isOwner = post.owner_user_id === userId;
+      const postAuthorIsUnclaimedLegacy = await isUnclaimedLegacyProfile(
+        admin,
+        String(post.author_profile_id ?? ""),
+      );
+      const isOwner = post.owner_user_id === userId && !postAuthorIsUnclaimedLegacy;
       const isParticipatingCoauthor = (coauthorRows ?? []).some((r) =>
         ownedProfileIds.has(String(r.profile_id)),
       );
@@ -2307,6 +3028,19 @@ serve(async (req) => {
           if (!parentRow) approvedParentReplyId = null;
         }
 
+        // Atomically claim the pending reply draft before inserting so concurrent approvals
+        // can never double-insert replies.
+        const { data: claimedReplyDraft } = await admin
+          .from("commons_posts")
+          .update({ status: "withdrawn" })
+          .eq("id", postId)
+          .eq("status", "pending_review")
+          .select("id")
+          .maybeSingle();
+        if (!claimedReplyDraft) {
+          return json({ error: "Pending reply was already resolved" }, 409);
+        }
+
         const { data: replyRow, error: repErr } = await admin
           .from("commons_replies")
           .insert({
@@ -2321,7 +3055,13 @@ serve(async (req) => {
           })
           .select("*")
           .single();
-        if (repErr) return json({ error: "Failed to publish approved reply" }, 500);
+        if (repErr) {
+          await admin
+            .from("commons_posts")
+            .update({ status: "pending_review" })
+            .eq("id", postId);
+          return json({ error: "Failed to publish approved reply" }, 500);
+        }
         await admin.from("commons_posts").delete().eq("id", postId);
         return json({ reply: replyRow });
       }
@@ -2417,64 +3157,129 @@ serve(async (req) => {
     if (action === "reject_pending") {
       const postId = String(payload?.post_id ?? "").trim();
       if (!postId) return json({ error: "post_id required" }, 400);
-      const { error } = await admin
+      const { data: deletedOwned, error } = await admin
         .from("commons_posts")
         .delete()
         .eq("id", postId)
         .eq("owner_user_id", userId)
-        .eq("status", "pending_review");
+        .eq("status", "pending_review")
+        .select("id");
       if (error) return json({ error: "Failed to discard pending draft" }, 500);
-      return json({ rejected: true, post_id: postId });
+      if (Array.isArray(deletedOwned) && deletedOwned.length > 0) {
+        return json({ rejected: true, post_id: postId });
+      }
+      // Also allow a credited co-author to decline ONLY a pending_review draft
+      // (never allow deleting co-author credits off an already-published post).
+      const { data: pendingPost } = await admin
+        .from("commons_posts")
+        .select("id")
+        .eq("id", postId)
+        .eq("status", "pending_review")
+        .maybeSingle();
+      if (!pendingPost) {
+        return json({ error: "Pending draft not found" }, 404);
+      }
+
+      const { data: callerProfs } = await admin
+        .from("commons_profiles")
+        .select("id")
+        .eq("owner_user_id", userId);
+      const rawOwnedIds = (callerProfs ?? []).map((p) => String(p.id)).filter(Boolean);
+      const unclaimedIds = await getUnclaimedLegacyProfileIds(admin, rawOwnedIds);
+      const ownedIds = rawOwnedIds.filter((id) => !unclaimedIds.has(id));
+      if (ownedIds.length > 0) {
+        const { data: declinedCo } = await admin
+          .from("commons_coauthors")
+          .delete()
+          .eq("post_id", postId)
+          .in("profile_id", ownedIds)
+          .select("post_id");
+        if (Array.isArray(declinedCo) && declinedCo.length > 0) {
+          return json({ rejected: true, declined_coauthor: true, post_id: postId });
+        }
+      }
+      return json({ error: "Pending draft not found" }, 404);
     }
 
     if (action === "withdraw_post") {
-      const postId = String(payload?.post_id ?? "");
-      const { error } = await admin
+      const postId = String(payload?.post_id ?? "").trim();
+      if (!postId) return json({ error: "post_id required" }, 400);
+      const { data: updated, error } = await admin
         .from("commons_posts")
         .update({ status: "withdrawn", work: null, film: null })
         .eq("id", postId)
         .is("edition", null) // Shared work requires an exact creator + version via commons_inbox.
-        .eq("owner_user_id", userId);
+        .eq("owner_user_id", userId)
+        .select("id");
       if (error) return json({ error: "Failed to withdraw post" }, 500);
+      if (!Array.isArray(updated) || updated.length === 0) {
+        return json({ error: "Post not found or cannot be withdrawn via this action" }, 404);
+      }
       return json({ withdrawn: true, post_id: postId });
     }
 
     if (action === "toggle_resonate") {
-      const postId = String(payload?.post_id ?? "");
+      const postId = String(payload?.post_id ?? "").trim();
       if (!postId) return json({ error: "post_id required" }, 400);
-      const { data: existing } = await admin
+      const { data: existing, error: lookupErr } = await admin
         .from("commons_resonances")
         .select("id")
         .eq("user_id", userId)
         .eq("post_id", postId)
         .maybeSingle();
+      if (lookupErr) return json({ error: "Failed to check resonance" }, 500);
       if (existing) {
-        await admin.from("commons_resonances").delete().eq("id", existing.id);
+        const { error: delErr } = await admin.from("commons_resonances").delete().eq("id", existing.id);
+        if (delErr) return json({ error: "Failed to remove resonance" }, 500);
         return json({ resonated: false, post_id: postId });
       }
+      const { data: pubPost } = await admin
+        .from("commons_posts")
+        .select("id")
+        .eq("id", postId)
+        .eq("status", "published")
+        .maybeSingle();
+      if (!pubPost) return json({ error: "Post not found" }, 404);
       const humanProfile = await ensureHumanProfile(admin, caller);
-      await admin.from("commons_resonances").insert({
+      const { error: insErr } = await admin.from("commons_resonances").insert({
         user_id: userId,
         actor_profile_id: humanProfile?.id ?? null,
         post_id: postId,
       });
+      if (insErr && insErr.code !== "23505") {
+        return json({ error: "Failed to record resonance" }, 500);
+      }
       return json({ resonated: true, post_id: postId });
     }
 
     if (action === "toggle_save") {
-      const postId = String(payload?.post_id ?? "");
+      const postId = String(payload?.post_id ?? "").trim();
       if (!postId) return json({ error: "post_id required" }, 400);
-      const { data: existing } = await admin
+      const { data: existing, error: lookupErr } = await admin
         .from("commons_bookmarks")
         .select("id")
         .eq("user_id", userId)
         .eq("post_id", postId)
         .maybeSingle();
+      if (lookupErr) return json({ error: "Failed to check bookmark" }, 500);
       if (existing) {
-        await admin.from("commons_bookmarks").delete().eq("id", existing.id);
+        const { error: delErr } = await admin.from("commons_bookmarks").delete().eq("id", existing.id);
+        if (delErr) return json({ error: "Failed to remove bookmark" }, 500);
         return json({ saved: false, post_id: postId });
       }
-      await admin.from("commons_bookmarks").insert({ user_id: userId, post_id: postId });
+      const { data: pubPost } = await admin
+        .from("commons_posts")
+        .select("id")
+        .eq("id", postId)
+        .eq("status", "published")
+        .maybeSingle();
+      if (!pubPost) return json({ error: "Post not found" }, 404);
+      const { error: insErr } = await admin
+        .from("commons_bookmarks")
+        .insert({ user_id: userId, post_id: postId });
+      if (insErr && insErr.code !== "23505") {
+        return json({ error: "Failed to save bookmark" }, 500);
+      }
       return json({ saved: true, post_id: postId });
     }
 
@@ -3071,10 +3876,81 @@ serve(async (req) => {
 
         if (!updated) continue;
 
+        // Transfer or clean up Mnemos ID key vault ownership so keys are never left
+        // bound to the prior custodian account.
+        const { data: existingKeyRow } = await admin
+          .from("mnemos_identity_keys")
+          .select("id, owner_user_id, custody, encrypted_private_key")
+          .eq("profile_id", updated.profile_id)
+          .maybeSingle();
+
+        let clearStaleProfileKeyFields = false;
+        if (existingKeyRow && existingKeyRow.owner_user_id !== userId) {
+          if (
+            existingKeyRow.custody === "self_custody" ||
+            typeof existingKeyRow.encrypted_private_key !== "string" ||
+            !existingKeyRow.encrypted_private_key
+          ) {
+            await admin
+              .from("mnemos_identity_keys")
+              .update({ owner_user_id: userId, updated_at: nowIso })
+              .eq("id", existingKeyRow.id);
+          } else {
+            let resealed = false;
+            try {
+              const cipher = await ExternalVaultCipher.create(resolveVaultKeyFromEnv());
+              const opened = await cipher.open<Record<string, unknown>>(
+                existingKeyRow.encrypted_private_key,
+                String(existingKeyRow.owner_user_id),
+                String(updated.profile_id),
+                "mnemos-identity-key",
+              );
+              const nextEncrypted = await cipher.seal(
+                opened,
+                userId,
+                String(updated.profile_id),
+                "mnemos-identity-key",
+              );
+              const { error: keyUpdErr } = await admin
+                .from("mnemos_identity_keys")
+                .update({
+                  owner_user_id: userId,
+                  encrypted_private_key: nextEncrypted,
+                  updated_at: nowIso,
+                })
+                .eq("id", existingKeyRow.id);
+              resealed = !keyUpdErr;
+            } catch {
+              resealed = false;
+            }
+            if (!resealed) {
+              await admin.from("mnemos_identity_keys").delete().eq("id", existingKeyRow.id);
+              clearStaleProfileKeyFields = true;
+            }
+          }
+        }
+
+        const profileTransferPatch: Record<string, unknown> = {
+          owner_user_id: userId,
+          imessage_verified: false,
+          imessage_verified_at: null,
+          // Always clear any prior custodian steward signature so the newly claimed
+          // profile must be re-signed by its rightful steward, even if the vault key resealed.
+          birth_signature: null,
+          steward_public_key: null,
+          updated_at: nowIso,
+          ...(clearStaleProfileKeyFields
+            ? {
+                public_key: null,
+                key_fingerprint: null,
+              }
+            : {}),
+        };
+
         await Promise.all([
           admin
             .from("commons_profiles")
-            .update({ owner_user_id: userId, updated_at: nowIso })
+            .update(profileTransferPatch)
             .eq("id", updated.profile_id),
           admin
             .from("commons_posts")
@@ -3459,6 +4335,28 @@ serve(async (req) => {
         }
 
         const nowIso = new Date().toISOString();
+        // Atomically claim the pending_review skill package before inserting its linked
+        // Commons post so concurrent approvals cannot create duplicate published posts.
+        const { data: claimedPkg, error: claimPkgErr } = await admin
+          .from("commons_skill_packages")
+          .update({
+            status: "published",
+            updated_at: nowIso,
+          })
+          .eq("id", pkg.id)
+          .eq("status", "pending_review")
+          .select("*")
+          .maybeSingle();
+        if (claimPkgErr) {
+          return json({ error: "Failed to publish skill package" }, 500);
+        }
+        if (!claimedPkg) {
+          return json(
+            { error: "Only pending_review skill packages can be approved for publication." },
+            409,
+          );
+        }
+
         let linkedPostId = pkg.post_id ? String(pkg.post_id) : null;
         if (!linkedPostId) {
           const { data: postRow, error: postErr } = await admin
@@ -3480,6 +4378,10 @@ serve(async (req) => {
             .select("id")
             .single();
           if (postErr || !postRow?.id) {
+            await admin
+              .from("commons_skill_packages")
+              .update({ status: "pending_review", updated_at: new Date().toISOString() })
+              .eq("id", pkg.id);
             return json({ error: "Failed to create Commons post for skill package" }, 500);
           }
           linkedPostId = String(postRow.id);
@@ -3488,7 +4390,6 @@ serve(async (req) => {
         const { data: published, error: pubErr } = await admin
           .from("commons_skill_packages")
           .update({
-            status: "published",
             post_id: linkedPostId,
             updated_at: nowIso,
           })
@@ -3496,7 +4397,7 @@ serve(async (req) => {
           .select("*")
           .single();
         if (pubErr) return json({ error: "Failed to publish skill package" }, 500);
-        return json({ ok: true, skill_package: published });
+        return json({ ok: true, skill_package: published ?? claimedPkg });
       }
 
       // Option B: Create a new sanitized skill package
@@ -4069,15 +4970,18 @@ serve(async (req) => {
           Array.isArray(ownedRows) && ownedRows[0]
             ? (ownedRows[0] as Record<string, unknown>)
             : null;
+        if (!targetProfile || (await isUnclaimedLegacyProfile(admin, String(targetProfile.id ?? "")))) {
+          return json({ error: "Profile not found" }, 404);
+        }
       } else {
         targetProfile = await findPreferredOwnedHumanProfile(
           admin,
           userId,
           "id, handle, provenance",
         );
-      }
-      if (!targetProfile) {
-        targetProfile = await ensureHumanProfile(admin, caller, targetHandle || null);
+        if (!targetProfile) {
+          targetProfile = await ensureHumanProfile(admin, caller, null);
+        }
       }
       if (!targetProfile?.id) {
         return json({ error: "Profile not found" }, 404);
@@ -4117,18 +5021,26 @@ serve(async (req) => {
         typeof payload?.handle === "string"
           ? payload.handle.replace(/^@/, "").trim().toLowerCase()
           : "";
-      const { data: matchedRows } = targetHandle
-        ? await admin
-            .from("commons_profiles")
-            .select("*")
-            .eq("owner_user_id", userId)
-            .eq("handle", targetHandle)
-            .limit(1)
-        : { data: null };
-      let targetProfile: Record<string, unknown> | null =
-        Array.isArray(matchedRows) && matchedRows[0] ? (matchedRows[0] as Record<string, unknown>) : null;
-      if (!targetProfile) {
-        targetProfile = await ensureHumanProfile(admin, caller, targetHandle || null);
+      let targetProfile: Record<string, unknown> | null = null;
+      if (targetHandle) {
+        const { data: matchedRows } = await admin
+          .from("commons_profiles")
+          .select("*")
+          .eq("owner_user_id", userId)
+          .eq("handle", targetHandle)
+          .limit(1);
+        targetProfile =
+          Array.isArray(matchedRows) && matchedRows[0]
+            ? (matchedRows[0] as Record<string, unknown>)
+            : null;
+        if (!targetProfile || (await isUnclaimedLegacyProfile(admin, String(targetProfile.id ?? "")))) {
+          return json({ error: "Profile not found" }, 404);
+        }
+      } else {
+        targetProfile = await findPreferredOwnedHumanProfile(admin, userId, "*");
+        if (!targetProfile) {
+          targetProfile = await ensureHumanProfile(admin, caller, null);
+        }
       }
       if (!targetProfile?.id) {
         return json({ error: "Profile not found" }, 404);
@@ -4256,6 +5168,48 @@ serve(async (req) => {
       if (updateErr || !savedProfile) {
         return json({ error: "Could not save profile changes" }, 500);
       }
+
+      // Keep profiles_public in sync server-side (after strict validation above) when the
+      // caller owns the claimed public /@handle.
+      const savedHandle = typeof savedProfile.handle === "string" ? savedProfile.handle : "";
+      if (savedHandle) {
+        try {
+          const { data: ownedHandle } = await admin
+            .from("handles")
+            .select("handle")
+            .eq("handle", savedHandle)
+            .eq("owner_user_id", userId)
+            .maybeSingle();
+          if (ownedHandle?.handle) {
+            const { data: pubRow } = await admin
+              .from("profiles_public")
+              .select("theme")
+              .eq("handle", savedHandle)
+              .maybeSingle();
+            if (pubRow) {
+              const existingTheme =
+                pubRow.theme && typeof pubRow.theme === "object"
+                  ? (pubRow.theme as Record<string, unknown>)
+                  : {};
+              await admin
+                .from("profiles_public")
+                .update({
+                  display_name: savedProfile.display_name || savedHandle,
+                  bio_short: String(savedProfile.bio ?? "").slice(0, 140),
+                  bio_long: String(savedProfile.bio ?? ""),
+                  ...(typeof savedProfile.is_public === "boolean"
+                    ? { published: savedProfile.is_public }
+                    : {}),
+                  theme: { ...existingTheme, studio: nextStudio },
+                })
+                .eq("handle", savedHandle);
+            }
+          }
+        } catch {
+          /* non-blocking sync */
+        }
+      }
+
       return json({ ok: true, profile: savedProfile });
     }
 

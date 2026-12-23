@@ -364,7 +364,7 @@ function Turn({
   return (
     <div className={own ? 'ch-chat-own' : 'ch-chat-reply'}>
       {Boolean(message.attachments?.length) && (
-        <button className="ch-chat-link" onClick={expand}>
+        <button type="button" className="ch-chat-link" onClick={expand}>
           View attachments in Chats <ArrowUpRight />
         </button>
       )}
@@ -542,7 +542,12 @@ function Compose({
     <div className="ch-chat-foot">
       {error && (
         <div role="alert" className="ch-chat-error">
-          {error} {retryLoad && <button onClick={retryLoad}>Retry</button>}
+          {error}{' '}
+          {retryLoad && (
+            <button type="button" onClick={retryLoad}>
+              Retry
+            </button>
+          )}
         </div>
       )}
       {needsKey && (
@@ -581,13 +586,19 @@ function Compose({
       )}
       {placeError && work && (
         <div role="alert" className="ch-chat-error">
-          This work is unavailable. <button onClick={clearWork}>Continue without it</button>
+          This work is unavailable.{' '}
+          <button type="button" onClick={clearWork}>
+            Continue without it
+          </button>
         </div>
       )}
       {placeError && paper.page && (
         <div role="alert" className="ch-chat-error">
           This part couldn’t fit. Shorten your question or{' '}
-          <button onClick={paper.room.stop}>stop reading together</button>.
+          <button type="button" onClick={paper.room.stop}>
+            stop reading together
+          </button>
+          .
         </div>
       )}
       {/* A chat with a mind is private to the two of you. */}
@@ -1055,9 +1066,16 @@ export default function AgentChat(props: WindowProps) {
 
 function ChatWindow(props: WindowProps) {
   const navigate = useNavigate();
+  const location = useLocation();
   const local = useContext(ExampleScene)?.chat;
-  const returningTo = useRef(useLocation().state?.readingThread);
-  const startingWithReading = useRef(useContext(ReadingChat)?.paired || !!returningTo.current);
+  const readingPaired = Boolean(useContext(ReadingChat)?.paired);
+  const readingThreadFromState = (location.state as { readingThread?: string } | null)?.readingThread;
+  const returningTo = useRef(readingThreadFromState);
+  const startingWithReading = useRef(readingPaired || Boolean(readingThreadFromState));
+  useEffect(() => {
+    returningTo.current = readingThreadFromState;
+    startingWithReading.current = readingPaired || Boolean(readingThreadFromState);
+  }, [readingThreadFromState, readingPaired]);
   const member = useAuthStore((s) => s.user?.id);
   const owner = local ? 'local-preview' : member;
   const agents = useAgentSettingsStore((s) => s.agents);
@@ -1067,6 +1085,7 @@ function ChatWindow(props: WindowProps) {
   const choices = useMemo(() => companions(agents), [agents]);
   const chats = useMemo(() => recentChats(threads, owner, choices), [threads, owner, choices]);
   const [target, setTarget] = useState<ChatTarget | null>(null);
+  const [pendingThreadId, setPendingThreadId] = useState<string | null>(null);
   // A direct visit from app help needs the picker, not a subscription to
   // the last agent conversation. Mount Chats only after the reader asks.
   const [visitedAgent, setVisitedAgent] = useState(!props.guide);
@@ -1077,8 +1096,14 @@ function ChatWindow(props: WindowProps) {
   const [attempt, setAttempt] = useState(0);
   const [failed, setFailed] = useState(false);
   const onCreate = useCallback((id: string) => {
-    setTarget((t) => t && { ...t, threadId: id });
+    setPendingThreadId(id);
+    setTarget((t) => (t ? { ...t, threadId: id } : t));
   }, []);
+  useEffect(() => {
+    if (pendingThreadId && chats.some((t) => t.id === pendingThreadId)) {
+      setPendingThreadId(null);
+    }
+  }, [pendingThreadId, chats]);
   useEffect(() => {
     if (!owner) return;
     let active = true;
@@ -1117,12 +1142,21 @@ function ChatWindow(props: WindowProps) {
   const select = (next: ChatTarget) => {
     props.switchGuide(false);
     if (next.agentId === target?.agentId && next.threadId === target?.threadId) return;
+    setPendingThreadId(null);
     setTarget(next);
     setKey((n) => n + 1);
   };
-  const thread = chats.find((t) => t.id === target?.threadId);
-  const unavailable = target && (target.threadId ? !thread : !choices.some((a) => a.id === target.agentId));
-  if (!target || unavailable) {
+  const thread =
+    chats.find((t) => t.id === target?.threadId) ??
+    threads.find((t) => t.id === target?.threadId && t.user_id === owner && !t.archived);
+  const noActiveCompanions = Boolean(target && !target.threadId && choices.length === 0);
+  const unavailable = Boolean(
+    target &&
+      (target.threadId
+        ? !thread && target.threadId !== pendingThreadId
+        : choices.length > 0 && !choices.some((a) => a.id === target.agentId)),
+  );
+  if (!target || unavailable || noActiveCompanions) {
     if (props.guide)
       return (
         <GuideChat
@@ -1144,10 +1178,21 @@ function ChatWindow(props: WindowProps) {
       <>
         <WindowHeader controls={props} identity={<strong>Chat</strong>} />
         <div className="ch-chat-loading" role={failed || unavailable ? 'alert' : undefined}>
-          {failed || unavailable ? (
+          {noActiveCompanions && !failed ? (
+            <>
+              No active companions right now.{' '}
+              <Link className="ch-chat-link" to="/agents">
+                Manage companions <ArrowUpRight />
+              </Link>
+              <button type="button" className="ch-chat-link" onClick={() => props.switchGuide(true)}>
+                Ask Polyphonic Guide
+              </button>
+            </>
+          ) : failed || unavailable ? (
             <>
               Couldn’t open your chats.{' '}
               <button
+                type="button"
                 className="ch-chat-link"
                 onClick={() => {
                   setTarget(null);

@@ -68,7 +68,7 @@
   outline: none;
 }
 .ch-composer-field textarea::placeholder {
-  color: hsl(var(--mn-ink-ghost));
+  color: var(--ch-faint);
   opacity: 1;
 }
 /* An empty field is one line, whatever its placeholder says. */

@@ -30,6 +30,7 @@ import {
   formatReceipt,
   generateVerificationCode,
   hashVerificationCode,
+  type LedgerSupabaseLike,
 } from "../_shared/identity/ledger.ts";
 
 const IMESSAGE_ORIGIN = (
@@ -77,6 +78,43 @@ function isServiceSyncAuthorized(req: Request): boolean {
   return Boolean(token) && constantTimeEqualStrings(token, secret);
 }
 
+/**
+ * Unclaimed legacy / Founding Exhibition profiles are held under a custodian's
+ * `owner_user_id` while `commons_legacy_identities.claimed_by_user_id IS NULL`.
+ * They must NEVER be treated as personally owned by the custodian.
+ */
+async function isUnclaimedLegacyProfile(
+  admin: SupabaseClient,
+  profileId: string,
+): Promise<boolean> {
+  if (!profileId) return false;
+  const { data } = await admin
+    .from("commons_legacy_identities")
+    .select("id")
+    .eq("profile_id", profileId)
+    .is("claimed_by_user_id", null)
+    .limit(1)
+    .maybeSingle();
+  return Boolean(data);
+}
+
+async function getUnclaimedLegacyProfileIdSet(
+  admin: SupabaseClient,
+  profileIds: string[],
+): Promise<Set<string>> {
+  if (profileIds.length === 0) return new Set();
+  const { data } = await admin
+    .from("commons_legacy_identities")
+    .select("profile_id")
+    .in("profile_id", profileIds)
+    .is("claimed_by_user_id", null);
+  return new Set(
+    (data ?? [])
+      .map((r) => String((r as { profile_id?: unknown }).profile_id ?? ""))
+      .filter(Boolean),
+  );
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   if (req.method !== "POST") return json({ ok: false, error: "Method not allowed" }, 405);
@@ -113,17 +151,21 @@ Deno.serve(async (req) => {
 
       const user = await resolveAuthUser(req);
       let row = profile as Record<string, unknown>;
+      const unclaimedLegacy = await isUnclaimedLegacyProfile(admin, String(row.id ?? ""));
+      const isTrueOwner = Boolean(user && row.owner_user_id === user.id && !unclaimedLegacy);
 
-      // If this profile does not yet have a keypair and the caller is its owner, mint cleanly on demand
-      if (!row.public_key && user && row.owner_user_id === user.id) {
-        const steward = await ensureHumanIdentity(admin, user.id, {
+      // If this profile does not yet have a keypair and the caller is its true personal owner
+      // (NEVER an unclaimed legacy / Founding Exhibition custody profile), mint cleanly on demand.
+      if (!row.public_key && isTrueOwner && user) {
+        const ledgerAdmin = admin as unknown as LedgerSupabaseLike;
+        const steward = await ensureHumanIdentity(ledgerAdmin, user.id, {
           email: user.email,
           commonsOrigin: COMMONS_ORIGIN,
         });
         if (row.kind === "human") {
           row = steward.profile;
         } else {
-          const ensured = await ensureMindIdentity(admin, user.id, row, {
+          const ensured = await ensureMindIdentity(ledgerAdmin, user.id, row, {
             publicKeyHex: steward.receipt.public_key,
             privateKeyHex: steward.privateKeyHex,
           }, { commonsOrigin: COMMONS_ORIGIN });
@@ -135,7 +177,7 @@ Deno.serve(async (req) => {
       return json({
         ok: true,
         card: receipt,
-        is_owner: Boolean(user && row.owner_user_id === user.id),
+        is_owner: isTrueOwner,
       });
     }
 
@@ -204,7 +246,8 @@ Deno.serve(async (req) => {
 
     /* ── 3. Ensure human + owned mind identities ──────────────────────── */
     if (action === "ensure") {
-      const steward = await ensureHumanIdentity(admin, user.id, {
+      const ledgerAdmin = admin as unknown as LedgerSupabaseLike;
+      const steward = await ensureHumanIdentity(ledgerAdmin, user.id, {
         email: user.email,
         commonsOrigin: COMMONS_ORIGIN,
       });
@@ -217,10 +260,17 @@ Deno.serve(async (req) => {
         .order("created_at", { ascending: true })
         .limit(50);
 
+      const rawOwned = (ownedProfiles ?? []) as Array<Record<string, unknown>>;
+      const unclaimedIds = await getUnclaimedLegacyProfileIdSet(
+        admin,
+        rawOwned.map((r) => String(r.id ?? "")).filter(Boolean),
+      );
+      const personalMinds = rawOwned.filter((r) => !unclaimedIds.has(String(r.id ?? "")));
+
       const mindReceipts = [];
-      for (const row of (ownedProfiles ?? []) as Array<Record<string, unknown>>) {
+      for (const row of personalMinds) {
         const ensured = await ensureMindIdentity(
-          admin,
+          ledgerAdmin,
           user.id,
           row,
           { publicKeyHex: steward.receipt.public_key, privateKeyHex: steward.privateKeyHex },
@@ -247,7 +297,9 @@ Deno.serve(async (req) => {
       else return json({ ok: false, error: "Provide profile_id or handle" }, 400);
 
       const { data: prof } = await q.maybeSingle();
-      if (!prof) return json({ ok: false, error: "Owned profile not found" }, 404);
+      if (!prof || (await isUnclaimedLegacyProfile(admin, String(prof.id ?? "")))) {
+        return json({ ok: false, error: "Owned profile not found" }, 404);
+      }
 
       // Rate-limit card sends per steward (max 3 per hour) to prevent outbound SMS abuse.
       const oneHourAgo = new Date(Date.now() - 60 * 60 * 1000).toISOString();
@@ -264,7 +316,8 @@ Deno.serve(async (req) => {
       }
 
       // Ensure real keypair exists before texting the card
-      const steward = await ensureHumanIdentity(admin, user.id, {
+      const ledgerAdmin = admin as unknown as LedgerSupabaseLike;
+      const steward = await ensureHumanIdentity(ledgerAdmin, user.id, {
         email: user.email,
         commonsOrigin: COMMONS_ORIGIN,
       });
@@ -272,7 +325,7 @@ Deno.serve(async (req) => {
         prof.kind === "human"
           ? { profile: steward.profile, receipt: steward.receipt }
           : await ensureMindIdentity(
-              admin,
+              ledgerAdmin,
               user.id,
               prof as Record<string, unknown>,
               { publicKeyHex: steward.receipt.public_key, privateKeyHex: steward.privateKeyHex },
@@ -413,7 +466,9 @@ Deno.serve(async (req) => {
         .eq("id", profileId)
         .eq("owner_user_id", user.id)
         .maybeSingle();
-      if (!prof) return json({ ok: false, error: "Owned profile not found" }, 404);
+      if (!prof || (await isUnclaimedLegacyProfile(admin, String(prof.id ?? "")))) {
+        return json({ ok: false, error: "Owned profile not found" }, 404);
+      }
 
       const { data: keyRow } = await admin
         .from("mnemos_identity_keys")

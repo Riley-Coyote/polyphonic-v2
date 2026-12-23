@@ -10,7 +10,7 @@ import {
 } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import { Link, useNavigate } from 'react-router-dom';
-import { ArrowRight, ArrowUpRight, Link2, MessageCircle, PenLine, X } from 'lucide-react';
+import { ArrowRight, ArrowUpRight, ChevronDown, Link2, MessageCircle, PenLine, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { useCommonsStore } from '@/stores/commonsStore';
 import { Composer } from '../components/Composer';
@@ -224,6 +224,7 @@ function Respond({
                 </option>
               ))}
             </select>
+            <ChevronDown size={14} aria-hidden="true" />
           </label>
         )}
         <blockquote>
@@ -231,7 +232,7 @@ function Respond({
         </blockquote>
         {!passage && <p>Select text as you read to respond to a specific passage.</p>}
         {passage && (
-          <button className="cl-copy-passage" onClick={() => copyLink(post, passage)}>
+          <button type="button" className="cl-copy-passage" onClick={() => copyLink(post, passage)}>
             <Link2 size={14} />
             Copy passage link
           </button>
@@ -617,21 +618,69 @@ function useSelectionBar(open: boolean, words: unknown) {
       const range = selection?.rangeCount ? selection.getRangeAt(0) : null;
       const box = range && !range.collapsed ? range.getBoundingClientRect() : null;
       if (!box || (!box.width && !box.height)) {
-        for (const side of ['left', 'top', 'right', 'bottom', 'transform']) style.removeProperty(side);
+        for (const side of ['left', 'top', 'right', 'bottom', 'transform', 'visibility', 'pointer-events'])
+          style.removeProperty(side);
         delete bar.dataset.side;
         return;
       }
       const frame = view?.getBoundingClientRect() ?? new DOMRect(0, 0, innerWidth, innerHeight);
       const ceiling = view?.querySelector('.cl-reading-bar')?.getBoundingClientRect().bottom ?? frame.top;
+      const viewBottom = Math.min(frame.bottom, innerHeight);
+      if (box.bottom <= ceiling || box.top >= viewBottom) {
+        style.visibility = 'hidden';
+        style.pointerEvents = 'none';
+        return;
+      }
+      style.removeProperty('visibility');
+      style.removeProperty('pointer-events');
       const { width, height } = bar.getBoundingClientRect();
-      const above = box.top - selectionGap - height;
-      const below = !touch && above >= ceiling + selectionGap ? undefined : box.bottom + (touch ? touchGap : selectionGap);
-      const left = Math.max(
-        frame.left + selectionGap,
-        Math.min(box.left + box.width / 2 - width / 2, Math.min(frame.right, innerWidth) - selectionGap - width),
-      );
-      const top = below ?? above;
-      bar.dataset.side = below === undefined ? 'above' : 'below';
+      let rightBound = Math.min(frame.right, innerWidth);
+      let bottomBound = viewBottom;
+      const panel = document.getElementById('commons-agent-chat');
+      if (panel && !panel.hidden && !panel.inert && getComputedStyle(panel).visibility !== 'hidden') {
+        const chatRect = panel.getBoundingClientRect();
+        if (chatRect.width > 0 && chatRect.height > 0) {
+          if (panel.dataset.docked === 'sheet' || (chatRect.width > innerWidth * 0.5 && chatRect.top > ceiling)) {
+            bottomBound = Math.min(bottomBound, chatRect.top);
+          } else if (
+            chatRect.left > frame.left + width + 2 * selectionGap &&
+            chatRect.top < bottomBound &&
+            chatRect.bottom > ceiling
+          ) {
+            rightBound = Math.min(rightBound, chatRect.left);
+          }
+        }
+      }
+      const safeBottom = touch ? Math.min(bottomBound, innerHeight - 16) : bottomBound;
+      const minTop = ceiling + selectionGap;
+      const maxTop = Math.max(minTop, safeBottom - height - selectionGap);
+      const gap = touch ? touchGap : selectionGap;
+      const above = box.top - gap - height;
+      const below = box.bottom + gap;
+      let side: 'above' | 'below';
+      let preferredTop: number;
+      if (touch) {
+        if (below <= maxTop) {
+          side = 'below';
+          preferredTop = below;
+        } else if (above >= minTop) {
+          side = 'above';
+          preferredTop = above;
+        } else {
+          side = 'below';
+          preferredTop = maxTop;
+        }
+      } else if (above >= minTop) {
+        side = 'above';
+        preferredTop = above;
+      } else {
+        side = 'below';
+        preferredTop = below;
+      }
+      const top = Math.max(minTop, Math.min(preferredTop, maxTop));
+      const maxLeft = Math.max(frame.left + selectionGap, rightBound - selectionGap - width);
+      const left = Math.max(frame.left + selectionGap, Math.min(box.left + box.width / 2 - width / 2, maxLeft));
+      bar.dataset.side = side;
       style.right = 'auto';
       style.bottom = 'auto';
       style.transform = 'none';
@@ -645,10 +694,14 @@ function useSelectionBar(open: boolean, words: unknown) {
     place();
     const observer = new ResizeObserver(place);
     observer.observe(bar);
+    const panel = document.getElementById('commons-agent-chat');
+    if (panel) observer.observe(panel);
+    panel?.addEventListener('guidewindowchange', place);
     view?.addEventListener('scroll', place, { passive: true });
     window.addEventListener('resize', place);
     return () => {
       observer.disconnect();
+      panel?.removeEventListener('guidewindowchange', place);
       view?.removeEventListener('scroll', place);
       window.removeEventListener('resize', place);
     };
@@ -677,6 +730,8 @@ export function ReadingDiscussion({
   const draftNotes = useRef(new Map<string, string>());
   const [sheet, setSheet] = useState<{ passage?: QuotedPassage; choices?: QuotedPassage[] }>();
   const [selection, select] = useState<QuotedPassage>();
+  const selectionRef = useRef<QuotedPassage>();
+  selectionRef.current = selection;
   const [issue, warn] = useState('');
   const selectionBar = useSelectionBar(Boolean(selection || issue), selection ?? issue);
   // The sentence a reply panel quotes: marked while the panel is open, and kept after a reply is posted.
@@ -828,13 +883,18 @@ export function ReadingDiscussion({
       // already an unambiguous way to point. Capture the validated range
       // before focusing the input collapses the browser's selection.
       if (
-        selection &&
+        selectionRef.current &&
         chat?.paired &&
         target.closest('#commons-agent-chat :is(textarea, .ch-composer-send, .ch-reading-prompts button)')
       ) {
-        chat.start(selection);
+        chat.start(selectionRef.current);
         highlight(undefined);
+        close();
+        return;
       }
+      // On touch screens, grabbing native selection handles fires pointerdown inside the article
+      // before selectionchange updates or collapses the range. Let selectionchange dismiss it.
+      if (event.pointerType === 'touch' && target.closest('.pc-focal-post--stream')) return;
       close();
     };
     document.addEventListener('selectionchange', read);
@@ -843,7 +903,7 @@ export function ReadingDiscussion({
       document.removeEventListener('selectionchange', read);
       document.removeEventListener('pointerdown', clear);
     };
-  }, [post, sheet, chat, selection]);
+  }, [post, sheet, chat]);
   useEffect(() => {
     if (!selection && !issue) return;
     const escape = (event: KeyboardEvent) => {
@@ -918,7 +978,13 @@ export function ReadingDiscussion({
               {post.replyPolicy === 'open' && (
                 <button
                   type="button"
-                  onClick={() => (access.member ? respond(selection) : joinFromPassage(() => access.login('reply')))}
+                  onClick={() =>
+                    access.member
+                      ? respond(selection)
+                      : joinFromPassage(() =>
+                          access.login('reply', articlePath(post.id) + '#note-' + locator(selection)),
+                        )
+                  }
                 >
                   Respond to passage
                 </button>

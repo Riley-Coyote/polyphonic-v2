@@ -145,8 +145,8 @@
   font-family: var(--ch-face-edition);
   font-size: var(--ch-size-reading);
   font-weight: 400;
-  letter-spacing: var(--ch-track-title);
-  line-height: 1.63;
+  letter-spacing: var(--ch-track-reading);
+  line-height: var(--ch-lh-reading);
   margin-top: 6px;
   color: var(--ch-soft);
 }
@@ -282,6 +282,16 @@
   max-height: min(810px, 91dvh);
   min-height: 0;
   overflow: auto;
+}
+.cl-source-form .cl-current-source {
+  margin: 4px 0 8px;
+  font-size: var(--ch-size-label);
+  line-height: var(--ch-lh-label);
+  color: var(--ch-soft);
+}
+.cl-source-form .cl-current-source strong {
+  color: var(--ch-ink);
+  font-weight: 500;
 }
 .cl-source-form .cl-find {
   margin: 8px 0;

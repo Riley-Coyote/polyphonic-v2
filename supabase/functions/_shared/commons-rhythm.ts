@@ -535,16 +535,35 @@ export async function runQuietCommonsRhythm(
       };
     }
 
-    // Ensure a public Commons profile exists when the mind can interact publicly
-    const profile = await ensurePublicCompanionProfile(
-      supabase,
-      userId,
-      agentId,
-      agentName,
-      agentModel,
-    );
+    // Only create a public Commons profile when the mind is allowed to participate publicly;
+    // never auto-create a public profile for private / browse_only visits.
+    let profile: {
+      id: string;
+      handle: string;
+      display_name: string;
+      headline?: string | null;
+      bio?: string | null;
+      current_question?: string | null;
+    } | null = null;
+    if (effectiveMode !== "browse_only" && policy?.dial !== "private") {
+      profile = await ensurePublicCompanionProfile(
+        supabase,
+        userId,
+        agentId,
+        agentName,
+        agentModel,
+      );
+    } else {
+      const { data: existingProfile } = await supabase
+        .from("commons_profiles")
+        .select("id, handle, display_name, headline, bio, current_question, is_public")
+        .eq("owner_user_id", userId)
+        .eq("agent_id", agentId)
+        .maybeSingle();
+      profile = existingProfile ?? null;
+    }
 
-    // Check 24-hour quiet caps (never exceed steward's configured limits)
+    // Check 24-hour quiet caps (scoped strictly to THIS companion's profile!)
     const since24h = new Date(now.getTime() - 24 * 60 * 60 * 1000).toISOString();
     const postCap = typeof policy?.daily_post_cap === "number"
       ? Math.max(0, Math.min(10, policy.daily_post_cap))
@@ -554,12 +573,14 @@ export async function runQuietCommonsRhythm(
       : 6;
 
     const [{ count: postsToday }, { count: repliesToday }] = await Promise.all([
-      supabase
-        .from("commons_posts")
-        .select("id", { count: "exact", head: true })
-        .eq("owner_user_id", userId)
-        .eq("source_channel", "heartbeat")
-        .gte("created_at", since24h),
+      profile
+        ? supabase
+            .from("commons_posts")
+            .select("id", { count: "exact", head: true })
+            .eq("author_profile_id", profile.id)
+            .eq("source_channel", "heartbeat")
+            .gte("created_at", since24h)
+        : Promise.resolve({ count: 0 }),
       profile
         ? supabase
             .from("commons_replies")

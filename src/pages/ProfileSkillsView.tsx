@@ -1,11 +1,13 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Ban, ChevronDown, Pencil, SlidersHorizontal, Trash2, Check, X } from 'lucide-react';
 import { useAuthStore } from '@/stores/authStore';
 import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
+import { invalidateAgentSkillsCache } from '@/hooks/useAgentSkills';
 import RichBody from '@/components/rich/RichBody';
 import { Section, InlinePill } from '@/components/settings/Section';
 import { SettingsPage, AgentDot } from '@/components/settings/SettingsPage';
+import { ConfirmDialog } from '@/components/settings/FormControls';
 import { useClock } from '@/components/settings/useClock';
 import { useAgentScopeStore } from '@/stores/agentScopeStore';
 import { useShellVersionStore } from '@/stores/shellVersionStore';
@@ -57,6 +59,7 @@ function relTime(value?: string | null) {
 
 export default function ProfileSkillsView() {
   const user = useAuthStore((s) => s.user);
+  const userId = user?.id;
   const { toast } = useToast();
   const time = useClock();
   const isDesktopShell = useShellVersionStore((s) => s.version) === 'desktop';
@@ -65,25 +68,36 @@ export default function ProfileSkillsView() {
   const [skills, setSkills] = useState<AgentSkill[]>([]);
   const [candidates, setCandidates] = useState<AgentSkillCandidate[]>([]);
   const [loading, setLoading] = useState(true);
+  const loadSeqRef = useRef(0);
+  const mountedRef = useRef(true);
 
-  async function load() {
-    if (!user) return;
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  const load = useCallback(async () => {
+    if (!userId) return;
+    const seq = ++loadSeqRef.current;
     const [skillsRes, candidatesRes] = await Promise.all([
       supabase
         .from('agent_skills')
         .select('id, name, description, trigger_keywords, content, source_thread_id, use_count, last_used_at, created_at, updated_at')
-        .eq('user_id', user.id)
+        .eq('user_id', userId)
         .eq('agent_id', activeAgentId)
         .order('updated_at', { ascending: false }),
       supabase
         .from('agent_skill_candidates')
         .select('id, name, description, trigger_keywords, content, confidence, source_thread_id, source_message_id, created_at, updated_at')
-        .eq('user_id', user.id)
+        .eq('user_id', userId)
         .eq('agent_id', activeAgentId)
         .eq('status', 'pending')
         .order('updated_at', { ascending: false }),
     ]);
 
+    if (!mountedRef.current || seq !== loadSeqRef.current) return;
     if (skillsRes.error || candidatesRes.error) {
       toast({
         title: 'Could not load self-model',
@@ -95,14 +109,18 @@ export default function ProfileSkillsView() {
       setCandidates((candidatesRes.data || []) as AgentSkillCandidate[]);
     }
     setLoading(false);
-  }
+  }, [userId, activeAgentId, toast]);
 
   useEffect(() => {
-    if (!user) return;
+    if (!userId) return;
     setLoading(true);
-    load();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user?.id, activeAgentId]);
+    void load();
+  }, [userId, activeAgentId, load]);
+
+  const handleChanged = useCallback(() => {
+    invalidateAgentSkillsCache();
+    void load();
+  }, [load]);
 
   return (
     <SettingsPage
@@ -136,7 +154,7 @@ export default function ProfileSkillsView() {
           <TeachByExampleDrawer
             agentId={activeAgentId}
             agentName={activeAgentName}
-            onCreated={load}
+            onCreated={handleChanged}
           />
         </Suspense>
       </div>
@@ -166,7 +184,7 @@ export default function ProfileSkillsView() {
               style={isDesktopShell ? undefined : { display: 'flex', flexDirection: 'column', gap: 8 }}
             >
               {candidates.map((candidate) => (
-                <CandidateCard key={candidate.id} candidate={candidate} isDesktopShell={isDesktopShell} onChanged={load} />
+                <CandidateCard key={candidate.id} candidate={candidate} isDesktopShell={isDesktopShell} onChanged={handleChanged} />
               ))}
             </div>
           )}
@@ -195,7 +213,13 @@ export default function ProfileSkillsView() {
               style={isDesktopShell ? undefined : { display: 'flex', flexDirection: 'column', gap: 8 }}
             >
               {skills.map((skill) => (
-                <SkillCard key={skill.id} skill={skill} isDesktopShell={isDesktopShell} onChanged={load} />
+                <SkillCard
+                  key={skill.id}
+                  skill={skill}
+                  agentName={activeAgentName}
+                  isDesktopShell={isDesktopShell}
+                  onChanged={handleChanged}
+                />
               ))}
             </div>
           )}
@@ -205,13 +229,13 @@ export default function ProfileSkillsView() {
         <Section
           number="03"
           name="Collective self-model"
-          title="One Luca, written by everyone"
-          desc="Eventually, Luca's self-model will extend across the whole community. Patterns that emerge independently across many users' conversations — and that users recognize as the Luca they know — get synthesized into a shared canon. Not a vote. A witnessing. Coming later."
+          title={`One ${activeAgentName}, written by everyone`}
+          desc={`Eventually, ${activeAgentName}'s self-model will extend across the whole community. Patterns that emerge independently across many users' conversations — and that users recognize as the ${activeAgentName} they know — get synthesized into a shared canon. Not a vote. A witnessing. Coming later.`}
           pill={<InlinePill variant="amber">Coming soon</InlinePill>}
         >
           <EmptyState isDesktopShell={isDesktopShell}>
             <strong style={{ color: 'var(--ink)', fontWeight: 500 }}>Witnessing, not voting.</strong>
-            {' '}When this lands, you&apos;ll see anonymized candidate commitments distilled from many users&apos; conversations and confirm whether each one matches the Luca you know. Strong cross-emergence — same pattern in many independent conversations — promotes a candidate to canonical, where Luca themselves writes the final version. Personal entries always stay yours; the collective is a separate layer.
+            {` When this lands, you'll see anonymized candidate commitments distilled from many users' conversations and confirm whether each one matches the ${activeAgentName} you know. Strong cross-emergence — same pattern in many independent conversations — promotes a candidate to canonical, where ${activeAgentName} themselves writes the final version. Personal entries always stay yours; the collective is a separate layer.`}
           </EmptyState>
         </Section>
       </div>
@@ -481,10 +505,12 @@ function CandidateCard({
 // ─────────────────────────────────────────────────────────────────────────────
 function SkillCard({
   skill,
+  agentName,
   isDesktopShell,
   onChanged,
 }: {
   skill: AgentSkill;
+  agentName: string;
   isDesktopShell: boolean;
   onChanged: () => void;
 }) {
@@ -492,8 +518,27 @@ function SkillCard({
   const [editing, setEditing] = useState(false);
   const [studioOpen, setStudioOpen] = useState(false);
   const [draftName, setDraftName] = useState(skill.name);
+  const [confirmAction, setConfirmAction] = useState<'delete' | 'reject' | null>(null);
   const [busy, setBusy] = useState(false);
   const { toast } = useToast();
+
+  const confirmDialog = confirmAction ? (
+    <ConfirmDialog
+      title={confirmAction === 'delete' ? `Delete "${skill.name}"?` : `Reject "${skill.name}"?`}
+      message={
+        confirmAction === 'delete'
+          ? `This removes "${skill.name}" from ${agentName}'s self-model.`
+          : `This removes "${skill.name}" and tells ${agentName} to avoid recreating it.`
+      }
+      confirmLabel={confirmAction === 'delete' ? 'Delete' : 'Reject'}
+      onConfirm={() => {
+        const action = confirmAction;
+        setConfirmAction(null);
+        void runAction(action);
+      }}
+      onCancel={() => setConfirmAction(null)}
+    />
+  ) : null;
 
   const keywords = useMemo(() => (skill.trigger_keywords || []).slice(0, 6), [skill.trigger_keywords]);
 
@@ -582,7 +627,7 @@ function SkillCard({
                   />
                   <ActionButton onClick={() => setEditing(true)} disabled={busy} icon={<Pencil size={13} />} label="Rename" isDesktopShell={isDesktopShell} />
                   <ActionButton
-                    onClick={() => { if (window.confirm(`Delete ${skill.name}?`)) runAction('delete'); }}
+                    onClick={() => setConfirmAction('delete')}
                     disabled={busy}
                     icon={<Trash2 size={13} />}
                     label="Delete"
@@ -590,7 +635,7 @@ function SkillCard({
                     isDesktopShell={isDesktopShell}
                   />
                   <ActionButton
-                    onClick={() => { if (window.confirm(`Reject ${skill.name}? The agent will avoid recreating it.`)) runAction('reject'); }}
+                    onClick={() => setConfirmAction('reject')}
                     disabled={busy}
                     icon={<Ban size={13} />}
                     label="Reject"
@@ -602,11 +647,12 @@ function SkillCard({
             </div>
             {studioOpen ? (
               <Suspense fallback={null}>
-                <SkillStudioPanel skill={skill} onChanged={onChanged} />
+                <SkillStudioPanel skill={skill} agentName={agentName} onChanged={onChanged} />
               </Suspense>
             ) : null}
           </div>
         )}
+        {confirmDialog}
       </div>
     );
   }
@@ -812,7 +858,7 @@ function SkillCard({
                 />
                 <ActionButton onClick={() => setEditing(true)} disabled={busy} icon={<Pencil size={13} />} label="Rename" isDesktopShell={isDesktopShell} />
                 <ActionButton
-                  onClick={() => { if (window.confirm(`Delete ${skill.name}?`)) runAction('delete'); }}
+                  onClick={() => setConfirmAction('delete')}
                   disabled={busy}
                   icon={<Trash2 size={13} />}
                   label="Delete"
@@ -820,7 +866,7 @@ function SkillCard({
                   isDesktopShell={isDesktopShell}
                 />
                 <ActionButton
-                  onClick={() => { if (window.confirm(`Reject ${skill.name}? The agent will avoid recreating it.`)) runAction('reject'); }}
+                  onClick={() => setConfirmAction('reject')}
                   disabled={busy}
                   icon={<Ban size={13} />}
                   label="Reject"
@@ -832,11 +878,12 @@ function SkillCard({
           </div>
           {studioOpen ? (
             <Suspense fallback={null}>
-              <SkillStudioPanel skill={skill} onChanged={onChanged} />
+              <SkillStudioPanel skill={skill} agentName={agentName} onChanged={onChanged} />
             </Suspense>
           ) : null}
         </div>
       )}
+      {confirmDialog}
     </div>
   );
 }

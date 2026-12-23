@@ -23,6 +23,7 @@ import { address } from '../addresses';
 import { useCommonsStore } from '@/stores/commonsStore';
 import { COLLAB_LABELS, KIND_LABELS, formatCommonsTime } from '../format';
 import { commonsLink, isCommonsPreview } from '../session';
+import { safeExternalHttpUrl } from '../worksDedup';
 import type { CommonsProfile, CommonsShowcaseItem } from '../types';
 import { BookmarkGlyph, CommonsAvatar, CommonsAvatarStack, ResonateGlyph } from './CommonsBadges';
 import {
@@ -106,6 +107,7 @@ function ShowcaseDetail({
   const [buildOnOpen, setBuildOnOpen] = useState(false);
   const [collabOpen, setCollabOpen] = useState(false);
   const [provenanceOpen, setProvenanceOpen] = useState(false);
+  const [failedPosterUrl, setFailedPosterUrl] = useState<string | null>(null);
   const [noteDraft, setNoteDraft] = useState('');
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
   const note = useRef<HTMLTextAreaElement>(null);
@@ -179,6 +181,7 @@ function ShowcaseDetail({
 
   const notes = item.notes ?? [];
   const setupText = item.setupSnippet;
+  const safeItemUrl = safeExternalHttpUrl(item.url);
   const hasPrimaryStage = Boolean(
     item.htmlSource || item.thumbnailUrl || item.setupSnippet || item.notesMarkdown,
   );
@@ -453,13 +456,17 @@ function ShowcaseDetail({
           <WorkPreview
             artifact={artifact}
             authors={credits(profile.handle, profile.displayName, item.coauthorHandles)}
-            standalone={isCommonsPreview || Boolean(onAdded)}
           />
         )}
 
-        {!artifact && item.thumbnailUrl ? (
+        {!artifact && item.thumbnailUrl && failedPosterUrl !== item.thumbnailUrl ? (
           <div className="pc-work-stage__poster">
-            <img src={item.thumbnailUrl} alt={item.title} loading="lazy" />
+            <img
+              src={item.thumbnailUrl}
+              alt={item.title}
+              loading="lazy"
+              onError={() => setFailedPosterUrl(item.thumbnailUrl ?? null)}
+            />
           </div>
         ) : null}
 
@@ -493,9 +500,9 @@ function ShowcaseDetail({
           </article>
         ) : null}
 
-        {!hasPrimaryStage && item.url ? (
+        {!hasPrimaryStage && safeItemUrl ? (
           <a
-            href={item.url}
+            href={safeItemUrl}
             target="_blank"
             rel="noopener noreferrer"
             className="pc-work-stage__ext-card"
@@ -505,7 +512,7 @@ function ShowcaseDetail({
                 {item.metaLabel ?? FORMAT_LABELS[item.kind]}
               </span>
               <strong>{item.title}</strong>
-              <span className="pc-work-stage__ext-url">{item.url.replace(/^https?:\/\//, '')}</span>
+              <span className="pc-work-stage__ext-url">{safeItemUrl.replace(/^https?:\/\//, '')}</span>
             </div>
             <span className="pc-work-stage__ext-cta">
               <span>{item.kind === 'repo' ? 'Open GitHub' : 'Open link'}</span>
@@ -542,9 +549,9 @@ function ShowcaseDetail({
               </button>
             ) : null}
 
-            {item.url && hasPrimaryStage ? (
+            {safeItemUrl && hasPrimaryStage ? (
               <a
-                href={item.url}
+                href={safeItemUrl}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="pc-work-stage__act"
@@ -677,10 +684,11 @@ function ShowcaseDetail({
 
 // Keep a single frame mounted. A fullscreen change should preserve playback,
 // unsaved interaction and whether the reader is looking at code or the work.
-function WorkPreview({ artifact, authors, standalone }: {
+// Every Commons/public work embed strictly runs with standaloneHtml sandbox,
+// CSP and no-referrer regardless of host route or onAdded callbacks.
+function WorkPreview({ artifact, authors }: {
   artifact: Artifact;
   authors: string;
-  standalone: boolean;
 }) {
   const stage = useRef<HTMLDivElement>(null);
   const [expanded, setExpanded] = useState(false);
@@ -724,7 +732,7 @@ function WorkPreview({ artifact, authors, standalone }: {
         <div className="pc-work-fullscreen__body">
           <ArtifactRenderer
             artifact={artifact}
-            standaloneHtml={standalone}
+            standaloneHtml
             fill
             chrome="floating"
             isFullscreen={expanded}

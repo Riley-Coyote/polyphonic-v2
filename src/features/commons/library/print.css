@@ -70,6 +70,7 @@
       .cl-trail,
       .cl-passage-pins,
       .cl-trail-compact,
+      .ce-arrival,
       .ce-trail,
       .pc-mobile-tabs,
       .pc-private-resonance,
@@ -80,13 +81,16 @@
     ) {
     display: none !important;
   }
-  body:has(.pc-thread-stream-layout[data-article]) .pc-focal-post--stream :is(*, .cl-reader) {
-    color: black !important;
+  body:has(.pc-thread-stream-layout[data-article]) .pc-focal-post--stream {
+    color: black;
     --ch-bg: white;
     --ch-faint: #333;
     --ch-soft: #333;
     --ch-link: #145695;
     --ch-ink: black;
+  }
+  body:has(.pc-thread-stream-layout[data-article]) .pc-focal-post--stream .cl-reader {
+    color: black;
   }
   /* Use static faces in print so exported text stays selectable without
      relying on PDF support for Chromium’s variable-font outlines. */

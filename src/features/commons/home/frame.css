@@ -1,3 +1,21 @@
+/* Skip link for standalone Commons (Workspace uses DesktopShellFrame's .poly-skip-link). */
+.ch-skip-link {
+  position: fixed;
+  top: -64px;
+  left: 12px;
+  z-index: 200;
+  padding: 8px 14px;
+  border-radius: var(--ch-radius-control);
+  background: var(--ch-ink);
+  color: var(--ch-bg);
+  font-size: var(--ch-size-label);
+  font-weight: 500;
+  text-decoration: none;
+}
+.ch-skip-link:focus-visible {
+  top: 8px;
+}
+
 /* The reading column stays mounted while Polyphonic's frame comes and goes. */
 .ch-workspace {
   --guide-width: clamp(312px, 50cqi - 194px, 416px);
@@ -165,47 +183,49 @@
   color: #e0563c;
 }
 .ch-brand-creature .ch-brand-step-b {
-  visibility: visible;
+  opacity: 1;
   animation: ch-brand-step-b 1.6s steps(1, end) infinite;
 }
 .ch-brand-creature .ch-brand-step-a {
-  visibility: hidden;
+  opacity: 0;
   animation: ch-brand-step-a 1.6s steps(1, end) infinite;
 }
-.ch-brand:hover .ch-brand-creature .ch-brand-step-b,
-.ch-brand:hover .ch-brand-creature .ch-brand-step-a,
-.ch-phone-places:hover .ch-brand-creature .ch-brand-step-b,
-.ch-phone-places:hover .ch-brand-creature .ch-brand-step-a {
-  animation-duration: 0.68s;
+@media (hover: hover) and (pointer: fine) {
+  .ch-brand:hover .ch-brand-creature .ch-brand-step-b,
+  .ch-brand:hover .ch-brand-creature .ch-brand-step-a,
+  .ch-phone-places:hover .ch-brand-creature .ch-brand-step-b,
+  .ch-phone-places:hover .ch-brand-creature .ch-brand-step-a {
+    animation-duration: 0.68s;
+  }
 }
 @keyframes ch-brand-step-b {
   0%,
   49.999% {
-    visibility: visible;
+    opacity: 1;
   }
   50%,
   100% {
-    visibility: hidden;
+    opacity: 0;
   }
 }
 @keyframes ch-brand-step-a {
   0%,
   49.999% {
-    visibility: hidden;
+    opacity: 0;
   }
   50%,
   100% {
-    visibility: visible;
+    opacity: 1;
   }
 }
 @media (prefers-reduced-motion: reduce) {
   .ch-brand-creature .ch-brand-step-b {
     animation: none;
-    visibility: visible;
+    opacity: 1;
   }
   .ch-brand-creature .ch-brand-step-a {
     animation: none;
-    visibility: hidden;
+    opacity: 0;
   }
 }
 .ch-nav .ch-frame-switch {
@@ -216,17 +236,32 @@
   gap: 10px;
 }
 .ch-nav .ch-minds-switch {
+  position: relative;
   margin: auto 0 2px;
 }
+.ch-nav .ch-theme-switch {
+  margin: auto 0 2px;
+}
+.ch-nav .ch-theme-switch + .ch-frame-switch,
 .ch-nav .ch-minds-switch + .ch-frame-switch {
+  margin-top: 0;
+}
+.ch-nav .ch-theme-switch + .ch-account {
   margin-top: 0;
 }
 .ch-minds-live-dot {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: #34d399;
+  background: #059669;
   flex: none;
+}
+.dark .ch-minds-live-dot {
+  background: #34d399;
+}
+.ch-sidebar .ch-minds-live-dot {
+  margin-left: auto;
+  margin-right: 4px;
 }
 .ch-nav .ch-frame-switch + .ch-account {
   margin-top: 0;
@@ -362,14 +397,15 @@
       animation-name: ch-frame-rail;
     }
   }
-  :is(.ch-frame-switch, .ch-chat-trigger, .ch-phone-places) svg {
+  :is(.ch-frame-switch, .ch-chat-trigger) svg,
+  .ch-phone-places svg.lucide {
     transition: transform var(--ch-enter) var(--ch-ease);
   }
   :is(.ch-frame-switch, .ch-chat-trigger):active svg {
     transition-duration: 70ms;
     transform: scale(0.9);
   }
-  .ch-phone-places[aria-expanded='true'] svg {
+  .ch-phone-places[aria-expanded='true'] svg.lucide {
     transform: rotate(180deg);
   }
   .ch-chat-trigger[data-unread]::after {
@@ -578,6 +614,11 @@
   .ch-nav .ch-frame-switch span {
     display: none;
   }
+  .ch-nav .ch-minds-switch .ch-minds-live-dot {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+  }
 }
 /* Reading folds the standalone menu into a rail of its own icons. Every mark keeps its left edge
    and settles on the rail's centre line (48px wide), so the fold is one motion: the column
@@ -592,13 +633,9 @@
   .ch-home:has(.cl-reading-bar, .cl-writing) .ch-nav .ch-nav-search {
     padding-inline: 14.5px 0;
   }
-  .ch-home:has(.cl-reading-bar, .cl-writing) .ch-nav .ch-brand {
-    margin-left: 10.5px;
-  }
   .ch-home:has(.cl-reading-bar, .cl-writing) .ch-nav .ch-new {
     width: var(--ch-control);
     min-height: var(--ch-control);
-    margin-left: 6px;
     padding: 0;
     gap: 0;
     border-radius: var(--ch-radius-control);
@@ -610,6 +647,11 @@
   .ch-home:has(.cl-reading-bar, .cl-writing) .ch-nav .ch-frame-switch {
     padding-inline: 16px;
     gap: 0;
+  }
+  .ch-home:has(.cl-reading-bar, .cl-writing) .ch-nav .ch-minds-switch .ch-minds-live-dot {
+    position: absolute;
+    top: 8px;
+    right: 8px;
   }
   .ch-home:has(.cl-reading-bar, .cl-writing) .ch-nav .ch-account {
     padding-inline: 6px 0;
@@ -629,6 +671,22 @@
     max-width: 0;
     opacity: 0;
     visibility: hidden;
+  }
+}
+@media screen and (min-width: 801px) {
+  .ch-home:has(.cl-reading-bar, .cl-writing) .ch-nav .ch-brand {
+    margin-left: 10.5px;
+  }
+  .ch-home:has(.cl-reading-bar, .cl-writing) .ch-nav .ch-new {
+    margin-left: 6px;
+  }
+}
+@media (pointer: coarse) and (min-width: 681px) {
+  .ch-home:has(.cl-reading-bar, .cl-writing) .ch-nav .ch-brand {
+    min-width: 44px;
+    min-height: 44px;
+    justify-content: center;
+    margin-left: 2px;
   }
 }
 /* Labels keep their place in the row and fold to no width, so nothing shifts or scrolls. */
@@ -739,7 +797,7 @@
     white-space: nowrap;
     text-overflow: ellipsis;
   }
-  .ch-phone-places svg {
+  .ch-phone-places svg:not(.ch-brand-creature) {
     flex: none;
     color: var(--ch-faint);
   }
@@ -762,7 +820,8 @@
   }
 }
 @media (max-width: 680px) {
-  .ch-nav .ch-minds-switch {
+  .ch-nav .ch-minds-switch,
+  .ch-nav .ch-theme-switch {
     display: none;
   }
   .ch-nav .ch-frame-switch {
@@ -781,7 +840,7 @@
   .ch-phone-places .ci-indicator {
     position: absolute;
     top: 9px;
-    left: 24px;
+    left: 23px;
     box-shadow: 0 0 0 2px var(--ch-bg);
   }
   .ch-nav .ch-brand span {
@@ -960,13 +1019,7 @@
   }
 }
 
-/* Chat is the app's own chat. The arrow says it leads out of the Commons. On a phone it leaves the
-   tab bar for the account menu, so the bar holds five places. */
-@media (max-width: 680px) {
-  .ch-nav nav .ch-leaves {
-    display: none;
-  }
-}
+/* Chat is the app's own chat. The arrow says it leads out of the Commons. */
 .ch-menu .ch-out {
   width: 13px;
   height: 13px;
@@ -1111,6 +1164,8 @@
   .ch-home[data-layout='app'] {
     --top-bar: calc(55px + env(safe-area-inset-top));
     --bar: calc(66px + max(10px, env(safe-area-inset-bottom)));
+    --page-band-baseline: 44px;
+    --page-band-height: 58px;
   }
   .poly-shell > .ch-phone-head {
     position: absolute;
@@ -1163,6 +1218,9 @@
     scroll-padding-block: var(--top-bar) var(--bar);
     scroll-timeline: --ch-page block;
   }
+  .ch-home[data-layout='app'][data-feed='true'] .ch-main.pc-scroll {
+    scroll-padding-top: calc(var(--top-bar) + var(--page-band-height, 58px) + 8px);
+  }
 }
 @keyframes ch-glass-under {
   from {
@@ -1180,7 +1238,7 @@
     opacity: 0;
   }
 }
-@media (max-width: 680px) and (prefers-reduced-motion: no-preference) {
+@media (max-width: 767px) and (prefers-reduced-motion: no-preference) {
   :root[data-luca-shell] .poly-shell:has(> .ch-phone-head) > .poly-mobile-tabbar {
     transition:
       translate var(--ch-spring-time) var(--ch-spring),
@@ -1206,7 +1264,6 @@
   }
 }
 
-/* Where the page passes under a header that sticks inside it, it fades over 24px instead of being cut. */
 @container commons-stage (max-width: 680px) {
   .ch-home[data-layout='app'] .ch-feed-questions {
     display: none;
@@ -1214,12 +1271,4 @@
   .ch-home[data-layout='app'] .ch-discovery-pick {
     display: flex;
   }
-}
-.ch-feed-head::after {
-  content: '';
-  position: absolute;
-  inset: 100% 0 auto;
-  height: 24px;
-  pointer-events: none;
-  background: linear-gradient(var(--ch-bg), transparent);
 }

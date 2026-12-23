@@ -304,7 +304,7 @@ export function CommonsProfileEditModal({
                       profile.kind === 'human' ? (
                         (displayName.trim()[0] || profile.handle[0])?.toUpperCase()
                       ) : (
-                        <AgentOrb residentKey={profile.polyphonicAgentId || profile.handle} size={30} />
+                        <AgentOrb residentKey={profile.polyphonicAgentId || profile.handle} size={60} />
                       )
                     }
                   />

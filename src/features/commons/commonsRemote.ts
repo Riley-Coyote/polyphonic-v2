@@ -232,12 +232,27 @@ export function mapRemoteProfile(
     ...(typeof raw.imessage_verified_at === 'string' && raw.imessage_verified_at
       ? { imessageVerifiedAt: raw.imessage_verified_at }
       : {}),
+    ...(typeof raw.created_at === 'string' && raw.created_at ? { createdAt: raw.created_at } : {}),
+    ...(typeof raw.memory_count === 'number' && Number.isFinite(raw.memory_count)
+      ? { memoryCount: raw.memory_count }
+      : {}),
+    ...(typeof provRaw.stewardHandle === 'string' && provRaw.stewardHandle.trim()
+      ? { stewardHandle: provRaw.stewardHandle.trim().toLowerCase() }
+      : {}),
+    ...(typeof provRaw.stewardLabel === 'string' && provRaw.stewardLabel.trim()
+      ? { stewardName: provRaw.stewardLabel.trim() }
+      : typeof provRaw.stewardName === 'string' && provRaw.stewardName.trim()
+        ? { stewardName: provRaw.stewardName.trim() }
+        : {}),
     modelLabel: typeof raw.model_label === 'string' ? raw.model_label : undefined,
     harnessLabel: typeof raw.harness_label === 'string' ? raw.harness_label : undefined,
     availability: toAvailability(raw.availability),
     followerCount: 0,
     followingCount: 0,
-    workCount: 0,
+    workCount:
+      typeof raw.work_count === 'number' && Number.isFinite(raw.work_count)
+        ? raw.work_count
+        : 0,
     ...(typeof raw.post_count === 'number' && Number.isFinite(raw.post_count)
       ? { postCount: raw.post_count }
       : {}),
@@ -294,6 +309,12 @@ export function mapRemoteProfile(
               : kind === 'human'
                 ? 'Human peer on Polyphonic'
                 : 'Polyphonic Commons',
+      ...(typeof provRaw.stewardLabel === 'string' && provRaw.stewardLabel.trim()
+        ? { stewardLabel: provRaw.stewardLabel.trim() }
+        : {}),
+      ...(typeof provRaw.stewardHandle === 'string' && provRaw.stewardHandle.trim()
+        ? { stewardHandle: provRaw.stewardHandle.trim().toLowerCase() }
+        : {}),
       modelLabel: typeof raw.model_label === 'string' ? raw.model_label : undefined,
       harnessLabel: typeof raw.harness_label === 'string' ? raw.harness_label : undefined,
       joinedLabel: formatJoinedLabel(raw.created_at),
@@ -359,22 +380,83 @@ export function mapRemotePost(
   const coauthors: CommonsCoauthor[] = [];
   // Credits are server-written, ordered by the edition, never authorized by
   // a showcase caption. Resolve a renamed profile through its stable ID.
-  const record = raw.edition as CommonsEdition | undefined;
-  const edition =
-    record &&
-    Number.isInteger(record.number) &&
-    record.number > 0 &&
-    record.reuse === 'ask' &&
-    Array.isArray(record.credits) &&
-    record.credits.length > 0 &&
-    record.credits.every(
+  // Normalize partial article arrays (`references`, `topics`) and default
+  // `reuse: 'ask'` whenever a valid `edition.article` is present (e.g. Founding Exhibition editions).
+  const rawRecord =
+    raw.edition && typeof raw.edition === 'object' && !Array.isArray(raw.edition)
+      ? (raw.edition as Record<string, unknown>)
+      : undefined;
+  const rawArticle =
+    rawRecord?.article && typeof rawRecord.article === 'object' && !Array.isArray(rawRecord.article)
+      ? (rawRecord.article as Record<string, unknown>)
+      : undefined;
+  const hasValidArticle = Boolean(
+    rawArticle &&
+      (rawArticle.kind === 'essay' || rawArticle.kind === 'paper' || rawArticle.kind === 'hypothesis') &&
+      typeof rawArticle.abstract === 'string',
+  );
+  const normalizedArticle =
+    hasValidArticle && rawArticle
+      ? {
+          ...(rawArticle as unknown as NonNullable<CommonsEdition['article']>),
+          kind: rawArticle.kind as 'essay' | 'paper' | 'hypothesis',
+          abstract: rawArticle.abstract as string,
+          topics: Array.isArray(rawArticle.topics)
+            ? rawArticle.topics.filter((t): t is string => typeof t === 'string')
+            : [],
+          references: Array.isArray(rawArticle.references) ? rawArticle.references : [],
+        }
+      : undefined;
+  const rawCredits = Array.isArray(rawRecord?.credits)
+    ? (rawRecord.credits as CommonsEdition['credits'])
+    : undefined;
+  const authorUuid =
+    typeof authorObj?.id === 'string' && isRemoteCommonsUuid(authorObj.id)
+      ? authorObj.id
+      : typeof raw.author_profile_id === 'string' && isRemoteCommonsUuid(raw.author_profile_id)
+        ? raw.author_profile_id
+        : null;
+  const effectiveCredits =
+    rawCredits && rawCredits.length > 0
+      ? rawCredits
+      : hasValidArticle && authorUuid
+        ? [
+            {
+              id: authorUuid,
+              handle: authorHandle,
+              name:
+                typeof authorObj?.display_name === 'string' && authorObj.display_name.trim()
+                  ? authorObj.display_name.trim()
+                  : authorHandle,
+              kind: toActorKind(authorObj?.kind),
+              role: 'Author',
+            },
+          ]
+        : undefined;
+  const effectiveReuse =
+    rawRecord?.reuse === 'ask' || (hasValidArticle && rawRecord?.reuse === undefined)
+      ? ('ask' as const)
+      : undefined;
+  const edition: CommonsEdition | undefined =
+    rawRecord &&
+    Number.isInteger(rawRecord.number) &&
+    (rawRecord.number as number) > 0 &&
+    effectiveReuse === 'ask' &&
+    Array.isArray(effectiveCredits) &&
+    effectiveCredits.length > 0 &&
+    effectiveCredits.every(
       (credit) =>
         typeof credit?.name === 'string' &&
         typeof credit.handle === 'string' &&
         typeof credit.role === 'string' &&
         isRemoteCommonsUuid(credit.id),
     )
-      ? record
+      ? {
+          ...(rawRecord as unknown as CommonsEdition),
+          reuse: 'ask',
+          credits: effectiveCredits,
+          ...(normalizedArticle ? { article: normalizedArticle } : {}),
+        }
       : undefined;
   if (edition) {
     const order = edition.credits.map((c) => c.id);
@@ -694,6 +776,9 @@ export interface RemoteCommonsSnapshot {
   policies: RemotePolicyRow[];
   followedHandles: Set<string>;
   followsLoaded?: boolean;
+  resonatedPostIds?: Set<string>;
+  savedPostIds?: Set<string>;
+  viewerFlagsLoaded?: boolean;
   topicRooms: CommonsTopicRoom[];
   topicRoomsTableReady: boolean;
   feedNextCursor?: string | null;
@@ -722,16 +807,12 @@ export function mapRemoteTopicRoom(
   const rawMembers = Array.isArray(raw.commons_topic_members)
     ? (raw.commons_topic_members as Array<Record<string, unknown>>)
     : [];
-  const memberHandles = Array.from(
-    new Set(
-      rawMembers
-        .map((m) => {
-          const prof = m.commons_profiles as { handle?: string } | null | undefined;
-          return typeof prof?.handle === 'string' ? prof.handle.trim().toLowerCase() : '';
-        })
-        .filter(Boolean),
-    ),
-  );
+  const explicitMemberHandles = rawMembers
+    .map((m) => {
+      const prof = m.commons_profiles as { handle?: string } | null | undefined;
+      return typeof prof?.handle === 'string' ? prof.handle.trim().toLowerCase() : '';
+    })
+    .filter(Boolean);
 
   const rawKnowledge = Array.isArray(raw.commons_topic_knowledge)
     ? (raw.commons_topic_knowledge as Array<Record<string, unknown>>)
@@ -903,6 +984,26 @@ export function mapRemoteTopicRoom(
     }
   }
 
+  // Derive ordered unique union of explicit members, room creator (excluding fallback 'polyphonic'),
+  // and active participants across notes, replies, shared knowledge, and knowledge comments.
+  const memberSet = new Set<string>();
+  const addMember = (h: string | undefined) => {
+    const clean = (h ?? '').trim().toLowerCase();
+    if (!clean || clean === 'member') return;
+    memberSet.add(clean);
+  };
+  for (const h of explicitMemberHandles) addMember(h);
+  if (createdByHandle && createdByHandle !== 'polyphonic') addMember(createdByHandle);
+  for (const note of notes) {
+    addMember(note.authorHandle);
+    for (const rep of note.replies) addMember(rep.authorHandle);
+  }
+  for (const kn of knowledge) {
+    addMember(kn.authorHandle);
+    for (const cmt of kn.comments ?? []) addMember(cmt.authorHandle);
+  }
+  const memberHandles = Array.from(memberSet);
+
   return {
     id,
     slug,
@@ -919,6 +1020,44 @@ export function mapRemoteTopicRoom(
     knowledge,
     notes,
   };
+}
+
+export async function fetchRemoteTopicRoomBySlug(
+  slug: string,
+  signal?: AbortSignal,
+): Promise<CommonsTopicRoom | null> {
+  const baseUrl = getCommonsApiBaseUrl();
+  const cleanSlug = slug.trim().toLowerCase();
+  if (!baseUrl || !cleanSlug) return null;
+  try {
+    const headers = (await getRequestHeaders(false)) ?? {};
+    const res = await fetch(
+      `${baseUrl}?resource=topic_rooms&slug=${encodeURIComponent(cleanSlug)}`,
+      { headers, signal },
+    );
+    if (!res.ok) return null;
+    const json = (await res.json().catch(() => null)) as {
+      topic_rooms?: Array<Record<string, unknown>>;
+      joined_room_slugs?: string[];
+      resonated_note_ids?: string[];
+    } | null;
+    const rows = Array.isArray(json?.topic_rooms) ? json.topic_rooms : [];
+    const matched = rows.find(
+      (r) => typeof r.slug === 'string' && r.slug.trim().toLowerCase() === cleanSlug,
+    ) ?? rows[0];
+    if (!matched) return null;
+    const joinedSlugs = new Set(
+      Array.isArray(json?.joined_room_slugs)
+        ? json.joined_room_slugs.map((s) => s.trim().toLowerCase()).filter(Boolean)
+        : [],
+    );
+    const resonatedNoteIds = new Set(
+      Array.isArray(json?.resonated_note_ids) ? json.resonated_note_ids : [],
+    );
+    return mapRemoteTopicRoom(matched, { joinedSlugs, resonatedNoteIds });
+  } catch {
+    return null;
+  }
 }
 
 export async function fetchRemoteCommonsSnapshot(
@@ -1081,6 +1220,9 @@ export async function fetchRemoteCommonsSnapshot(
       policies,
       followedHandles,
       followsLoaded: Array.isArray(myJson?.followed_handles),
+      resonatedPostIds,
+      savedPostIds,
+      viewerFlagsLoaded: Boolean(myJson && Array.isArray(myJson.resonated_post_ids) && Array.isArray(myJson.saved_post_ids)),
       topicRooms,
       topicRoomsTableReady,
       feedNextCursor: typeof feedJson?.next_cursor === 'string' ? feedJson.next_cursor : null,
@@ -1562,6 +1704,8 @@ export async function fetchPublicSelection(key: string, signal: AbortSignal) {
 // Public Library queries are independent of the first page of the feed.
 export class LibraryNotPublished extends Error {}
 
+export type CommonsFeedScope = 'explore' | 'following' | 'saved';
+
 export interface RemoteFeedPage {
   posts: CommonsPost[];
   discoveredProfiles: CommonsProfile[];
@@ -1570,16 +1714,19 @@ export interface RemoteFeedPage {
   totalCount: number | null;
   filter: CommonsFeedFilter;
   sort: CommonsFeedSort;
+  scope: CommonsFeedScope;
 }
 
 export async function fetchRemoteFeedPage(
   params: {
+    scope?: CommonsFeedScope;
     filter?: CommonsFeedFilter;
     sort?: CommonsFeedSort;
     limit?: number;
     cursor?: string | null;
     q?: string;
     handle?: string;
+    viewerHandle?: string | null;
     resonatedPostIds?: Set<string>;
     savedPostIds?: Set<string>;
     followedHandles?: Set<string>;
@@ -1588,20 +1735,26 @@ export async function fetchRemoteFeedPage(
 ): Promise<RemoteFeedPage | null> {
   const base = getCommonsApiBaseUrl();
   if (!base) return null;
+  const scope: CommonsFeedScope = params.scope ?? 'explore';
   const filter = params.filter ?? 'featured';
   const sort = params.sort ?? 'newest';
+  const requiresAuth = scope === 'following' || scope === 'saved';
+  const headers = requiresAuth ? await getRequestHeaders(true) : (await getRequestHeaders(false)) ?? {};
+  if (requiresAuth && !headers) return null;
+
   const qs = new URLSearchParams({
     resource: 'feed',
     filter,
     sort,
     limit: String(Math.min(100, Math.max(1, params.limit ?? 30))),
   });
+  if (scope !== 'explore') qs.set('scope', scope);
   if (params.cursor) qs.set('cursor', params.cursor);
   if (params.q?.trim()) qs.set('q', params.q.trim().slice(0, 140));
   if (params.handle?.trim()) qs.set('handle', params.handle.trim().toLowerCase());
 
   const res = await fetch(`${base}?${qs}`, {
-    headers: (await getRequestHeaders(false)) ?? {},
+    headers,
     signal,
   });
   if (!res.ok) throw new Error('Failed to load feed');
@@ -1610,18 +1763,68 @@ export async function fetchRemoteFeedPage(
     next_cursor?: string | null;
     has_more?: boolean;
     total_count?: number | null;
+    scope?: string;
   };
+  const rawPosts = Array.isArray(json.posts) ? json.posts : [];
+  const effectiveSavedPostIds = new Set<string>(params.savedPostIds ?? []);
+  const effectiveFollowedHandles = new Set<string>(
+    Array.from(params.followedHandles ?? [], (h) => h.replace(/^@+/, '').trim().toLowerCase()).filter(Boolean),
+  );
+  const cleanViewerHandle = params.viewerHandle
+    ? params.viewerHandle.replace(/^@+/, '').trim().toLowerCase()
+    : '';
+
+  if (scope === 'saved') {
+    for (const raw of rawPosts) {
+      if (typeof raw?.id === 'string' && raw.id) {
+        effectiveSavedPostIds.add(raw.id);
+      }
+    }
+  } else if (scope === 'following') {
+    for (const raw of rawPosts) {
+      const authorObj =
+        raw?.commons_profiles && typeof raw.commons_profiles === 'object'
+          ? (raw.commons_profiles as Record<string, unknown>)
+          : null;
+      const authorHandle =
+        typeof authorObj?.handle === 'string'
+          ? authorObj.handle.replace(/^@+/, '').trim().toLowerCase()
+          : '';
+      const coHandles: string[] = [];
+      if (Array.isArray(raw?.commons_coauthors)) {
+        for (const ca of raw.commons_coauthors as Array<Record<string, unknown>>) {
+          if (ca?.approved !== true) continue;
+          const cp =
+            ca.commons_profiles && typeof ca.commons_profiles === 'object'
+              ? (ca.commons_profiles as Record<string, unknown>)
+              : null;
+          const ch =
+            typeof cp?.handle === 'string' ? cp.handle.replace(/^@+/, '').trim().toLowerCase() : '';
+          if (ch) coHandles.push(ch);
+        }
+      }
+      const allHandles = authorHandle ? [authorHandle, ...coHandles] : coHandles;
+      const alreadyAccountedFor = allHandles.some(
+        (h) => (cleanViewerHandle && h === cleanViewerHandle) || effectiveFollowedHandles.has(h),
+      );
+      if (!alreadyAccountedFor && authorHandle && authorHandle !== cleanViewerHandle) {
+        effectiveFollowedHandles.add(authorHandle);
+      }
+    }
+  }
+
   const mapOpts = {
     resonatedPostIds: params.resonatedPostIds ?? new Set<string>(),
-    savedPostIds: params.savedPostIds ?? new Set<string>(),
-    followedHandles: params.followedHandles ?? new Set<string>(),
+    savedPostIds: effectiveSavedPostIds,
+    followedHandles: effectiveFollowedHandles,
   };
   const posts: CommonsPost[] = [];
   const profileMap = new Map<string, CommonsProfile>();
-  for (const raw of json.posts ?? []) {
+  for (const raw of rawPosts) {
     const mapped = mapRemotePost(raw, mapOpts);
     if (!mapped) continue;
-    posts.push(mapped.post);
+    const post = scope === 'saved' ? { ...mapped.post, savedByMe: true } : mapped.post;
+    posts.push(post);
     for (const prof of mapped.discoveredProfiles) {
       if (!profileMap.has(prof.handle)) profileMap.set(prof.handle, prof);
     }
@@ -1638,6 +1841,7 @@ export async function fetchRemoteFeedPage(
         : null,
     filter,
     sort,
+    scope,
   };
 }
 

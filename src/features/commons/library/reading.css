@@ -16,7 +16,13 @@
 }
 .pc-container:has(.cl-reading-bar) {
   padding-top: 0;
-  container-type: inline-size;
+  container: cl-paper / inline-size;
+}
+/* Inside the Commons frame, .ch-main already provides horizontal page padding; keep sample and
+   published editions on the same full measure so the margin rail never crowds figures. */
+.ch-home .ch-main .pc-container:has(.cl-reading-bar) {
+  padding-inline: 0;
+  max-width: none;
 }
 .pc-container:has(.cl-reading-bar) > .pc-mobile-tabs {
   display: none;
@@ -158,7 +164,7 @@
   position: absolute;
   top: calc(100% + var(--lead-space));
   right: 0;
-  width: var(--margin-width);
+  width: min(var(--margin-width), max(0px, calc(var(--gutter-fit) - 32px)));
   color: var(--ch-faint);
   text-align: left;
   overflow-wrap: anywhere;
@@ -278,39 +284,41 @@
   line-height: var(--ch-lh-label);
 }
 @media screen and (min-width: 981px) and (min-height: 560px) {
-  .pc-thread-stream-layout[data-article]:not(:has(.cl-reading-bar[data-focus])) {
-    --gutter: calc(var(--margin-width) + var(--margin-gap));
-  }
-  .cl-reading-bar:not([data-focus]) .cl-margin {
-    display: flex;
-    flex-direction: column;
-    max-height: calc(100dvh - 100% - var(--lead-space) - 40px);
-  }
-  .cl-reading-bar:not([data-focus]) :is(.cl-details, .cl-contents) {
-    display: none;
-  }
-  .cl-reading-bar:not([data-focus]) .cl-running-title {
-    display: block;
-    opacity: 0;
-    pointer-events: none;
-    user-select: none;
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-    margin-right: auto;
-    padding-left: 10px;
-    font-size: var(--ch-size-label);
-    color: var(--ch-soft);
-  }
-  .cl-reading-bar:not([data-focus])[data-scrolled] .cl-running-title {
-    opacity: 1;
-  }
-  /* In the workspace the paper title already stays in the breadcrumb. */
-  .ch-home[data-layout='app'] .cl-reading-bar .cl-running-title {
-    display: none;
-  }
-  .cl-reading-bar:not([data-focus]) .cl-reading-tools {
-    flex: none;
+  @container cl-paper (min-width: 880px) {
+    .pc-thread-stream-layout[data-article]:not(:has(.cl-reading-bar[data-focus])) {
+      --gutter: calc(var(--margin-width) + var(--margin-gap));
+    }
+    .cl-reading-bar:not([data-focus]) .cl-margin {
+      display: flex;
+      flex-direction: column;
+      max-height: calc(100dvh - 100% - var(--lead-space) - 40px);
+    }
+    .cl-reading-bar:not([data-focus]) :is(.cl-details, .cl-contents) {
+      display: none;
+    }
+    .cl-reading-bar:not([data-focus]) .cl-running-title {
+      display: block;
+      opacity: 0;
+      pointer-events: none;
+      user-select: none;
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+      margin-right: auto;
+      padding-left: 10px;
+      font-size: var(--ch-size-label);
+      color: var(--ch-soft);
+    }
+    .cl-reading-bar:not([data-focus])[data-scrolled] .cl-running-title {
+      opacity: 1;
+    }
+    /* In the workspace the paper title already stays in the breadcrumb. */
+    .ch-home[data-layout='app'] .cl-reading-bar .cl-running-title {
+      display: none;
+    }
+    .cl-reading-bar:not([data-focus]) .cl-reading-tools {
+      flex: none;
+    }
   }
 }
 .ch-menu.cl-toc [role='menuitem'][aria-current] {
@@ -344,10 +352,14 @@
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  row-gap: 4px;
+  gap: 4px 20px;
+  overflow: hidden;
   font-size: var(--ch-size-label);
   line-height: var(--ch-lh-label);
   color: var(--ch-faint);
+}
+.cl-publication-meta > * {
+  position: relative;
 }
 .cl-publication-meta > :first-child {
   color: var(--ch-ink);
@@ -355,7 +367,10 @@
 }
 .cl-publication-meta > * + *::before {
   content: '·';
-  padding-inline: 10px;
+  position: absolute;
+  left: -12px;
+  color: var(--ch-faint);
+  pointer-events: none;
 }
 .ce-heading.cl-heading .ce-title,
 .cl-proof-reading .cl-title,
@@ -363,8 +378,8 @@
   font-family: var(--ch-face-edition);
   font-size: var(--ch-size-display);
   font-weight: 380;
-  line-height: 1.09;
-  letter-spacing: -0.034em;
+  line-height: var(--ch-lh-display);
+  letter-spacing: var(--ch-track-display);
   text-wrap: balance;
   margin: 21px 0 0;
   color: var(--ch-ink);
@@ -521,6 +536,10 @@
   font-weight: 380;
   line-height: var(--ch-lh-lede);
   letter-spacing: var(--ch-track-title);
+}
+.cl-section blockquote .cl-quote-line {
+  display: block;
+  min-height: 1em;
 }
 
 .cl-section ul {
@@ -788,6 +807,11 @@
     min-width: 44px;
     padding: 0 6px;
   }
+  .ch-home .pc-thread-stream-layout[data-article] .cl-reading-bar .cl-reading-tools .cl-together,
+  .pc-thread-stream-layout[data-article] .cl-reading-bar .cl-reading-tools .cl-together {
+    margin-inline: 0;
+    padding-inline: 6px;
+  }
   .cl-reading-tools .cl-contents {
     min-width: 0;
   }
@@ -806,9 +830,10 @@
   }
   .cl-publication-meta {
     font-size: var(--ch-size-label);
+    column-gap: 14px;
   }
   .cl-publication-meta > * + *::before {
-    padding-inline: 7px;
+    left: -9px;
   }
   .ce-heading.cl-heading .ce-title,
   .cl-proof-reading .cl-title,
@@ -838,15 +863,18 @@
     font-size: var(--ch-size-label);
     margin-top: 0;
   }
-  .cl-role > span {
-    display: none;
-  }
   .cl-byline .pc-avatar {
     width: var(--ch-avatar-m);
     height: var(--ch-avatar-m);
   }
   .cl-reader {
     line-height: var(--ch-lh-reading);
+  }
+  .cl-section blockquote {
+    font-size: var(--ch-size-reading);
+    line-height: var(--ch-lh-reading);
+    letter-spacing: var(--ch-track-reading);
+    padding: 0.3em 0.9em;
   }
   .cl-reader :is([id], .cl-intext) {
     scroll-margin-top: 68px;
@@ -869,7 +897,14 @@
     display: none;
   }
 }
-@media (max-width: 410px) {
+@media (max-width: 480px) {
+  .cl-reading-tools .cl-contents span,
+  .cl-reading-tools button[aria-label='Cite'] span {
+    display: none;
+  }
+  .cl-reading-tools .cl-contents svg:last-child {
+    display: none;
+  }
   .cl-reading-bar .pc-work-crumb span {
     display: none;
   }
@@ -877,15 +912,7 @@
     justify-content: flex-start;
   }
 }
-@media (max-width: 388px) {
-  .cl-contents svg:first-child {
-    display: none;
-  }
-}
 @media (max-width: 365px) {
-  .cl-reading-tools button[aria-label='Cite'] span {
-    display: none;
-  }
   .cl-reading-bar .cl-contents {
     padding-inline: 0;
     gap: 2px;
@@ -899,14 +926,10 @@
   }
   .cl-publication-meta {
     font-size: var(--ch-size-label);
+    column-gap: 12px;
   }
   .cl-publication-meta > * + *::before {
-    padding-inline: 5px;
-  }
-}
-@media (max-width: 335px) {
-  .cl-contents svg {
-    display: none;
+    left: -8px;
   }
 }
 @media (hover: none) {
@@ -1184,7 +1207,7 @@
   height: 4px;
   border-radius: var(--ch-radius-control);
   background: var(--ch-faint);
-  opacity: 0.55;
+  opacity: 0.9;
   transition: opacity var(--ch-fade-time) var(--ch-fade);
 }
 .cl-sheet-handle:is(:hover, :active) span,

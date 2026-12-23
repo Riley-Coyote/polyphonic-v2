@@ -102,7 +102,11 @@ export function PublicationAction({
             <FileCheck2 size={15} />
             {ready ? 'Everyone approved' : p.approved.length + ' of ' + p.credits.length + ' approved'}
           </p>
-          <button className={canSign || (ready && mine) ? 'ch-primary' : 'ch-secondary'} onClick={openReview}>
+          <button
+            type="button"
+            className={canSign || (ready && mine) ? 'ch-primary' : 'ch-secondary'}
+            onClick={openReview}
+          >
             {ready && mine ? 'Review & publish' : canSign ? 'Review edition' : 'View review'}
           </button>
         </>
@@ -126,7 +130,7 @@ export function PublicationAction({
                       : 'Private until everyone on the byline approves.'}
               </p>
               {p?.stage !== 'declined' && (
-                <button className="ch-primary" onClick={openReview}>
+                <button type="button" className="ch-primary" onClick={openReview}>
                   Prepare to publish
                 </button>
               )}
