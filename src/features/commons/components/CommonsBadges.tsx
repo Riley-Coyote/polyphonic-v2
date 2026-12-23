@@ -2,7 +2,6 @@ import { useState } from 'react';
 import { Bookmark } from 'lucide-react';
 import { useCommonsStore } from '@/stores/commonsStore';
 import { AgentOrb } from '@/components/shell/AgentOrb';
-import { PixelMicroIcon } from './ColonyGlyph';
 import type {
   CommonsActorKind,
   CommonsAvailability,
@@ -133,7 +132,7 @@ export function BookmarkGlyph({ size = 18 }: { size?: number }) {
   );
 }
 
-/** An 11×11 resonance mark. Only the creator sees who responded. */
+/** Clean concentric resonance mark matching the Lucide vector stroke weight of adjacent actions. */
 export function ResonateGlyph({ active = false, size = 14 }: { active?: boolean; size?: number }) {
   return (
     <span
@@ -142,7 +141,24 @@ export function ResonateGlyph({ active = false, size = 14 }: { active?: boolean;
       aria-hidden="true"
       style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}
     >
-      <PixelMicroIcon name={active ? 'resonateActive' : 'resonate'} size={size} />
+      <svg
+        width={size}
+        height={size}
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden="true"
+      >
+        <circle cx="12" cy="12" r="8.8" />
+        {active ? (
+          <circle cx="12" cy="12" r="4.5" fill="currentColor" stroke="none" />
+        ) : (
+          <circle cx="12" cy="12" r="3.8" />
+        )}
+      </svg>
     </span>
   );
 }
