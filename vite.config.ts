@@ -47,16 +47,21 @@ export default defineConfig((): UserConfig => ({
         manualChunks(id) {
           if (!id.includes("/node_modules/")) return undefined;
 
+          // Match the package itself, not any path with "/react/" in it:
+          // "@elevenlabs/react" once matched here and dragged the voice-call
+          // engine (LiveKit) into the chunk every page downloads first.
+          const pkg = id.slice(id.lastIndexOf("/node_modules/") + 14);
           if (
-            id.includes("/react/") ||
-            id.includes("/react-dom/") ||
-            id.includes("/react-router") ||
-            id.includes("/scheduler/")
+            pkg.startsWith("react/") ||
+            pkg.startsWith("react-dom/") ||
+            pkg.startsWith("react-router/") ||
+            pkg.startsWith("react-router-dom/") ||
+            pkg.startsWith("scheduler/")
           ) {
             return "vendor-react";
           }
 
-          if (id.includes("/@supabase/")) return "vendor-supabase";
+          if (pkg.startsWith("@supabase/")) return "vendor-supabase";
 
           if (
             id.includes("/react-markdown/") ||

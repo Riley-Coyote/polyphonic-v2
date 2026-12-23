@@ -33,7 +33,6 @@ import { useAgentSkills } from '@/hooks/useAgentSkills';
 import MacMemoryNotice from '@/components/memory/MacMemoryNotice';
 import EffortControl from '@/components/composer/EffortControl';
 import VoiceModeButton from '@/components/voice/VoiceModeButton';
-import { LiveCallOverlay } from '@/components/voice/LiveCallOverlay';
 import { speak, stopSpeaking } from '@/lib/voicePlayback';
 import { useDictation } from '@/hooks/useDictation';
 import { useAgentSettingsStore } from '@/stores/agentSettingsStore';
@@ -181,6 +180,11 @@ import {
   plainExpressionText,
   useStreamingWordEffect,
 } from '@/lib/ink';
+
+/* The voice-call engine is large; fetch it only when a call is started. */
+const LiveCallOverlay = React.lazy(() =>
+  import('@/components/voice/LiveCallOverlay').then((m) => ({ default: m.LiveCallOverlay })),
+);
 
 /* ─── Smooth word-clock streaming text component ───
  * Withholds incomplete `[words](ink:...` / `[words](color:...` tails via
@@ -5975,10 +5979,11 @@ export default function ChatView({ preview, compact }: ChatViewProps = {}) {
         </Composer>
       </div>
       <AttachmentDropOverlay visible={isDragging} />
-      <LiveCallOverlay
-        open={liveCallOpen && !connectedChatActive}
-        onClose={() => setLiveCallOpen(false)}
-      />
+      {liveCallOpen && !connectedChatActive && (
+        <React.Suspense fallback={null}>
+          <LiveCallOverlay open onClose={() => setLiveCallOpen(false)} />
+        </React.Suspense>
+      )}
     </div>
   );
 }
