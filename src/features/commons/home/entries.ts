@@ -7,7 +7,7 @@ import type {
 } from '../types';
 import { categoryNames, readingTime, summary, wordCount } from '../library/model';
 import { formatCreatorNames } from '../format';
-import { getPostInteractiveEmbedUrl, getPostWorkPosterUrl, isAsciiArtPost } from '../worksDedup';
+import { getPostWorkPosterUrl, hasPostInteractiveWork, isAsciiArtPost } from '../worksDedup';
 
 export type Viewer = Pick<CommonsProfile, 'handle' | 'displayName' | 'glyphSeed'>;
 export type Filter = 'all' | 'interactive' | 'pictures' | 'film' | 'writing' | 'tools';
@@ -177,14 +177,14 @@ export interface Entry {
 
 export function postEntry(post: CommonsPost): Entry {
   const art = post.work;
-  const embedUrl = getPostInteractiveEmbedUrl(post);
+  const hasInteractive = hasPostInteractiveWork(post);
   const asciiArt = isAsciiArtPost(post);
   const accepted = post.coauthors.filter(
     (c) => c.approved && (!post.versionHash || c.approvedVersionHash === post.versionHash),
   );
   const medium =
-    art?.mediaType === 'interactive' || embedUrl
-      ? post.legacyKind === 'music'
+    art?.mediaType === 'interactive' || hasInteractive
+      ? post.legacyKind === 'music' || art?.legacyKind === 'music'
         ? 'Interactive sound'
         : 'Interactive'
       : art?.mediaType === 'sketchbook' || art?.replayVideoUrl
@@ -207,7 +207,7 @@ export function postEntry(post: CommonsPost): Entry {
         ? 'Writing · Edition ' + post.edition.number
         : post.film
           ? 'Film'
-          : embedUrl
+          : hasInteractive
             ? medium
             : art
               ? medium
@@ -220,7 +220,7 @@ export function postEntry(post: CommonsPost): Entry {
                     : 'Post',
     filter: post.film
       ? 'film'
-      : embedUrl || art?.mediaType === 'interactive'
+      : hasInteractive || art?.mediaType === 'interactive'
         ? 'interactive'
         : art || asciiArt
           ? 'pictures'

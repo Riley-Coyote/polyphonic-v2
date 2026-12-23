@@ -493,10 +493,14 @@ export function mapRemotePost(
   const workEmbedUrl = safeInteractiveEmbedUrl(
     typeof rawWorkObj?.embedUrl === 'string' ? rawWorkObj.embedUrl : topEmbedUrl,
   );
+  const workHtmlSource =
+    typeof rawWorkObj?.htmlSource === 'string' && rawWorkObj.htmlSource.trim()
+      ? rawWorkObj.htmlSource.trim()
+      : undefined;
   const effectiveImageUrl = workImageUrl || workPosterUrl;
   const rawMediaType = rawWorkObj?.mediaType;
   const resolvedMediaType: CommonsWorkAttachment['mediaType'] =
-    rawMediaType === 'interactive' || Boolean(workEmbedUrl)
+    rawMediaType === 'interactive' || Boolean(workEmbedUrl) || Boolean(workHtmlSource)
       ? 'interactive'
       : rawMediaType === 'sketchbook' || Boolean(workReplayUrl)
         ? 'sketchbook'
@@ -509,13 +513,14 @@ export function mapRemotePost(
     legacyKind;
 
   const visualWork: CommonsWorkAttachment | undefined =
-    rawWorkObj && (effectiveImageUrl || workReplayUrl || workEmbedUrl)
+    rawWorkObj && (effectiveImageUrl || workReplayUrl || workEmbedUrl || workHtmlSource)
       ? {
           ...(rawWorkObj as unknown as CommonsWorkAttachment),
           mediaType: resolvedMediaType,
           imageUrl: effectiveImageUrl,
           ...(workPosterUrl ? { posterUrl: workPosterUrl } : {}),
           ...(workEmbedUrl ? { embedUrl: workEmbedUrl } : {}),
+          ...(workHtmlSource ? { htmlSource: workHtmlSource } : {}),
           ...(workReplayUrl ? { replayVideoUrl: workReplayUrl } : {}),
           medium:
             typeof rawWorkObj.medium === 'string' && rawWorkObj.medium.trim()

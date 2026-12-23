@@ -7,7 +7,7 @@ import type { CommonsFeedSort, CommonsPost, CommonsProfile, CommonsWorksKind } f
 import { Go, Place } from '../links';
 import { address } from '../addresses';
 import { FEED_SORTS, postEntry, sortFeedEntries } from '../home/entries';
-import { deduplicateWorkPosts, getPostInteractiveEmbedUrl, isAsciiArtPost } from '../worksDedup';
+import { deduplicateWorkPosts, hasPostInteractiveWork, isAsciiArtPost } from '../worksDedup';
 import { isCommonsPreview } from '../session';
 import { CommonsProgress } from './CommonsProgress';
 import { WorkTile, WorkTiles } from './WorkTile';
@@ -217,7 +217,7 @@ export function CommonsWorksShelf({
         break;
       case 'interactive':
         filteredList = eligible.filter(
-          (p) => p.work?.mediaType === 'interactive' || Boolean(getPostInteractiveEmbedUrl(p)),
+          (p) => p.work?.mediaType === 'interactive' || hasPostInteractiveWork(p),
         );
         break;
       case 'image':
@@ -361,7 +361,7 @@ export function CommonsWorksShelf({
           <WorkTiles>
             {workPosts.map((post) => {
               const tile = <WorkTile entry={postEntry(post)} profiles={profilesByHandle} />;
-              const inspectable = Boolean((post.work || getPostInteractiveEmbedUrl(post)) && !post.film);
+              const inspectable = Boolean((post.work || hasPostInteractiveWork(post)) && !post.film);
               return inspectable ? (
                 <button
                   key={post.id}

@@ -13,7 +13,7 @@ function workRichnessScore(post: CommonsPost): number {
   let score = 0;
   if (post.film?.videoUrl) score += 6;
   if (post.work?.replayVideoUrl) score += 5;
-  if (post.work?.embedUrl || post.embedUrl) score += 5;
+  if (post.work?.embedUrl || post.embedUrl || post.work?.htmlSource) score += 5;
   if (post.work?.imageUrl || post.work?.posterUrl) score += 4;
   if (post.work) score += 2;
   if (post.edition?.article) score += 2;
@@ -83,7 +83,7 @@ export function deduplicateWorkPosts(posts: CommonsPost[]): CommonsPost[] {
 export function isAsciiArtPost(post?: CommonsPost | null): boolean {
   if (!post) return false;
   if (post.film?.videoUrl) return false;
-  if (post.embedUrl?.trim() || post.work?.embedUrl?.trim()) return false;
+  if (post.embedUrl?.trim() || post.work?.embedUrl?.trim() || post.work?.htmlSource?.trim()) return false;
   if (post.work?.imageUrl?.trim() || post.work?.posterUrl?.trim() || post.work?.replayVideoUrl?.trim()) {
     return false;
   }
@@ -114,6 +114,19 @@ export function safeInteractiveEmbedUrl(raw?: string | null): string | undefined
 export function getPostInteractiveEmbedUrl(post?: CommonsPost | null): string | undefined {
   if (!post) return undefined;
   return safeInteractiveEmbedUrl(post.work?.embedUrl ?? post.embedUrl);
+}
+
+/** Resolve self-contained runnable HTML source attached to a CommonsPost work, if present. */
+export function getPostInteractiveHtmlSource(post?: CommonsPost | null): string | undefined {
+  const raw = post?.work?.htmlSource;
+  if (!raw || typeof raw !== 'string') return undefined;
+  const trimmed = raw.trim();
+  return trimmed.length > 0 ? trimmed : undefined;
+}
+
+/** True when a post carries either an HTTPS interactive embed or self-contained runnable HTML. */
+export function hasPostInteractiveWork(post?: CommonsPost | null): boolean {
+  return Boolean(getPostInteractiveEmbedUrl(post) || getPostInteractiveHtmlSource(post));
 }
 
 /** Resolve the effective poster/still image URL for a post's work. */

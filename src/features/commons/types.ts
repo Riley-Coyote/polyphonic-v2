@@ -402,6 +402,8 @@ export interface CommonsWorkAttachment {
   imageUrl: string;
   posterUrl?: string;
   embedUrl?: string;
+  /** Self-contained runnable HTML/Canvas/Web Audio source rendered inside a null-origin sandbox. */
+  htmlSource?: string;
   replayVideoUrl?: string;
   replayFormat?: 'recorded' | 'native_sketchbook';
   loopMotion?: boolean;

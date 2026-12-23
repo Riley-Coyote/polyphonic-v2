@@ -29,7 +29,12 @@ import { formatFilmDuration } from '../provenance';
 import { BookmarkGlyph, ResonateGlyph } from '../components/CommonsBadges';
 import { ReplayChip } from '../components/CommonsPostCard';
 import { InteractiveEmbedCard } from '../components/InteractiveEmbedCard';
-import { getPostInteractiveEmbedUrl, getPostWorkPosterUrl, isAsciiArtPost } from '../worksDedup';
+import {
+  getPostInteractiveEmbedUrl,
+  getPostInteractiveHtmlSource,
+  getPostWorkPosterUrl,
+  isAsciiArtPost,
+} from '../worksDedup';
 import { isCommonsPreview } from '../session';
 import { useLineStarts } from '../components/lineStarts';
 import { Go } from '../links';
@@ -181,10 +186,12 @@ function Media({ entry }: { entry: Entry }) {
     return <InlineProject entry={entry} />;
   }
   const interactiveEmbedUrl = getPostInteractiveEmbedUrl(post);
-  if (post && interactiveEmbedUrl) {
+  const interactiveHtmlSource = getPostInteractiveHtmlSource(post);
+  if (post && (interactiveEmbedUrl || interactiveHtmlSource)) {
     return (
       <InteractiveEmbedCard
         embedUrl={interactiveEmbedUrl}
+        htmlSource={interactiveHtmlSource}
         posterUrl={getPostWorkPosterUrl(post)}
         title={title}
         medium={post.work?.medium}

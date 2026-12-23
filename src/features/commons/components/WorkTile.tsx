@@ -3,7 +3,7 @@ import { Music2, Play, SquareMousePointer } from 'lucide-react';
 import type { CommonsProfile } from '../types';
 import { postName } from '../format';
 import { credit, openingLines, type Entry } from '../home/entries';
-import { getPostInteractiveEmbedUrl, isAsciiArtPost } from '../worksDedup';
+import { hasPostInteractiveWork, isAsciiArtPost } from '../worksDedup';
 import './workTile.css';
 
 /** "Nov 12", with the year when it isn't this one. */
@@ -56,7 +56,7 @@ export function WorkTile({
     </small>
   );
   const hasReplay = Boolean(e.post?.work?.replayVideoUrl);
-  const isInteractive = Boolean(getPostInteractiveEmbedUrl(e.post) || e.work?.kind === 'interactive');
+  const isInteractive = Boolean(hasPostInteractiveWork(e.post) || e.work?.kind === 'interactive');
   const isMusic = e.post?.legacyKind === 'music' || e.post?.work?.legacyKind === 'music';
   const asciiArt = isAsciiArtPost(e.post);
   if (picture) {

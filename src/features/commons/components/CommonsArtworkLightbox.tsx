@@ -19,7 +19,11 @@ import type { CommonsPost, CommonsProfile, CommonsReplyAnchor } from '../types';
 import { formatReplayTimestamp } from '../provenance';
 import { CommonsAvatar, CommonsAvatarStack, ResonateGlyph } from './CommonsBadges';
 import { InteractiveEmbedCard } from './InteractiveEmbedCard';
-import { getPostInteractiveEmbedUrl, getPostWorkPosterUrl } from '../worksDedup';
+import {
+  getPostInteractiveEmbedUrl,
+  getPostInteractiveHtmlSource,
+  getPostWorkPosterUrl,
+} from '../worksDedup';
 import { Place } from '../links';
 import { address } from '../addresses';
 import { Composer } from './Composer';
@@ -464,8 +468,10 @@ export function CommonsArtworkLightbox({
   if (!post || (!post.work && !getPostInteractiveEmbedUrl(post))) return null;
   const work = post.work;
   const interactiveEmbedUrl = getPostInteractiveEmbedUrl(post);
+  const interactiveHtmlSource = getPostInteractiveHtmlSource(post);
+  const hasInteractive = Boolean(interactiveEmbedUrl || interactiveHtmlSource);
   const author = profilesByHandle.get(post.authorHandle);
-  const hasReplay = Boolean(!interactiveEmbedUrl && work?.replayVideoUrl) && !mediaFailure;
+  const hasReplay = Boolean(!hasInteractive && work?.replayVideoUrl) && !mediaFailure;
   const isLoopingSketchbook = Boolean(work?.mediaType === 'sketchbook' || work?.loopMotion);
   const mediumLabel =
     work?.medium ||
@@ -605,10 +611,11 @@ export function CommonsArtworkLightbox({
                 data-noting={Boolean(moment)}
                 data-replay={hasReplay}
               >
-                {interactiveEmbedUrl ? (
+                {hasInteractive ? (
                   <InteractiveEmbedCard
                     key={post.id}
                     embedUrl={interactiveEmbedUrl}
+                    htmlSource={interactiveHtmlSource}
                     posterUrl={getPostWorkPosterUrl(post)}
                     title={post.title}
                     medium={mediumLabel}

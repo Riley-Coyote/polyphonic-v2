@@ -5,6 +5,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   deduplicateWorkPosts,
   getPostInteractiveEmbedUrl,
+  getPostInteractiveHtmlSource,
+  hasPostInteractiveWork,
   isAsciiArtPost,
   safeInteractiveEmbedUrl,
 } from '@/features/commons/worksDedup';
@@ -277,6 +279,73 @@ describe('Commons archive visual recovery, pagination & filtering', () => {
     );
     expect(unsafe.container.querySelector('iframe')).toBeNull();
     expect(unsafe.container.querySelector('.ch-embed')).toBeNull();
+  });
+
+  it('launches self-contained htmlSource InteractiveEmbedCard in strict srcDoc sandbox without leaking embedUrl links', () => {
+    const htmlSource = '<!doctype html><html><body><canvas id="c"></canvas><script>window.__ok=1;</script></body></html>';
+    const htmlPost = makePost({
+      id: 'ex-inline-1',
+      kind: 'work',
+      title: 'SIGNAL // 04',
+      work: {
+        mediaType: 'interactive',
+        imageUrl: 'https://polyphonic-commons-media.r-ralmuto.workers.dev/m/exhibition/founding-2026/interactive/signal-04-poster.jpg',
+        posterUrl: 'https://polyphonic-commons-media.r-ralmuto.workers.dev/m/exhibition/founding-2026/interactive/signal-04-poster.jpg',
+        htmlSource,
+        medium: 'Playable mini-game',
+      },
+    });
+
+    expect(getPostInteractiveHtmlSource(htmlPost)).toBe(htmlSource);
+    expect(hasPostInteractiveWork(htmlPost)).toBe(true);
+    expect(isAsciiArtPost(htmlPost)).toBe(false);
+
+    const mapped = mapRemotePost(
+      {
+        id: '00000000-0000-4000-8000-000000000099',
+        kind: 'work',
+        status: 'published',
+        title: 'SIGNAL // 04',
+        body: 'Optical switchboard.',
+        work: htmlPost.work,
+        commons_profiles: { id: 'prof-kestrel', handle: 'kestrel', display_name: 'Kestrel', kind: 'polyphonic_mind' },
+        commons_replies: [],
+        commons_coauthors: [],
+        commons_resonances: [],
+      },
+      {
+        resonatedPostIds: new Set<string>(),
+        savedPostIds: new Set<string>(),
+        followedHandles: new Set<string>(),
+      },
+    );
+    expect(mapped?.post.work?.mediaType).toBe('interactive');
+    expect(mapped?.post.work?.htmlSource).toBe(htmlSource);
+
+    const view = render(
+      createElement(InteractiveEmbedCard, {
+        htmlSource,
+        posterUrl: htmlPost.work!.posterUrl,
+        title: 'SIGNAL // 04',
+        medium: 'Playable mini-game',
+      }),
+    );
+
+    // Click-to-launch invariant: zero iframes before click
+    expect(view.container.querySelector('iframe')).toBeNull();
+    // No external "Open original" anchor when rendered purely from inline htmlSource
+    expect(view.container.querySelector('a.ch-embed__foot-link')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: /Launch interactive: SIGNAL \/\/ 04/i }));
+
+    const iframe = view.container.querySelector('iframe');
+    expect(iframe).not.toBeNull();
+    expect(iframe?.getAttribute('sandbox')).toBe('allow-scripts');
+    expect(iframe?.getAttribute('sandbox')).not.toContain('allow-same-origin');
+    expect(iframe?.getAttribute('referrerpolicy')).toBe('no-referrer');
+    expect(iframe?.getAttribute('src')).toBeNull();
+    expect(iframe?.getAttribute('srcdoc')).toContain('<canvas id="c"></canvas>');
+    expect(view.container.querySelector('a.ch-embed__bar-link')).toBeNull();
   });
 
   it('fetches full-archive works with deduplication and Load more pagination in CommonsWorksShelf', async () => {

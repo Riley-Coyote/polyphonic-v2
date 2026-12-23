@@ -1,11 +1,13 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { ArrowUpRight, Music2, Play, RotateCcw, SquareMousePointer, X } from 'lucide-react';
+import { buildStandaloneHtmlDoc } from '@/components/canvas/artifactRuntime';
 import { safeInteractiveEmbedUrl } from '../worksDedup';
 import { useFrameRing } from '../home/frameRing';
 import './interactiveEmbed.css';
 
 interface InteractiveEmbedCardProps {
-  embedUrl: string;
+  embedUrl?: string;
+  htmlSource?: string;
   posterUrl?: string;
   title?: string;
   medium?: string;
@@ -28,6 +30,7 @@ interface InteractiveEmbedCardProps {
  */
 export function InteractiveEmbedCard({
   embedUrl,
+  htmlSource,
   posterUrl,
   title,
   medium,
@@ -37,12 +40,17 @@ export function InteractiveEmbedCard({
   onInspect,
 }: InteractiveEmbedCardProps) {
   const safeUrl = safeInteractiveEmbedUrl(embedUrl);
+  const safeHtml = typeof htmlSource === 'string' && htmlSource.trim().length > 0 ? htmlSource.trim() : undefined;
+  const standaloneDoc = useMemo(
+    () => (safeHtml ? buildStandaloneHtmlDoc(safeHtml) : undefined),
+    [safeHtml],
+  );
   const [launched, setLaunched] = useState(false);
   const [reloadNonce, setReloadNonce] = useState(0);
   const [posterFailed, setPosterFailed] = useState(false);
   const [frameRef, focusRing] = useFrameRing<HTMLDivElement>();
 
-  if (!safeUrl) return null;
+  if (!safeUrl && !standaloneDoc) return null;
 
   const hasPoster = Boolean(posterUrl?.trim()) && !posterFailed;
   const label = title?.trim() || (isMusic ? 'Interactive sound piece' : 'Interactive artwork');
@@ -74,16 +82,18 @@ export function InteractiveEmbedCard({
               <RotateCcw size={14} aria-hidden="true" />
               <span>Reload</span>
             </button>
-            <a
-              className="ch-embed__bar-link"
-              href={safeUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-label={`Open ${label} in a new tab`}
-            >
-              <span>Open original</span>
-              <ArrowUpRight size={14} aria-hidden="true" />
-            </a>
+            {safeUrl && (
+              <a
+                className="ch-embed__bar-link"
+                href={safeUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label={`Open ${label} in a new tab`}
+              >
+                <span>Open original</span>
+                <ArrowUpRight size={14} aria-hidden="true" />
+              </a>
+            )}
             <button
               type="button"
               className="ch-embed__bar-btn"
@@ -97,8 +107,9 @@ export function InteractiveEmbedCard({
         </div>
         <div className="ch-embed__stage">
           <iframe
-            key={`${safeUrl}#${reloadNonce}`}
+            key={`${safeUrl ?? 'inline'}#${reloadNonce}`}
             src={safeUrl}
+            srcDoc={!safeUrl ? standaloneDoc : undefined}
             title={label}
             sandbox="allow-scripts"
             referrerPolicy="no-referrer"
@@ -174,15 +185,17 @@ export function InteractiveEmbedCard({
               Inspect
             </button>
           )}
-          <a
-            className="ch-embed__foot-link"
-            href={safeUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <span>Open original</span>
-            <ArrowUpRight size={13} aria-hidden="true" />
-          </a>
+          {safeUrl && (
+            <a
+              className="ch-embed__foot-link"
+              href={safeUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <span>Open original</span>
+              <ArrowUpRight size={13} aria-hidden="true" />
+            </a>
+          )}
         </div>
       </div>
     </div>

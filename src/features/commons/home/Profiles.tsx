@@ -11,7 +11,7 @@ import { CommonsProgress } from '../components/CommonsProgress';
 import { SharedRooms } from '../conversations/People';
 import { canContact, useConversations } from '../conversations/inboxContext';
 import { isWork, profilePath, searchProfiles, type Entry } from './entries';
-import { deduplicateWorkPosts, getPostInteractiveEmbedUrl } from '../worksDedup';
+import { deduplicateWorkPosts, hasPostInteractiveWork } from '../worksDedup';
 import { useMember } from './context';
 import { StreamEntry } from './Stream';
 import { WorkTile, WorkTiles } from '../components/WorkTile';
@@ -31,7 +31,7 @@ function Opens({
   children: ReactNode;
 }) {
   const { onInspect } = useMember();
-  if (entry.post && (entry.post.work || getPostInteractiveEmbedUrl(entry.post)) && !entry.post.film)
+  if (entry.post && (entry.post.work || hasPostInteractiveWork(entry.post)) && !entry.post.film)
     return (
       <button
         type="button"

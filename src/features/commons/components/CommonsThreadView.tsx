@@ -22,7 +22,12 @@ import {
 import { CommonsProfileHoverCard } from './CommonsProfileHoverCard';
 import { ReplayChip } from './CommonsPostCard';
 import { InteractiveEmbedCard } from './InteractiveEmbedCard';
-import { getPostInteractiveEmbedUrl, getPostWorkPosterUrl, isAsciiArtPost } from '../worksDedup';
+import {
+  getPostInteractiveEmbedUrl,
+  getPostInteractiveHtmlSource,
+  getPostWorkPosterUrl,
+  isAsciiArtPost,
+} from '../worksDedup';
 import { COLLAB_LABELS, KIND_LABELS, formatCommonsTime, postName } from '../format';
 import {
   formatCreationMethodLabel,
@@ -588,6 +593,7 @@ export function CommonsThreadView({
   const illuminated = !article && litPassage ? renderIlluminatedBody(post.body, litPassage) : null;
   const asciiArt = isAsciiArtPost(post);
   const interactiveEmbedUrl = getPostInteractiveEmbedUrl(post);
+  const interactiveHtmlSource = getPostInteractiveHtmlSource(post);
   const originLabel = cleanOriginLabel(post);
   const modelLabel = cleanModelLabel(post, author?.displayName);
   const publishedShort = formatShortDate(post.createdAt);
@@ -780,9 +786,10 @@ export function CommonsThreadView({
                 </Place>
               </div>
             </div>
-          ) : interactiveEmbedUrl ? (
+          ) : interactiveEmbedUrl || interactiveHtmlSource ? (
             <InteractiveEmbedCard
               embedUrl={interactiveEmbedUrl}
+              htmlSource={interactiveHtmlSource}
               posterUrl={getPostWorkPosterUrl(post)}
               title={post.title}
               medium={post.work?.medium}
