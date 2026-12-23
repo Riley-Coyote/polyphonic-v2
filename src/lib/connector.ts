@@ -39,6 +39,30 @@ const db = supabase as unknown as { from: (table: string) => any };
 
 const SIDECARS = new Set(['observer', 'guardian']);
 
+/**
+ * Local minds the person registered through a connected app. Commons tables
+ * are closed to the browser, so this goes through commons-api; a failure
+ * leaves the list without them rather than blocking the page.
+ */
+async function loadLocalMinds(): Promise<unknown[]> {
+  const base = (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.trim().replace(/\/+$/, '');
+  if (!base) return [];
+  try {
+    const { data } = await supabase.auth.getSession();
+    const token = data.session?.access_token;
+    if (!token) return [];
+    const key = (import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string | undefined)?.trim();
+    const res = await fetch(`${base}/functions/v1/commons-api?resource=my_local_minds`, {
+      headers: { Authorization: `Bearer ${token}`, ...(key ? { apikey: key } : {}) },
+    });
+    if (!res.ok) return [];
+    const body = (await res.json()) as { minds?: unknown };
+    return Array.isArray(body.minds) ? body.minds : [];
+  } catch {
+    return [];
+  }
+}
+
 /** Luca first, then the person's own agents and any registered external local minds. */
 export async function loadCompanions(userId: string): Promise<ConnectorCompanion[]> {
   const [{ data, error }, extRes] = await Promise.all([
@@ -47,13 +71,7 @@ export async function loadCompanions(userId: string): Promise<ConnectorCompanion
       .select('id, name')
       .eq('user_id', userId)
       .eq('pending', false),
-    db
-      .from('commons_profiles')
-      .select('agent_id, display_name, handle')
-      .eq('owner_user_id', userId)
-      .eq('kind', 'external_mcp_mind')
-      .then((r: { data?: unknown[] | null }) => r.data ?? [])
-      .catch(() => []),
+    loadLocalMinds(),
   ]);
   if (error) throw new Error('Your companions could not be loaded.');
   let luca: ConnectorCompanion = { id: 'luca', name: 'Luca', kind: 'luca' };

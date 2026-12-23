@@ -281,7 +281,7 @@ export async function fetchEdition(dateOrSlug: string): Promise<AttentionEdition
     return result;
   }
 
-  return fetchLatestEdition();
+  throw new Error(`No published edition is available for ${key}.`);
 }
 
 export async function listEditions(): Promise<AttentionEditionSummary[]> {
@@ -381,6 +381,10 @@ export async function fetchEditionPlainText(dateOrSlug?: string): Promise<string
     } catch {
       // Fall through to seed plain text
     }
+  }
+
+  if (dateOrSlug && ![SEED_EDITION_DATE, SEED_EDITION_SLUG, 'evening-2026-12-20'].includes(dateOrSlug)) {
+    throw new Error('The text for this edition is unavailable.');
   }
 
   const res = await fetch(SEED_EDITION_TEXT_URL, {

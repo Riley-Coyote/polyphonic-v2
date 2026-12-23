@@ -25,3 +25,5 @@
 - Linked GitHub and X accounts go through the App User Connector gateway in server functions only; connection keys are stored encrypted in app_user_connections and linked_accounts is server-only, so no token or handle mapping is readable from a browser.
 - A Commons profile reaches a live /@handle page only when its owner holds that handle in `handles`, and a new Commons name never matches another person's handle; a shared name alone would let one account rewrite another's public page.
 - A connected app changes only the person's own profile and the companion it was granted; media objects on posts pass `_shared/commons-guards.ts` so no post carries a script or html link.
+
+- The Attention daily desk uses owner-provided AI credentials, never workspace AI credits; publication is inactive until a bounded, durable, end-to-end verified own-key runner exists.

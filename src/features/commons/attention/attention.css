@@ -230,7 +230,7 @@
 .attn-paper .attn-archive-select {
   --ch-size-label: 13px;
   margin-top: 8px;
-  height: 26px;
+  min-height: 44px;
   max-width: 100%;
   padding: 0 8px;
   border: 1px solid var(--attn-hair);
@@ -242,6 +242,40 @@
   font-weight: 500;
   line-height: 1;
   cursor: pointer;
+}
+
+.attn-paper .attn-archive-date {
+  display: grid;
+  gap: 4px;
+  margin-top: 12px;
+  font-size: 13px;
+  color: var(--attn-ink-2);
+}
+
+.attn-paper .attn-archive-date input {
+  width: 100%;
+  margin-top: 0;
+}
+
+.attn-paper .attn-edition-nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 32px;
+  padding: 20px 0;
+  border-top: 1px solid var(--attn-hair);
+  color: var(--attn-ink-2);
+  font-family: var(--attn-sans);
+  font-size: 14px;
+}
+
+.attn-paper .attn-edition-nav > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
 }
 
 .attn-paper .attn-dateline {
@@ -3009,4 +3043,20 @@
     border-top: 1px solid var(--attn-hair);
     padding-top: 12px;
   }
+}
+
+.attn-paper .attn-archive-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: flex-end;
+  gap: 12px;
+  padding-bottom: 20px;
+}
+.attn-paper .attn-archive-tools .attn-archive-select {
+  margin-top: 0;
+  max-width: 100%;
+}
+.attn-paper .attn-archive-tools .attn-archive-date {
+  margin-top: 0;
 }

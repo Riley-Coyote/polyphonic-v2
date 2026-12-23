@@ -1303,11 +1303,7 @@ export default function AttentionPage({ slug: propSlug }: AttentionPageProps) {
 
   const handleSelectEdition = (nextSlug: string) => {
     const next = new URLSearchParams(searchParams);
-    if (nextSlug === editionsList[0]?.slug) {
-      next.delete('edition');
-    } else {
-      next.set('edition', nextSlug);
-    }
+    next.set('edition', nextSlug);
     setPlainTextBody(null);
     if (storySlug) {
       navigate(`/commons/attention${next.toString() ? `?${next}` : ''}`);
@@ -1399,25 +1395,6 @@ export default function AttentionPage({ slug: propSlug }: AttentionPageProps) {
             <p className="attn-ear-label">{edition.edition}</p>
             <p className="attn-ear-figure">{timeOf(edition.asOf)}</p>
             <p className="attn-ear-note">Central time, as of this edition</p>
-            {editionsList.length > 1 ? (
-              <label className="attn-sr" htmlFor="attn-edition-picker">
-                Choose an edition
-              </label>
-            ) : null}
-            {editionsList.length > 1 ? (
-              <select
-                id="attn-edition-picker"
-                className="attn-archive-select"
-                value={editionParam || editionsList[0]?.slug || edition.date}
-                onChange={(e) => handleSelectEdition(e.target.value)}
-              >
-                {editionsList.map((item) => (
-                  <option key={item.slug} value={item.slug}>
-                    {dateOf(item.edition_date)} · {item.edition || 'Edition'}
-                  </option>
-                ))}
-              </select>
-            ) : null}
           </div>
         </header>
 
@@ -2044,7 +2021,56 @@ export default function AttentionPage({ slug: propSlug }: AttentionPageProps) {
 
   return (
     <div className="attn-paper" data-attn-theme={isDark ? 'dark' : 'light'}>
+      <nav className="attn-archive-tools" aria-label="Browse the newspaper archive">
+            {editionsList.length > 0 ? (
+              <label className="attn-sr" htmlFor="attn-edition-picker">
+                Browse past editions
+              </label>
+            ) : null}
+            {editionsList.length > 0 ? (
+              <select
+                id="attn-edition-picker"
+                className="attn-archive-select"
+                value={editionsList.find((item) => item.edition_date === edition.date)?.slug || edition.date}
+                onChange={(e) => handleSelectEdition(e.target.value)}
+              >
+                {editionsList.map((item) => (
+                  <option key={item.slug} value={item.slug}>
+                    {dateOf(item.edition_date)} · {item.edition || 'Edition'}
+                  </option>
+                ))}
+              </select>
+            ) : null}
+            <label className="attn-archive-date">
+              Read edition by date
+              <input
+                type="date"
+                className="attn-archive-select"
+                value={edition.date}
+                max={new Date().toISOString().slice(0, 10)}
+                onChange={(event) => {
+                  if (event.target.value) handleSelectEdition(event.target.value);
+                }}
+              />
+            </label>
+      </nav>
       {content}
+
+      <nav className="attn-edition-nav" aria-label="Edition archive">
+        <span>Past editions · {dateOf(edition.date)}</span>
+        <div>
+          {editionsList.findIndex((item) => item.edition_date === edition.date) < editionsList.length - 1 ? (
+            <button type="button" className="attn-pill" onClick={() => handleSelectEdition(editionsList[editionsList.findIndex((item) => item.edition_date === edition.date) + 1].slug)}>
+              <ArrowLeft size={14} aria-hidden="true" /> Previous edition
+            </button>
+          ) : <span>Beginning of the archive</span>}
+          {editionsList.findIndex((item) => item.edition_date === edition.date) > 0 ? (
+            <button type="button" className="attn-pill" onClick={() => handleSelectEdition(editionsList[editionsList.findIndex((item) => item.edition_date === edition.date) - 1].slug)}>
+              Next edition <ArrowRight size={14} aria-hidden="true" />
+            </button>
+          ) : null}
+        </div>
+      </nav>
 
       {textOpen ? (
         <div
