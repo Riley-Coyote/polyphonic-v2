@@ -1,5 +1,7 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useDialogFocus } from '@/hooks/useDialogFocus';
+import { usePrefersReducedMotion } from '@/hooks/usePrefersReducedMotion';
 
 interface ModalProps {
   open: boolean;
@@ -11,7 +13,14 @@ interface ModalProps {
   closeOnBackdropClick?: boolean;
 }
 
-const FOCUSABLE = 'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
+/** How long a closing modal stays mounted so its exit transition can complete. */
+const EXIT_MS = 160;
+
+interface ModalView {
+  title?: string;
+  width: number;
+  children: React.ReactNode;
+}
 
 export default function Modal({
   open,
@@ -23,14 +32,12 @@ export default function Modal({
   closeOnBackdropClick = true,
 }: ModalProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
-  const previouslyFocused = useRef<HTMLElement | null>(null);
-  // Keep the latest callbacks in refs so the focus-management effect can
-  // depend only on `open`. Without this, every parent re-render that
-  // creates a new `onClose` function reference triggers the effect to
-  // re-run and re-grab focus to the first focusable element — which
-  // showed up in production as a "cursor magnet" pulling focus back to
-  // the name input on the New Agent modal every ~1s while typing in
-  // other fields. Reported by Tara, 2026-05-13.
+  const titleId = useId();
+  const reducedMotion = usePrefersReducedMotion();
+
+  // Keep the latest callbacks in refs so useDialogFocus depends only on `open`.
+  // Without this, parent re-renders passing a new `onClose` reference re-trigger
+  // initial focus and yank the cursor back to the first field while typing.
   const onCloseRef = useRef(onClose);
   const closeOnEscRef = useRef(closeOnEsc);
   useEffect(() => {
@@ -38,66 +45,81 @@ export default function Modal({
     closeOnEscRef.current = closeOnEsc;
   });
 
-  useEffect(() => {
-    if (!open) return;
-    previouslyFocused.current = document.activeElement as HTMLElement | null;
-    const t = requestAnimationFrame(() => {
-      const first = containerRef.current?.querySelector<HTMLElement>(FOCUSABLE);
-      (first ?? containerRef.current)?.focus();
-    });
+  const handleEscape = useCallback(() => {
+    if (closeOnEscRef.current) {
+      onCloseRef.current();
+    }
+  }, []);
 
-    const handleKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && closeOnEscRef.current) {
-        e.stopPropagation();
-        onCloseRef.current();
-        return;
-      }
-      if (e.key === 'Tab' && containerRef.current) {
-        const nodes = containerRef.current.querySelectorAll<HTMLElement>(FOCUSABLE);
-        if (nodes.length === 0) {
-          e.preventDefault();
-          return;
-        }
-        const first = nodes[0];
-        const last = nodes[nodes.length - 1];
-        const active = document.activeElement as HTMLElement | null;
-        if (e.shiftKey && active === first) {
-          e.preventDefault();
-          last.focus();
-        } else if (!e.shiftKey && active === last) {
-          e.preventDefault();
-          first.focus();
-        }
-      }
-    };
-    document.addEventListener('keydown', handleKey);
+  useDialogFocus({
+    active: open,
+    containerRef,
+    onEscape: closeOnEsc ? handleEscape : undefined,
+    trapFocus: true,
+    restoreFocus: true,
+  });
+
+  // Lock background page scroll while modal is open.
+  useEffect(() => {
+    if (!open || typeof document === 'undefined') return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     return () => {
-      cancelAnimationFrame(t);
-      document.removeEventListener('keydown', handleKey);
-      previouslyFocused.current?.focus?.();
+      document.body.style.overflow = prevOverflow;
     };
   }, [open]);
 
-  if (!open) return null;
+  // Retain the last open snapshot for EXIT_MS while closing so exit motion plays cleanly.
+  const lastOpenView = useRef<ModalView | null>(null);
+  if (open) lastOpenView.current = { title, width, children };
+
+  const [prevOpen, setPrevOpen] = useState(open);
+  const [leaving, setLeaving] = useState(false);
+  if (open !== prevOpen) {
+    setPrevOpen(open);
+    setLeaving(!open && lastOpenView.current !== null && !reducedMotion);
+  }
+
+  useEffect(() => {
+    if (!leaving) return;
+    const timer = window.setTimeout(() => setLeaving(false), EXIT_MS);
+    return () => window.clearTimeout(timer);
+  }, [leaving]);
+
+  if (!open && !leaving) return null;
+  if (typeof document === 'undefined') return null;
+
+  const view: ModalView =
+    !open && leaving && lastOpenView.current
+      ? lastOpenView.current
+      : { title, width, children };
+
   return createPortal(
     <div
       className="modal-backdrop"
+      data-state={open ? 'open' : 'closing'}
       onMouseDown={(e) => {
-        if (closeOnBackdropClick && e.target === e.currentTarget) onClose();
+        if (open && closeOnBackdropClick && e.target === e.currentTarget) onClose();
       }}
       role="presentation"
     >
       <div
         ref={containerRef}
-        role="dialog"
-        aria-modal="true"
-        aria-label={title}
+        role={open ? 'dialog' : undefined}
+        aria-modal={open ? 'true' : undefined}
+        aria-labelledby={view.title ? titleId : undefined}
+        aria-hidden={!open ? 'true' : undefined}
         tabIndex={-1}
-        className="modal-container modal-container--open"
-        style={{ width }}
+        data-state={open ? 'open' : 'closing'}
+        className={open ? 'modal-container modal-container--open' : 'modal-container'}
+        style={{ width: view.width }}
       >
-        {title && <div className="modal-eyebrow">{title}</div>}
-        <div className="modal-body">{children}</div>
+        {view.title && (
+          <div id={titleId} className="modal-eyebrow">
+            {view.title}
+          </div>
+        )}
+        <div className="modal-body">{view.children}</div>
       </div>
     </div>,
     document.body,

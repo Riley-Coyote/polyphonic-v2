@@ -30,11 +30,79 @@ interface Entry {
   attached: boolean;
 }
 
-const WARM_SECONDS = 40;
 const STEP = 1 / 120;
+const WARM_STEP = 1 / 20; // 50ms — well within InkSimulation's stability limit; 20x fewer steps than 1/120
+const WARM_STEPS = 240; // 12 seconds of settled thermal convection, cached per seed
+const MAX_WARM_CACHE = 256;
+const MAX_HOST_PX = 512;
 const SMALL_PX = 72; // device pixels; below this an orb ticks at the resting rate
 const REST_INTERVAL = 50; // ms (~20 fps) for small resting orbs — the ink drifts slowly
 const LIVE_INTERVAL = 33; // ms (~30 fps) for large or working orbs
+
+interface DropSnapshot {
+  x: number;
+  y: number;
+  z: number;
+  vx: number;
+  vy: number;
+  vz: number;
+  heat: number;
+  ph: number;
+  warming: boolean;
+}
+
+const warmCache = new Map<number, DropSnapshot[]>();
+
+/**
+ * Returns a deterministically warmed InkSimulation for `seed` without blocking
+ * the main thread with 4,800 synchronous steps on every mount.
+ *
+ * The first mount for a given seed runs a compact 240-step (1/20s) thermal
+ * settle and caches the 5-drop snapshot; every subsequent orb for that seed
+ * restores the settled state in O(1).
+ */
+function createWarmedInk(seed: number): InkSimulation {
+  const ink = new InkSimulation(seed);
+  const cached = warmCache.get(seed);
+  if (cached) {
+    for (let i = 0; i < ink.drops.length && i < cached.length; i++) {
+      const src = cached[i];
+      const dst = ink.drops[i];
+      dst.x = src.x;
+      dst.y = src.y;
+      dst.z = src.z;
+      dst.vx = src.vx;
+      dst.vy = src.vy;
+      dst.vz = src.vz;
+      dst.heat = src.heat;
+      dst.ph = src.ph;
+      dst.warming = src.warming;
+    }
+    return ink;
+  }
+
+  for (let i = 0; i < WARM_STEPS; i++) ink.step(WARM_STEP);
+
+  if (warmCache.size >= MAX_WARM_CACHE) {
+    const oldest = warmCache.keys().next().value;
+    if (oldest !== undefined) warmCache.delete(oldest);
+  }
+  warmCache.set(
+    seed,
+    ink.drops.map((d) => ({
+      x: d.x,
+      y: d.y,
+      z: d.z,
+      vx: d.vx,
+      vy: d.vy,
+      vz: d.vz,
+      heat: d.heat,
+      ph: d.ph,
+      warming: d.warming,
+    })),
+  );
+  return ink;
+}
 
 class OrbField {
   readonly supported: boolean;
@@ -91,6 +159,7 @@ class OrbField {
     this.host.addEventListener('webglcontextlost', (ev) => {
       ev.preventDefault();
       this.lost = true;
+      this.stopRaf();
     });
     this.host.addEventListener('webglcontextrestored', () => {
       if (this.gl && this.compile(this.gl)) {
@@ -148,11 +217,15 @@ class OrbField {
     const ctx = canvas.getContext('2d');
     if (!ctx) return null;
     const dpr = Math.min(2, Math.max(1, window.devicePixelRatio || 1));
-    const px = Math.max(8, Math.min(this.host.width, Math.round(size * dpr)));
+    const px = Math.max(8, Math.min(MAX_HOST_PX, Math.round(size * dpr)));
+    if (px > this.host.width) {
+      const nextHost = Math.min(MAX_HOST_PX, Math.max(this.host.width, px));
+      this.host.width = nextHost;
+      this.host.height = nextHost;
+    }
     canvas.width = px;
     canvas.height = px;
-    const ink = new InkSimulation(seedForResident(residentKey));
-    for (let i = 0; i < WARM_SECONDS / STEP; i++) ink.step(STEP);
+    const ink = createWarmedInk(seedForResident(residentKey));
     const entry: Entry = { canvas, ctx, ink, px, visible: true, working: false, acc: 0, attached: canvas.isConnected };
     this.setWorking(entry, working);
     this.entries.add(entry);
@@ -169,6 +242,7 @@ class OrbField {
         this.entries.delete(entry);
         this.byCanvas.delete(canvas);
         this.io?.unobserve(canvas);
+        if (!this.hasVisibleEntry()) this.stopRaf();
       },
     };
   }
@@ -195,8 +269,26 @@ class OrbField {
     e.ctx.drawImage(this.host, 0, this.host.height - px, px, px, 0, 0, px, px);
   }
 
+  private stopRaf() {
+    if (this.raf) {
+      cancelAnimationFrame(this.raf);
+      this.raf = 0;
+    }
+  }
+
+  private hasVisibleEntry(): boolean {
+    for (const e of this.entries) {
+      if (e.visible && (e.canvas.isConnected || !e.attached)) return true;
+    }
+    return false;
+  }
+
   private wake() {
-    if (this.raf || this.lost || document.hidden || this.reduce?.matches || !this.entries.size) return;
+    if (this.lost || document.hidden || this.reduce?.matches || !this.hasVisibleEntry()) {
+      this.stopRaf();
+      return;
+    }
+    if (this.raf) return;
     this.last = performance.now();
     this.lastSmall = this.last;
     this.raf = requestAnimationFrame(this.tick);
@@ -205,6 +297,7 @@ class OrbField {
   private tick = (now: number) => {
     this.raf = 0;
     if (this.lost || document.hidden || this.reduce?.matches || !this.entries.size) return;
+    let anyVisible = false;
     if (now - this.last >= LIVE_INTERVAL) {
       const dt = Math.min(0.1, (now - this.last) / 1000);
       const dtSmall = Math.min(0.15, (now - this.lastSmall) / 1000);
@@ -215,12 +308,14 @@ class OrbField {
         if (!e.canvas.isConnected) {
           if (e.attached) {
             this.entries.delete(e);
+            this.byCanvas.delete(e.canvas);
             this.io?.unobserve(e.canvas);
           }
           continue;
         }
         e.attached = true;
         if (!e.visible) continue;
+        anyVisible = true;
         const fast = e.working || e.px >= SMALL_PX;
         if (!fast && !smallDue) continue;
         e.acc += fast ? dt : dtSmall;
@@ -230,8 +325,12 @@ class OrbField {
         }
         this.draw(e);
       }
+    } else {
+      anyVisible = this.hasVisibleEntry();
     }
-    if (this.entries.size) this.raf = requestAnimationFrame(this.tick);
+    if (anyVisible && !this.lost && !document.hidden && !this.reduce?.matches) {
+      this.raf = requestAnimationFrame(this.tick);
+    }
   };
 }
 

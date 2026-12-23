@@ -1,4 +1,5 @@
 import type { OnboardingIntent, TechnicalComfort } from '@/lib/interfaceMode';
+import { useThemeStore } from '@/stores/themeStore';
 
 export type MorphogenesisStage =
   | 'seed'
@@ -65,6 +66,7 @@ export function MorphogenesisGlyph({
   className = '',
 }: MorphogenesisGlyphProps) {
   const activeBranches = Math.max(0, Math.min(EXPECTATION_RAYS.length, branchCount));
+  const resolvedDark = useThemeStore((s) => s.resolvedDark);
 
   return (
     <svg
@@ -82,11 +84,12 @@ export function MorphogenesisGlyph({
         cy="60"
         r="50"
         stroke="currentColor"
-        strokeOpacity="0.1"
+        strokeOpacity={resolvedDark ? '0.1' : '0.16'}
         strokeWidth="0.75"
         strokeDasharray={stage === 'connect' ? '220 94' : undefined}
         transform={stage === 'connect' ? 'rotate(-36 60 60)' : undefined}
         className="poly-morph-glyph__halo"
+        style={{ transition: 'stroke-opacity 180ms ease' }}
       />
 
       {stage === 'seed' && (
@@ -271,7 +274,7 @@ export function MorphogenesisGlyph({
               <g
                 key={ray.angle}
                 className="poly-morph-glyph__branch"
-                style={{ opacity: on ? 1 : 0.14 }}
+                style={{ opacity: on ? 1 : 0.14, transition: 'opacity 180ms ease' }}
               >
                 <path
                   d={`M${x0.toFixed(1)} ${y0.toFixed(1)} Q${cx.toFixed(1)} ${cy.toFixed(1)} ${x1.toFixed(1)} ${y1.toFixed(1)}`}

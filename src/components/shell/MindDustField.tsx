@@ -5,6 +5,7 @@ import { useLiveMindStore } from '@/stores/liveMindStore';
 import { useMemoryStore } from '@/stores/memoryStore';
 import type { DustAnchorRect, DustLiveSnapshot } from './mindDustEngine';
 import { MindLensRenderer } from './mindLensEngine';
+import { usePrefersReducedMotion } from '@/hooks/usePrefersReducedMotion';
 
 const COUNT_CACHE_TTL_MS = 5 * 60_000;
 const memoryCountCache = new Map<string, { count: number; at: number }>();
@@ -79,23 +80,6 @@ function useIsDarkTheme(): boolean {
   return dark;
 }
 
-function useReducedMotion(): boolean {
-  const [reduced, setReduced] = React.useState(() => {
-    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false;
-    return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  });
-
-  React.useEffect(() => {
-    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return undefined;
-    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
-    const onChange = () => setReduced(mq.matches);
-    mq.addEventListener('change', onChange);
-    return () => mq.removeEventListener('change', onChange);
-  }, []);
-
-  return reduced;
-}
-
 /**
  * Self-contained circular watch-crystal Mind Lens with live Synaptic Lightning,
  * rim refraction, distinct recall vs. memory-formation signatures, lived-in
@@ -110,7 +94,7 @@ export const MindDustField = React.forwardRef<MindDustHandle, MindDustFieldProps
     const canvasRef = React.useRef<HTMLCanvasElement>(null);
     const rendererRef = React.useRef<MindLensRenderer | null>(null);
     const dark = useIsDarkTheme();
-    const reducedMotion = useReducedMotion();
+    const reducedMotion = usePrefersReducedMotion();
 
     const user = useAuthStore((s) => s.user);
     const loadedKey = useMemoryStore((s) => s.loadedKey);

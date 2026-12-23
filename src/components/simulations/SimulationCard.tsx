@@ -6,6 +6,7 @@ import { useAuthStore } from '@/stores/authStore';
 import { useCanvasStore } from '@/stores/canvasStore';
 import { useResearchStore } from '@/stores/researchStore';
 import { useToast } from '@/hooks/use-toast';
+import { usePrefersReducedMotion } from '@/hooks/usePrefersReducedMotion';
 import {
   parseSimulationArtifactContent,
   type SimulationArtifactPayload,
@@ -69,12 +70,29 @@ function SimulationInstrument({
   const saveSimulationTruthCard = useResearchStore((s) => s.saveSimulationTruthCard);
   const saving = useResearchStore((s) => s.saving);
   const { toast } = useToast();
+  const prefersReducedMotion = usePrefersReducedMotion();
   const [timestep, setTimestep] = useState(38);
   const [copied, setCopied] = useState(false);
   const [saved, setSaved] = useState(false);
   const [detailsOpen, setDetailsOpen] = useState(!compact || fill || inCanvas);
   const [enabledFields, setEnabledFields] = useState<Set<string>>(() => new Set(payload.preview.fields));
   const [parameters, setParameters] = useState<Record<string, number>>(payload.preview.parameters);
+
+  const renderParamsRef = useRef({
+    preset: payload.preview.preset,
+    timestep,
+    enabledFields,
+    parameters,
+    prefersReducedMotion,
+  });
+  renderParamsRef.current = {
+    preset: payload.preview.preset,
+    timestep,
+    enabledFields,
+    parameters,
+    prefersReducedMotion,
+  };
+  const syncCanvasRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
     setEnabledFields(new Set(payload.preview.fields));
@@ -86,25 +104,132 @@ function SimulationInstrument({
     const canvas = canvasRef.current;
     const context = canvas?.getContext('2d');
     if (!canvas || !context) return;
-    let raf = 0;
 
-    const render = () => {
+    let disposed = false;
+    let raf = 0;
+    let resizeRaf = 0;
+    let isVisible = true;
+    let cachedWidth = 280;
+    let cachedHeight = 220;
+    let cachedDpr = Math.min(window.devicePixelRatio || 1, 2);
+
+    const measure = () => {
       const rect = canvas.getBoundingClientRect();
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      const width = Math.max(280, Math.floor(rect.width));
-      const height = Math.max(220, Math.floor(rect.height));
-      if (canvas.width !== Math.floor(width * dpr) || canvas.height !== Math.floor(height * dpr)) {
-        canvas.width = Math.floor(width * dpr);
-        canvas.height = Math.floor(height * dpr);
+      cachedDpr = Math.min(window.devicePixelRatio || 1, 2);
+      cachedWidth = Math.max(280, Math.floor(rect.width));
+      cachedHeight = Math.max(220, Math.floor(rect.height));
+      const bw = Math.floor(cachedWidth * cachedDpr);
+      const bh = Math.floor(cachedHeight * cachedDpr);
+      if (canvas.width !== bw || canvas.height !== bh) {
+        canvas.width = bw;
+        canvas.height = bh;
       }
-      context.setTransform(dpr, 0, 0, dpr, 0, 0);
-      drawSimulation(context, width, height, payload.preview.preset, timestep / 100, enabledFields, parameters, performance.now() / 1000);
-      raf = window.requestAnimationFrame(render);
     };
 
-    render();
-    return () => window.cancelAnimationFrame(raf);
-  }, [payload.preview.preset, timestep, enabledFields, parameters]);
+    const drawNow = (clock: number) => {
+      const { preset, timestep: ts, enabledFields: fields, parameters: params } = renderParamsRef.current;
+      context.setTransform(cachedDpr, 0, 0, cachedDpr, 0, 0);
+      drawSimulation(context, cachedWidth, cachedHeight, preset, ts / 100, fields, params, clock);
+    };
+
+    const stopLoop = () => {
+      if (raf) {
+        window.cancelAnimationFrame(raf);
+        raf = 0;
+      }
+    };
+
+    const canAnimate = () =>
+      !disposed &&
+      !renderParamsRef.current.prefersReducedMotion &&
+      isVisible &&
+      !document.hidden;
+
+    const loop = () => {
+      raf = 0;
+      if (!canAnimate()) return;
+      drawNow(performance.now() / 1000);
+      if (canAnimate()) {
+        raf = window.requestAnimationFrame(loop);
+      }
+    };
+
+    const sync = () => {
+      if (disposed) return;
+      if (renderParamsRef.current.prefersReducedMotion) {
+        stopLoop();
+        drawNow(0);
+        return;
+      }
+      if (!canAnimate()) {
+        stopLoop();
+        return;
+      }
+      drawNow(performance.now() / 1000);
+      if (!raf) {
+        raf = window.requestAnimationFrame(loop);
+      }
+    };
+
+    measure();
+    syncCanvasRef.current = sync;
+    sync();
+
+    const ro =
+      typeof ResizeObserver !== 'undefined'
+        ? new ResizeObserver(() => {
+            if (disposed || resizeRaf) return;
+            resizeRaf = window.requestAnimationFrame(() => {
+              resizeRaf = 0;
+              if (disposed) return;
+              measure();
+              sync();
+            });
+          })
+        : null;
+    ro?.observe(canvas);
+
+    const io =
+      typeof IntersectionObserver !== 'undefined'
+        ? new IntersectionObserver(
+            (entries) => {
+              if (disposed) return;
+              isVisible = entries[0]?.isIntersecting ?? true;
+              if (!isVisible) {
+                stopLoop();
+              } else {
+                sync();
+              }
+            },
+            { rootMargin: '80px' },
+          )
+        : null;
+    io?.observe(canvas);
+
+    const handleVisibility = () => {
+      if (disposed) return;
+      if (document.hidden) {
+        stopLoop();
+      } else {
+        sync();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+
+    return () => {
+      disposed = true;
+      syncCanvasRef.current = null;
+      stopLoop();
+      if (resizeRaf) window.cancelAnimationFrame(resizeRaf);
+      ro?.disconnect();
+      io?.disconnect();
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, []);
+
+  useEffect(() => {
+    syncCanvasRef.current?.();
+  }, [payload.preview.preset, timestep, enabledFields, parameters, prefersReducedMotion]);
 
   async function copyConfig() {
     try {
@@ -179,11 +304,11 @@ function SimulationInstrument({
           href={payload.dataset.docs_url}
           target="_blank"
           rel="noopener noreferrer"
-          style={datasetPillStyle}
+          className={datasetPillClass}
           title={`${payload.dataset.label} · ${payload.dataset.access_name}`}
         >
-          <Database size={13} />
-          <span>{datasetName}</span>
+          <Database size={13} className="shrink-0" />
+          <span className="truncate">{datasetName}</span>
         </a>
       </div>
 
@@ -199,23 +324,27 @@ function SimulationInstrument({
         <div style={controlClusterStyle}>
           <div style={labelStyle}>Fields</div>
           <div style={chipWrapStyle}>
-            {payload.preview.fields.map((field) => (
-              <button
-                key={field}
-                type="button"
-                onClick={() => {
-                  setEnabledFields((current) => {
-                    const next = new Set(current);
-                    if (next.has(field) && next.size > 1) next.delete(field);
-                    else next.add(field);
-                    return next;
-                  });
-                }}
-                style={fieldChipStyle(enabledFields.has(field))}
-              >
-                {field}
-              </button>
-            ))}
+            {payload.preview.fields.map((field) => {
+              const active = enabledFields.has(field);
+              return (
+                <button
+                  key={field}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => {
+                    setEnabledFields((current) => {
+                      const next = new Set(current);
+                      if (next.has(field) && next.size > 1) next.delete(field);
+                      else next.add(field);
+                      return next;
+                    });
+                  }}
+                  className={fieldChipClass(active)}
+                >
+                  {field}
+                </button>
+              );
+            })}
           </div>
         </div>
 
@@ -230,6 +359,7 @@ function SimulationInstrument({
             max={100}
             value={timestep}
             onChange={(event) => setTimestep(Number(event.target.value))}
+            className={rangeClass}
             style={rangeStyle}
           />
         </label>
@@ -256,6 +386,7 @@ function SimulationInstrument({
                       step={0.01}
                       value={value}
                       onChange={(event) => setParameters((current) => ({ ...current, [key]: Number(event.target.value) }))}
+                      className={rangeClass}
                       style={rangeStyle}
                     />
                   </label>
@@ -282,12 +413,21 @@ function SimulationInstrument({
       </div>
 
       <div style={evidencePanelStyle}>
-        <button type="button" style={detailsToggleStyle} onClick={() => setDetailsOpen((value) => !value)} aria-expanded={detailsOpen}>
+        <button
+          type="button"
+          className={detailsToggleClass}
+          onClick={() => setDetailsOpen((value) => !value)}
+          aria-expanded={detailsOpen}
+        >
           <span>
             <span style={labelStyle}>Evidence boundary</span>
             <span style={detailsPreviewStyle}>{detailsOpen ? 'Dataset facts, caveats, and access plan' : payload.evidence.claim_boundary}</span>
           </span>
-          <ChevronDown size={14} style={{ transform: detailsOpen ? 'rotate(180deg)' : 'rotate(0deg)', transition: 'transform 160ms var(--ease-out)' }} />
+          <ChevronDown
+            size={14}
+            className="shrink-0 transition-transform duration-150 [transition-timing-function:cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none"
+            style={{ transform: detailsOpen ? 'rotate(180deg)' : 'rotate(0deg)' }}
+          />
         </button>
 
         {detailsOpen && (
@@ -317,21 +457,21 @@ function SimulationInstrument({
       </div>
 
       <div style={actionRowStyle}>
-        <button type="button" style={primaryActionButtonStyle} onClick={saveTruthCard} disabled={saving || streaming || saved}>
+        <button type="button" className={primaryActionButtonClass} onClick={saveTruthCard} disabled={saving || streaming || saved}>
           {saved ? <Check size={13} /> : <Save size={13} />}
           {saved ? 'Saved' : saving ? 'Saving' : 'Save truth card'}
         </button>
         {!inCanvas && !streaming && (
-          <button type="button" style={actionButtonStyle} onClick={() => openCanvas(artifact.id)}>
+          <button type="button" className={actionButtonClass} onClick={() => openCanvas(artifact.id)}>
             <Maximize2 size={13} />
             Open canvas
           </button>
         )}
-        <button type="button" style={actionButtonStyle} onClick={() => navigate('/research')}>
+        <button type="button" className={actionButtonClass} onClick={() => navigate('/research')}>
           <ExternalLink size={13} />
           Research Lab
         </button>
-        <button type="button" style={actionButtonStyle} onClick={copyConfig}>
+        <button type="button" className={actionButtonClass} onClick={copyConfig}>
           {copied ? <Check size={13} /> : <Copy size={13} />}
           {copied ? 'Copied' : 'Copy config'}
         </button>
@@ -349,6 +489,7 @@ function compactDatasetName(payload: SimulationArtifactPayload): string {
 }
 
 function SimulationBuildingCard({ compact }: { compact: boolean }) {
+  const prefersReducedMotion = usePrefersReducedMotion();
   return (
     <section className="simulation-card" data-testid="simulation-card-building" style={{ ...cardStyle, height: compact ? 260 : 340, marginTop: 14 }}>
       <div style={eyebrowStyle}>
@@ -357,7 +498,13 @@ function SimulationBuildingCard({ compact }: { compact: boolean }) {
         <span style={liveDotStyle} />
       </div>
       <div style={{ ...viewportStyle, marginTop: 14, minHeight: 190 }}>
-        <div style={buildingGridStyle} />
+        <div
+          style={
+            prefersReducedMotion
+              ? { width: '100%', height: '100%', background: 'rgba(96,165,250,0.06)' }
+              : buildingGridStyle
+          }
+        />
       </div>
       <p style={boundaryTextStyle}>Luca is assembling a deterministic preview and evidence boundary.</p>
     </section>
@@ -549,9 +696,51 @@ const headerStyle: CSSProperties = { display: 'flex', alignItems: 'flex-start', 
 const metaRowStyle: CSSProperties = { display: 'flex', alignItems: 'center', gap: 8, minWidth: 0, flexWrap: 'wrap' };
 const eyebrowStyle: CSSProperties = { display: 'inline-flex', alignItems: 'center', gap: 7, color: 'rgba(96,165,250,0.88)', fontFamily: 'var(--font-mono)', fontSize: 10, letterSpacing: 'var(--track-mono)', textTransform: 'uppercase' };
 const evidencePillStyle: CSSProperties = { border: '1px solid rgba(96,165,250,0.22)', borderRadius: 999, background: 'rgba(96,165,250,0.065)', color: 'rgba(96,165,250,0.82)', fontFamily: 'var(--font-mono)', fontSize: 9.5, letterSpacing: '0.08em', padding: '3px 7px', textTransform: 'uppercase' };
+const interactiveMotionBase =
+  'transition-[color,background-color,border-color,transform,opacity] duration-150 [transition-timing-function:cubic-bezier(0.23,1,0.32,1)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(96,165,250,0.68)] focus-visible:ring-offset-1 focus-visible:ring-offset-transparent';
+
+const datasetPillClass = [
+  interactiveMotionBase,
+  'inline-flex items-center gap-1.5 max-w-[min(100%,238px)] shrink min-w-0 px-[9px] py-[7px] rounded-[10px] border border-[var(--border-faint)] bg-[rgba(0,0,0,0.14)] text-[var(--text-tertiary)] font-[var(--font-mono)] text-[10px] no-underline whitespace-nowrap overflow-hidden',
+  '[@media(hover:hover)_and_(pointer:fine)]:hover:border-[rgba(96,165,250,0.38)] [@media(hover:hover)_and_(pointer:fine)]:hover:bg-[rgba(96,165,250,0.08)] [@media(hover:hover)_and_(pointer:fine)]:hover:text-[var(--text-primary)]',
+  'active:scale-[0.97] motion-reduce:active:scale-100',
+].join(' ');
+
+const fieldChipClass = (active: boolean) =>
+  [
+    interactiveMotionBase,
+    'rounded-full border px-[10px] py-[7px] text-[11.5px] leading-none cursor-pointer select-none active:scale-[0.97] motion-reduce:active:scale-100',
+    active
+      ? 'border-[rgba(96,165,250,0.48)] bg-[rgba(96,165,250,0.105)] text-[var(--text-primary)] [@media(hover:hover)_and_(pointer:fine)]:hover:border-[rgba(96,165,250,0.68)] [@media(hover:hover)_and_(pointer:fine)]:hover:bg-[rgba(96,165,250,0.16)]'
+      : 'border-[var(--border-faint)] bg-[rgba(255,255,255,0.025)] text-[var(--text-tertiary)] [@media(hover:hover)_and_(pointer:fine)]:hover:border-[rgba(255,255,255,0.18)] [@media(hover:hover)_and_(pointer:fine)]:hover:bg-[rgba(255,255,255,0.06)] [@media(hover:hover)_and_(pointer:fine)]:hover:text-[var(--text-secondary)]',
+  ].join(' ');
+
+const detailsToggleClass = [
+  interactiveMotionBase,
+  'w-full flex items-center justify-between gap-3 border-0 bg-transparent text-[var(--text-secondary)] text-left px-3 py-[11px] cursor-pointer',
+  '[@media(hover:hover)_and_(pointer:fine)]:hover:bg-[rgba(255,255,255,0.035)] [@media(hover:hover)_and_(pointer:fine)]:hover:text-[var(--text-primary)]',
+  'active:bg-[rgba(255,255,255,0.055)]',
+].join(' ');
+
+const actionButtonClass = [
+  interactiveMotionBase,
+  'inline-flex items-center gap-1.5 rounded-[9px] border border-[var(--border-faint)] bg-[rgba(255,255,255,0.035)] text-[var(--text-tertiary)] text-[11.5px] px-[10px] py-2 cursor-pointer select-none',
+  '[@media(hover:hover)_and_(pointer:fine)]:hover:border-[rgba(255,255,255,0.18)] [@media(hover:hover)_and_(pointer:fine)]:hover:bg-[rgba(255,255,255,0.075)] [@media(hover:hover)_and_(pointer:fine)]:hover:text-[var(--text-primary)]',
+  'active:scale-[0.97] motion-reduce:active:scale-100 disabled:opacity-45 disabled:cursor-not-allowed disabled:active:scale-100',
+].join(' ');
+
+const primaryActionButtonClass = [
+  interactiveMotionBase,
+  'inline-flex items-center gap-1.5 rounded-[9px] border border-[rgba(96,165,250,0.26)] bg-[rgba(96,165,250,0.08)] text-[var(--text-secondary)] text-[11.5px] px-[10px] py-2 cursor-pointer select-none',
+  '[@media(hover:hover)_and_(pointer:fine)]:hover:border-[rgba(96,165,250,0.48)] [@media(hover:hover)_and_(pointer:fine)]:hover:bg-[rgba(96,165,250,0.15)] [@media(hover:hover)_and_(pointer:fine)]:hover:text-[var(--text-primary)]',
+  'active:scale-[0.97] motion-reduce:active:scale-100 disabled:opacity-45 disabled:cursor-not-allowed disabled:active:scale-100',
+].join(' ');
+
+const rangeClass =
+  'cursor-pointer rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(96,165,250,0.65)]';
+
 const titleStyle: CSSProperties = { margin: '8px 0 0', color: 'var(--text-primary)', fontSize: 19, lineHeight: 1.12, fontWeight: 430, letterSpacing: 0 };
 const questionStyle: CSSProperties = { margin: '7px 0 0', color: 'var(--text-tertiary)', fontSize: 12.5, lineHeight: 1.45, maxWidth: 580 };
-const datasetPillStyle: CSSProperties = { display: 'inline-flex', alignItems: 'center', gap: 6, maxWidth: 'min(100%, 238px)', padding: '7px 9px', border: '1px solid var(--border-faint)', borderRadius: 10, color: 'var(--text-tertiary)', background: 'rgba(0,0,0,0.14)', fontFamily: 'var(--font-mono)', fontSize: 10, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', textDecoration: 'none', flexShrink: 1 };
 const viewportStyle: CSSProperties = { position: 'relative', minHeight: 238, aspectRatio: '2.06 / 1', border: '1px solid rgba(255,255,255,0.08)', borderRadius: 12, overflow: 'hidden', background: 'var(--floor)', minWidth: 0, boxShadow: '0 1px 0 rgba(255,255,255,0.04) inset' };
 const canvasStyle: CSSProperties = { width: '100%', height: '100%', minHeight: 238, display: 'block' };
 const viewportFillStyle: CSSProperties = { ...viewportStyle, height: 'clamp(320px, 45vh, 520px)', minHeight: 320, aspectRatio: undefined, flexShrink: 0 };
@@ -561,7 +750,6 @@ const controlsStyle: CSSProperties = { display: 'grid', alignContent: 'start', g
 const controlClusterStyle: CSSProperties = { display: 'grid', gap: 8 };
 const labelStyle: CSSProperties = { color: 'var(--text-ghost)', fontFamily: 'var(--font-mono)', fontSize: 10, letterSpacing: 'var(--track-mono)', textTransform: 'uppercase' };
 const chipWrapStyle: CSSProperties = { display: 'flex', flexWrap: 'wrap', gap: 6 };
-const fieldChipStyle = (active: boolean): CSSProperties => ({ border: `1px solid ${active ? 'rgba(96,165,250,0.48)' : 'var(--border-faint)'}`, borderRadius: 999, background: active ? 'rgba(96,165,250,0.105)' : 'rgba(255,255,255,0.025)', color: active ? 'var(--text-primary)' : 'var(--text-tertiary)', fontSize: 11.5, lineHeight: 1, padding: '7px 10px', cursor: 'pointer' });
 const controlGroupStyle: CSSProperties = { display: 'grid', gap: 8 };
 const sliderHeaderStyle: CSSProperties = { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, minWidth: 0 };
 const valueStyle: CSSProperties = { color: 'var(--text-tertiary)', fontFamily: 'var(--font-mono)', fontSize: 10.5 };
@@ -573,7 +761,6 @@ const summaryStripStyle: CSSProperties = { display: 'grid', gridTemplateColumns:
 const summaryCellStyle: CSSProperties = { minWidth: 0, border: '1px solid var(--border-faint)', borderRadius: 10, background: 'rgba(255,255,255,0.022)', padding: '9px 10px', display: 'grid', gap: 5 };
 const summaryValueStyle: CSSProperties = { minWidth: 0, color: 'var(--text-secondary)', fontWeight: 420, fontSize: 12, lineHeight: 1.25, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' };
 const evidencePanelStyle: CSSProperties = { border: '1px solid var(--border-faint)', borderRadius: 12, background: 'rgba(0,0,0,0.10)', overflow: 'hidden' };
-const detailsToggleStyle: CSSProperties = { width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, border: 0, background: 'transparent', color: 'var(--text-secondary)', textAlign: 'left', padding: '11px 12px', cursor: 'pointer' };
 const detailsPreviewStyle: CSSProperties = { display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', marginTop: 4, color: 'var(--text-tertiary)', fontSize: 12, lineHeight: 1.45, overflow: 'hidden' };
 const detailsGridStyle = (stacked: boolean): CSSProperties => ({ display: 'grid', gridTemplateColumns: stacked ? '1fr' : 'repeat(2, minmax(0, 1fr))', gap: 0, borderTop: '1px solid var(--border-faint)' });
 const detailBlockStyle: CSSProperties = { minWidth: 0, padding: 12, borderRight: '1px solid rgba(255,255,255,0.045)', borderBottom: '1px solid rgba(255,255,255,0.045)' };
@@ -581,8 +768,6 @@ const boundaryTextStyle: CSSProperties = { margin: '7px 0 0', color: 'var(--text
 const monoTextStyle: CSSProperties = { margin: '7px 0 0', color: 'var(--text-tertiary)', fontFamily: 'var(--font-mono)', fontSize: 11, lineHeight: 1.55, overflowWrap: 'anywhere' };
 const measurementChipStyle: CSSProperties = { border: '1px solid rgba(110,160,210,0.32)', borderRadius: 999, color: 'rgb(164,198,228)', background: 'rgba(78,135,190,0.10)', fontSize: 11, padding: '5px 8px' };
 const actionRowStyle: CSSProperties = { display: 'flex', gap: 7, flexWrap: 'wrap', flexShrink: 0 };
-const actionButtonStyle: CSSProperties = { display: 'inline-flex', alignItems: 'center', gap: 6, border: '1px solid var(--border-faint)', borderRadius: 9, background: 'rgba(255,255,255,0.035)', color: 'var(--text-tertiary)', fontSize: 11.5, padding: '8px 10px', cursor: 'pointer' };
-const primaryActionButtonStyle: CSSProperties = { ...actionButtonStyle, color: 'var(--text-secondary)', background: 'rgba(96,165,250,0.08)', border: '1px solid rgba(96,165,250,0.26)' };
 const liveDotStyle: CSSProperties = { width: 6, height: 6, borderRadius: '50%', background: 'var(--accent-soft)', boxShadow: '0 0 12px rgba(96,165,250,0.6)' };
 const buildingGridStyle: CSSProperties = { width: '100%', height: '100%', background: 'linear-gradient(90deg, rgba(255,255,255,0.03), rgba(96,165,250,0.11), rgba(255,255,255,0.03))', backgroundSize: '220% 100%', animation: 'artifactDots 1.6s ease-in-out infinite' };
 const errorPreStyle: CSSProperties = { margin: '10px 0 0', padding: 10, border: '1px solid var(--border-faint)', borderRadius: 8, background: 'var(--surface-muted)', color: 'var(--text-tertiary)', fontSize: 11, lineHeight: 1.5, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' };

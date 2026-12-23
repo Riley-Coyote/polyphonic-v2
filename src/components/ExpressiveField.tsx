@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import expressiveField from '@/lib/expressiveField';
+import { usePrefersReducedMotion } from '@/hooks/usePrefersReducedMotion';
 
 export type ExpressiveFieldState = 'idle' | 'listening' | 'speaking' | 'thinking';
 
@@ -24,12 +25,8 @@ interface Props {
  * Wraps the Sovereign Mind expressive-field engine (see
  * `src/lib/expressiveField.js`). Mounts a canvas inside a container,
  * initialises the engine, and proxies `state` + `shape` props through to
- * the engine API. On unmount, calls `destroy()` to cancel the rAF loop.
- *
- * The engine is a singleton (one per page). If two ExpressiveField
- * components are ever mounted simultaneously, the second one will
- * effectively re-init the engine onto its own canvas, abandoning the
- * first. That's acceptable for the chat empty state (one instance only).
+ * the engine API. On unmount, calls `destroy()` to cancel the rAF loop and
+ * release all particle buffers.
  */
 export default function ExpressiveField({
   size = 360,
@@ -42,66 +39,87 @@ export default function ExpressiveField({
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const initedRef = useRef(false);
+  const prefersReducedMotion = usePrefersReducedMotion();
 
-  // Mount: init engine. Unmount: destroy.
+  const lastStateRef = useRef<ExpressiveFieldState>(state);
+  const lastShapeRef = useRef<number | null>(shape);
+  const lastParticleCountRef = useRef<number | undefined>(particleCount);
+  const lastReducedRef = useRef<boolean>(prefersReducedMotion);
+
+  // Mount: init engine once with initial props. Unmount: destroy & release memory.
   useEffect(() => {
     const container = containerRef.current;
     const canvas = canvasRef.current;
     if (!container || !canvas) return;
 
-    expressiveField.init(canvas, container);
-    initedRef.current = true;
+    const initialCount =
+      typeof particleCount === 'number' && particleCount > 0 ? particleCount : undefined;
 
-    // Apply optional particle count override after init.
-    if (typeof particleCount === 'number' && particleCount > 0) {
-      expressiveField.setParticleCount(particleCount);
-    }
-
-    // Respect prefers-reduced-motion: let the field form, then freeze the last
-    // frame instead of animating perpetually (WCAG 2.2.2). destroy() cancels
-    // the rAF loop and leaves the formed shape rendered on the canvas.
-    let reduceHoldTimer: number | undefined;
-    const prefersReduced =
-      typeof window !== 'undefined' &&
-      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    if (prefersReduced) {
-      reduceHoldTimer = window.setTimeout(() => expressiveField.destroy(), 2800);
-    }
-
-    // Resize on container changes (responsive layouts, viewport rotations).
-    const ro = new ResizeObserver(() => {
-      expressiveField.resize();
+    expressiveField.init(canvas, container, {
+      particleCount: initialCount,
+      state,
+      shape,
+      reducedMotion: prefersReducedMotion,
     });
-    ro.observe(container);
+    initedRef.current = true;
+    lastStateRef.current = state;
+    lastShapeRef.current = shape;
+    lastParticleCountRef.current = particleCount;
+    lastReducedRef.current = prefersReducedMotion;
+
+    // Coalesce ResizeObserver notifications into at most 1 resize per frame.
+    let resizeRaf = 0;
+    const ro =
+      typeof ResizeObserver !== 'undefined'
+        ? new ResizeObserver(() => {
+            if (!initedRef.current || resizeRaf) return;
+            resizeRaf = requestAnimationFrame(() => {
+              resizeRaf = 0;
+              if (initedRef.current) {
+                expressiveField.resize();
+              }
+            });
+          })
+        : null;
+    ro?.observe(container);
 
     return () => {
-      if (reduceHoldTimer) window.clearTimeout(reduceHoldTimer);
-      ro.disconnect();
-      expressiveField.destroy();
+      if (resizeRaf) cancelAnimationFrame(resizeRaf);
+      ro?.disconnect();
       initedRef.current = false;
+      expressiveField.destroy();
     };
-    // particleCount intentionally not in deps — changes via setParticleCount
-    // would re-init particles, which we handle in a dedicated effect below.
+    // Initial prop values are passed to init(); subsequent updates flow through the dedicated effects below.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Apply state changes.
+  // React to live prefers-reduced-motion changes without remounting.
   useEffect(() => {
-    if (!initedRef.current) return;
+    if (!initedRef.current || lastReducedRef.current === prefersReducedMotion) return;
+    lastReducedRef.current = prefersReducedMotion;
+    expressiveField.setReducedMotion(prefersReducedMotion);
+  }, [prefersReducedMotion]);
+
+  // Apply state changes after mount.
+  useEffect(() => {
+    if (!initedRef.current || lastStateRef.current === state) return;
+    lastStateRef.current = state;
     expressiveField.setState(state);
   }, [state]);
 
-  // Apply manual shape changes.
+  // Apply manual shape changes after mount.
   useEffect(() => {
-    if (!initedRef.current) return;
+    if (!initedRef.current || lastShapeRef.current === shape) return;
+    lastShapeRef.current = shape;
     if (typeof shape === 'number') {
       expressiveField.setShape(shape);
     }
   }, [shape]);
 
-  // Apply particle count changes after mount.
+  // Apply particle count changes after mount (skips initial mount so shapes aren't built twice).
   useEffect(() => {
-    if (!initedRef.current) return;
+    if (!initedRef.current || lastParticleCountRef.current === particleCount) return;
+    lastParticleCountRef.current = particleCount;
     if (typeof particleCount === 'number' && particleCount > 0) {
       expressiveField.setParticleCount(particleCount);
     }

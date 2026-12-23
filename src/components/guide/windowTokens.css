@@ -4,12 +4,12 @@
    with a published paper's light title as the one exception. A new screen picks a role
    from here instead of setting a size of its own. */
 :root {
-  --ch-size-label: 13px; /* labels, times, kinds, captions, small actions */
-  --ch-size-text: 15px; /* posts, messages, names, buttons, tabs */
-  --ch-size-reading: 18px; /* long reading, and the titles of works in a list */
-  --ch-size-title: 24px; /* section headings, dialog titles, a deck */
-  --ch-size-name: 32px; /* people's names and page titles */
-  --ch-size-display: clamp(44px, 4.15vw, 58px); /* the title of a paper or essay */
+  --ch-size-label: 0.8125rem; /* 13px — labels, times, kinds, captions, small actions */
+  --ch-size-text: 0.9375rem; /* 15px — posts, messages, names, buttons, tabs */
+  --ch-size-reading: 1.125rem; /* 18px — long reading, and the titles of works in a list */
+  --ch-size-title: 1.5rem; /* 24px — section headings, dialog titles, a deck */
+  --ch-size-name: 2rem; /* 32px — people's names and page titles */
+  --ch-size-display: clamp(2.75rem, 4.15vw, 3.625rem); /* 44px..58px — the title of a paper or essay */
   --ch-size-field: var(--ch-size-text);
   /* The interface speaks in one face. A published edition keeps its own, the same for every reader. */
   --ch-face-interface: var(--font-reading, 'Inter', -apple-system, sans-serif);
@@ -17,7 +17,7 @@
 }
 @media (max-width: 680px) {
   :root {
-    --ch-size-display: clamp(33px, 9.5vw, 45px);
+    --ch-size-display: clamp(2.0625rem, 9.5vw, 2.8125rem);
   }
 }
 /* Each size plays one role, and the role carries its own leading and tracking, so no component
@@ -66,11 +66,11 @@
 /* iOS zooms into any field set smaller than 16px. */
 @media (pointer: coarse) {
   :root {
-    --ch-size-field: 16px;
+    --ch-size-field: 1rem;
   }
 }
 
-:where(.pc-shell, .ch-menu, .ch-dialog, .ch-dimmer, .luca-guide-panel, .ch-art, body:has(.ch-home) [data-sonner-toaster]) {
+:where(.pc-shell, .ch-menu, .ch-dialog, .ch-id-modal, .ch-dimmer, .luca-guide-panel, .ch-art, body:has(.ch-home) [data-sonner-toaster]) {
   --ch-fast: 120ms;
   --ch-enter: 190ms;
   --ch-exit: 130ms;
@@ -87,6 +87,7 @@
   .ch-menu,
   .luca-guide-panel,
   .ch-dialog,
+  .ch-id-modal,
   body:has(.ch-home) [data-sonner-toaster]
 ) {
   --ch-bg: #fff;
@@ -100,11 +101,12 @@
      the same contrast the hover grey has on the page. */
   --ch-field: var(--ch-hover);
   --ch-link: #0066c3;
+  --ch-danger: #b91c1c;
   /* Labels that sit on a picture: the same smoked glass and white in light and dark, lit along
      their top edge as if from above. */
   --ch-on-media: #fff;
-  --ch-media-glass: rgb(12 12 14 / 0.42);
-  --ch-media-glass-deep: rgb(12 12 14 / 0.62);
+  --ch-media-glass: rgb(12 12 14 / 0.72);
+  --ch-media-glass-deep: rgb(12 12 14 / 0.84);
   --ch-media-edge: rgb(255 255 255 / 0.26);
   /* The app's own greys, set to these shades, so older Commons rules that still ask for the app's
      ink get the Commons' instead. Ghost is the dimmest grey that still reads (4.6:1), kept for
@@ -125,16 +127,16 @@
 /* Names and titles read in proportional figures. Browsers reset buttons to them, so a link that
    was once a button, or that sits beside one, keeps them too; tabular figures stay for times,
    counts and anything else that has to line up. */
-:where(.pc-shell, .ch-menu, .ch-dialog, .ch-art) a[href] {
+:where(.pc-shell, .ch-menu, .ch-dialog, .ch-id-modal, .ch-art) a[href] {
   font-variant-numeric: normal;
 }
 /* Consent and audience lines say what will happen and who will see it. They read in the soft
    shade, never faint, however small they are set. */
-:is(.pc-shell, .cl-library, .cl-reader, .cl-selection, .ch-menu, .ch-dialog, .luca-guide-panel) .ch-consent {
+:is(.pc-shell, .cl-library, .cl-reader, .cl-selection, .ch-menu, .ch-dialog, .ch-id-modal, .luca-guide-panel) .ch-consent {
   color: var(--ch-soft);
 }
 /* Small text is a label, not 80% of whatever happens to hold it. */
-:where(.pc-shell, .cl-library, .cl-reader, .ch-menu, .ch-dialog, .ch-art) small {
+:where(.pc-shell, .cl-library, .cl-reader, .ch-menu, .ch-dialog, .ch-id-modal, .ch-art) small {
   font-size: var(--ch-size-label);
 }
 .dark
@@ -147,6 +149,7 @@
     .ch-menu,
     .luca-guide-panel,
     .ch-dialog,
+    .ch-id-modal,
     body:has(.ch-home) [data-sonner-toaster]
   ),
 /* Surfaces that stay dark in either theme take the one dark palette: the whole Films viewer and the
@@ -160,6 +163,7 @@
   --ch-hover: #121214;
   --ch-panel: #101012;
   --ch-link: #56a7ff;
+  --ch-danger: #f87171;
   --mn-ink: 240 7.1% 94.5%;
   --mn-ink-muted: 240 4.7% 83.1%;
   --mn-ink-faint: 231 3.6% 61.8%;
@@ -180,13 +184,13 @@
   --luca-pane-divider: var(--ch-line);
 }
 /* Raised surfaces: dialogs, sheets, the work viewer and the Commons chat. */
-:where(.ch-dialog, .pc-lightbox.ch-art, .ch-agent-chat[data-workspace]) {
+:where(.ch-dialog, .ch-id-modal, .pc-lightbox.ch-art, .ch-agent-chat[data-workspace]) {
   --ch-field: color-mix(in srgb, var(--ch-ink) 5%, var(--ch-panel));
 }
 /* One focus ring: 2px of blue, 2px outside the control and in its shape; inset only where a parent clips
    (--ch-focus-offset). Text fields are the exception (home.css): caret and edge. */
 :root[data-luca-shell]
-  :is(.ch-home, .ch-dialog, .cl-reader, .cl-library, .cl-selection, .ch-sidebar, .ch-phone-head, .ch-art, .pc-films-cinema)
+  :is(.ch-home, .ch-dialog, .ch-id-modal, .cl-reader, .cl-library, .cl-selection, .ch-sidebar, .ch-phone-head, .ch-art, .pc-films-cinema)
   :where(button, a, summary, iframe, [role='tab'], [role='button'], [role='slider'], [tabindex='0']):focus-visible {
   outline: 2px solid var(--ch-link);
   outline-offset: var(--ch-focus-offset, 2px);
@@ -230,7 +234,7 @@
   padding: 6px;
   min-width: 204px;
   max-width: min(300px, 92vw);
-  z-index: 100;
+  z-index: var(--z-popover, 210);
   overflow: auto;
   max-height: var(--radix-dropdown-menu-content-available-height);
   transform-origin: var(--radix-dropdown-menu-content-transform-origin, center);
@@ -308,7 +312,7 @@
     animation: ch-menu-in 155ms var(--ch-ease);
   }
   .ch-menu[data-state='closed'] {
-    animation: ch-menu-out 100ms ease-in;
+    animation: ch-menu-out 120ms cubic-bezier(0.23, 1, 0.32, 1);
     pointer-events: none;
   }
 }

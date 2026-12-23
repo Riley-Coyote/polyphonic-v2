@@ -1,4 +1,5 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
+import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
 
 /**
  * LandingParticleField — the living mark for the public landing.
@@ -193,12 +194,21 @@ const LandingParticleField = forwardRef<LandingFieldHandle, LandingFieldProps>(
     const cardRefRef = useRef<typeof cardRef>(cardRef);
     const rippleQueue = useRef<Array<{ x: number; y: number }>>([]);
     const handoffUntilRef = useRef(0);
+    const wakeLoopRef = useRef<(() => void) | null>(null);
+    const syncCardRef = useRef<(() => void) | null>(null);
+    const prefersReducedMotion = usePrefersReducedMotion();
 
     useEffect(() => {
       stateRef.current = state;
+      syncCardRef.current?.();
+      if (state !== "dissipate") {
+        wakeLoopRef.current?.();
+      }
     }, [state]);
+
     useEffect(() => {
       cardRefRef.current = cardRef;
+      syncCardRef.current?.();
     }, [cardRef]);
 
     useImperativeHandle(
@@ -216,6 +226,7 @@ const LandingParticleField = forwardRef<LandingFieldHandle, LandingFieldProps>(
           rippleQueue.current.push({ x: cx, y: cy });
           rippleQueue.current.push({ x: cx * 0.72, y: cy * 1.08 });
           rippleQueue.current.push({ x: cx * 1.28, y: cy * 0.92 });
+          wakeLoopRef.current?.();
         },
       }),
       []
@@ -224,34 +235,47 @@ const LandingParticleField = forwardRef<LandingFieldHandle, LandingFieldProps>(
     useEffect(() => {
       const canvas = canvasRef.current;
       if (!canvas) return;
+
+      // Return BEFORE allocating ~2MB TypedArrays / full-viewport ImageData under reduced-motion.
+      if (prefersReducedMotion) {
+        canvas.width = 0;
+        canvas.height = 0;
+        canvas.style.opacity = "0";
+        return;
+      }
+
       const ctx = canvas.getContext("2d");
       if (!ctx) return;
-
-      const reduced = window.matchMedia(
-        "(prefers-reduced-motion: reduce)"
-      ).matches;
 
       const N = computeN();
       const dpr = Math.min(1.25, window.devicePixelRatio || 1);
 
-      let W = 0,
-        H = 0,
-        pw = 0,
-        ph = 0;
-      let imgData: ImageData = ctx.createImageData(1, 1);
-      let pix = imgData.data;
+      let disposed = false;
+      let W = 0;
+      let H = 0;
+      let pw = 0;
+      let ph = 0;
+      let imgData: ImageData | null = null;
+      let pix: Uint8ClampedArray | null = null;
 
       function resize() {
         W = window.innerWidth;
         H = window.innerHeight;
-        pw = Math.max(1, Math.round(W * dpr));
-        ph = Math.max(1, Math.round(H * dpr));
-        canvas!.width = pw;
-        canvas!.height = ph;
+        pw = Math.round(W * dpr);
+        ph = Math.round(H * dpr);
+        if (pw <= 0 || ph <= 0) {
+          imgData = null;
+          pix = null;
+          return;
+        }
         canvas!.style.width = W + "px";
         canvas!.style.height = H + "px";
-        imgData = ctx!.createImageData(pw, ph);
-        pix = imgData.data;
+        if (canvas!.width !== pw || canvas!.height !== ph || !imgData) {
+          canvas!.width = pw;
+          canvas!.height = ph;
+          imgData = ctx!.createImageData(pw, ph);
+          pix = imgData.data;
+        }
       }
       resize();
 
@@ -353,44 +377,88 @@ const LandingParticleField = forwardRef<LandingFieldHandle, LandingFieldProps>(
         }
       }
 
-      let contagion = 0;
+      // Cached card bounding box measured via ResizeObserver + scroll/resize (never per-frame).
+      let cachedCardHW = 0;
+      let cachedCardHH = 0;
+      let cachedCardCX = W / 2;
+      let cachedCardCY = H / 2;
+      let cachedCardValid = false;
+      let observedCardEl: HTMLElement | null = null;
+      let cardMeasureRaf = 0;
 
-      const onResize = () => resize();
-      window.addEventListener("resize", onResize);
-
-      let paused = document.hidden;
-      const onVisibility = () => {
-        const wasPaused = paused;
-        paused = document.hidden;
-        if (wasPaused && !paused) {
-          lastFrameTime = performance.now();
-          if (!animRef.current) {
-            animRef.current = requestAnimationFrame(render);
-          }
+      const measureCardNow = () => {
+        const el = cardRefRef.current?.current ?? null;
+        if (!el || !el.isConnected) {
+          cachedCardValid = false;
+          cachedCardHW = 0;
+          cachedCardHH = 0;
+          cachedCardCX = W / 2;
+          cachedCardCY = H / 2;
+          return;
+        }
+        const r = el.getBoundingClientRect();
+        if (r.width > 1 && r.height > 1) {
+          cachedCardHW = r.width / 2;
+          cachedCardHH = r.height / 2;
+          cachedCardCX = r.left + r.width / 2;
+          cachedCardCY = r.top + r.height / 2;
+          cachedCardValid = true;
+        } else {
+          cachedCardValid = false;
         }
       };
-      document.addEventListener("visibilitychange", onVisibility);
 
-      if (reduced) {
-        return () => {
-          window.removeEventListener("resize", onResize);
-          document.removeEventListener("visibilitychange", onVisibility);
-          window.removeEventListener("pointermove", onPointer);
-          window.removeEventListener("pointerleave", onPointerLeave);
-          window.removeEventListener("blur", onPointerLeave);
-        };
-      }
+      const scheduleCardMeasure = () => {
+        if (disposed || cardMeasureRaf) return;
+        cardMeasureRaf = requestAnimationFrame(() => {
+          cardMeasureRaf = 0;
+          if (disposed) return;
+          measureCardNow();
+        });
+      };
+
+      const cardRo =
+        typeof ResizeObserver !== "undefined"
+          ? new ResizeObserver(scheduleCardMeasure)
+          : null;
+
+      const syncObservedCard = () => {
+        const el = cardRefRef.current?.current ?? null;
+        if (el !== observedCardEl) {
+          if (observedCardEl && cardRo) cardRo.unobserve(observedCardEl);
+          observedCardEl = el;
+          if (observedCardEl && cardRo) cardRo.observe(observedCardEl);
+          measureCardNow();
+        }
+      };
+      syncCardRef.current = syncObservedCard;
+      syncObservedCard();
+
+      let contagion = 0;
+
+      // RAF-coalesced resize handler so ImageData isn't reallocated on every raw resize tick.
+      let resizeRaf = 0;
+      const onResize = () => {
+        if (disposed || resizeRaf) return;
+        resizeRaf = requestAnimationFrame(() => {
+          resizeRaf = 0;
+          if (disposed) return;
+          resize();
+          measureCardNow();
+        });
+      };
+      window.addEventListener("resize", onResize);
+      window.addEventListener("scroll", scheduleCardMeasure, { passive: true, capture: true });
 
       let lastFrameTime = performance.now();
 
-      // dt-smoothed live profile values. Card half-extents are measured
-      // each frame from the cardRef element when the active state has
-      // useCard=true; otherwise they collapse toward 0.
+      // dt-smoothed live profile values.
       let canvasOpacity = PROFILES[stateRef.current].opacity;
+      let lastWrittenOpacity = -1;
       let liveCardHW = 0;
       let liveCardHH = 0;
-      let liveCardCX = 0;
-      let liveCardCY = 0;
+      let liveCardCX = W / 2;
+      let liveCardCY = H / 2;
       let liveSigmaX = PROFILES[stateRef.current].cloudSigmaX;
       let liveSigmaY = PROFILES[stateRef.current].cloudSigmaY;
       let liveNoise = PROFILES[stateRef.current].noiseAmp;
@@ -400,12 +468,63 @@ const LandingParticleField = forwardRef<LandingFieldHandle, LandingFieldProps>(
       let liveSmoothMax = PROFILES[stateRef.current].smoothMax;
       let liveOutward = PROFILES[stateRef.current].outwardDrift;
 
+      const writeOpacityIfChanged = (nextOpacity: number) => {
+        const clamped = Math.max(0, Math.min(1, nextOpacity));
+        const snapped = clamped <= 0.002 ? 0 : clamped >= 0.998 ? 1 : clamped;
+        if (
+          lastWrittenOpacity < 0 ||
+          Math.abs(snapped - lastWrittenOpacity) > 0.002 ||
+          (snapped === 0 && lastWrittenOpacity !== 0) ||
+          (snapped === 1 && lastWrittenOpacity !== 1)
+        ) {
+          canvas!.style.opacity = snapped === 0 ? "0" : snapped === 1 ? "1" : snapped.toFixed(4);
+          lastWrittenOpacity = snapped;
+        }
+      };
+      writeOpacityIfChanged(canvasOpacity);
+
       // Transition tracking — focus-bloom fires on idle→composer.
       let prevState: LandingFieldState = stateRef.current;
       // Echo wave timer — auto-spawns ripples in idle.
       let nextEchoAt = performance.now() + 3000; // first echo a bit early
 
+      const stopLoop = () => {
+        if (animRef.current) {
+          cancelAnimationFrame(animRef.current);
+          animRef.current = 0;
+        }
+      };
+
+      const isDissipated = () =>
+        stateRef.current === "dissipate" && canvasOpacity <= 0.005;
+
+      const wakeLoop = () => {
+        if (disposed || document.hidden || isDissipated() || animRef.current) return;
+        lastFrameTime = performance.now();
+        animRef.current = requestAnimationFrame(render);
+      };
+      wakeLoopRef.current = wakeLoop;
+
+      const onVisibility = () => {
+        if (disposed) return;
+        if (document.hidden) {
+          stopLoop();
+        } else {
+          wakeLoop();
+        }
+      };
+      document.addEventListener("visibilitychange", onVisibility);
+
       function render(ts: number) {
+        animRef.current = 0;
+        if (disposed || document.hidden) return;
+        if (!pix || !imgData || pw <= 0 || ph <= 0) {
+          if (!isDissipated()) {
+            animRef.current = requestAnimationFrame(render);
+          }
+          return;
+        }
+
         const rawDt = (ts - lastFrameTime) * 0.001;
         const dt = Math.min(0.05, Math.max(0.006, rawDt));
         lastFrameTime = ts;
@@ -449,22 +568,21 @@ const LandingParticleField = forwardRef<LandingFieldHandle, LandingFieldProps>(
         const handoffActive = stateRef.current === "handoff" || time < handoffUntilRef.current;
         const profileAlpha = 1 - Math.exp(-1.6 * dt);
 
-        // Measure the card's actual rectangle when state.useCard is on.
-        // Falls back to 0 (no card) when off or ref isn't mounted.
+        // Use cached card bounds measured via ResizeObserver / scroll / resize.
+        // O(1) ref identity check catches key-swapped card DOM nodes with zero layout read.
         let targetCardHW = 0;
         let targetCardHH = 0;
         let targetCardCX = W / 2;
         let targetCardCY = H / 2;
         if (profile.useCard) {
-          const el = cardRefRef.current?.current;
-          if (el) {
-            const r = el.getBoundingClientRect();
-            if (r.width > 1 && r.height > 1) {
-              targetCardHW = r.width / 2;
-              targetCardHH = r.height / 2;
-              targetCardCX = r.left + r.width / 2;
-              targetCardCY = r.top + r.height / 2;
-            }
+          if ((cardRefRef.current?.current ?? null) !== observedCardEl) {
+            syncObservedCard();
+          }
+          if (cachedCardValid) {
+            targetCardHW = cachedCardHW;
+            targetCardHH = cachedCardHH;
+            targetCardCX = cachedCardCX;
+            targetCardCY = cachedCardCY;
           }
         }
         liveCardHW += (targetCardHW - liveCardHW) * profileAlpha;
@@ -523,7 +641,16 @@ const LandingParticleField = forwardRef<LandingFieldHandle, LandingFieldProps>(
 
         const opRate = profile.opacity < 0.01 ? 0.9 : 4.5;
         canvasOpacity += (profile.opacity - canvasOpacity) * (1 - Math.exp(-opRate * dt));
-        canvas!.style.opacity = String(canvasOpacity);
+
+        // Stop rAF cleanly once dissipated instead of spinning 40k-particle loop at opacity 0.
+        if (stateRef.current === "dissipate" && canvasOpacity <= 0.005) {
+          canvasOpacity = 0;
+          writeOpacityIfChanged(0);
+          ctx!.clearRect(0, 0, pw, ph);
+          return;
+        }
+
+        writeOpacityIfChanged(canvasOpacity);
         const renderVisible = canvasOpacity > 0.015;
 
         if (renderVisible) pix.fill(0);
@@ -776,24 +903,29 @@ const LandingParticleField = forwardRef<LandingFieldHandle, LandingFieldProps>(
 
         if (renderVisible) ctx!.putImageData(imgData, 0, 0);
 
-        if (paused) {
-          animRef.current = 0;
-          return;
+        if (!disposed && !document.hidden && !isDissipated()) {
+          animRef.current = requestAnimationFrame(render);
         }
-        animRef.current = requestAnimationFrame(render);
       }
 
-      animRef.current = requestAnimationFrame(render);
+      wakeLoop();
 
       return () => {
-        cancelAnimationFrame(animRef.current);
+        disposed = true;
+        wakeLoopRef.current = null;
+        syncCardRef.current = null;
+        stopLoop();
+        if (resizeRaf) cancelAnimationFrame(resizeRaf);
+        if (cardMeasureRaf) cancelAnimationFrame(cardMeasureRaf);
+        cardRo?.disconnect();
         window.removeEventListener("resize", onResize);
+        window.removeEventListener("scroll", scheduleCardMeasure, true);
         document.removeEventListener("visibilitychange", onVisibility);
         window.removeEventListener("pointermove", onPointer);
         window.removeEventListener("pointerleave", onPointerLeave);
         window.removeEventListener("blur", onPointerLeave);
       };
-    }, []);
+    }, [prefersReducedMotion]);
 
     return (
       <canvas

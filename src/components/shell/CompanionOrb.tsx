@@ -6,6 +6,7 @@ import {
 } from './companionOrbEngine';
 import { MindDustField, type MindDustHandle } from './MindDustField';
 import { useLiveMindStore } from '@/stores/liveMindStore';
+import { usePrefersReducedMotion } from '@/hooks/usePrefersReducedMotion';
 
 export interface CompanionOrbProps {
   /** Resident identifier used to pick the calm droplet starting cycle (`luca` -> 7). */
@@ -17,23 +18,6 @@ export interface CompanionOrbProps {
   /** Optional override to lock on a single ray-marched frame. */
   still?: boolean;
   className?: string;
-}
-
-function usePrefersReducedMotion(): boolean {
-  const [reduced, setReduced] = React.useState(() => {
-    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false;
-    return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  });
-
-  React.useEffect(() => {
-    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return undefined;
-    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
-    const onChange = () => setReduced(mq.matches);
-    mq.addEventListener('change', onChange);
-    return () => mq.removeEventListener('change', onChange);
-  }, []);
-
-  return reduced;
 }
 
 /** Deterministic static SVG shown only when WebGL 2 is unavailable. */

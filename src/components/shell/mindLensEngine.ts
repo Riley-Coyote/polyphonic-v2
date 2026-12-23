@@ -303,6 +303,7 @@ export class MindLensRenderer {
   private glowGoldDark: HTMLCanvasElement | null = null;
   private glowBlueLight: HTMLCanvasElement | null = null;
   private glowGoldLight: HTMLCanvasElement | null = null;
+  private readonly onVisibility: () => void;
 
   constructor(canvas: HTMLCanvasElement, options: MindLensOptions) {
     this.canvas = canvas;
@@ -310,6 +311,15 @@ export class MindLensRenderer {
     this.dark = options.dark;
     this.working = Boolean(options.working);
     this.reducedMotion = Boolean(options.reducedMotion);
+
+    this.onVisibility = () => {
+      if (this.stopped) return;
+      if (this.isHidden()) {
+        this.stopRaf();
+      } else {
+        this.wake();
+      }
+    };
 
     const agentSeed = hashStr(options.profile.agentId || 'luca');
     this.yaw = 0.35 + ((agentSeed % 100) / 100) * 0.6;
@@ -354,18 +364,48 @@ export class MindLensRenderer {
           if (this.stopped) return;
           const nextVis = entries[0]?.isIntersecting ?? true;
           this.visible = nextVis;
-          if (nextVis && !this.rafId && !document.hidden) {
-            this.lastMs = performance.now();
-            this.rafId = requestAnimationFrame(this.loop);
+          if (nextVis) {
+            this.wake();
+          } else {
+            this.stopRaf();
           }
         },
         { rootMargin: '80px' },
       );
       this.io.observe(canvas);
     }
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', this.onVisibility);
+    }
 
     this.lastMs = performance.now();
     this.drawFrame(this.lastMs);
+    this.wake();
+  }
+
+  private isHidden(): boolean {
+    return typeof document !== 'undefined' && document.hidden;
+  }
+
+  private shouldRun(): boolean {
+    return !this.stopped && this.visible && !this.isHidden() && !this.reducedMotion;
+  }
+
+  private stopRaf(): void {
+    if (this.rafId) {
+      cancelAnimationFrame(this.rafId);
+      this.rafId = 0;
+    }
+  }
+
+  private wake(): void {
+    if (!this.shouldRun()) {
+      this.stopRaf();
+      return;
+    }
+    if (this.rafId) return;
+    this.lastMs = performance.now();
+    this.lastPaintMs = 0;
     this.rafId = requestAnimationFrame(this.loop);
   }
 
@@ -376,12 +416,22 @@ export class MindLensRenderer {
     this.profileKey = key;
     this.grains = buildLensChamber(profile.agentId, profile.memoryCount);
     this.arcs = [];
+    this.rimFlashes = [];
+    if (this.reducedMotion) {
+      this.drawFrame(performance.now());
+    } else {
+      this.wake();
+    }
   }
 
   setTheme(dark: boolean): void {
     if (this.dark === dark) return;
     this.dark = dark;
-    if (this.reducedMotion) this.drawFrame();
+    if (this.reducedMotion) {
+      this.drawFrame(performance.now());
+    } else {
+      this.wake();
+    }
   }
 
   setWorking(working: boolean): void {
@@ -390,17 +440,39 @@ export class MindLensRenderer {
     if (!was && working) {
       this.nextThinkMs = performance.now() + 140;
     }
+    if (!this.reducedMotion) this.wake();
   }
 
   setReducedMotion(reduced: boolean): void {
-    this.reducedMotion = reduced;
-    if (reduced) this.drawFrame();
+    const next = Boolean(reduced);
+    if (this.reducedMotion === next) return;
+    this.reducedMotion = next;
+    if (next) {
+      this.stopRaf();
+      this.arcs = [];
+      this.rimFlashes = [];
+      this.targetYawOffset = 0;
+      this.targetPitchOffset = 0;
+      this.yawOffset = 0;
+      this.pitchOffset = 0;
+      this.targetHover = 0;
+      this.hover = 0;
+      for (let i = 0; i < this.grains.length; i++) {
+        this.grains[i].fire = 0;
+        this.grains[i].goldFire = 0;
+      }
+      this.drawFrame(performance.now());
+    } else {
+      this.wake();
+    }
   }
 
   setPointerParallax(nx: number, ny: number, hovering: boolean): void {
+    if (this.reducedMotion) return;
     this.targetYawOffset = nx * 0.34;
     this.targetPitchOffset = ny * 0.24;
     this.targetHover = hovering ? 1 : 0;
+    this.wake();
   }
 
   /**
@@ -425,6 +497,21 @@ export class MindLensRenderer {
     }
     if (this.activeIds.length > 24) {
       this.activeIds = this.activeIds.slice(-24);
+    }
+
+    // Under prefers-reduced-motion: avoid flashing lightning arcs and keep 0 rAF;
+    // gently brighten the recalled grains on a single static frame.
+    if (this.reducedMotion) {
+      for (let b = 0; b < branches; b++) {
+        const seedItem = items[b % Math.max(1, items.length)];
+        const startHash = seedItem ? hashStr(seedItem.id) : hashStr(`recall:${now}:${b}`);
+        const idx = startHash % this.grains.length;
+        this.grains[idx].afterglow = Math.max(this.grains[idx].afterglow, 0.72 * intensity);
+      }
+      if (!this.stopped && !this.isHidden() && this.visible) {
+        this.drawFrame(now);
+      }
+      return;
     }
 
     const effYaw = this.yaw + this.yawOffset;
@@ -531,6 +618,7 @@ export class MindLensRenderer {
 
     if (this.arcs.length > 96) this.arcs = this.arcs.slice(-96);
     if (this.rimFlashes.length > 16) this.rimFlashes = this.rimFlashes.slice(-16);
+    this.wake();
   }
 
   /**
@@ -545,6 +633,15 @@ export class MindLensRenderer {
     const h = hashStr(seedKey || `birth:${now}`);
     const centerIdx = h % this.grains.length;
     const center = this.grains[centerIdx];
+
+    if (this.reducedMotion) {
+      center.afterglow = Math.max(center.afterglow, 0.85);
+      if (!this.stopped && !this.isHidden() && this.visible) {
+        this.drawFrame(now);
+      }
+      return;
+    }
+
     const nbrs = center.neighbors.slice(0, 4);
 
     for (let i = 0; i < nbrs.length; i++) {
@@ -593,6 +690,9 @@ export class MindLensRenderer {
       gain: intensity * 0.9,
       kind: 'birth',
     });
+    if (this.arcs.length > 96) this.arcs = this.arcs.slice(-96);
+    if (this.rimFlashes.length > 16) this.rimFlashes = this.rimFlashes.slice(-16);
+    this.wake();
   }
 
   /** Quiet low-voltage micro-chatter used while thinking or as subtle resting breath. */
@@ -640,8 +740,10 @@ export class MindLensRenderer {
 
   stop(): void {
     this.stopped = true;
-    if (this.rafId) cancelAnimationFrame(this.rafId);
-    this.rafId = 0;
+    this.stopRaf();
+    if (typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', this.onVisibility);
+    }
     this.ro?.disconnect();
     this.ro = null;
     this.io?.disconnect();
@@ -782,10 +884,7 @@ export class MindLensRenderer {
 
   private loop = (now = performance.now()): void => {
     this.rafId = 0;
-    if (this.stopped || !this.visible) return;
-    this.rafId = requestAnimationFrame(this.loop);
-    if (document.hidden) return;
-    if (this.reducedMotion && this.arcs.length === 0 && this.rimFlashes.length === 0) return;
+    if (!this.shouldRun()) return;
 
     // Full 60fps when firing, thinking, or hovered; calm 24fps at quiet rest so
     // scrolling, taps, and transitions keep full CPU/GPU headroom.
@@ -796,9 +895,14 @@ export class MindLensRenderer {
       || this.arcs.length > 0
       || this.rimFlashes.length > 0;
     const minInterval = active ? 16 : 40;
-    if (now - this.lastPaintMs < minInterval) return;
-    this.lastPaintMs = now;
-    this.drawFrame(now);
+    if (now - this.lastPaintMs >= minInterval) {
+      this.lastPaintMs = now;
+      this.drawFrame(now);
+    }
+
+    if (this.shouldRun()) {
+      this.rafId = requestAnimationFrame(this.loop);
+    }
   };
 
   private drawFrame(now = performance.now()): void {
@@ -1015,7 +1119,9 @@ export class MindLensRenderer {
 
       const depth = Math.max(0, Math.min(1, (z2 + 0.9) / 1.8));
       const dof = Math.max(0.22, 1 - Math.abs(z2 - 0.12) * dofSharpness);
-      const sinGlint = Math.sin(g.seed + effYaw * 4.2 + elapsedSec * (0.62 * speedMul));
+      const sinGlint = this.reducedMotion
+        ? 0
+        : Math.sin(g.seed + effYaw * 4.2 + elapsedSec * (0.62 * speedMul));
       let glint = 0;
       if (sinGlint > 0.72) {
         const s2 = sinGlint * sinGlint;

@@ -23,10 +23,10 @@ const DARK_FIELD: readonly RgbTriplet[] = [
 ];
 
 const PAPER_FIELD: readonly RgbTriplet[] = [
-  [248, 246, 242],
-  [244, 241, 236],
-  [236, 232, 226],
-  [226, 221, 214],
+  [248, 248, 248],
+  [244, 244, 244],
+  [236, 236, 236],
+  [226, 226, 226],
 ];
 
 /** Canonical 5-stop dark avalanche heat LUT (indigo → violet → magenta → amber → warm ivory). */
@@ -81,7 +81,15 @@ function resolvePalette(mode: SandpilePaletteMode): "dark" | "paper" {
   if (mode === "dark" || mode === "paper") return mode;
   if (typeof document === "undefined") return "dark";
   const root = document.documentElement;
-  if (root.dataset.theme === "paper") return "paper";
+  const lucaTheme = root.dataset.lucaTheme;
+  if (
+    lucaTheme === "paper" ||
+    lucaTheme === "alabaster" ||
+    lucaTheme === "warm-paper" ||
+    root.dataset.theme === "paper"
+  ) {
+    return "paper";
+  }
   if (root.classList.contains("dark")) return "dark";
   if (root.classList.contains("light")) return "paper";
   return "dark";

@@ -592,7 +592,10 @@ class FineRenderer {
   private choirs = new Map<string, Choir>();
   private frame = 0;
   private last = 0;
-  private reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
+  private reduce: MediaQueryList | null =
+    typeof window.matchMedia === 'function'
+      ? window.matchMedia('(prefers-reduced-motion: reduce)')
+      : null;
   private io: IntersectionObserver | null;
 
   constructor() {
@@ -607,11 +610,27 @@ class FineRenderer {
             this.wake();
           });
     document.addEventListener('visibilitychange', () => this.wake());
-    this.reduce.addEventListener('change', () => this.restill());
+    this.reduce?.addEventListener?.('change', () => this.restill());
+  }
+
+  private stop() {
+    if (this.frame) {
+      cancelAnimationFrame(this.frame);
+      this.frame = 0;
+    }
+  }
+
+  private hasVisibleMark(): boolean {
+    for (const m of this.marks) {
+      if (m.visible) return true;
+    }
+    return false;
   }
 
   private restill() {
-    for (const m of this.marks) m.draw(this.reduce.matches);
+    const reduced = Boolean(this.reduce?.matches);
+    if (reduced) this.stop();
+    for (const m of this.marks) m.draw(reduced);
     this.wake();
   }
 
@@ -627,7 +646,7 @@ class FineRenderer {
       mark.choir = choir;
       mark.gate = (m) => choir.allows(m);
     }
-    mark.draw(this.reduce.matches);
+    mark.draw(Boolean(this.reduce?.matches));
     this.marks.add(mark);
     this.byCanvas.set(canvas, mark);
     this.io?.observe(canvas);
@@ -637,34 +656,50 @@ class FineRenderer {
         this.marks.delete(mark);
         this.byCanvas.delete(canvas);
         this.io?.unobserve(canvas);
+        if (!this.hasVisibleMark()) this.stop();
       },
       update: ({ working }: { working: boolean }) => {
         mark.working = working;
+        if (mark.visible) this.wake();
       },
     };
   }
 
   private wake() {
-    if (this.frame || this.reduce.matches || document.hidden || !this.marks.size) return;
+    if (this.reduce?.matches || document.hidden || !this.hasVisibleMark()) {
+      this.stop();
+      return;
+    }
+    if (this.frame) return;
     this.last = performance.now();
     this.frame = requestAnimationFrame(this.tick);
   }
 
   private tick = (now: number) => {
     this.frame = 0;
-    if (this.reduce.matches || document.hidden || !this.marks.size) return;
+    if (this.reduce?.matches || document.hidden || !this.marks.size) return;
+    let anyVisible = false;
     let anyWorking = false;
     for (const m of this.marks) {
-      if (m.visible && m.working) {
-        anyWorking = true;
-        break;
+      if (!m.canvas.isConnected) {
+        this.marks.delete(m);
+        this.byCanvas.delete(m.canvas);
+        this.io?.unobserve(m.canvas);
+        continue;
+      }
+      if (m.visible) {
+        anyVisible = true;
+        if (m.working) anyWorking = true;
       }
     }
+    if (!anyVisible) return;
     const elapsed = now - this.last;
     // Resting 18px rail icons breathe slowly; pacing resting frames to ~20fps
     // avoids unnecessary 60Hz sidebar repaints while keeping active turns at 60fps.
     if (!anyWorking && elapsed < 48) {
-      if (this.marks.size) this.frame = requestAnimationFrame(this.tick);
+      if (!this.reduce?.matches && !document.hidden) {
+        this.frame = requestAnimationFrame(this.tick);
+      }
       return;
     }
     const dt = Math.max(0, Math.min(0.06, elapsed / 1000));
@@ -678,15 +713,12 @@ class FineRenderer {
     }
     for (const m of this.marks) {
       if (!m.visible) continue;
-      if (!m.canvas.isConnected) {
-        this.marks.delete(m);
-        this.io?.unobserve(m.canvas);
-        continue;
-      }
       m.step(dt);
       m.draw(false);
     }
-    if (this.marks.size) this.frame = requestAnimationFrame(this.tick);
+    if (this.hasVisibleMark() && !this.reduce?.matches && !document.hidden) {
+      this.frame = requestAnimationFrame(this.tick);
+    }
   };
 }
 
@@ -878,7 +910,10 @@ class OriginalRenderer {
   private rafId = 0;
   private last = 0;
   private carry = 0;
-  private reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
+  private reduce: MediaQueryList | null =
+    typeof window.matchMedia === 'function'
+      ? window.matchMedia('(prefers-reduced-motion: reduce)')
+      : null;
   private io: IntersectionObserver | null;
 
   constructor() {
@@ -896,7 +931,7 @@ class OriginalRenderer {
             { rootMargin: '160px' },
           );
     document.addEventListener('visibilitychange', this.wake);
-    this.reduce.addEventListener('change', this.wake);
+    this.reduce?.addEventListener?.('change', this.wake);
   }
 
   private stop() {
@@ -906,8 +941,15 @@ class OriginalRenderer {
     this.last = 0;
   }
 
+  private hasVisiblePanel(): boolean {
+    for (const panel of this.panels) {
+      if (panel.visible && panel.buf.length > 0) return true;
+    }
+    return false;
+  }
+
   private wake = () => {
-    if (this.reduce.matches || document.hidden || !this.panels.size) {
+    if (this.reduce?.matches || document.hidden || !this.hasVisiblePanel()) {
       this.stop();
       return;
     }
@@ -919,7 +961,21 @@ class OriginalRenderer {
 
   private frame = (now: number) => {
     this.rafId = 0;
-    if (this.reduce.matches || document.hidden || !this.panels.size) {
+    if (this.reduce?.matches || document.hidden || !this.panels.size) {
+      this.stop();
+      return;
+    }
+    let anyVisible = false;
+    for (const panel of this.panels) {
+      if (!panel.canvas.isConnected) {
+        this.panels.delete(panel);
+        this.byCanvas.delete(panel.canvas);
+        this.io?.unobserve(panel.canvas);
+        continue;
+      }
+      if (panel.visible && panel.buf.length) anyVisible = true;
+    }
+    if (!anyVisible) {
       this.stop();
       return;
     }
@@ -930,15 +986,12 @@ class OriginalRenderer {
     this.carry = Math.max(0, this.carry - steps * stepMs);
     for (const panel of this.panels) {
       if (!panel.visible || !panel.buf.length) continue;
-      if (!panel.canvas.isConnected) {
-        this.panels.delete(panel);
-        this.io?.unobserve(panel.canvas);
-        continue;
-      }
       for (let i = 0; i < steps; i += 1) panel.step();
       if (steps) panel.draw();
     }
-    if (this.panels.size) this.rafId = requestAnimationFrame(this.frame);
+    if (this.hasVisiblePanel() && !this.reduce?.matches && !document.hidden) {
+      this.rafId = requestAnimationFrame(this.frame);
+    }
   };
 
   register(canvas: HTMLCanvasElement, seed: number, size: number, working: boolean) {
@@ -956,10 +1009,11 @@ class OriginalRenderer {
         this.io?.unobserve(canvas);
         this.panels.delete(panel);
         this.byCanvas.delete(canvas);
-        if (!this.panels.size) this.stop();
+        if (!this.hasVisiblePanel()) this.stop();
       },
       update: ({ working: next }: { working: boolean }) => {
         panel.working = next;
+        if (panel.visible) this.wake();
       },
     };
   }

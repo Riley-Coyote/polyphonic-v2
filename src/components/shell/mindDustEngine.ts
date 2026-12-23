@@ -796,6 +796,9 @@ export class MindDustRenderer {
   private lastMs = 0;
   private startMs = performance.now();
   private stopped = false;
+  private visible = true;
+  private io: IntersectionObserver | null = null;
+  private readonly onVisibility: () => void;
 
   constructor(canvas: HTMLCanvasElement, options: MindDustOptions) {
     this.canvas = canvas;
@@ -805,6 +808,15 @@ export class MindDustRenderer {
     this.fullscreen = Boolean(options.fullscreen);
     this.yaw = options.initialYaw ?? 0.42;
     this.pitch = options.initialPitch ?? 0.22;
+
+    this.onVisibility = () => {
+      if (this.stopped) return;
+      if (this.isHidden()) {
+        this.stopRaf();
+      } else {
+        this.wake();
+      }
+    };
 
     let gl: WebGL2RenderingContext | null = null;
     try {
@@ -897,7 +909,57 @@ export class MindDustRenderer {
 
     this.supported = true;
     this.lastMs = performance.now();
-    this.loop();
+
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', this.onVisibility);
+    }
+    if (!this.fullscreen && typeof IntersectionObserver !== 'undefined') {
+      this.io = new IntersectionObserver(
+        (entries) => {
+          if (this.stopped) return;
+          this.visible = entries[0]?.isIntersecting ?? true;
+          if (this.visible) {
+            this.wake();
+          } else {
+            this.stopRaf();
+          }
+        },
+        { rootMargin: '80px' },
+      );
+      this.io.observe(canvas);
+    }
+
+    this.wake();
+  }
+
+  private isHidden(): boolean {
+    return typeof document !== 'undefined' && document.hidden;
+  }
+
+  private shouldRun(): boolean {
+    return !this.stopped && this.visible && !this.isHidden() && !this.reducedMotion;
+  }
+
+  private stopRaf(): void {
+    if (this.rafId) {
+      cancelAnimationFrame(this.rafId);
+      this.rafId = 0;
+    }
+  }
+
+  private wake(): void {
+    if (!this.shouldRun()) {
+      this.stopRaf();
+      return;
+    }
+    if (this.rafId) return;
+    this.lastMs = performance.now();
+    this.rafId = requestAnimationFrame(this.loop);
+  }
+
+  private drawStaticIfNeeded(): void {
+    if (this.stopped || !this.supported || !this.visible || this.isHidden()) return;
+    this.drawFrame();
   }
 
   setGeometry(geom: GrainGeometry): void {
@@ -934,31 +996,81 @@ export class MindDustRenderer {
     gl.bufferData(gl.ARRAY_BUFFER, geom.meta, gl.STATIC_DRAW);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.fireBuf);
     gl.bufferData(gl.ARRAY_BUFFER, this.fireLevel, gl.DYNAMIC_DRAW);
+
+    if (this.reducedMotion) {
+      this.drawStaticIfNeeded();
+    } else {
+      this.wake();
+    }
   }
 
   setTheme(dark: boolean): void {
+    if (this.dark === dark) return;
     this.dark = dark;
+    if (this.reducedMotion) {
+      this.drawStaticIfNeeded();
+    } else {
+      this.wake();
+    }
   }
 
   setWorking(working: boolean): void {
     this.working = working;
+    if (!this.reducedMotion) this.wake();
   }
 
   setReducedMotion(reduced: boolean): void {
-    this.reducedMotion = reduced;
+    const next = Boolean(reduced);
+    if (this.reducedMotion === next) return;
+    this.reducedMotion = next;
+    if (next) {
+      this.stopRaf();
+      this.targetYawOffset = 0;
+      this.targetPitchOffset = 0;
+      this.yawOffset = 0;
+      this.pitchOffset = 0;
+      this.targetHover = 0;
+      this.hover = 0;
+      this.filaments = [];
+      this.drawStaticIfNeeded();
+    } else {
+      this.wake();
+    }
   }
 
   setPointerParallax(nx: number, ny: number, hovering = true): void {
+    if (this.reducedMotion) return;
     this.targetYawOffset = nx * 0.34;
     this.targetPitchOffset = ny * 0.22;
     this.targetHover = hovering ? 1 : 0;
+    this.wake();
   }
 
   setBloom(bloom: number, opacity = 1, anchorRect?: DustAnchorRect | null): void {
-    this.bloom = Math.max(0, Math.min(1, bloom));
-    this.opacity = Math.max(0, Math.min(1, opacity));
+    const nextBloom = Math.max(0, Math.min(1, bloom));
+    const nextOpacity = Math.max(0, Math.min(1, opacity));
+    const prevAnchor = this.anchorRect;
+    const anchorChanged =
+      anchorRect !== undefined &&
+      (anchorRect?.left !== prevAnchor?.left ||
+        anchorRect?.top !== prevAnchor?.top ||
+        anchorRect?.width !== prevAnchor?.width ||
+        anchorRect?.height !== prevAnchor?.height);
+    const changed =
+      Math.abs(nextBloom - this.bloom) > 1e-4 ||
+      Math.abs(nextOpacity - this.opacity) > 1e-4 ||
+      anchorChanged;
+
+    this.bloom = nextBloom;
+    this.opacity = nextOpacity;
     if (anchorRect !== undefined) {
       this.anchorRect = anchorRect;
+    }
+
+    if (this.reducedMotion) {
+      if (changed) this.drawStaticIfNeeded();
+    } else {
+      this.wake();
     }
   }
 
@@ -967,6 +1079,21 @@ export class MindDustRenderer {
     if (!ids.length || this.geom.count === 0) return 0;
     const now = performance.now();
     let matched = 0;
+
+    if (this.reducedMotion) {
+      for (let k = 0; k < ids.length; k++) {
+        const idx = this.geom.idToIndex.get(ids[k]);
+        if (idx === undefined) continue;
+        matched += 1;
+        this.fireLevel[idx] = Math.max(this.fireLevel[idx], gain * 0.72);
+      }
+      if (matched > 0 && this.gl && this.supported) {
+        this.gl.bindBuffer(this.gl.ARRAY_BUFFER, this.fireBuf);
+        this.gl.bufferSubData(this.gl.ARRAY_BUFFER, 0, this.fireLevel);
+        this.drawStaticIfNeeded();
+      }
+      return matched;
+    }
 
     for (let k = 0; k < ids.length; k++) {
       const idx = this.geom.idToIndex.get(ids[k]);
@@ -993,17 +1120,27 @@ export class MindDustRenderer {
         }
       }
     }
+    if (matched > 0) this.wake();
     return matched;
   }
 
   seedActiveFires(fires: ReadonlyArray<{ id: string; level: number }>): void {
     const now = performance.now();
+    let changed = false;
     for (const f of fires) {
       const idx = this.geom.idToIndex.get(f.id);
       if (idx === undefined) continue;
       this.fireLevel[idx] = f.level;
       this.firePeak[idx] = f.level;
-      this.fireStart[idx] = now;
+      this.fireStart[idx] = this.reducedMotion ? -1 : now;
+      changed = true;
+    }
+    if (changed && this.reducedMotion && this.gl && this.supported) {
+      this.gl.bindBuffer(this.gl.ARRAY_BUFFER, this.fireBuf);
+      this.gl.bufferSubData(this.gl.ARRAY_BUFFER, 0, this.fireLevel);
+      this.drawStaticIfNeeded();
+    } else if (changed) {
+      this.wake();
     }
   }
 
@@ -1023,8 +1160,12 @@ export class MindDustRenderer {
 
   stop(): void {
     this.stopped = true;
-    if (this.rafId) cancelAnimationFrame(this.rafId);
-    this.rafId = 0;
+    this.stopRaf();
+    if (typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', this.onVisibility);
+    }
+    this.io?.disconnect();
+    this.io = null;
     const gl = this.gl;
     if (!gl) return;
     if (this.grainVao) gl.deleteVertexArray(this.grainVao);
@@ -1057,10 +1198,12 @@ export class MindDustRenderer {
   }
 
   private loop = (): void => {
-    if (this.stopped) return;
-    this.rafId = requestAnimationFrame(this.loop);
-    if (document.hidden && !this.fullscreen) return;
+    this.rafId = 0;
+    if (!this.shouldRun()) return;
     this.drawFrame();
+    if (this.shouldRun()) {
+      this.rafId = requestAnimationFrame(this.loop);
+    }
   };
 
   private drawFrame(): void {
@@ -1138,7 +1281,7 @@ export class MindDustRenderer {
 
     const effYaw = this.yaw + this.yawOffset;
     const effPitch = this.pitch + this.pitchOffset;
-    const elapsedSec = (now - this.startMs) / 1000;
+    const elapsedSec = this.reducedMotion ? 0 : (now - this.startMs) / 1000;
     const bloomVal = this.fullscreen ? this.bloom : 0;
     const morphT = Math.max(0, Math.min(1, (bloomVal - 0.04) / 0.9));
     const morph = morphT * morphT * (3 - 2 * morphT);

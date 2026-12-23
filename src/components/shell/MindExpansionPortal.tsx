@@ -10,6 +10,8 @@ import { useNotebookData } from '@/components/memory/notebook/useNotebookData';
 import { useAgentScopeStore } from '@/stores/agentScopeStore';
 import { useLiveMindStore } from '@/stores/liveMindStore';
 import { useMemoryStore } from '@/stores/memoryStore';
+import { useDialogFocus } from '@/hooks/useDialogFocus';
+import { usePrefersReducedMotion } from '@/hooks/usePrefersReducedMotion';
 import {
   MindDustRenderer,
   buildDustGeometry,
@@ -54,6 +56,7 @@ function ExpandedMindContent() {
     lightweight: true,
   });
 
+  const portalRef = useRef<HTMLDivElement>(null);
   const dustCanvasRef = useRef<HTMLCanvasElement>(null);
   const backdropRef = useRef<HTMLDivElement>(null);
   const apertureRef = useRef<HTMLDivElement>(null);
@@ -67,10 +70,14 @@ function ExpandedMindContent() {
       : true,
   );
 
-  const reducedMotion = useMemo(() => {
-    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false;
-    return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  }, []);
+  const reducedMotion = usePrefersReducedMotion();
+
+  useDialogFocus({
+    active: expanded.phase !== 'closing',
+    containerRef: portalRef,
+    trapFocus: true,
+    restoreFocus: true,
+  });
 
   // Track theme live in case user toggles theme while expanded.
   useEffect(() => {
@@ -271,6 +278,7 @@ function ExpandedMindContent() {
 
   return (
     <div
+      ref={portalRef}
       className="poly-mind-portal"
       data-testid="mind-expansion-portal"
       data-phase={expanded.phase}
@@ -279,6 +287,7 @@ function ExpandedMindContent() {
       role="dialog"
       aria-modal="true"
       aria-label={`${expanded.agentName}’s mind`}
+      tabIndex={-1}
     >
       <div className="poly-mind-portal__backdrop" ref={backdropRef} aria-hidden="true" />
       <div className="poly-mind-portal__aperture" ref={apertureRef} aria-hidden="true" />

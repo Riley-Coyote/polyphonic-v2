@@ -61,17 +61,14 @@
   box-shadow:
     0 1px 2px rgb(0 0 0 / 0.14),
     0 8px 24px rgb(0 0 0 / 0.12) !important;
-  animation:
-    polyInspectorDockIn var(--motion-duration-drawer, 260ms) var(--motion-ease-drawer) both,
-    polyInspectorDockFade 180ms var(--motion-ease-give) both;
+  animation: polyInspectorDockIn var(--motion-duration-drawer, 260ms) var(--motion-ease-drawer) both;
 }
 
-/* Leaving: the card slides back under the frame's edge and the conversation
-   takes its room back on the same curve. Drawer.tsx keeps it mounted until
-   this has played. */
+/* Leaving: the card slides back toward the frame's edge on a composited transform.
+   Drawer.tsx keeps it mounted until this has played. */
 :root[data-luca-shell] .drawer.drawer--docked-right[data-state="closing"] {
   pointer-events: none !important;
-  animation: polyInspectorDockOut var(--motion-duration-exit, 200ms) var(--motion-ease-drawer) both;
+  animation: polyInspectorDockOut var(--motion-duration-exit, 150ms) var(--motion-ease-exit) both;
 }
 
 :root[data-luca-shell].dark .drawer.drawer--docked-right {
@@ -84,34 +81,25 @@
     0 12px 32px -8px hsl(var(--mn-ink) / 0.14) !important;
 }
 
-/* The card arrives from under the frame's right edge and pushes the
-   conversation over to make room: its right margin runs from minus its own
-   width to zero, so the main card narrows in step, on the same curve. */
+/* Composited slide + fade arrival (avoids per-frame margin-right layout reflow across the chat stream). */
 @keyframes polyInspectorDockIn {
   from {
-    margin-right: calc(-1 * (var(--dock-w, 380px) + var(--luca-frame-gap, 4px)));
-  }
-  to {
-    margin-right: 0;
-  }
-}
-
-@keyframes polyInspectorDockFade {
-  from {
+    transform: translate3d(24px, 0, 0);
     opacity: 0;
   }
   to {
+    transform: translate3d(0, 0, 0);
     opacity: 1;
   }
 }
 
 @keyframes polyInspectorDockOut {
   from {
-    margin-right: 0;
+    transform: translate3d(0, 0, 0);
     opacity: 1;
   }
   to {
-    margin-right: calc(-1 * (var(--dock-w, 380px) + var(--luca-frame-gap, 4px)));
+    transform: translate3d(24px, 0, 0);
     opacity: 0;
   }
 }
@@ -127,15 +115,15 @@
   max-width: calc(100vw - 24px) !important;
   border-radius: var(--r-card) !important;
   background-color: hsl(var(--mn-surface)) !important;
-  z-index: 60 !important;
+  z-index: var(--z-drawer, 100) !important;
   transform: translate3d(16px, 0, 0) scale(0.99);
   opacity: 0;
   visibility: hidden;
   pointer-events: none;
   transition:
-    transform var(--motion-duration-exit, 200ms) var(--motion-ease-exit),
-    opacity var(--motion-duration-exit, 200ms) var(--motion-ease-exit),
-    visibility 0s linear var(--motion-duration-exit, 200ms);
+    transform var(--motion-duration-exit, 150ms) var(--motion-ease-exit),
+    opacity var(--motion-duration-exit, 150ms) var(--motion-ease-exit),
+    visibility 0s linear var(--motion-duration-exit, 150ms);
 }
 
 :root[data-luca-shell].dark .drawer.drawer--floating-right {
@@ -162,6 +150,13 @@
     visibility 0s linear 0s;
 }
 
+@starting-style {
+  :root[data-luca-shell] .drawer.drawer--floating-right[data-open="true"] {
+    transform: translate3d(16px, 0, 0) scale(0.99);
+    opacity: 0;
+  }
+}
+
 /* Bottom-left anchored popover sprouting beside the Activity rail trigger */
 :root[data-luca-shell] .drawer.drawer--left-popover {
   position: fixed !important;
@@ -173,7 +168,7 @@
   max-height: min(620px, calc(100dvh - var(--luca-frame-lip, 36px) - 24px)) !important;
   max-width: calc(100vw - var(--luca-frame-places, 44px) - 18px) !important;
   border-radius: var(--r-card) !important;
-  z-index: 60 !important;
+  z-index: var(--z-drawer, 100) !important;
   transform-origin: bottom left;
   transform: translate3d(-4px, 10px, 0) scale(0.97) !important;
   opacity: 0 !important;
@@ -181,9 +176,9 @@
   pointer-events: none !important;
   /* Leaving: it falls back toward the Activity button, quicker than it came. */
   transition:
-    transform var(--motion-duration-exit, 200ms) var(--motion-ease-exit),
-    opacity var(--motion-duration-exit, 200ms) var(--motion-ease-exit),
-    visibility 0s linear var(--motion-duration-exit, 200ms) !important;
+    transform var(--motion-duration-exit, 150ms) var(--motion-ease-exit),
+    opacity var(--motion-duration-exit, 150ms) var(--motion-ease-exit),
+    visibility 0s linear var(--motion-duration-exit, 150ms) !important;
 }
 
 :root[data-luca-shell].dark .drawer.drawer--left-popover {
@@ -348,7 +343,7 @@
 
 :root[data-luca-shell] .drawer .drawer-close-btn:focus-visible,
 :root[data-luca-shell] .drawer .poly-drawer-back-btn:focus-visible {
-  outline: 1px solid hsl(var(--mn-ink) / 0.55);
+  outline: 2px solid hsl(var(--mn-ink) / 0.72);
   outline-offset: 2px;
 }
 
@@ -481,7 +476,7 @@
 
 :root[data-luca-shell] .drawer-footer .pill:focus-visible,
 :root[data-luca-shell] .drawer-footer button:focus-visible {
-  outline: 1px solid hsl(var(--mn-ink) / 0.55);
+  outline: 2px solid hsl(var(--mn-ink) / 0.72);
   outline-offset: -1px;
 }
 
@@ -765,7 +760,7 @@
 }
 
 :root[data-luca-shell] .poly-inspector-more:focus-visible {
-  outline: 1px solid hsl(var(--mn-ink) / 0.55);
+  outline: 2px solid hsl(var(--mn-ink) / 0.72);
   outline-offset: 2px;
   border-radius: var(--r-chip);
 }
@@ -855,7 +850,7 @@
 }
 
 :root[data-luca-shell] .poly-health-toggle:focus-visible {
-  outline: 1px solid hsl(var(--mn-ink) / 0.55);
+  outline: 2px solid hsl(var(--mn-ink) / 0.72);
   outline-offset: -1px;
 }
 
@@ -961,7 +956,7 @@
 }
 
 :root[data-luca-shell] .drawer .poly-trace-watch-mind:focus-visible {
-  outline: 1.5px solid hsl(var(--mn-ink) / 0.45);
+  outline: 2px solid hsl(var(--mn-ink) / 0.72);
   outline-offset: 2px;
 }
 
@@ -995,7 +990,7 @@
 }
 
 :root[data-luca-shell] .drawer .poly-trace-layer-trigger:focus-visible {
-  outline: 1px solid hsl(var(--mn-ink) / 0.55);
+  outline: 2px solid hsl(var(--mn-ink) / 0.72);
   outline-offset: -1px;
 }
 
@@ -1174,7 +1169,7 @@
 }
 
 :root[data-luca-shell] .drawer .poly-trace-copy-id:focus-visible {
-  outline: 1px solid hsl(var(--mn-ink) / 0.55);
+  outline: 2px solid hsl(var(--mn-ink) / 0.72);
   outline-offset: -1px;
 }
 
@@ -1287,7 +1282,7 @@
 
 :root[data-luca-shell] .drawer .notif-filter-pill:focus-visible,
 :root[data-luca-shell] .drawer .notif-filter-row .pill:focus-visible {
-  outline: 1px solid hsl(var(--mn-ink) / 0.55);
+  outline: 2px solid hsl(var(--mn-ink) / 0.72);
   outline-offset: 2px;
 }
 
@@ -1330,7 +1325,7 @@
 }
 
 :root[data-luca-shell] .drawer .notif-card:focus-visible {
-  outline: 1px solid hsl(var(--mn-ink) / 0.55);
+  outline: 2px solid hsl(var(--mn-ink) / 0.72);
   outline-offset: -1px;
 }
 
@@ -1380,7 +1375,7 @@
 }
 
 :root[data-luca-shell] .drawer .notif-glyph--permission {
-  color: #c78b3b;
+  color: var(--amber-accent);
 }
 
 :root[data-luca-shell] .drawer .notif-main {
@@ -1537,7 +1532,7 @@
 }
 
 :root[data-luca-shell] .drawer .poly-rationale-btn:focus-visible {
-  outline: 1px solid hsl(var(--mn-ink) / 0.55);
+  outline: 2px solid hsl(var(--mn-ink) / 0.72);
   outline-offset: 2px;
 }
 
@@ -1564,7 +1559,7 @@
 }
 
 :root[data-luca-shell] .drawer .poly-notif-dismiss:focus-visible {
-  outline: 1px solid hsl(var(--mn-ink) / 0.55);
+  outline: 2px solid hsl(var(--mn-ink) / 0.72);
   outline-offset: 2px;
 }
 
@@ -1831,7 +1826,7 @@
 }
 
 :root[data-luca-shell] .poly-obs-note__pin:focus-visible {
-  outline: 1px solid hsl(var(--mn-ink) / 0.55);
+  outline: 2px solid hsl(var(--mn-ink) / 0.72);
   outline-offset: -1px;
 }
 
@@ -1993,7 +1988,7 @@
 }
 
 :root[data-luca-shell] .poly-obs-send:focus-visible {
-  outline: 1px solid hsl(var(--mn-ink) / 0.55);
+  outline: 2px solid hsl(var(--mn-ink) / 0.72);
   outline-offset: 2px;
 }
 
@@ -2158,7 +2153,7 @@
 
 :root[data-luca-shell] .msg-action-btn:focus-visible,
 :root[data-luca-shell] .msg-trace-button:focus-visible {
-  outline: 1px solid hsl(var(--mn-ink) / 0.55);
+  outline: 2px solid hsl(var(--mn-ink) / 0.72);
   outline-offset: -1px;
 }
 

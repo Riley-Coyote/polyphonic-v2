@@ -43,11 +43,11 @@
   --text-body:       rgba(210, 208, 204, 0.72);
   --text-mid:        rgba(194, 192, 188, 0.66);
   --text-secondary:  rgba(194, 192, 188, 0.66);
-  --text-soft:       rgba(161, 159, 155, 0.62);
-  --text-tertiary:   rgba(178, 176, 172, 0.56);
-  --text-faint:      rgba(178, 176, 172, 0.44);
-  --text-ghost:      rgba(178, 176, 172, 0.52);
-  --text-whisper:    rgba(178, 176, 172, 0.38);
+  --text-soft:       rgba(186, 184, 180, 0.75);
+  --text-tertiary:   rgba(186, 184, 180, 0.72);
+  --text-faint:      rgba(182, 180, 176, 0.58);
+  --text-ghost:      rgba(184, 182, 178, 0.62);
+  --text-whisper:    rgba(180, 178, 174, 0.52);
   --text:            var(--text-primary);
 
   /* Genome profile — warmer cream scale for the psychological dossier */
@@ -109,7 +109,7 @@
   --accent-soft: #60a5fa;
 
   /* Legacy card surfaces — flattened; cards are canvas + hairline border */
-  --card:           transparent;
+  /* (--card is reserved for shadcn bare-HSL triplets in @layer base & shell-tokens.css) */
   --card-hover:     var(--overlay-hover);
   --card-bg:        transparent;
 
@@ -247,8 +247,8 @@
 
   --cmp-ink:            rgba(243, 243, 245, 0.90);
   --cmp-ink-muted:      rgba(208, 210, 216, 0.72);
-  --cmp-ink-faint:      rgba(150, 155, 164, 0.46);
-  --cmp-ink-ghost:      rgba(122, 127, 137, 0.30);
+  --cmp-ink-faint:      rgba(180, 184, 192, 0.70);
+  --cmp-ink-ghost:      rgba(148, 153, 163, 0.48);
 
   --cmp-plate-hover:    rgba(255, 255, 255, 0.05);
   --cmp-plate-active:   rgba(255, 255, 255, 0.09);
@@ -423,7 +423,22 @@
   --shadow-drawer-near:    -12px 0 32px rgba(0, 0, 0, 0.38);
   --shadow-drawer-far:     -24px 0 64px rgba(0, 0, 0, 0.22);
 
-  --focus-ring: 0 0 0 2px rgba(244, 243, 240, 0.12), 0 0 0 4px rgba(244, 243, 240, 0.04);
+  --focus-ring: 0 0 0 2px rgba(244, 243, 240, 0.55);
+  --focus-outline-color: rgba(244, 243, 240, 0.78);
+
+  /* Semantic z-index ladder (drawers < mobile nav < modals < palette < portals < popovers < toasts < lightboxes) */
+  --z-base-overlay: 60;
+  --z-obs-panel: 70;
+  --z-banner: 85;
+  --z-drawer-backdrop: 90;
+  --z-drawer: 100;
+  --z-mobile-nav: 130;
+  --z-modal: 150;
+  --z-palette: 160;
+  --z-mind-portal: 170;
+  --z-popover: 210;
+  --z-toast: 300;
+  --z-lightbox: 1000;
 
   --backdrop-tint: rgba(0, 0, 0, 0.26);
   --backdrop-blur: 2px;
@@ -448,7 +463,7 @@
     --accent-foreground: 40 10% 93%;
     --destructive: 0 65% 50%;
     --destructive-foreground: 0 0% 98%;
-    --border: 240 4% 12%;
+    --tw-border: 240 4% 12%;
     --input: 240 4% 12%;
     --ring: 40 4% 40%;
     --radius: 0.5rem;
@@ -473,7 +488,7 @@ html {
 }
 
 ::selection { background: rgba(96, 165, 250, 0.18); color: var(--ink); }
-::placeholder { color: rgba(132, 130, 126, 0.38); font-weight: 400; }
+::placeholder { color: var(--text-ghost); font-weight: 400; }
 
 /* Tabular numerals on all mono contexts */
 .font-mono, code, pre, kbd, samp,
@@ -483,8 +498,11 @@ html {
   font-variant-numeric: tabular-nums;
 }
 
-*:focus { outline: none; }
-*:focus-visible { box-shadow: var(--focus-ring); border-radius: inherit; }
+*:focus:not(:focus-visible) { outline: none; }
+*:focus-visible {
+  outline: 2px solid var(--focus-outline-color, rgba(244, 243, 240, 0.78));
+  outline-offset: 2px;
+}
 
 @layer base {
   * { @apply border-border; }
@@ -561,6 +579,16 @@ html {
 @keyframes shimmer {
   0% { background-position: 100% 50%; }
   100% { background-position: -100% 50%; }
+}
+
+@keyframes polySkelPulse {
+  0%, 100% { opacity: 0.48; }
+  50% { opacity: 0.92; }
+}
+
+@keyframes polyBorderBreath {
+  0%, 100% { opacity: 0.42; }
+  50% { opacity: 0.85; }
 }
 
 @keyframes pulse-thread {
@@ -648,7 +676,7 @@ html {
   font-weight: 420;
   letter-spacing: 0.02em;
   color: var(--text-ghost);
-  transition: all var(--dur-micro) ease;
+  transition: color var(--dur-micro) ease, opacity var(--dur-micro) ease;
 }
 
 .thinking-block[data-state="waiting"] .thinking-label,
@@ -1238,7 +1266,7 @@ html {
 }
 
 .rail-nav-icon:focus-visible {
-  outline: 1px solid var(--border-focus, var(--text-ghost));
+  outline: 2px solid var(--focus-outline-color, rgba(244, 243, 240, 0.78));
   outline-offset: 2px;
 }
 
@@ -1359,7 +1387,7 @@ html {
   transform: scale(0.98);
 }
 .rail-nav-row:focus-visible {
-  outline: 1px solid var(--border-focus, var(--text-ghost));
+  outline: 2px solid var(--focus-outline-color, rgba(244, 243, 240, 0.78));
   outline-offset: 2px;
 }
 
@@ -1373,7 +1401,7 @@ html {
   filter: drop-shadow(0 0 8px rgba(244, 243, 240, 0.22));
 }
 .rail-brand:focus-visible {
-  outline: 1px solid var(--border-focus);
+  outline: 2px solid var(--focus-outline-color, rgba(244, 243, 240, 0.78));
   outline-offset: 3px;
   border-radius: 8px;
 }
@@ -1671,7 +1699,7 @@ html {
 .mobile-nav-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 130;
+  z-index: var(--z-mobile-nav, 130);
   background: rgba(0, 0, 0, 0.62);
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
@@ -1688,7 +1716,7 @@ html {
   top: 0;
   left: 0;
   bottom: 0;
-  z-index: 131;
+  z-index: calc(var(--z-mobile-nav, 130) + 1);
   width: min(88dvw, 352px);
   /* No bottom padding: the footer is pinned to the drawer's bottom edge and
      carries the safe-area inset itself, so it reaches the screen edge. */
@@ -1965,7 +1993,7 @@ html {
 .mobile-agent-scope-option {
   appearance: none;
   width: 100%;
-  min-height: 40px;
+  min-height: var(--mobile-row-h, 44px);
   border: 1px solid transparent;
   border-radius: var(--radius-md);
   background: transparent;
@@ -2111,7 +2139,10 @@ html {
   color: var(--cmp-ink);
 }
 
-.mobile-nav-group-head { cursor: pointer; }
+.mobile-nav-group-head {
+  cursor: pointer;
+  min-height: var(--mobile-row-h, 44px);
+}
 .mobile-nav-group-head span {
   min-width: 0;
   flex: 0 1 auto;
@@ -2388,39 +2419,26 @@ html {
   inset: 0;
   border-radius: inherit;
   padding: 1px;
-  opacity: 0.45;
-  transition: opacity 0.8s var(--ease-out);
+  opacity: 0;
+  transition: opacity 220ms var(--ease-out);
   pointer-events: none;
   z-index: 3;
-  /* Pool vertical extent (180%) — pools span well past the center so the
-     8 glow points overlap into a continuous luminous strip wrapping the
-     whole frame. The 8 prime-interval rhythms (3/5/7/11/13/17/19/23s)
-     never sync, so any seam is in motion and never visibly resolves. */
-  background:
-    radial-gradient(ellipse 45% 90% at 5% 0%,    rgba(232,230,224, var(--pc1)) 0%, transparent 60%),
-    radial-gradient(ellipse 40% 90% at 28% 0%,   rgba(232,230,224, var(--pc2)) 0%, transparent 60%),
-    radial-gradient(ellipse 45% 90% at 55% 0%,   rgba(232,230,224, var(--pc3)) 0%, transparent 60%),
-    radial-gradient(ellipse 40% 90% at 82% 0%,   rgba(232,230,224, var(--pc4)) 0%, transparent 60%),
-    radial-gradient(ellipse 45% 90% at 95% 100%, rgba(232,230,224, var(--pc5)) 0%, transparent 60%),
-    radial-gradient(ellipse 40% 90% at 68% 100%, rgba(232,230,224, var(--pc6)) 0%, transparent 60%),
-    radial-gradient(ellipse 45% 90% at 40% 100%, rgba(232,230,224, var(--pc7)) 0%, transparent 60%),
-    radial-gradient(ellipse 40% 90% at 15% 100%, rgba(232,230,224, var(--pc8)) 0%, transparent 60%);
+  background: linear-gradient(
+    115deg,
+    rgba(var(--neutral-rgb), 0.14) 0%,
+    rgba(var(--neutral-bright-rgb), 0.34) 50%,
+    rgba(var(--neutral-rgb), 0.14) 100%
+  );
   -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
   -webkit-mask-composite: xor;
   mask-composite: exclude;
-  animation:
-    shimmer-c1 3s  ease-in-out infinite,
-    shimmer-c2 5s  ease-in-out infinite,
-    shimmer-c3 7s  ease-in-out infinite,
-    shimmer-c4 11s ease-in-out infinite,
-    shimmer-c5 13s ease-in-out infinite,
-    shimmer-c6 17s ease-in-out infinite,
-    shimmer-c7 19s ease-in-out infinite,
-    shimmer-c8 23s ease-in-out infinite;
 }
-.input-shell:hover::before { opacity: 0.55; }
+.input-shell:hover::before { opacity: 0.36; }
 .input-shell.focused::before,
-.input-shell:focus-within::before { opacity: 0.68; }
+.input-shell:focus-within::before {
+  opacity: 0.68;
+  animation: polyBorderBreath 4.2s ease-in-out infinite;
+}
 
 /* Focus-within intensification — hairline only, no bloom shadow.
    The shimmer escalation IS the focus light. */
@@ -3333,7 +3351,7 @@ html {
   letter-spacing: var(--track-ui);
   color: var(--text-tertiary);
   cursor: pointer;
-  transition: all var(--dur-fast) var(--ease-out);
+  transition: color var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out);
   position: relative;
 }
 .agent-pill:hover { color: var(--text-soft); background: var(--overlay-hover); }
@@ -3492,10 +3510,10 @@ html {
   width: 22px;
   height: 12px;
   border-radius: 999px;
-  background: rgba(220, 219, 216, 0.10);
-  border: 1px solid rgba(220, 219, 216, 0.10);
+  background: var(--overlay-active);
+  border: 1px solid var(--border-subtle);
   flex-shrink: 0;
-  transition: background var(--dur-normal) var(--ease-out), border-color var(--dur-normal) var(--ease-out);
+  transition: background-color var(--dur-normal) var(--ease-out), border-color var(--dur-normal) var(--ease-out);
 }
 .modes-switch.on {
   background: var(--accent-soft);
@@ -3508,12 +3526,12 @@ html {
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: rgba(244, 243, 240, 0.65);
-  transition: transform var(--dur-normal) var(--ease-premium), background var(--dur-normal) var(--ease-out);
+  background: var(--text-primary);
+  transition: transform var(--dur-normal) var(--ease-premium), background-color var(--dur-normal) var(--ease-out);
 }
 .modes-switch.on .modes-knob {
   transform: translateX(10px);
-  background: rgba(28, 24, 20, 0.92);
+  background: var(--canvas);
 }
 
 /* ── Modes bottom sheet (mobile) ──────────────────────────────────────────
@@ -3590,7 +3608,7 @@ html {
   display: flex;
   align-items: center;
   justify-content: center;
-  transition: all var(--dur-fast) var(--ease-out);
+  transition: color var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out), opacity var(--dur-fast) var(--ease-out);
   position: relative;
   margin-right: 2px;
 }
@@ -4215,7 +4233,7 @@ a.luca-download-trigger {
   display: inline-block;
   width: 1.5px;
   height: 14px;
-  background: rgba(220, 219, 216, 0.45);
+  background: var(--text-secondary);
   margin-left: 2px;
   vertical-align: text-bottom;
   border-radius: 1px;
@@ -4815,13 +4833,25 @@ a.luca-download-trigger {
   animation: thoughtArrive 2s var(--ease-out) both;
 }
 
-/* Respect prefers-reduced-motion: kill non-essential animation, keep structural transitions snappy. */
+/* Respect prefers-reduced-motion: stop animations & spatial motion while keeping gentle opacity/color cues. */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.001ms !important;
     animation-iteration-count: 1 !important;
-    transition-duration: 0.001ms !important;
     scroll-behavior: auto !important;
+  }
+  .drawer,
+  .mobile-nav-drawer,
+  .m-drawer,
+  .palette,
+  .modal-container,
+  .pill,
+  .toggle__knob,
+  .modes-knob,
+  .modes-chev,
+  .svg-card {
+    transition-property: color, background-color, border-color, opacity !important;
+    transition-duration: 120ms !important;
   }
 }
 
@@ -4845,7 +4875,7 @@ a.luca-download-trigger {
   border: 1px solid transparent;
   background: transparent;
   color: var(--text-tertiary);
-  transition: all 180ms cubic-bezier(0.16, 1, 0.3, 1);
+  transition: color 180ms cubic-bezier(0.16, 1, 0.3, 1), background-color 180ms cubic-bezier(0.16, 1, 0.3, 1), border-color 180ms cubic-bezier(0.16, 1, 0.3, 1), transform 180ms cubic-bezier(0.16, 1, 0.3, 1);
   user-select: none;
   white-space: nowrap;
 }
@@ -4885,13 +4915,16 @@ a.luca-download-trigger {
   border-color: var(--red-border);
   color: var(--red-accent);
 }
-.pill--destructive:hover { background: rgba(248, 113, 113, 0.10); border-color: rgba(248, 113, 113, 0.28); }
+.pill--destructive:hover {
+  background: color-mix(in srgb, var(--red-accent) 16%, transparent);
+  border-color: color-mix(in srgb, var(--red-accent) 34%, transparent);
+}
 
 /* ── Modal ── */
 .modal-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 150;
+  z-index: var(--z-modal, 150);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -4899,6 +4932,12 @@ a.luca-download-trigger {
   backdrop-filter: blur(4px);
   -webkit-backdrop-filter: blur(4px);
   animation: modalBackdropIn 180ms ease-out both;
+  transition: opacity 150ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+.modal-backdrop[data-state="closing"] {
+  opacity: 0;
+  pointer-events: none;
+  animation: none;
 }
 @keyframes modalBackdropIn { from { opacity: 0; } to { opacity: 1; } }
 .modal-container {
@@ -4913,13 +4952,24 @@ a.luca-download-trigger {
   padding: 24px;
   opacity: 0;
   transform: translateY(8px) scale(0.98);
-  transition: opacity 320ms cubic-bezier(0.22, 1, 0.36, 1), transform 320ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: opacity 160ms cubic-bezier(0.23, 1, 0.32, 1), transform 160ms cubic-bezier(0.23, 1, 0.32, 1);
   outline: none;
 }
 .modal-container--open { opacity: 1; transform: translateY(0) scale(1); }
+.modal-container[data-state="closing"] {
+  opacity: 0;
+  transform: translateY(6px) scale(0.97);
+  pointer-events: none;
+}
+@starting-style {
+  .modal-container--open {
+    opacity: 0;
+    transform: translateY(6px) scale(0.97);
+  }
+}
 .modal-eyebrow {
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 11px;
   letter-spacing: var(--track-meta);
   text-transform: uppercase;
   color: var(--text-ghost);
@@ -4931,13 +4981,13 @@ a.luca-download-trigger {
 .tooltip-wrap { position: relative; display: inline-flex; }
 .tooltip-box {
   position: absolute;
-  z-index: 200;
+  z-index: var(--z-popover, 210);
   background: var(--surface-3);
   border: 1px solid var(--border);
   border-radius: 4px;
   padding: 4px 10px;
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 11px;
   letter-spacing: var(--track-mono);
   color: var(--text-body);
   white-space: nowrap;
@@ -4981,7 +5031,7 @@ a.luca-download-trigger {
   font-family: var(--font-sans);
   font-size: 12px;
   line-height: 1.55;
-  color: var(--text-whisper);
+  color: var(--text-secondary);
   max-width: 360px;
   margin: 0 auto;
 }
@@ -5006,7 +5056,7 @@ a.luca-download-trigger {
   color: var(--text-soft);
   border-radius: 999px;
   cursor: pointer;
-  transition: all 180ms ease-out;
+  transition: color 180ms ease-out, background-color 180ms ease-out;
 }
 .segment__item:hover:not([data-active]) { color: var(--text-body); }
 .segment__item[data-active="true"] { background: var(--surface-2); color: var(--text-primary); }
@@ -5098,7 +5148,7 @@ a.luca-download-trigger {
   border: 1px solid var(--border-subtle);
   cursor: pointer;
   padding: 0;
-  transition: all 180ms ease-out;
+  transition: background-color 180ms ease-out, border-color 180ms ease-out;
 }
 .toggle:disabled { opacity: 0.45; cursor: not-allowed; }
 .toggle__knob {
@@ -5109,16 +5159,16 @@ a.luca-download-trigger {
   height: 14px;
   border-radius: 50%;
   background: var(--text-body);
-  transition: all 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), background-color 180ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 .toggle[data-checked="true"] {
-  background: rgba(74, 222, 128, 0.16);
-  border-color: rgba(74, 222, 128, 0.30);
+  background: var(--green-bg);
+  border-color: var(--green-border);
 }
 .toggle[data-checked="true"] .toggle__knob {
-  left: 18px;
+  transform: translateX(16px);
   background: var(--green-accent);
-  box-shadow: 0 0 6px rgba(74, 222, 128, 0.4);
+  box-shadow: none;
 }
 
 /* ── Radio group ── */
@@ -5136,7 +5186,7 @@ a.luca-download-trigger {
   border: 1px solid var(--border-faint);
   border-radius: var(--radius-md);
   cursor: pointer;
-  transition: all 180ms ease-out;
+  transition: background-color 180ms ease-out, border-color 180ms ease-out;
 }
 .radio-option:hover { border-color: var(--border); }
 .radio-option[data-selected="true"] {
@@ -5182,7 +5232,7 @@ a.luca-download-trigger {
   line-height: 1.5;
   color: var(--text-soft);
 }
-.radio-option__description--danger { color: rgba(248, 113, 113, 0.7); }
+.radio-option__description--danger { color: var(--red-accent); }
 
 /* ── Drop zone ── */
 .drop-zone {
@@ -5192,7 +5242,7 @@ a.luca-download-trigger {
   border-radius: var(--radius-md);
   text-align: center;
   cursor: pointer;
-  transition: all 180ms ease-out;
+  transition: background-color 180ms ease-out, border-color 180ms ease-out;
 }
 .drop-zone:hover {
   border-color: var(--border-strong);
@@ -5200,7 +5250,7 @@ a.luca-download-trigger {
 }
 .drop-zone[data-dragging="true"] {
   border-color: var(--border-focus);
-  background: rgba(220, 219, 216, 0.015);
+  background: var(--overlay-active);
 }
 .drop-zone__icon {
   display: inline-flex;
@@ -5229,7 +5279,7 @@ a.luca-download-trigger {
 }
 .drop-zone__hint {
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 11px;
   text-transform: uppercase;
   letter-spacing: var(--track-mono);
   color: var(--text-whisper);
@@ -5274,7 +5324,7 @@ a.luca-download-trigger {
 .drawer-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 50;
+  z-index: var(--z-drawer-backdrop, 90);
   background: var(--backdrop-tint);
   backdrop-filter: blur(var(--backdrop-blur));
   -webkit-backdrop-filter: blur(var(--backdrop-blur));
@@ -5293,7 +5343,7 @@ a.luca-download-trigger {
   right: var(--inset-gap);
   bottom: 0;
   width: min(var(--drawer-width), calc(100vw - (var(--inset-gap) * 2)));
-  z-index: 100;
+  z-index: var(--z-drawer, 100);
   background: var(--canvas);
   border-top-left-radius: var(--radius-inset);
   border-top-right-radius: var(--radius-inset);
@@ -5307,12 +5357,31 @@ a.luca-download-trigger {
   flex-direction: column;
   overflow: hidden;
   transform: translateX(calc(100% + 26px));
-  transition: transform var(--dur-drawer) var(--ease-premium), box-shadow var(--dur-drawer) var(--ease-premium);
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    transform var(--dur-drawer) var(--ease-premium),
+    box-shadow var(--dur-drawer) var(--ease-premium),
+    visibility 0s linear var(--dur-drawer);
   outline: none;
 }
 .drawer[data-open="true"] {
   transform: translateX(0);
+  visibility: visible;
+  pointer-events: auto;
+  transition:
+    transform var(--dur-drawer) var(--ease-premium),
+    box-shadow var(--dur-drawer) var(--ease-premium),
+    visibility 0s linear 0s;
   box-shadow: var(--shadow-inset-highlight), var(--shadow-drawer-near), var(--shadow-drawer-far);
+}
+@starting-style {
+  .drawer-backdrop[data-open="true"] {
+    opacity: 0;
+  }
+  .drawer[data-open="true"] {
+    transform: translateX(calc(100% + 26px));
+  }
 }
 
 .drawer-header {
@@ -5381,7 +5450,7 @@ a.luca-download-trigger {
   align-items: center;
   justify-content: center;
   border-radius: var(--radius-sm);
-  transition: all var(--dur-fast) var(--ease-out);
+  transition: color var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out);
 }
 .drawer-close-btn:hover {
   color: var(--text-primary);
@@ -5543,8 +5612,8 @@ a.luca-download-trigger {
 }
 
 .continuity-trace-badge--written_after_turn {
-  border-color: color-mix(in srgb, var(--success, #7bd88f) 36%, var(--border-faint));
-  color: color-mix(in srgb, var(--success, #7bd88f) 72%, var(--text-soft));
+  border-color: color-mix(in srgb, var(--green-accent) 36%, var(--border-faint));
+  color: color-mix(in srgb, var(--green-accent) 72%, var(--text-soft));
 }
 
 .continuity-trace-badge--queued {
@@ -5626,18 +5695,13 @@ a.luca-download-trigger {
   height: 58px;
   margin-bottom: 9px;
   border-radius: 7px;
-  background: linear-gradient(90deg, var(--surface-1), var(--surface-2), var(--surface-1));
-  background-size: 200% 100%;
-  animation: traceSkeleton 1.3s var(--ease-out) infinite;
+  background: var(--surface-2);
+  opacity: 0.48;
+  animation: polySkelPulse 1000ms ease-in-out 250ms infinite;
 }
 
 .continuity-trace-skeleton.short {
   width: 68%;
-}
-
-@keyframes traceSkeleton {
-  from { background-position: 100% 0; }
-  to { background-position: -100% 0; }
 }
 
 @media (max-width: 767px) {
@@ -5702,7 +5766,7 @@ a.luca-download-trigger {
   border-radius: var(--radius-sm);
   color: var(--text-tertiary);
   cursor: pointer;
-  transition: all var(--dur-fast) var(--ease-out);
+  transition: color var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out);
   background: transparent;
   border: none;
 }
@@ -6101,7 +6165,7 @@ a.luca-download-trigger {
   border: none;
   color: var(--text-tertiary);
   cursor: pointer;
-  transition: all var(--dur-fast) var(--ease-out);
+  transition: color var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out);
 }
 .thread-info-btn:hover { color: var(--text-primary); background: var(--overlay-hover); }
 
@@ -6724,7 +6788,7 @@ a.luca-download-trigger {
   display: flex;
   align-items: center;
   gap: 12px;
-  z-index: 200;
+  z-index: var(--z-toast, 300);
   animation: toast-enter 300ms var(--ease-out) both;
   overflow: hidden;
   box-shadow: var(--shadow-popover);
@@ -6750,6 +6814,7 @@ a.luca-download-trigger {
   height: 2px;
   background: var(--amber-accent);
   width: 100%;
+  transform-origin: left center;
   animation: undo-timer 3s linear forwards;
 }
 @keyframes toast-enter {
@@ -6757,8 +6822,8 @@ a.luca-download-trigger {
   100% { transform: translate(-50%, 0); opacity: 1; }
 }
 @keyframes undo-timer {
-  0% { width: 100%; }
-  100% { width: 0%; }
+  0% { transform: scaleX(1); }
+  100% { transform: scaleX(0); }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -6766,7 +6831,7 @@ a.luca-download-trigger {
   .sa-dot { animation: none !important; }
   .sa-indicator[data-state="active"] .sa-dot { opacity: 0.85; }
   .gantt-fill[data-active="true"]::after { animation: none !important; }
-  .undo-toast-bar { animation: none !important; width: 0%; }
+  .undo-toast-bar { animation: none !important; transform: scaleX(0); }
 }
 
 /* ======================================================================
@@ -7863,7 +7928,7 @@ a.luca-download-trigger {
   appearance: none;
   border: 1px solid var(--border-faint);
   border-radius: 12px;
-  background: rgba(255, 255, 255, 0.014);
+  background: var(--surface-1);
   color: var(--text-body);
   text-align: left;
   padding: 16px;
@@ -8626,11 +8691,11 @@ a.luca-download-trigger {
   border: 1px solid var(--border-strong);
   border-radius: 3px;
   background: transparent;
-  transition: all var(--dur-fast) var(--ease-out);
+  transition: background-color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out);
 }
 .perm-inline-remember.checked .checkbox {
   border-color: var(--text-primary);
-  background: rgba(244, 243, 240, 0.05);
+  background: var(--overlay-active);
 }
 
 /* Inline Forge proposal card */
@@ -8674,39 +8739,24 @@ a.luca-download-trigger {
   padding: 1px;
   pointer-events: none;
   z-index: 0;
-  background:
-    radial-gradient(ellipse 45% 180% at 5% 0%,    rgba(232,230,224, var(--pc1)) 0%, transparent 60%),
-    radial-gradient(ellipse 40% 180% at 28% 0%,   rgba(232,230,224, var(--pc2)) 0%, transparent 60%),
-    radial-gradient(ellipse 45% 180% at 55% 0%,   rgba(232,230,224, var(--pc3)) 0%, transparent 60%),
-    radial-gradient(ellipse 40% 180% at 82% 0%,   rgba(232,230,224, var(--pc4)) 0%, transparent 60%),
-    radial-gradient(ellipse 45% 180% at 95% 100%, rgba(232,230,224, var(--pc5)) 0%, transparent 60%),
-    radial-gradient(ellipse 40% 180% at 68% 100%, rgba(232,230,224, var(--pc6)) 0%, transparent 60%),
-    radial-gradient(ellipse 45% 180% at 40% 100%, rgba(232,230,224, var(--pc7)) 0%, transparent 60%),
-    radial-gradient(ellipse 40% 180% at 15% 100%, rgba(232,230,224, var(--pc8)) 0%, transparent 60%);
+  background: linear-gradient(
+    130deg,
+    rgba(var(--neutral-rgb), 0.14) 0%,
+    rgba(var(--neutral-bright-rgb), 0.36) 50%,
+    rgba(var(--neutral-rgb), 0.14) 100%
+  );
   -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
   -webkit-mask-composite: xor;
   mask-composite: exclude;
-  animation:
-    shimmer-c1 3s  ease-in-out infinite,
-    shimmer-c2 5s  ease-in-out infinite,
-    shimmer-c3 7s  ease-in-out infinite,
-    shimmer-c4 11s ease-in-out infinite,
-    shimmer-c5 13s ease-in-out infinite,
-    shimmer-c6 17s ease-in-out infinite,
-    shimmer-c7 19s ease-in-out infinite,
-    shimmer-c8 23s ease-in-out infinite;
+  animation: polyBorderBreath 3.6s ease-in-out infinite;
 }
-.forge-card[data-status="approved"] { border-color: rgba(140, 168, 156, 0.30); }
+.forge-card[data-status="approved"] { border-color: var(--green-border); }
 .forge-card[data-status="canceled"] { opacity: 0.66; }
-.forge-card[data-status="failed"] { border-color: rgba(225, 88, 115, 0.30); }
+.forge-card[data-status="failed"] { border-color: var(--red-border); }
 
-/* Creation punctuation — no separate halo. The existing prime-staggered border
-   glow (the same 8-pool algorithm as the composer; the 3/5/7/11/… rhythms
-   never resolve to the same pattern) simply brightens and quickens to mark the
-   moment, then it's gone when the user moves on. */
 .forge-card[data-celebrating="true"]::before {
-  filter: brightness(1.7);
-  animation-duration: 1.9s, 2.7s, 3.7s, 4.7s, 6.1s, 7.3s, 8.9s, 11.3s;
+  filter: brightness(1.35);
+  animation-duration: 1.8s;
 }
 .forge-card-header {
   display: flex;
@@ -8722,7 +8772,7 @@ a.luca-download-trigger {
   align-items: center;
   justify-content: center;
   color: var(--text-secondary);
-  background: rgba(255, 255, 255, 0.04);
+  background: var(--overlay-hover);
   border: 1px solid var(--border-subtle);
   flex-shrink: 0;
 }
@@ -8874,7 +8924,7 @@ a.luca-download-trigger {
   background: rgba(0, 0, 0, 0.4);
   backdrop-filter: blur(2px);
   -webkit-backdrop-filter: blur(2px);
-  z-index: 160;
+  z-index: calc(var(--z-modal, 150) + 5);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -8956,7 +9006,7 @@ a.luca-download-trigger {
   position: absolute;
   top: 14px;
   right: 16px;
-  z-index: 90;
+  z-index: var(--z-banner, 85);
   width: min(420px, calc(100% - 32px));
   padding: 9px 10px;
   background: rgba(18, 18, 20, 0.92);
@@ -9247,7 +9297,7 @@ a.luca-download-trigger {
   color: var(--text-secondary);
   text-decoration: none;
   border-bottom: 1px solid var(--border-strong);
-  transition: all var(--dur-fast) var(--ease-out);
+  transition: color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out);
 }
 .rich-body a:hover {
   color: var(--text-primary);
@@ -9782,7 +9832,7 @@ a.luca-download-trigger {
   letter-spacing: var(--track-meta);
   padding: 4px 8px;
   border-radius: var(--radius-sm);
-  transition: all var(--dur-fast) var(--ease-out);
+  transition: color var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out);
 }
 .cp-expand-toggle:hover {
   color: var(--text-primary);
@@ -9924,8 +9974,8 @@ a.luca-download-trigger {
 }
 .cp-compare-hint {
   font-family: var(--font-mono);
-  font-size: 10px;
-  color: var(--text-ghost);
+  font-size: 11px;
+  color: var(--text-secondary);
   letter-spacing: var(--track-folio);
   text-transform: uppercase;
 }
@@ -10939,7 +10989,7 @@ a.luca-download-trigger {
   border: none;
   cursor: pointer;
   border-radius: 4px;
-  transition: all var(--dur-fast) var(--ease-out);
+  transition: color var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out);
 }
 .env-opt:hover { color: var(--text-body); }
 .env-opt.active {
@@ -11020,7 +11070,7 @@ a.luca-download-trigger {
   cursor: pointer;
   background: transparent;
   text-align: left;
-  transition: all var(--dur-fast) var(--ease-out);
+  transition: background-color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out);
 }
 .tool-item.on {
   background: var(--overlay-hover);
@@ -11269,7 +11319,7 @@ a.luca-download-trigger {
 .fb-status {
   font-family: var(--font-mono);
   font-size: 9.5px;
-  color: var(--text-ghost);
+  color: var(--text-secondary);
   letter-spacing: var(--track-meta);
   text-transform: uppercase;
 }
@@ -11286,7 +11336,7 @@ a.luca-download-trigger {
 .palette-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 150;
+  z-index: var(--z-palette, 160);
   background: rgba(0, 0, 0, 0.42);
   backdrop-filter: blur(4px);
   -webkit-backdrop-filter: blur(4px);
@@ -11307,7 +11357,7 @@ a.luca-download-trigger {
   width: 640px;
   max-width: calc(100vw - 32px);
   max-height: 580px;
-  z-index: 151;
+  z-index: calc(var(--z-palette, 160) + 1);
   background: var(--surface-1);
   border: 1px solid var(--border);
   border-radius: var(--radius-xl);
@@ -11381,7 +11431,7 @@ a.luca-download-trigger {
   font-weight: 450;
   color: var(--text-soft);
   cursor: pointer;
-  transition: all var(--dur-fast) var(--ease-out);
+  transition: color var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out);
 }
 .palette-scope:hover { color: var(--text-body); border-color: var(--border); }
 .palette-scope[data-active="true"] {
@@ -11644,7 +11694,7 @@ a.luca-download-trigger {
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  transition: all var(--dur-fast) var(--ease-out);
+  transition: color var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out);
 }
 .att-chip-remove:hover {
   background: var(--overlay-active);
@@ -11670,9 +11720,12 @@ a.luca-download-trigger {
   gap: 8px;
   margin: 10px 12px 0;
   padding: 8px 10px;
-  border: 1px solid rgba(232, 230, 224, 0.12);
+  border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
-  background: rgba(244, 243, 240, 0.026);
+  background: hsl(var(--mn-surface, 240 10% 6.1%) / 0.94);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow: 0 2px 12px -4px rgba(0, 0, 0, 0.14);
   color: var(--text-secondary);
   font-family: var(--font-sans);
   font-size: 12px;
@@ -11716,6 +11769,15 @@ a.luca-download-trigger {
   flex: 0 0 auto;
 }
 
+@media (max-width: 767px), (pointer: coarse) {
+  .composer-key-warning button,
+  .composer-key-warning--compact button {
+    min-height: 44px;
+    padding: 8px 10px;
+    white-space: nowrap;
+  }
+}
+
 @media (max-width: 767px) {
   .composer-key-warning--compact {
     align-items: stretch;
@@ -11734,11 +11796,6 @@ a.luca-download-trigger {
     flex-wrap: wrap;
     justify-content: flex-start;
     gap: 5px 10px;
-  }
-  .composer-key-warning--compact button {
-    min-height: 30px;
-    padding: 5px 7px;
-    white-space: nowrap;
   }
 }
 
@@ -12446,6 +12503,7 @@ a.luca-download-trigger {
   flex-shrink: 0;
 }
 .m-menu-btn {
+  position: relative;
   width: 28px;
   height: 28px;
   background: transparent;
@@ -12456,7 +12514,7 @@ a.luca-download-trigger {
   align-items: center;
   justify-content: center;
   border-radius: var(--radius-sm);
-  transition: all var(--dur-fast) var(--ease-out);
+  transition: color var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out);
 }
 .m-menu-btn:hover {
   color: var(--text-primary);
@@ -12519,11 +12577,12 @@ a.luca-download-trigger {
   border: none;
   outline: none;
   font-family: var(--font-sans);
-  font-size: 14px;
+  font-size: 1rem;
   color: var(--text-primary);
 }
 .m-composer-input::placeholder { color: var(--text-ghost); }
 .m-send {
+  position: relative;
   width: 28px;
   height: 28px;
   border-radius: 50%;
@@ -12535,10 +12594,22 @@ a.luca-download-trigger {
   justify-content: center;
   cursor: pointer;
   flex-shrink: 0;
-  transition: all var(--dur-fast) var(--ease-out);
+  transition: background-color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out);
 }
 .m-send:hover { background: var(--surface-3); }
 .m-send svg { width: 11px; height: 11px; }
+
+@media (max-width: 767px), (pointer: coarse) {
+  .m-menu-btn::after,
+  .m-send::after {
+    content: '';
+    position: absolute;
+    inset: 50% auto auto 50%;
+    width: 44px;
+    height: 44px;
+    transform: translate(-50%, -50%);
+  }
+}
 
 .m-drawer-backdrop {
   position: absolute;
@@ -12563,11 +12634,18 @@ a.luca-download-trigger {
   border-right: 1px solid var(--border-subtle);
   z-index: 21;
   transform: translateX(-100%);
-  transition: transform 300ms var(--ease-out);
+  visibility: hidden;
+  pointer-events: none;
+  transition: transform 300ms var(--ease-out), visibility 0s linear 300ms;
   display: flex;
   flex-direction: column;
 }
-.m-drawer[data-open="true"] { transform: translateX(0); }
+.m-drawer[data-open="true"] {
+  transform: translateX(0);
+  visibility: visible;
+  pointer-events: auto;
+  transition: transform 300ms var(--ease-out), visibility 0s linear 0s;
+}
 .m-drawer-header {
   padding: 14px 16px;
   border-bottom: 1px solid var(--border-subtle);
@@ -12589,7 +12667,7 @@ a.luca-download-trigger {
   font-size: 13px;
   color: var(--text-body);
   cursor: pointer;
-  transition: all var(--dur-fast) var(--ease-out);
+  transition: color var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out);
   background: transparent;
   border: none;
   width: 100%;
@@ -14166,7 +14244,7 @@ a.luca-download-trigger {
   overflow: hidden;
   cursor: zoom-in;
   background: var(--surface-1);
-  transition: border-color var(--dur-fast) var(--ease-out), box-shadow var(--dur-med) var(--ease-out);
+  transition: border-color var(--dur-fast) var(--ease-out), box-shadow var(--dur-normal) var(--ease-out);
   box-shadow:
     0 1px 2px rgba(0,0,0,0.28),
     0 12px 28px -18px rgba(0,0,0,0.55),
@@ -14179,8 +14257,8 @@ a.luca-download-trigger {
     0 20px 44px -20px rgba(0,0,0,0.65),
     inset 0 1px 0 rgba(255,255,255,0.05);
 }
-.img-card:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
-.img-card img { display: block; width: 100%; height: auto; max-height: 70vh; object-fit: contain; transition: opacity var(--dur-med) var(--ease-out); }
+.img-card:focus-visible { outline: 2px solid var(--focus-outline-color, var(--border-focus)); outline-offset: 2px; }
+.img-card img { display: block; width: 100%; height: auto; max-height: 70vh; object-fit: contain; transition: opacity var(--dur-normal) var(--ease-out); }
 
 .img-card-empty { aspect-ratio: 16 / 10; display: flex; align-items: center; justify-content: center; cursor: default; }
 
@@ -14203,12 +14281,12 @@ a.luca-download-trigger {
 .img-card-chip {
   display: inline-flex; align-items: center; gap: 4px;
   padding: 4px 8px; border-radius: 999px;
-  background: rgba(10,10,10,0.7); backdrop-filter: blur(8px);
-  border: 1px solid rgba(255,255,255,0.08);
-  font-family: var(--font-mono); font-size: 10px; letter-spacing: var(--track-meta);
-  color: var(--text-secondary); text-transform: uppercase;
+  background: rgba(10, 10, 10, 0.78); backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  font-family: var(--font-mono); font-size: 11px; letter-spacing: var(--track-meta);
+  color: rgba(242, 242, 242, 0.88); text-transform: uppercase;
 }
-.img-card-chip:hover { color: var(--text-body); border-color: rgba(255,255,255,0.16); }
+.img-card-chip:hover { color: #ffffff; border-color: rgba(255, 255, 255, 0.22); }
 
 @media (prefers-reduced-motion: reduce) {
   .img-card-shimmer { animation: none; }
@@ -14262,7 +14340,7 @@ a.luca-download-trigger {
 
 /* MediaLightbox */
 .media-lightbox {
-  position: fixed; inset: 0; z-index: 1000;
+  position: fixed; inset: 0; z-index: var(--z-lightbox, 1000);
   display: flex; align-items: center; justify-content: center;
   padding: clamp(16px, 3vw, 48px);
   background: rgba(3, 3, 4, 0.48);
@@ -14288,19 +14366,19 @@ a.luca-download-trigger {
 .media-lightbox-btn {
   display: inline-flex; align-items: center; gap: 6px;
   padding: 6px 10px; border-radius: 999px;
-  background: rgba(18, 18, 19, 0.58);
+  background: rgba(18, 18, 19, 0.74);
   backdrop-filter: blur(18px) saturate(115%);
   -webkit-backdrop-filter: blur(18px) saturate(115%);
-  border: 1px solid rgba(255,255,255,0.11);
-  color: var(--text-secondary);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: rgba(242, 242, 242, 0.88);
   font-family: var(--font-mono); font-size: 11px; letter-spacing: var(--track-meta); text-transform: uppercase;
   cursor: pointer;
   box-shadow: 0 6px 18px -14px rgba(0, 0, 0, 0.48);
-  transition: color 160ms var(--ease-out), border-color 160ms var(--ease-out), background 160ms var(--ease-out), transform 160ms var(--ease-out);
+  transition: color 160ms var(--ease-out), border-color 160ms var(--ease-out), background-color 160ms var(--ease-out), transform 160ms var(--ease-out);
 }
-.media-lightbox-btn:hover { color: var(--text-body); border-color: rgba(255,255,255,0.19); background: rgba(30,30,31,0.72); transform: translateY(-1px); }
-.media-lightbox-btn:focus-visible { outline: 1px solid var(--focus); outline-offset: 2px; }
-.media-lightbox-btn.primary { background: var(--text-body); color: var(--floor); border-color: transparent; }
+.media-lightbox-btn:hover { color: #ffffff; border-color: rgba(255, 255, 255, 0.24); background: rgba(30, 30, 31, 0.86); transform: translateY(-1px); }
+.media-lightbox-btn:focus-visible { outline: 2px solid rgba(242, 242, 242, 0.85); outline-offset: 2px; }
+.media-lightbox-btn.primary { background: #f2f2f2; color: #0e0e11; border-color: transparent; }
 .media-lightbox-btn[disabled] { opacity: 0.4; cursor: not-allowed; }
 .media-lightbox-stage {
   display: flex; align-items: center; justify-content: center;
@@ -14334,18 +14412,18 @@ a.luca-download-trigger {
   position: fixed; left: 50%; transform: translateX(-50%); bottom: 24px;
   display: inline-flex; gap: 8px; align-items: center;
   padding: 8px; border-radius: 999px;
-  background: rgba(20,20,20,0.9); backdrop-filter: blur(12px);
-  border: 1px solid rgba(255,255,255,0.12);
+  background: rgba(20, 20, 20, 0.92); backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.14);
   width: min(620px, calc(100vw - 32px));
   z-index: 3;
 }
 .media-lightbox-input {
   flex: 1; min-width: 0;
   background: transparent; border: none; outline: none;
-  color: var(--text-body); font-family: var(--font-body); font-size: 13px;
+  color: #f2f2f2; font-family: var(--font-sans); font-size: 13px;
   padding: 6px 10px;
 }
-.media-lightbox-input::placeholder { color: var(--text-ghost); }
+.media-lightbox-input::placeholder { color: rgba(242, 242, 242, 0.62); }
 
 @media (max-width: 640px) {
   .media-lightbox-toolbar { top: -40px; right: 4px; }

@@ -17,13 +17,27 @@
   --mn-border-strong: 0 0% 17%;
   --mn-ink: 0 0% 94.5%;
   --mn-ink-muted: 0 0% 69%;
-  --mn-ink-faint: 0 0% 50%;
-  --mn-ink-ghost: 0 0% 36%;
+  --mn-ink-faint: 0 0% 53%;
+  --mn-ink-ghost: 0 0% 42%;
   --mn-focus: 0 0% 55%;
 
   /* Action blue & quiet unread slate */
-  --mn-act: 210.1 100% 52%;
+  --mn-act: 210 100% 66%;
   --mn-signal: 214 45% 61%;
+
+  /* Semantic z-index ladder (drawers < mobile nav < modals < palette < portals < popovers < toasts < lightboxes) */
+  --z-base-overlay: 60;
+  --z-obs-panel: 70;
+  --z-banner: 85;
+  --z-drawer-backdrop: 90;
+  --z-drawer: 100;
+  --z-mobile-nav: 130;
+  --z-modal: 150;
+  --z-palette: 160;
+  --z-mind-portal: 170;
+  --z-popover: 210;
+  --z-toast: 300;
+  --z-lightbox: 1000;
   --mn-control: color-mix(in srgb, hsl(var(--mn-ink-faint)) 50%, hsl(var(--mn-ink-ghost)));
 
   /* Pure flat matte canvas — zero noise veil so #000000 stays crisp true black */
@@ -111,6 +125,7 @@
   /* Desktop spring motion system */
   --motion-duration-instant: 120ms;
   --motion-duration-fast: 180ms;
+  --motion-duration-enter: var(--motion-duration-fast);
   --motion-duration-standard: 240ms;
   --motion-duration-arrival: 500ms;
   --motion-duration-drawer: 260ms;
@@ -136,14 +151,14 @@
    * leaves softly; a press settles in on the give curve and springs back on
    * the press curve; anything leaving goes quicker than it came. */
   --motion-duration-leave: 150ms;
-  --motion-duration-exit: 200ms;
-  --motion-ease-exit: cubic-bezier(0.4, 0, 1, 1);
+  --motion-duration-exit: 150ms;
+  --motion-ease-exit: cubic-bezier(0.23, 1, 0.32, 1);
   --press-scale: 0.97;
   --press-scale-icon: 0.94;
   --press-scale-card: 0.985;
   --press-fill: hsl(var(--mn-ink) / 0.1);
 
-  /* shadcn semantic mapping */
+  /* shadcn semantic mapping (bare HSL triplets for Tailwind hsl(var(--...))) */
   --background: var(--mn-surface);
   --foreground: var(--mn-ink);
   --card: var(--mn-surface);
@@ -160,8 +175,19 @@
   --accent-foreground: var(--mn-ink);
   --destructive: 0 58% 62%;
   --destructive-foreground: 0 0% 100%;
+  --tw-border: var(--mn-border);
   --input: var(--mn-border-strong);
   --ring: var(--mn-focus);
+  --sidebar-background: var(--mn-recess);
+  --sidebar-foreground: var(--mn-ink);
+  --sidebar-primary: var(--mn-ink);
+  --sidebar-primary-foreground: var(--mn-surface);
+  --sidebar-accent: var(--mn-hover);
+  --sidebar-accent-foreground: var(--mn-ink);
+  --sidebar-border: var(--mn-border);
+  --sidebar-ring: var(--mn-focus);
+  --focus-ring: none;
+  --focus-outline-color: hsl(var(--mn-ink) / 0.72);
 
   /* ── Remap legacy polyphonic.chat variables onto --mn-* ────────────── */
   --floor: hsl(var(--mn-floor));
@@ -237,6 +263,10 @@
   --blue-accent: hsl(var(--mn-act));
   --luca-full: hsl(var(--mn-act));
   --luca: hsl(var(--mn-act));
+  --vektor-full: #255980;
+  --anima-full: #933368;
+  --sage: #326230;
+  --guardian: #2e5f4e;
   --green-accent: hsl(145 28% 54%);
   --green-bg: hsl(145 28% 54% / 0.1);
   --green-border: hsl(145 28% 54% / 0.24);
@@ -279,8 +309,8 @@
 
 /* ── Daylight ("Paper") material overrides ────────────────────────────── */
 :root[data-luca-shell]:not(.dark) {
-  --mn-act: 211.3 100% 50%;
-  --mn-signal: 214 45% 53%;
+  --mn-act: 211 100% 37%;
+  --mn-signal: 214 52% 40%;
   --mn-card-finish: none;
 
   --mn-plate: hsl(var(--mn-ink) / 0.04);
@@ -307,6 +337,10 @@
   --blue-accent: hsl(var(--mn-act));
   --luca-full: hsl(var(--mn-act));
   --luca: hsl(var(--mn-act));
+  --vektor-full: #255980;
+  --anima-full: #933368;
+  --sage: #326230;
+  --guardian: #2e5f4e;
   --sage-overlay-hover: rgba(0, 102, 207, 0.06);
   --sage-overlay-active: rgba(0, 102, 207, 0.11);
   --sage-overlay-glow: rgba(0, 102, 207, 0.12);
@@ -381,6 +415,7 @@
   --mn-glass: 240 11% 3.5%;
   --mn-border: 240 6% 15%;
   --mn-border-strong: 240 5% 24%;
+  --tw-border: var(--mn-border);
   --mn-ink: 40 12% 92%;
   --mn-ink-muted: 40 5% 66%;
   --mn-ink-faint: 40 4% 52%;
@@ -456,6 +491,10 @@ html[data-luca-shell] {
   font-family: var(--font-ui);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+}
+
+:root[data-luca-shell] ::placeholder {
+  color: hsl(var(--mn-ink-faint));
 }
 
 :root[data-luca-shell]:not(.dark),
@@ -586,6 +625,12 @@ html[data-luca-shell] {
   background-color: hsl(var(--mn-ink) / 0.055);
 }
 
+:root[data-luca-shell] .poly-shell :is(.select-native, .textarea-base):focus-visible {
+  outline: 2px solid hsl(var(--mn-ink) / 0.72);
+  outline-offset: -2px;
+  box-shadow: inset 0 0 0 1.5px hsl(var(--mn-ink) / 0.45);
+}
+
 :root[data-luca-shell] .poly-shell :is(.conn-banner, .agent-offline, .aec-card) {
   background-color: hsl(var(--mn-raised));
 }
@@ -696,7 +741,7 @@ html[data-luca-shell] {
   letter-spacing: -0.022em;
 }
 
-/* Unified -1px inset focus rings (never clipped by overflow-hidden rails) — zero-blue focus */
+/* Unified 2px inset focus rings (>= 3:1 in dark & light, forced-colors safe) — zero-blue focus */
 :root[data-luca-shell] button:focus-visible,
 :root[data-luca-shell] a:focus-visible,
 :root[data-luca-shell] [role="tab"]:focus-visible,
@@ -705,19 +750,22 @@ html[data-luca-shell] {
 :root[data-luca-shell] [role="radio"]:focus-visible,
 :root[data-luca-shell] [role="option"]:focus-visible,
 :root[data-luca-shell] [role="separator"]:focus-visible {
-  outline: 1px solid hsl(var(--mn-ink) / 0.55);
-  outline-offset: -1px;
+  outline: 2px solid hsl(var(--mn-ink) / 0.72);
+  outline-offset: -2px;
+  box-shadow: none;
 }
 
 :root[data-luca-shell] .cmp-send:focus-visible,
 :root[data-luca-shell] .poly-backdrop-chip:focus-visible {
-  outline: 1px solid hsl(var(--mn-ink) / 0.55);
+  outline: 2px solid hsl(var(--mn-ink) / 0.72);
   outline-offset: 2px;
+  box-shadow: none;
 }
 
 :root[data-luca-shell] .poly-palette-tile:focus-visible {
-  outline: 1px solid hsl(var(--mn-ink) / 0.55);
+  outline: 2px solid hsl(var(--mn-ink) / 0.72);
   outline-offset: 7px;
+  box-shadow: none;
 }
 
 /* Scrollbar refinement matching dark & daylight modes (overrides legacy white-alpha in index.css) */
@@ -1075,7 +1123,7 @@ html[data-luca-shell] {
   :root[data-luca-shell] .poly-agent-room__modal-sheet,
   :root[data-luca-shell] .poly-mobile-tabbar,
   :root[data-luca-shell] .luca-avatar-menu,
-  :root[data-luca-shell] .palette-modal,
+  :root[data-luca-shell] .palette,
   :root[data-luca-shell] .sb-lb__bar {
     box-shadow: inset 0 0 0 1px hsl(var(--mn-ink) / 0.36) !important;
   }

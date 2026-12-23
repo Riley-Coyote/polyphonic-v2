@@ -490,12 +490,29 @@ export class CompanionOrbRenderer {
   private acc = 0;
   private io: IntersectionObserver | null = null;
   private ro: ResizeObserver | null = null;
+  private narrowMql: MediaQueryList | null = null;
+  private isNarrow = false;
+  private readonly onNarrowChange: () => void;
+  private readonly onContextLost: (e: Event) => void;
   private readonly onVisibility: () => void;
   private disposed = false;
 
   constructor(canvas: HTMLCanvasElement, { seed = 7, still = false, warm = 40 }: OrbOptions = {}) {
     this.canvas = canvas;
     this.ink = new InkSimulation(seed);
+    this.isNarrow = typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia('(max-width: 768px)').matches
+      : typeof window !== 'undefined' && window.innerWidth <= 768;
+    this.onNarrowChange = () => {
+      if (this.narrowMql) this.isNarrow = this.narrowMql.matches;
+    };
+    this.onContextLost = (e: Event) => {
+      e.preventDefault();
+      if (this.raf) {
+        cancelAnimationFrame(this.raf);
+        this.raf = 0;
+      }
+    };
     this.onVisibility = () => {
       if (!this.disposed && !document.hidden && this.seen && !this.raf) this.loop();
     };
@@ -569,6 +586,12 @@ export class CompanionOrbRenderer {
     };
     this.supported = true;
     canvas.dataset.orb = still ? 'still' : 'live';
+    canvas.addEventListener('webglcontextlost', this.onContextLost, false);
+    if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+      this.narrowMql = window.matchMedia('(max-width: 768px)');
+      this.isNarrow = this.narrowMql.matches;
+      this.narrowMql.addEventListener?.('change', this.onNarrowChange);
+    }
 
     for (let i = 0; i < warm * 120; i++) this.ink.step(1 / 120);
     this.size();
@@ -623,8 +646,7 @@ export class CompanionOrbRenderer {
     const tick = (now: number) => {
       this.raf = 0;
       if (this.disposed || !this.seen || document.hidden) return;
-      const isNarrow = typeof window !== 'undefined' && window.innerWidth <= 768;
-      const minInterval = isNarrow ? 32 : 24;
+      const minInterval = this.isNarrow ? 32 : 24;
       if (now - lastDraw >= minInterval) {
         const dt = Math.min(0.1, Math.max(0, (now - this.lastTime) / 1000));
         this.acc += dt;
@@ -643,13 +665,12 @@ export class CompanionOrbRenderer {
 
   draw(): void {
     const gl = this.gl;
-    if (!gl || this.disposed) return;
-    const isNarrow = typeof window !== 'undefined' && window.innerWidth <= 768;
+    if (!gl || this.disposed || gl.isContextLost()) return;
     gl.viewport(0, 0, this.canvas.width, this.canvas.height);
     gl.uniform2f(this.uniforms.uRes, this.canvas.width, this.canvas.height);
     gl.uniform4fv(this.uniforms.uB, this.ink.blobs());
     gl.uniform3fv(this.uniforms.uS, this.ink.stretch());
-    gl.uniform1i(this.uniforms.uSS, !isNarrow && Math.min(this.canvas.width, this.canvas.height) < 160 ? 2 : 1);
+    gl.uniform1i(this.uniforms.uSS, !this.isNarrow && Math.min(this.canvas.width, this.canvas.height) < 160 ? 2 : 1);
     gl.uniform1f(this.uniforms.uWhite, 1 - 0.45 * this.ink.dusk);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
@@ -658,15 +679,21 @@ export class CompanionOrbRenderer {
     this.disposed = true;
     this.io?.disconnect();
     this.ro?.disconnect();
+    this.narrowMql?.removeEventListener?.('change', this.onNarrowChange);
+    this.narrowMql = null;
+    this.canvas.removeEventListener('webglcontextlost', this.onContextLost, false);
     if (this.raf) {
       cancelAnimationFrame(this.raf);
       this.raf = 0;
     }
     document.removeEventListener('visibilitychange', this.onVisibility);
     if (this.gl) {
-      if (this.buffer) this.gl.deleteBuffer(this.buffer);
-      if (this.program) this.gl.deleteProgram(this.program);
-      for (const s of this.shaders) this.gl.deleteShader(s);
+      if (!this.gl.isContextLost()) {
+        if (this.buffer) this.gl.deleteBuffer(this.buffer);
+        if (this.program) this.gl.deleteProgram(this.program);
+        for (const s of this.shaders) this.gl.deleteShader(s);
+        this.gl.getExtension('WEBGL_lose_context')?.loseContext();
+      }
     }
   }
 }

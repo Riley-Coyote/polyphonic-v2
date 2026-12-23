@@ -1,5 +1,7 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useDialogFocus } from '@/hooks/useDialogFocus';
+import { usePrefersReducedMotion } from '@/hooks/usePrefersReducedMotion';
 
 export type DrawerPlacement = 'right' | 'docked-right' | 'left-popover';
 
@@ -22,18 +24,8 @@ interface DrawerProps {
   ariaLabel?: string;
 }
 
-const FOCUSABLE = 'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
-
 /** How long a closing drawer stays on screen to finish leaving (shell-drawers.css). */
 const EXIT_MS = 220;
-
-function prefersReducedMotion(): boolean {
-  return (
-    typeof window !== 'undefined' &&
-    typeof window.matchMedia === 'function' &&
-    window.matchMedia('(prefers-reduced-motion: reduce)').matches
-  );
-}
 
 interface DrawerView {
   placement: DrawerPlacement;
@@ -56,7 +48,14 @@ export function Drawer({
   ariaLabel,
 }: DrawerProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
-  const previouslyFocused = useRef<HTMLElement | null>(null);
+  const reducedMotion = usePrefersReducedMotion();
+
+  const onCloseRef = useRef(onClose);
+  const closeOnEscRef = useRef(closeOnEsc);
+  useEffect(() => {
+    onCloseRef.current = onClose;
+    closeOnEscRef.current = closeOnEsc;
+  });
 
   // A closing drawer stays on screen for EXIT_MS so it can leave the way it
   // came. The parent may already have moved on (a new placement, no content),
@@ -69,7 +68,7 @@ export function Drawer({
   const [leaving, setLeaving] = useState(false);
   if (open !== prevOpen) {
     setPrevOpen(open);
-    setLeaving(!open && lastOpenView.current !== null && !prefersReducedMotion());
+    setLeaving(!open && lastOpenView.current !== null && !reducedMotion);
   }
   useEffect(() => {
     if (!leaving) return;
@@ -114,88 +113,88 @@ export function Drawer({
   const isLeftPopover = view.placement === 'left-popover';
   const effectiveBackdrop = isDocked || isLeftPopover ? false : showBackdrop;
 
+  const handleEscape = useCallback(() => {
+    if (closeOnEscRef.current) {
+      onCloseRef.current();
+    }
+  }, []);
+
+  // Modal & floating overlay drawers use full focus trapping + Escape + focus restore.
+  // Non-modal docked companion cards focus their container softly without trapping Tab.
+  useDialogFocus({
+    active: open && !isDocked,
+    containerRef,
+    onEscape: closeOnEsc ? handleEscape : undefined,
+    trapFocus: true,
+    restoreFocus: true,
+  });
+
+  // Docked non-modal inspector: focus container on open, close on Escape, restore focus only if inside.
   useEffect(() => {
-    if (!open) return;
-    previouslyFocused.current = document.activeElement as HTMLElement | null;
-    const t = requestAnimationFrame(() => {
-      if (isDocked || !effectiveBackdrop) {
-        containerRef.current?.focus({ preventScroll: true });
-        return;
-      }
-      const first = containerRef.current?.querySelector<HTMLElement>(FOCUSABLE);
-      (first ?? containerRef.current)?.focus({ preventScroll: true });
+    if (!open || !isDocked || typeof document === 'undefined') return;
+    const node = containerRef.current;
+    const previouslyFocused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const frame = window.requestAnimationFrame(() => {
+      node?.focus({ preventScroll: true });
     });
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && closeOnEsc && !e.defaultPrevented) {
+      if (e.key === 'Escape' && closeOnEscRef.current && !e.defaultPrevented) {
         e.stopPropagation();
-        onClose();
-        return;
-      }
-      if (!isDocked && e.key === 'Tab' && containerRef.current) {
-        const nodes = containerRef.current.querySelectorAll<HTMLElement>(FOCUSABLE);
-        if (nodes.length === 0) {
-          e.preventDefault();
-          return;
-        }
-        const first = nodes[0];
-        const last = nodes[nodes.length - 1];
-        const active = document.activeElement as HTMLElement | null;
-        if (e.shiftKey && active === first) {
-          e.preventDefault();
-          last.focus();
-        } else if (!e.shiftKey && active === last) {
-          e.preventDefault();
-          first.focus();
-        }
+        onCloseRef.current();
       }
     };
     document.addEventListener('keydown', onKey);
-
-    const restoreFocus = () => {
-      const prev = previouslyFocused.current;
-      if (!prev) return;
-      if (!isDocked || !containerRef.current || containerRef.current.contains(document.activeElement)) {
-        prev.focus?.({ preventScroll: true });
+    return () => {
+      window.cancelAnimationFrame(frame);
+      document.removeEventListener('keydown', onKey);
+      if (
+        previouslyFocused?.isConnected &&
+        (!node || !node.isConnected || node.contains(document.activeElement))
+      ) {
+        previouslyFocused.focus({ preventScroll: true });
       }
     };
+  }, [open, isDocked]);
 
-    // Non-modal docked inspectors stay open while scrolling or clicking other
-    // chat messages. Unbacked popovers/floating overlays dismiss on outside click.
-    let onDocPointer: ((e: MouseEvent) => void) | null = null;
-    if (!isDocked && !effectiveBackdrop && closeOnBackdropClick) {
-      onDocPointer = (e: MouseEvent) => {
-        const node = containerRef.current;
-        if (!node) return;
-        if (node.contains(e.target as Node)) return;
-        if (ignoreOutsideSelector) {
-          const targetEl =
-            e.target instanceof Element ? e.target : (e.target as Node | null)?.parentElement;
-          if (targetEl?.closest(ignoreOutsideSelector)) return;
-        }
-        onClose();
-      };
-      // Defer to avoid catching the click that opened the drawer
-      const id = window.setTimeout(() => {
-        if (onDocPointer) document.addEventListener('mousedown', onDocPointer);
-      }, 0);
-      return () => {
-        cancelAnimationFrame(t);
-        window.clearTimeout(id);
-        document.removeEventListener('keydown', onKey);
-        if (onDocPointer) document.removeEventListener('mousedown', onDocPointer);
-        restoreFocus();
-      };
-    }
-
+  // Lock background page scroll while a modal backdrop drawer is open.
+  useEffect(() => {
+    if (!open || !effectiveBackdrop || typeof document === 'undefined') return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     return () => {
-      cancelAnimationFrame(t);
-      document.removeEventListener('keydown', onKey);
-      restoreFocus();
+      document.body.style.overflow = prevOverflow;
     };
-  }, [open, closeOnEsc, closeOnBackdropClick, effectiveBackdrop, isDocked, ignoreOutsideSelector, onClose]);
+  }, [open, effectiveBackdrop]);
+
+  // Unbacked popovers/floating overlays dismiss on outside click.
+  useEffect(() => {
+    if (!open || isDocked || effectiveBackdrop || !closeOnBackdropClick || typeof document === 'undefined') {
+      return;
+    }
+    const onDocPointer = (e: MouseEvent) => {
+      const node = containerRef.current;
+      if (!node) return;
+      if (node.contains(e.target as Node)) return;
+      if (ignoreOutsideSelector) {
+        const targetEl =
+          e.target instanceof Element ? e.target : (e.target as Node | null)?.parentElement;
+        if (targetEl?.closest(ignoreOutsideSelector)) return;
+      }
+      onCloseRef.current();
+    };
+    const id = window.setTimeout(() => {
+      document.addEventListener('mousedown', onDocPointer);
+    }, 0);
+    return () => {
+      window.clearTimeout(id);
+      document.removeEventListener('mousedown', onDocPointer);
+    };
+  }, [open, isDocked, effectiveBackdrop, closeOnBackdropClick, ignoreOutsideSelector]);
+
+  if (!open && !leaving) return null;
+  if (typeof document === 'undefined') return null;
 
   if (isDocked) {
-    if (!open && !leaving) return null;
     return createPortal(
       <aside
         ref={containerRef}
@@ -232,7 +231,8 @@ export function Drawer({
         <div
           className="drawer-backdrop"
           data-open={open ? 'true' : undefined}
-          onClick={() => closeOnBackdropClick && onClose()}
+          data-state={open ? 'open' : 'closing'}
+          onClick={() => open && closeOnBackdropClick && onClose()}
           aria-hidden="true"
         />
       )}
@@ -240,8 +240,9 @@ export function Drawer({
         ref={containerRef}
         className={drawerClassName}
         data-open={open ? 'true' : undefined}
-        role="dialog"
-        aria-modal={effectiveBackdrop ? 'true' : undefined}
+        data-state={open ? 'open' : 'closing'}
+        role={open ? 'dialog' : undefined}
+        aria-modal={open && effectiveBackdrop ? 'true' : undefined}
         aria-hidden={!open ? 'true' : undefined}
         aria-label={view.ariaLabel}
         tabIndex={-1}

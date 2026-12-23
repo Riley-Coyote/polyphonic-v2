@@ -15,22 +15,36 @@ export function createExpressiveField() {
 // the pixels (each particle plots a single device pixel), so the field reads
 // sparse + dim vs a DPR-2 desktop. Capping renders it at desktop density/
 // brightness and is lighter on mobile GPUs.
-const dpr = Math.min(window.devicePixelRatio || 1, 2)
+let dpr = typeof window !== 'undefined' ? Math.min(window.devicePixelRatio || 1, 2) : 1
 let N = 30000
 
 let canvas, ctx, containerEl
-let W, H, pw, ph, imgData, pix, pix32
+let W = 0, H = 0, pw = 0, ph = 0, imgData = null, pix = null, pix32 = null
+let reducedMotion = false
+let isVisible = true
+let isDestroyed = true
+let io = null
+let onVisibility = null
 
 function resize() {
-  if (!containerEl || !canvas || !ctx) return
+  if (!containerEl || !canvas || !ctx) return false
+  dpr = typeof window !== 'undefined' ? Math.min(window.devicePixelRatio || 1, 2) : 1
   const r = containerEl.getBoundingClientRect()
   W = r.width; H = r.height
-  if (W === 0 || H === 0) return
   pw = Math.round(W * dpr); ph = Math.round(H * dpr)
-  canvas.width = pw; canvas.height = ph
-  imgData = ctx.createImageData(pw, ph)
-  pix = imgData.data
-  pix32 = new Uint32Array(imgData.data.buffer)
+  if (pw <= 0 || ph <= 0) {
+    imgData = null
+    pix = null
+    pix32 = null
+    return false
+  }
+  if (canvas.width !== pw || canvas.height !== ph || !imgData) {
+    canvas.width = pw; canvas.height = ph
+    imgData = ctx.createImageData(pw, ph)
+    pix = imgData.data
+    pix32 = new Uint32Array(imgData.data.buffer)
+  }
+  return true
 }
 
 function gaussRandom() {
@@ -521,16 +535,19 @@ function triggerManualMorph(shapeIdx, elapsed) {
 let focusX = 0, focusY = 0, focusZ = 0
 let focusVX = 0, focusVY = 0, focusVZ = 0
 
-function updateFocus() {
-  focusVX += (Math.random() - 0.5) * 0.003
-  focusVY += (Math.random() - 0.5) * 0.003
-  focusVZ += (Math.random() - 0.5) * 0.003
-  focusVX *= 0.985; focusVY *= 0.985; focusVZ *= 0.985
-  focusX += focusVX; focusY += focusVY; focusZ += focusVZ
+function updateFocus(dt) {
+  const dt60 = dt * 60
+  const focusDamp = Math.exp(-0.91 * dt)
+  focusVX += (Math.random() - 0.5) * 0.003 * dt60
+  focusVY += (Math.random() - 0.5) * 0.003 * dt60
+  focusVZ += (Math.random() - 0.5) * 0.003 * dt60
+  focusVX *= focusDamp; focusVY *= focusDamp; focusVZ *= focusDamp
+  focusX += focusVX * dt60; focusY += focusVY * dt60; focusZ += focusVZ * dt60
 
   const d2 = focusX*focusX + focusY*focusY + focusZ*focusZ
   if (d2 > 0.64) {
-    focusX *= 0.97; focusY *= 0.97; focusZ *= 0.97
+    const pull = Math.exp(-1.83 * dt)
+    focusX *= pull; focusY *= pull; focusZ *= pull
   }
 }
 
@@ -589,7 +606,7 @@ let time = 0
 let lastFrameTime = 0
 let amp = 0, tAmp = 0
 
-function simAudio() {
+function simAudio(dt) {
   const t = time * 0.003
   if (state === 'speaking') {
     const env = Math.max(0,
@@ -602,7 +619,7 @@ function simAudio() {
   } else {
     tAmp = 0
   }
-  amp += (tAmp - amp) * 0.08
+  amp += (tAmp - amp) * (1 - Math.exp(-5.0 * dt))
 }
 
 // ════════════════════════════════════════════════════
@@ -611,7 +628,75 @@ function simAudio() {
 
 let rafId = null
 let frameCount = 0
-let lastFpsTime = performance.now()
+const bandAmps = new Float32Array(BANDS.length)
+
+function stopLoop() {
+  if (rafId !== null) {
+    cancelAnimationFrame(rafId)
+    rafId = null
+  }
+}
+
+function isHidden() {
+  return typeof document !== 'undefined' && document.hidden
+}
+
+function canAnimate() {
+  return (
+    !isDestroyed &&
+    !reducedMotion &&
+    isVisible &&
+    !isHidden() &&
+    Boolean(pix && imgData && pw > 0 && ph > 0 && HOMES.length > 0)
+  )
+}
+
+function startLoop() {
+  if (!canAnimate() || rafId !== null) return
+  lastFrameTime = performance.now()
+  rafId = requestAnimationFrame(render)
+}
+
+function detachObservers() {
+  if (io) {
+    io.disconnect()
+    io = null
+  }
+  if (onVisibility && typeof document !== 'undefined') {
+    document.removeEventListener('visibilitychange', onVisibility)
+    onVisibility = null
+  }
+}
+
+function attachObservers() {
+  detachObservers()
+  if (typeof document !== 'undefined') {
+    onVisibility = () => {
+      if (isDestroyed) return
+      if (document.hidden) {
+        stopLoop()
+      } else if (!reducedMotion) {
+        startLoop()
+      }
+    }
+    document.addEventListener('visibilitychange', onVisibility)
+  }
+  if (containerEl && typeof IntersectionObserver !== 'undefined') {
+    io = new IntersectionObserver(
+      (entries) => {
+        if (isDestroyed) return
+        isVisible = entries[0]?.isIntersecting ?? true
+        if (!isVisible) {
+          stopLoop()
+        } else if (!reducedMotion) {
+          startLoop()
+        }
+      },
+      { rootMargin: '64px' }
+    )
+    io.observe(containerEl)
+  }
+}
 
 // ════════════════════════════════════════════════════
 // DISSOLVE SYSTEM — graceful ascend/descend
@@ -648,16 +733,120 @@ function dissolveEase(t) {
   return -(Math.cos(Math.PI * t) - 1) / 2
 }
 
+function renderStaticFrame() {
+  stopLoop()
+  if (isDestroyed || !canvas || !ctx || !HOMES || HOMES.length === 0) return
+  if (!pix || !pix32 || !imgData || pw <= 0 || ph <= 0) {
+    if (!resize()) return
+  }
+  const activeHomes =
+    (manualShape !== null && HOMES[manualShape]) ||
+    HOMES[targetShape] ||
+    HOMES[currentShape] ||
+    HOMES[0]
+  if (!activeHomes || !SX_CUR || !SY_CUR) return
+
+  pix32.fill(0)
+
+  const cx = W / 2
+  const cy = H / 2
+  const baseSize = Math.min(W, H) * 0.30
+  const rotY = 0.35
+  const rotX = 0.16
+  const cosY = Math.cos(rotY), sinY = Math.sin(rotY)
+  const cosX = Math.cos(rotX), sinX = Math.sin(rotX)
+
+  for (let i = 0; i < N; i++) {
+    const px = activeHomes[i * 3]
+    const py = activeHomes[i * 3 + 1]
+    const pz = activeHomes[i * 3 + 2]
+
+    const x1 = px * cosY + pz * sinY
+    const z1 = -px * sinY + pz * cosY
+    const y1 = py * cosX - z1 * sinX
+    const z2 = py * sinX + z1 * cosX
+
+    const perspective = 3
+    const scale = perspective / (perspective + z2)
+    const targetX = cx + x1 * scale * baseSize
+    const targetY = cy + y1 * scale * baseSize
+
+    SX_CUR[i] = targetX
+    SY_CUR[i] = targetY
+    VX[i] = 0
+    VY[i] = 0
+    EXC[i] = 0
+
+    const sxPx = (targetX * dpr + 0.5) | 0
+    const syPx = (targetY * dpr + 0.5) | 0
+    if (sxPx < 0 || sxPx >= pw || syPx < 0 || syPx >= ph) continue
+
+    const depthNorm = (z2 + 1.2) * 0.417
+    const depthClamp = Math.max(0, Math.min(1, depthNorm))
+    const layerBright = 0.35 + DLAYER[i] * 0.55
+
+    let a = 0.04 + layerBright * 0.35 + depthClamp * 0.25
+    if (state === 'idle') a *= 0.62
+    else if (state === 'listening') a *= 0.72
+    else if (state === 'speaking') a *= 0.65
+    else if (state === 'thinking') a *= 0.70
+    if (manualShape !== null && state !== 'thinking') a *= 0.66
+
+    a = Math.min(1, Math.max(0, a))
+    if (a < 0.015) continue
+
+    const wb = WM[i] * 0.4
+    const r = Math.min(255, (172 + wb * 60 + depthClamp * 22) | 0)
+    const g = Math.min(255, (168 + wb * 28 + depthClamp * 18) | 0)
+    const b = Math.min(255, (162 - wb * 15 + depthClamp * 12) | 0)
+
+    const pidx = syPx * pw + sxPx
+    const al = (a * 255) | 0
+
+    if (pix32[pidx] !== 0) {
+      const idx = pidx * 4
+      pix[idx]   = Math.min(255, pix[idx]   + ((r * a * 0.55) | 0))
+      pix[idx+1] = Math.min(255, pix[idx+1] + ((g * a * 0.55) | 0))
+      pix[idx+2] = Math.min(255, pix[idx+2] + ((b * a * 0.55) | 0))
+      pix[idx+3] = Math.min(255, pix[idx+3] + ((al * 0.55) | 0))
+    } else {
+      pix32[pidx] = (al << 24) | (b << 16) | (g << 8) | r
+    }
+
+    if (depthClamp > 0.6 && a > 0.15) {
+      const bloomStr = 0.28
+      for (let oy = -1; oy <= 1; oy++) {
+        for (let ox = -1; ox <= 1; ox++) {
+          if (ox === 0 && oy === 0) continue
+          const nx = sxPx + ox
+          const ny = syPx + oy
+          if (nx < 0 || nx >= pw || ny < 0 || ny >= ph) continue
+          const dist = Math.abs(ox) + Math.abs(oy)
+          const ba = a * bloomStr / (1 + dist)
+          const ni = (ny * pw + nx) * 4
+          pix[ni]   = Math.min(255, pix[ni]   + ((r * ba) | 0))
+          pix[ni+1] = Math.min(255, pix[ni+1] + ((g * ba) | 0))
+          pix[ni+2] = Math.min(255, pix[ni+2] + ((b * ba) | 0))
+          pix[ni+3] = Math.min(255, pix[ni+3] + ((ba * 255) | 0))
+        }
+      }
+    }
+  }
+
+  ctx.putImageData(imgData, 0, 0)
+}
+
 function render(ts) {
-  rafId = requestAnimationFrame(render)
+  rafId = null
+  if (!canAnimate()) return
 
-  if (!pix || !imgData) return
-
-  const dt = Math.min(0.05, (ts - lastFrameTime) * 0.001)
+  const rawDt = lastFrameTime > 0 ? (ts - lastFrameTime) * 0.001 : 1 / 60
+  const dt = Math.min(0.05, Math.max(0.001, rawDt))
+  const dt60 = dt * 60
   lastFrameTime = ts
   time = ts
   const elapsed = time * 0.001
-  simAudio()
+  simAudio(dt)
 
   pix32.fill(0)
 
@@ -707,7 +896,6 @@ function render(ts) {
   const cosY = Math.cos(rotY), sinY = Math.sin(rotY)
   const cosX = Math.cos(rotX), sinX = Math.sin(rotX)
 
-  const bandAmps = new Float32Array(BANDS.length)
   for (let b = 0; b < BANDS.length; b++) {
     const band = BANDS[b]
     const osc = Math.sin(elapsed * band.freq + band.phase)
@@ -718,11 +906,15 @@ function render(ts) {
 
   const breath = Math.sin(elapsed * 0.3) * 0.025
 
-  updateFocus()
+  updateFocus(dt)
   updateRipples(dt)
 
   const baseExcRate = 0.0002 + amp * 0.004 +
     (state === 'thinking' && morphProgress < 1 ? 0.001 : 0)
+  const sp = 1 - Math.exp(-5.0 * dt)
+  const damp = Math.exp(-11.9 * dt)
+  const excDecay = Math.exp(-0.91 * dt)
+  const contagionDecay = Math.exp(-4.35 * dt)
 
   for (let i = 0; i < N; i++) {
     let px = srcHomes[i*3]   * (1 - morphT) + dstHomes[i*3]   * morphT
@@ -779,7 +971,6 @@ function render(ts) {
     const targetX = cx + x1 * scale * baseSize
     const targetY = cy + y1 * scale * baseSize
 
-    const sp = 0.08
     VX[i] += (targetX - SX_CUR[i]) * sp
     VY[i] += (targetY - SY_CUR[i]) * sp
 
@@ -791,32 +982,32 @@ function render(ts) {
 
       if (pProgress > 0) {
         // Upward drift — accelerates gently with progress
-        const driftStrength = pProgress * pProgress * DISSOLVE_DRIFT[i] * baseSize * 0.015
+        const driftStrength = pProgress * pProgress * DISSOLVE_DRIFT[i] * baseSize * 0.015 * dt60
         VY[i] -= driftStrength
 
         // Gentle horizontal scatter — particles spread outward slightly
-        const scatterX = (Math.sin(PH[i] * 3 + elapsed * 0.5) * 0.3) * pProgress * baseSize * 0.003
+        const scatterX = (Math.sin(PH[i] * 3 + elapsed * 0.5) * 0.3) * pProgress * baseSize * 0.003 * dt60
         VX[i] += scatterX
 
         // Weaken the spring attraction as dissolve progresses
         // so particles drift free rather than snapping back
-        VX[i] *= 1 - pProgress * 0.15
-        VY[i] *= 1 - pProgress * 0.08
+        VX[i] *= Math.pow(1 - pProgress * 0.15, dt60)
+        VY[i] *= Math.pow(1 - pProgress * 0.08, dt60)
       }
     }
 
-    VX[i] *= 0.82
-    VY[i] *= 0.82
-    SX_CUR[i] += VX[i]
-    SY_CUR[i] += VY[i]
+    VX[i] *= damp
+    VY[i] *= damp
+    SX_CUR[i] += VX[i] * dt60
+    SY_CUR[i] += VY[i] * dt60
 
     const sxPx = (SX_CUR[i] * dpr + 0.5) | 0
     const syPx = (SY_CUR[i] * dpr + 0.5) | 0
     if (sxPx < 0 || sxPx >= pw || syPx < 0 || syPx >= ph) continue
 
     // Excitation only runs for visible particles — contagion is a visual effect
-    EXC[i] *= 0.985
-    const excProb = baseExcRate + contagion * 0.002 + rippleExciteChance
+    EXC[i] *= excDecay
+    const excProb = 1 - Math.exp(-(baseExcRate + contagion * 0.002 + rippleExciteChance) * dt60)
     if (Math.random() < excProb) {
       EXC[i] = Math.max(EXC[i], 0.7 + Math.random() * 0.3)
       contagion = Math.min(1, contagion + 0.012)
@@ -912,12 +1103,14 @@ function render(ts) {
     }
   }
 
-  contagion *= 0.93
+  contagion *= contagionDecay
 
   ctx.putImageData(imgData, 0, 0)
 
   frameCount++
-  rafId = rafId // keep reference alive
+  if (canAnimate()) {
+    rafId = requestAnimationFrame(render)
+  }
 }
 
 // ════════════════════════════════════════════════════
@@ -925,14 +1118,76 @@ function render(ts) {
 // ════════════════════════════════════════════════════
 
 return {
-  init(canvasEl, container) {
+  init(canvasEl, container, options = {}) {
+    stopLoop()
+    detachObservers()
+
+    isDestroyed = false
     canvas = canvasEl
-    ctx = canvas.getContext('2d')
+    ctx = canvas ? canvas.getContext('2d') : null
     containerEl = container
+    isVisible = true
+
+    const opts = options && typeof options === 'object' ? options : {}
+    N = typeof opts.particleCount === 'number' && opts.particleCount > 0 ? opts.particleCount : 30000
+    state = typeof opts.state === 'string' ? opts.state : 'idle'
+    prevState = state
+    reducedMotion = Boolean(opts.reducedMotion)
+
+    currentHomes = null
+    dissolveProgress = 0
+    dissolveDirection = 0
+    onDissolveComplete = null
+    DISSOLVE_DELAY = null
+    DISSOLVE_DRIFT = null
+    activeRipples = 0
+    contagion = 0
+    amp = 0
+    tAmp = 0
+    focusX = 0; focusY = 0; focusZ = 0
+    focusVX = 0; focusVY = 0; focusVZ = 0
+    time = performance.now()
+    lastFrameTime = time
+
+    if (typeof opts.shape === 'number' && opts.shape >= 0 && opts.shape < shapeGenerators.length) {
+      manualShape = opts.shape
+      currentShape = opts.shape
+      targetShape = opts.shape
+      morphStart = time * 0.001 - morphDuration
+      nextMorphTime = Infinity
+    } else {
+      manualShape = null
+      currentShape = 0
+      targetShape = 0
+      morphStart = 0
+      nextMorphTime = 5
+    }
+
     resize()
     initParticles()
-    lastFrameTime = performance.now()
-    rafId = requestAnimationFrame(render)
+    attachObservers()
+
+    if (reducedMotion) {
+      renderStaticFrame()
+    } else {
+      startLoop()
+    }
+  },
+
+  renderStaticFrame() {
+    renderStaticFrame()
+  },
+
+  setReducedMotion(nextReduced) {
+    const next = Boolean(nextReduced)
+    if (reducedMotion === next) return
+    reducedMotion = next
+    if (isDestroyed || !HOMES.length) return
+    if (reducedMotion) {
+      renderStaticFrame()
+    } else {
+      startLoop()
+    }
   },
 
   setState(newState) {
@@ -944,25 +1199,67 @@ return {
     if (state === 'thinking') {
       nextMorphTime = time * 0.001 + 4
     }
+    if (!isDestroyed && reducedMotion && HOMES.length) {
+      renderStaticFrame()
+    }
   },
 
   setShape(shapeIndex) {
+    if (isDestroyed || !HOMES.length) return
+    if (typeof shapeIndex !== 'number' || shapeIndex < 0 || shapeIndex >= HOMES.length) return
+    if (reducedMotion) {
+      manualShape = shapeIndex
+      currentShape = shapeIndex
+      targetShape = shapeIndex
+      currentHomes = null
+      renderStaticFrame()
+      return
+    }
     const elapsed = time * 0.001
     triggerManualMorph(shapeIndex, elapsed)
   },
 
   resize() {
-    resize()
+    if (isDestroyed) return
+    const ok = resize()
+    if (!ok || !HOMES.length) {
+      stopLoop()
+      return
+    }
+    if (reducedMotion) {
+      renderStaticFrame()
+    } else {
+      startLoop()
+    }
   },
 
   setParticleCount(newN) {
+    if (typeof newN !== 'number' || newN <= 0 || newN === N) return
     N = newN
+    if (isDestroyed || !canvas) return
+    currentHomes = null
+    DISSOLVE_DELAY = null
+    DISSOLVE_DRIFT = null
     resize()
     initParticles()
+    if (reducedMotion) {
+      renderStaticFrame()
+    } else {
+      startLoop()
+    }
   },
 
   // Dissolve out — particles ascend and fade
   dissolveOut(callback) {
+    if (isDestroyed || !HOMES.length) {
+      if (callback) callback()
+      return
+    }
+    if (reducedMotion) {
+      if (ctx && canvas) ctx.clearRect(0, 0, canvas.width, canvas.height)
+      if (callback) callback()
+      return
+    }
     if (!DISSOLVE_DELAY) initDissolveArrays()
     dissolveDirection = 1
     dissolveStartTime = time * 0.001
@@ -972,6 +1269,11 @@ return {
 
   // Reform — particles descend and coalesce back into sphere
   dissolveIn() {
+    if (isDestroyed || !HOMES.length) return
+    if (reducedMotion) {
+      renderStaticFrame()
+      return
+    }
     if (!DISSOLVE_DELAY) initDissolveArrays()
     dissolveDirection = -1
     dissolveStartTime = time * 0.001
@@ -987,10 +1289,42 @@ return {
   },
 
   destroy() {
-    if (rafId) {
-      cancelAnimationFrame(rafId)
-      rafId = null
-    }
+    isDestroyed = true
+    stopLoop()
+    detachObservers()
+    HOMES = []
+    currentHomes = null
+    SX_CUR = null
+    SY_CUR = null
+    VX = null
+    VY = null
+    PH = null
+    DLAYER = null
+    WM = null
+    EXC = null
+    PFREQ = null
+    THETA_S = null
+    PHI_S = null
+    HARMONICS = null
+    DISSOLVE_DELAY = null
+    DISSOLVE_DRIFT = null
+    imgData = null
+    pix = null
+    pix32 = null
+    canvas = null
+    ctx = null
+    containerEl = null
+    onDissolveComplete = null
+    activeRipples = 0
+    manualShape = null
+    currentShape = 0
+    targetShape = 0
+    dissolveProgress = 0
+    dissolveDirection = 0
+    W = 0
+    H = 0
+    pw = 0
+    ph = 0
   }
 }
 
