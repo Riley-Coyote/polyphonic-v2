@@ -248,7 +248,7 @@
   display: grid;
   gap: 4px;
   margin-top: 12px;
-  font-size: 13px;
+  font-size: var(--ch-size-label);
   color: var(--attn-ink-2);
 }
 
@@ -268,7 +268,7 @@
   border-top: 1px solid var(--attn-hair);
   color: var(--attn-ink-2);
   font-family: var(--attn-sans);
-  font-size: 14px;
+  font-size: var(--ch-size-text);
 }
 
 .attn-paper .attn-edition-nav > div {

@@ -159,6 +159,54 @@
 .ch-brand-creature {
   flex: none;
   display: block;
+  color: #383530;
+}
+.dark .ch-brand-creature {
+  color: #d6cfc2;
+}
+.ch-brand-creature .ch-brand-step-b {
+  visibility: visible;
+  animation: ch-brand-step-b 1.6s steps(1, end) infinite;
+}
+.ch-brand-creature .ch-brand-step-a {
+  visibility: hidden;
+  animation: ch-brand-step-a 1.6s steps(1, end) infinite;
+}
+.ch-brand:hover .ch-brand-creature .ch-brand-step-b,
+.ch-brand:hover .ch-brand-creature .ch-brand-step-a,
+.ch-phone-places:hover .ch-brand-creature .ch-brand-step-b,
+.ch-phone-places:hover .ch-brand-creature .ch-brand-step-a {
+  animation-duration: 0.68s;
+}
+@keyframes ch-brand-step-b {
+  0%,
+  49.999% {
+    visibility: visible;
+  }
+  50%,
+  100% {
+    visibility: hidden;
+  }
+}
+@keyframes ch-brand-step-a {
+  0%,
+  49.999% {
+    visibility: hidden;
+  }
+  50%,
+  100% {
+    visibility: visible;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ch-brand-creature .ch-brand-step-b {
+    animation: none;
+    visibility: visible;
+  }
+  .ch-brand-creature .ch-brand-step-a {
+    animation: none;
+    visibility: hidden;
+  }
 }
 .ch-nav .ch-frame-switch {
   order: 2;
