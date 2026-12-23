@@ -159,10 +159,10 @@
 .ch-brand-creature {
   flex: none;
   display: block;
-  color: #383530;
+  color: #e0563c;
 }
 .dark .ch-brand-creature {
-  color: #d6cfc2;
+  color: #e0563c;
 }
 .ch-brand-creature .ch-brand-step-b {
   visibility: visible;

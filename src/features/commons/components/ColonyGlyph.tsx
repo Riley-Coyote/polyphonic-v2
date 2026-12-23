@@ -24,7 +24,7 @@ export const MNEMOS_CREST_ROWS: readonly string[] = Object.freeze([
 /**
  * Canonical 9x8 Mnemos house brand mark (`5c01d6`): resting pose (Frame B)
  * paired with its classic walking alternate pose (Frame A) for a subtle
- * living two-step animation in warm putty (dark) and warm graphite (light).
+ * living two-step animation in Founding Coral (#E0563C).
  */
 export const MNEMOS_BRAND_MARK_ROWS: readonly string[] = Object.freeze([
   '..##.##..',
@@ -440,10 +440,10 @@ const MNEMOS_BRAND_MARK_A_ONLY_CELLS = MNEMOS_BRAND_MARK_FRAME_A_CELLS.filter(
 );
 
 /**
- * Canonical Mnemos house brand mark (`5c01d6`) in solid currentColor (warm
- * putty on dark, warm graphite on light) with a living two-step leg motion
- * between Frame B and Frame A. Snaps to exact integer cell multiples of the
- * 9x8 pixel grid so every square stays razor-sharp at masthead and mobile sizes.
+ * Canonical Mnemos house brand mark (`5c01d6`) in Founding Coral (#E0563C via
+ * currentColor) with a living two-step leg motion between Frame B and Frame A.
+ * Snaps to exact integer cell multiples of the 9x8 pixel grid so every square
+ * stays razor-sharp at masthead and mobile sizes.
  */
 export function MnemosBrandCreatureMark({
   size = 27,
