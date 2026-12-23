@@ -81,7 +81,7 @@ const glyphWrapStyle: CSSProperties = {
 };
 
 const glyphLabelStyle: CSSProperties = {
-  color: 'var(--research-t-hi, rgba(245,245,245,0.94))',
+  color: 'var(--research-t-hi, hsl(var(--mn-ink)))',
   fontFamily: 'var(--font-mono)',
   fontSize: 11,
   letterSpacing: 'var(--track-mono)',
@@ -90,7 +90,7 @@ const glyphLabelStyle: CSSProperties = {
 
 const glyphDescriptionStyle: CSSProperties = {
   minWidth: 0,
-  color: 'var(--research-t-dim, rgba(138,138,138,0.94))',
+  color: 'var(--research-t-dim, hsl(var(--mn-ink-muted)))',
   fontSize: 12,
   lineHeight: 1.45,
 };
@@ -106,29 +106,29 @@ const dotStyle = (level: GroundingLevel, size: number): CSSProperties => {
   if (level === 'measured') {
     return {
       ...base,
-      background: 'var(--research-t-hi, rgba(245,245,245,0.96))',
+      background: 'var(--research-t-hi, hsl(var(--mn-ink)))',
     };
   }
 
   if (level === 'derived') {
     return {
       ...base,
-      border: '1.5px solid var(--research-t-hi, rgba(245,245,245,0.94))',
-      background: 'linear-gradient(90deg, var(--research-t-hi, rgba(245,245,245,0.96)) 0 50%, transparent 50% 100%)',
+      border: '1.5px solid var(--research-t-hi, hsl(var(--mn-ink)))',
+      background: 'linear-gradient(90deg, var(--research-t-hi, hsl(var(--mn-ink))) 0 50%, transparent 50% 100%)',
     };
   }
 
   if (level === 'referenced') {
     return {
       ...base,
-      border: '1.5px solid var(--research-t-dim, rgba(138,138,138,0.94))',
+      border: '1.5px solid var(--research-t-dim, hsl(var(--mn-ink-muted)))',
       background: 'transparent',
     };
   }
 
   return {
     ...base,
-    border: '1.5px dotted var(--research-t-faint, rgba(86,86,86,0.9))',
+    border: '1.5px dotted var(--research-t-faint, hsl(var(--mn-ink-ghost)))',
     background: 'transparent',
   };
 };

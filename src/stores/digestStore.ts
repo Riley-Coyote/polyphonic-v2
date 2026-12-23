@@ -59,7 +59,7 @@ interface DigestState {
   refreshing: boolean;
   error: string | null;
   load: (userId: string, agentId?: string) => Promise<void>;
-  refresh: (agentId?: string) => Promise<void>;
+  refresh: (userId?: string, agentId?: string) => Promise<void>;
   subscribe: (userId: string, agentId?: string) => () => void;
   confirm: (engramId: string) => Promise<void>;
   reject: (engramId: string) => Promise<void>;
@@ -89,7 +89,7 @@ export const useDigestStore = create<DigestState>((set, get) => ({
   load: async (userId, agentId = 'luca') => {
     set({ loading: true, error: null });
     const today = new Date().toISOString().slice(0, 10);
-    let { data: digest } = await supabase
+    const initialRes = await supabase
       .from('mnemos_digests')
       .select('*')
       .eq('user_id', userId)
@@ -97,25 +97,52 @@ export const useDigestStore = create<DigestState>((set, get) => ({
       .eq('digest_date', today)
       .maybeSingle();
 
+    if (initialRes.error) {
+      set({ digest: null, engrams: [], loading: false, error: initialRes.error.message });
+      return;
+    }
+
+    let digest = initialRes.data;
+
     // Build on-demand if no digest yet for today
     if (!digest) {
       try {
-        await supabase.functions.invoke('mnemos-digest-build', { body: { agent_id: agentId } });
-        const { data: rebuilt } = await supabase
+        const buildRes = await supabase.functions.invoke('mnemos-digest-build', { body: { agent_id: agentId } });
+        if (buildRes.error) {
+          set({
+            digest: null,
+            engrams: [],
+            loading: false,
+            error: buildRes.error.message || 'Could not build today’s digest.',
+          });
+          return;
+        }
+        const rebuiltRes = await supabase
           .from('mnemos_digests')
           .select('*')
           .eq('user_id', userId)
           .eq('agent_id', agentId)
           .eq('digest_date', today)
           .maybeSingle();
-        digest = rebuilt;
+        if (rebuiltRes.error) {
+          set({ digest: null, engrams: [], loading: false, error: rebuiltRes.error.message });
+          return;
+        }
+        digest = rebuiltRes.data;
       } catch (e) {
         console.error('[digestStore] build failed', e);
+        set({
+          digest: null,
+          engrams: [],
+          loading: false,
+          error: e instanceof Error ? e.message : 'Could not build today’s digest.',
+        });
+        return;
       }
     }
 
     if (!digest) {
-      set({ digest: null, engrams: [], loading: false });
+      set({ digest: null, engrams: [], loading: false, error: null });
       return;
     }
 
@@ -136,17 +163,30 @@ export const useDigestStore = create<DigestState>((set, get) => ({
         (engram) => !engram.content_hidden_at && engram.content_integrity_status !== 'rejected',
       ),
       loading: false,
+      error: null,
     });
   },
 
-  refresh: async (agentId) => {
-    set({ refreshing: true });
+  refresh: async (userId, agentId) => {
+    set({ refreshing: true, error: null });
     try {
       const activeAgentId = agentId || get().digest?.agent_id || 'luca';
-      await supabase.functions.invoke('mnemos-digest-build', { body: { agent_id: activeAgentId } });
-      // Re-load with the same user
-      const userId = get().digest?.user_id;
-      if (userId) await get().load(userId, activeAgentId);
+      const buildRes = await supabase.functions.invoke('mnemos-digest-build', { body: { agent_id: activeAgentId } });
+      if (buildRes.error) {
+        set({ error: buildRes.error.message || 'Could not refresh today’s digest.' });
+        return;
+      }
+      let targetUserId = userId || get().digest?.user_id;
+      if (!targetUserId) {
+        const { data: authData } = await supabase.auth.getUser();
+        targetUserId = authData.user?.id;
+      }
+      if (targetUserId) {
+        await get().load(targetUserId, activeAgentId);
+      }
+    } catch (e) {
+      console.error('[digestStore] refresh failed', e);
+      set({ error: e instanceof Error ? e.message : 'Could not refresh today’s digest.' });
     } finally {
       set({ refreshing: false });
     }

@@ -22,11 +22,12 @@ export function AccountSecurityControls({ email }: { email: string | undefined }
       void run("email", async () => {
         const { error } = await supabase.auth.updateUser({ email: nextEmail.trim() }, { emailRedirectTo: window.location.origin });
         if (error) throw error;
+        setNextEmail("");
         setNotice("Check your inboxes for the email-change confirmation. Your current email stays active until confirmed.");
       });
     }}>
       <div className="min-w-0 flex-1"><h3>Change email address</h3><p>{email}</p><Label htmlFor="account-new-email" className="sr-only">New email address</Label><Input id="account-new-email" type="email" autoComplete="email" required value={nextEmail} onChange={event => setNextEmail(event.target.value)} placeholder="New email address" className="mt-3 max-w-sm" /></div>
-      <Button type="submit" variant="outline" className="account-button account-button-muted" disabled={!!busy || !nextEmail.trim() || nextEmail.trim() === email}><Mail />{busy === "email" ? "Sending…" : "Confirm new email"}</Button>
+      <Button type="submit" variant="outline" className="account-button account-button-muted" disabled={!!busy || !nextEmail.trim() || nextEmail.trim().toLowerCase() === (email ?? "").trim().toLowerCase()}><Mail />{busy === "email" ? "Sending…" : "Confirm new email"}</Button>
     </form>
     <div className="account-settings-row"><div><h3>Password</h3><p>Receive a secure link to set or reset your password.</p></div><Button variant="outline" className="account-button account-button-muted" disabled={!!busy || !email} onClick={() => void run("password", async () => {
       if (!email) return;

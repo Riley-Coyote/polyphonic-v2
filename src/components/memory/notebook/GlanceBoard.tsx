@@ -28,6 +28,7 @@ import {
 } from '@/lib/mnemos';
 import { formatClockTime } from '@/lib/formatTime';
 import { HoursDial } from './HoursDial';
+import { useVisibleMinute } from './useVisibleMinute';
 
 function formatWhen(iso: string | null | undefined, now: Date): string {
   const at = atDate(iso);
@@ -58,7 +59,7 @@ function latestDayLabel(iso: string, now: Date): string {
  */
 export function GlanceBoard({ bundle, onGoTo }: GlanceBoardProps) {
   const { life, memories, pendingCandidatesCount } = bundle;
-  const now = useMemo(() => new Date(), []);
+  const now = useVisibleMinute();
 
   const waitingThreads = useMemo(() => waitingNotes(life.notes), [life.notes]);
   const recentAgentNotes = useMemo(() => notesForPerson(life.notes, 2), [life.notes]);

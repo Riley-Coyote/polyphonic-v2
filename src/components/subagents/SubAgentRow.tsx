@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import SubAgentIndicator from './SubAgentIndicator';
 import { useSubAgentStore, type SubAgent } from '@/stores/subAgentStore';
 
@@ -11,9 +11,13 @@ export default function SubAgentRow({ parentAgent, threadId }: Props) {
   const agents = useSubAgentStore((s) => s.agents);
   const openOverlay = useSubAgentStore((s) => s.openOverlay);
 
-  const list: SubAgent[] = Object.values(agents)
-    .filter((a) => a.parentAgent === parentAgent && (!threadId || a.threadId === threadId))
-    .sort((a, b) => a.family.localeCompare(b.family));
+  const list = useMemo<SubAgent[]>(
+    () =>
+      Object.values(agents)
+        .filter((a) => a.parentAgent === parentAgent && (!threadId || a.threadId === threadId))
+        .sort((a, b) => a.family.localeCompare(b.family)),
+    [agents, parentAgent, threadId],
+  );
 
   if (list.length === 0) return null;
 

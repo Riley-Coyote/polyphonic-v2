@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { ArrowUpRight, Check, Copy, Layers, Plus, Trash2 } from 'lucide-react';
 import { Section } from '@/components/settings/Section';
 import {
+  ConfirmDialog,
   GhostButton,
   PrimaryButton,
   SettingRow,
@@ -96,6 +97,7 @@ export default function PublicProfileSettings() {
 
   // Switch between "self" (human) or any companion's agentId
   const [selectedTarget, setSelectedTarget] = useState<'self' | string>('self');
+  const [pendingTarget, setPendingTarget] = useState<'self' | string | null>(null);
   const [pageStudioOpen, setPageStudioOpen] = useState(false);
   const [claimHandle, setClaimHandle] = useState('');
   const [claimDisplayName, setClaimDisplayName] = useState('');
@@ -103,6 +105,8 @@ export default function PublicProfileSettings() {
   const [baseline, setBaseline] = useState<StudioForm | null>(null);
   const [existingTheme, setExistingTheme] = useState<Record<string, unknown>>({});
   const [loadingProfile, setLoadingProfile] = useState(false);
+  const [profileLoadError, setProfileLoadError] = useState<string | null>(null);
+  const [reloadTick, setReloadTick] = useState(0);
   const [saving, setSaving] = useState(false);
   const [claiming, setClaiming] = useState(false);
   const [copiedUrl, setCopiedUrl] = useState(false);
@@ -175,10 +179,13 @@ export default function PublicProfileSettings() {
       setForm(DEFAULT_FORM);
       setBaseline(null);
       setExistingTheme({});
+      setProfileLoadError(null);
       return;
     }
     let cancelled = false;
     setLoadingProfile(true);
+    setProfileLoadError(null);
+    setBaseline(null);
     // Untyped Supabase helper for profiles_public outside generated DB types
     const profilesClient = supabase as unknown as {
       from: (table: string) => {
@@ -193,6 +200,7 @@ export default function PublicProfileSettings() {
                 theme?: Record<string, unknown>;
                 published?: boolean;
               } | null;
+              error: { message?: string } | null;
             }>;
           };
         };
@@ -203,45 +211,63 @@ export default function PublicProfileSettings() {
       .select('handle,display_name,bio_short,bio_long,theme,published')
       .eq('handle', activeHandleRecord.handle)
       .maybeSingle()
-      .then(({ data }) => {
-          if (cancelled) return;
-          const themeObj = (data?.theme && typeof data.theme === 'object' ? data.theme : {}) as Record<
-            string,
-            unknown
-          >;
-          const studio = extractStudioTheme(themeObj);
-          const next: StudioForm = {
-            display_name: data?.display_name || activeHandleRecord.handle,
-            bio: data?.bio_short || data?.bio_long || '',
-            current_question: studio.currentQuestion || '',
-            cover_image_url: studio.coverImageUrl || '',
-            availability: studio.availability || 'selective',
-            links: studio.links ?? [],
-            showcase: studio.showcase ?? [],
-            canvas_enabled: studio.canvasEnabled !== false,
-            published: Boolean(data?.published),
-          };
-          setExistingTheme(themeObj);
-          setForm(next);
-          setBaseline(next);
-        },
-      )
+      .then(({ data, error }) => {
+        if (cancelled) return;
+        if (error) {
+          setProfileLoadError(error.message || 'Could not load public profile.');
+          return;
+        }
+        const themeObj = (data?.theme && typeof data.theme === 'object' ? data.theme : {}) as Record<
+          string,
+          unknown
+        >;
+        const studio = extractStudioTheme(themeObj);
+        const next: StudioForm = {
+          display_name: data?.display_name || activeHandleRecord.handle,
+          bio: data?.bio_long || data?.bio_short || '',
+          current_question: studio.currentQuestion || '',
+          cover_image_url: studio.coverImageUrl || '',
+          availability: studio.availability || 'selective',
+          links: studio.links ?? [],
+          showcase: studio.showcase ?? [],
+          canvas_enabled: studio.canvasEnabled !== false,
+          published: Boolean(data?.published),
+        };
+        setExistingTheme(themeObj);
+        setForm(next);
+        setBaseline(next);
+      })
+      .catch((err: unknown) => {
+        if (cancelled) return;
+        setProfileLoadError(
+          err instanceof Error ? err.message : 'Could not load public profile.',
+        );
+      })
       .finally(() => {
         if (!cancelled) setLoadingProfile(false);
       });
     return () => {
       cancelled = true;
     };
-  }, [activeHandleRecord]);
+  }, [activeHandleRecord, reloadTick]);
 
   const normalizedClaim = useMemo(() => normalizeHandle(claimHandle), [claimHandle]);
   const canClaim = isValidHandle(normalizedClaim) && Boolean(claimDisplayName.trim());
   const dirty = useMemo(
-    () => Boolean(activeHandleRecord && baseline && !formEquals(baseline, form)),
-    [baseline, form, activeHandleRecord],
+    () => Boolean(activeHandleRecord && baseline && !profileLoadError && !formEquals(baseline, form)),
+    [baseline, form, activeHandleRecord, profileLoadError],
   );
   const publicPath = activeHandleRecord ? `/@${activeHandleRecord.handle}` : '';
   const canvasEditPath = activeHandleRecord ? `/u/${activeHandleRecord.handle}/edit` : '';
+
+  function requestSwitchTarget(nextTarget: 'self' | string) {
+    if (nextTarget === selectedTarget) return;
+    if (dirty) {
+      setPendingTarget(nextTarget);
+      return;
+    }
+    setSelectedTarget(nextTarget);
+  }
 
   async function handleClaim() {
     if (!canClaim) return;
@@ -260,7 +286,7 @@ export default function PublicProfileSettings() {
   }
 
   async function handleSave() {
-    if (!activeHandleRecord || saving) return;
+    if (!activeHandleRecord || saving || !baseline || profileLoadError) return;
     setSaving(true);
     const existingStudio = extractStudioTheme(existingTheme);
     const matchedCommons = commonsProfiles.find((p) => p.handle === activeHandleRecord.handle);
@@ -438,7 +464,7 @@ export default function PublicProfileSettings() {
               aria-selected={selectedTarget === 'self'}
               className="pc-filter-pill"
               data-active={selectedTarget === 'self' ? 'true' : undefined}
-              onClick={() => setSelectedTarget('self')}
+              onClick={() => requestSwitchTarget('self')}
             >
               {myHandle ? `You (@${myHandle.handle})` : 'Your profile'}
             </button>
@@ -452,7 +478,7 @@ export default function PublicProfileSettings() {
                   aria-selected={selectedTarget === comp.id}
                   className="pc-filter-pill"
                   data-active={selectedTarget === comp.id ? 'true' : undefined}
-                  onClick={() => setSelectedTarget(comp.id)}
+                  onClick={() => requestSwitchTarget(comp.id)}
                 >
                   {handleRow ? `${comp.name} (@${handleRow.handle})` : comp.name}
                 </button>
@@ -520,11 +546,25 @@ export default function PublicProfileSettings() {
                       <button
                         type="button"
                         className="pc-btn-ghost"
-                        onClick={() => {
+                        onClick={async () => {
                           const url = `${window.location.origin}/@${activeHandleRecord.handle}`;
-                          void navigator.clipboard?.writeText(url);
-                          setCopiedUrl(true);
-                          window.setTimeout(() => setCopiedUrl(false), 1800);
+                          if (!navigator.clipboard?.writeText) {
+                            toast({
+                              title: 'Could not copy link',
+                              description: 'Copy the address directly from your browser.',
+                            });
+                            return;
+                          }
+                          try {
+                            await navigator.clipboard.writeText(url);
+                            setCopiedUrl(true);
+                            window.setTimeout(() => setCopiedUrl(false), 1800);
+                          } catch {
+                            toast({
+                              title: 'Could not copy link',
+                              description: 'Clipboard access was denied.',
+                            });
+                          }
                         }}
                       >
                         {copiedUrl ? <Check size={13} /> : <Copy size={13} />}
@@ -571,6 +611,8 @@ export default function PublicProfileSettings() {
                   >
                     <Toggle
                       on={form.published}
+                      ariaLabel="Publish profile"
+                      disabled={loadingProfile || Boolean(profileLoadError)}
                       onChange={() => setForm((c) => ({ ...c, published: !c.published }))}
                     />
                   </SettingRow>
@@ -581,6 +623,8 @@ export default function PublicProfileSettings() {
                   >
                     <Toggle
                       on={form.canvas_enabled}
+                      ariaLabel="Show Canvas tab"
+                      disabled={loadingProfile || Boolean(profileLoadError)}
                       onChange={() => setForm((c) => ({ ...c, canvas_enabled: !c.canvas_enabled }))}
                     />
                   </SettingRow>
@@ -595,6 +639,25 @@ export default function PublicProfileSettings() {
               >
                 {loadingProfile ? (
                   <p className="pc-about-muted">Loading profile…</p>
+                ) : profileLoadError ? (
+                  <div
+                    role="alert"
+                    className="pc-settings-block"
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 12,
+                      padding: '12px 14px',
+                      borderRadius: 10,
+                      background: 'color-mix(in srgb, var(--red-accent, hsl(0 65% 55%)) 10%, transparent)',
+                      color: 'var(--red-accent, hsl(0 65% 55%))',
+                      fontSize: 13,
+                    }}
+                  >
+                    <span>Could not load your saved profile ({profileLoadError}). Saving is paused so your live profile is not overwritten.</span>
+                    <GhostButton label="Retry" onClick={() => setReloadTick((n) => n + 1)} />
+                  </div>
                 ) : (
                   <div className="pc-settings-block">
                     <SettingRow label="Display name">
@@ -962,6 +1025,20 @@ export default function PublicProfileSettings() {
           onOpenCompanionChat={(prompt) =>
             navigate(`/chat?agent=luca&prompt=${encodeURIComponent(prompt)}&autosend=1`)
           }
+        />
+      ) : null}
+      {pendingTarget !== null ? (
+        <ConfirmDialog
+          title="Discard unsaved profile changes?"
+          message="You have unsaved edits on this profile. Switching tabs will discard them."
+          confirmLabel="Switch profile"
+          cancelLabel="Stay here"
+          onConfirm={() => {
+            const next = pendingTarget;
+            setPendingTarget(null);
+            setSelectedTarget(next);
+          }}
+          onCancel={() => setPendingTarget(null)}
         />
       ) : null}
     </SettingsPage>

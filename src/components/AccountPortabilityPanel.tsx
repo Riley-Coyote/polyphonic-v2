@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { AlertTriangle, Download, FileCheck2, Loader2, RotateCcw, ShieldCheck, Upload } from 'lucide-react';
+import { ConfirmDialog } from '@/components/settings/FormControls';
 import { useAccountPortabilityStore, type PortabilityPreview } from '@/stores/accountPortabilityStore';
 
 const TOP_COUNT_KEYS = [
@@ -25,6 +26,7 @@ export default function AccountPortabilityPanel() {
   const [exportPassphrase, setExportPassphrase] = useState('');
   const [importPassphrase, setImportPassphrase] = useState('');
   const [importFile, setImportFile] = useState<File | null>(null);
+  const [rollbackConfirmOpen, setRollbackConfirmOpen] = useState(false);
   const {
     exportStatus,
     exportError,
@@ -187,14 +189,25 @@ export default function AccountPortabilityPanel() {
               type="button"
               className="account-transfer-button danger"
               disabled={rollbackStatus === 'working' || rollbackStatus === 'ready'}
-              onClick={() => {
-                if (window.confirm('Rollback rows created by this import?')) void rollbackImport(importJobId);
-              }}
+              onClick={() => setRollbackConfirmOpen(true)}
             >
               {rollbackStatus === 'working' ? <Loader2 size={14} className="account-transfer-spin" /> : <RotateCcw size={14} />}
               <span>{rollbackStatus === 'ready' ? 'Rollback complete' : 'Rollback imported rows'}</span>
             </button>
           )}
+          {rollbackConfirmOpen && importJobId ? (
+            <ConfirmDialog
+              title="Rollback imported rows?"
+              message="This removes the rows created by this import job from your account. Your pre-existing data stays untouched."
+              confirmLabel="Rollback rows"
+              destructive
+              onCancel={() => setRollbackConfirmOpen(false)}
+              onConfirm={() => {
+                setRollbackConfirmOpen(false);
+                void rollbackImport(importJobId);
+              }}
+            />
+          ) : null}
           {importError && <InlineError message={importError} muted={importStatus === 'ready'} />}
           <CountStrip counts={importCounts} />
           <WarningList warnings={importWarnings} />

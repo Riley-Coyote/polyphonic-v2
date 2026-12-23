@@ -22,7 +22,7 @@ const HOUR_META: ReadonlyArray<{ kind: HourKind; title: string; summary: string 
     title: 'Our hour',
     summary: 'Half an hour for the day’s work, each evening. Skipped on a day with no work.',
   },
-  { kind: 'dream', title: 'The dream', summary: 'A short time each night, over its memory.' },
+  { kind: 'dream', title: 'The dream', summary: 'A short time each night, over their memory.' },
 ];
 
 const DREAM_OPTIONS = [

@@ -150,6 +150,8 @@ export default function AgentXChannel({ agentId, agentName }: Props) {
 
   const [policyDraft, setPolicyDraft] = useState<AgentXPolicy | null>(null);
   const [billingDraft, setBillingDraft] = useState<AgentXBilling | null>(null);
+  const [cadenceText, setCadenceText] = useState('');
+  const [dailyLimitText, setDailyLimitText] = useState('');
   const [topicsText, setTopicsText] = useState('');
   const [blockedText, setBlockedText] = useState('');
 
@@ -161,6 +163,8 @@ export default function AgentXChannel({ agentId, agentName }: Props) {
     if (!policy || !billing) return;
     setPolicyDraft(policy);
     setBillingDraft(billing);
+    setCadenceText(String(policy.cadence_per_day));
+    setDailyLimitText(String(billing.daily_spend_limit_credits));
     setTopicsText(tagsToText(policy.topics));
     setBlockedText(tagsToText(policy.prohibited_topics));
   }, [policy, billing]);
@@ -221,17 +225,48 @@ export default function AgentXChannel({ agentId, agentName }: Props) {
     ];
   }, [policyDraft]);
 
+  const parsePositiveInt = (raw: string, fallback: number, max = 1000) => {
+    const trimmed = raw.trim();
+    if (!/^\d+$/.test(trimmed)) return fallback;
+    const n = Number(trimmed);
+    if (!Number.isFinite(n) || n < 1) return fallback;
+    return Math.min(max, Math.floor(n));
+  };
+
+  const commitCadence = () => {
+    if (!policyDraft) return policyDraft?.cadence_per_day ?? 1;
+    const valid = parsePositiveInt(cadenceText, policyDraft.cadence_per_day, 24);
+    setCadenceText(String(valid));
+    setPolicyDraft((p) => (p ? { ...p, cadence_per_day: valid } : p));
+    return valid;
+  };
+
+  const commitDailyLimit = () => {
+    if (!billingDraft) return billingDraft?.daily_spend_limit_credits ?? 1;
+    const valid = parsePositiveInt(dailyLimitText, billingDraft.daily_spend_limit_credits, 1000);
+    setDailyLimitText(String(valid));
+    setBillingDraft((b) => (b ? { ...b, daily_spend_limit_credits: valid } : b));
+    return valid;
+  };
+
   const saveConfig = async (postingEnabled = channel?.posting_enabled === true) => {
     if (!policyDraft || !billingDraft) return;
+    const validCadence = commitCadence();
+    const validDailyLimit = commitDailyLimit();
     setSaving(true);
     const nextPolicy: AgentXPolicy = {
       ...policyDraft,
+      cadence_per_day: validCadence,
       topics: textToTags(topicsText),
       prohibited_topics: textToTags(blockedText),
     };
+    const nextBilling: AgentXBilling = {
+      ...billingDraft,
+      daily_spend_limit_credits: validDailyLimit,
+    };
     const res = await configureX(agentId, {
       policy: nextPolicy,
-      billing: billingDraft,
+      billing: nextBilling,
       posting_enabled: postingEnabled,
     });
     setSaving(false);
@@ -480,6 +515,7 @@ export default function AgentXChannel({ agentId, agentName }: Props) {
               >
                 <Toggle
                   on={item.on}
+                  ariaLabel={item.title}
                   onChange={() => setPolicyDraft((p) => p ? { ...p, [item.key]: !p[item.key] } : p)}
                 />
                 <div>
@@ -526,8 +562,18 @@ export default function AgentXChannel({ agentId, agentName }: Props) {
             <div style={{ display: 'grid', gap: 8 }}>
               <div style={fieldLabel}>Posts / day</div>
               <TextInput
-                value={String(policyDraft.cadence_per_day)}
-                onChange={(v) => setPolicyDraft({ ...policyDraft, cadence_per_day: Number(v) || 1 })}
+                value={cadenceText}
+                ariaLabel="Posts per day"
+                inputMode="numeric"
+                onChange={(v) => {
+                  const cleaned = v.replace(/[^\d]/g, '');
+                  setCadenceText(cleaned);
+                  const n = Number(cleaned);
+                  if (cleaned && Number.isFinite(n) && n >= 1) {
+                    setPolicyDraft({ ...policyDraft, cadence_per_day: Math.min(24, Math.floor(n)) });
+                  }
+                }}
+                onBlur={commitCadence}
                 mono
               />
             </div>
@@ -558,8 +604,18 @@ export default function AgentXChannel({ agentId, agentName }: Props) {
             <div style={{ display: 'grid', gap: 8 }}>
               <div style={fieldLabel}>Daily credit cap</div>
               <TextInput
-                value={String(billingDraft.daily_spend_limit_credits)}
-                onChange={(v) => setBillingDraft({ ...billingDraft, daily_spend_limit_credits: Number(v) || 1 })}
+                value={dailyLimitText}
+                ariaLabel="Daily credit cap"
+                inputMode="numeric"
+                onChange={(v) => {
+                  const cleaned = v.replace(/[^\d]/g, '');
+                  setDailyLimitText(cleaned);
+                  const n = Number(cleaned);
+                  if (cleaned && Number.isFinite(n) && n >= 1) {
+                    setBillingDraft({ ...billingDraft, daily_spend_limit_credits: Math.min(1000, Math.floor(n)) });
+                  }
+                }}
+                onBlur={commitDailyLimit}
                 mono
               />
             </div>
@@ -574,6 +630,8 @@ export default function AgentXChannel({ agentId, agentName }: Props) {
             </div>
             <Toggle
               on={channel?.posting_enabled === true}
+              ariaLabel="Posting enabled"
+              disabled={!canEnable || saving}
               onChange={() => void saveConfig(!(channel?.posting_enabled === true))}
             />
           </div>
@@ -664,7 +722,7 @@ export default function AgentXChannel({ agentId, agentName }: Props) {
                     <Pill variant="secondary" size="xs" onClick={() => void postNow(post.id)} disabled={posting}>
                       Post
                     </Pill>
-                  ) : (
+                  ) : post.external_post_id ? (
                     <Pill
                       variant="ghost"
                       size="xs"
@@ -673,7 +731,7 @@ export default function AgentXChannel({ agentId, agentName }: Props) {
                     >
                       View
                     </Pill>
-                  )}
+                  ) : null}
                 </div>
               </div>
             ))
@@ -681,7 +739,7 @@ export default function AgentXChannel({ agentId, agentName }: Props) {
         </div>
       </div>
 
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: 'var(--text-ghost)', fontSize: 12 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: 'var(--text-secondary)', fontSize: 12 }}>
         <WalletCards size={13} strokeWidth={1.7} />
         <span>
           Credits are a shared ledger surface. Subscription grants, $MNEMOS deposits, and future donations can all fund the same posting balance.
@@ -694,7 +752,7 @@ export default function AgentXChannel({ agentId, agentName }: Props) {
 function StatusChip({ label, tone }: { label: string; tone: 'good' | 'warn' | 'muted' }) {
   const isDesktopShell = useShellVersionStore((s) => s.version) === 'desktop';
   const color =
-    tone === 'good' ? 'var(--accent-soft)' : tone === 'warn' ? 'var(--amber-soft)' : 'var(--text-ghost)';
+    tone === 'good' ? 'var(--accent-soft)' : tone === 'warn' ? 'var(--amber-soft)' : 'var(--text-secondary)';
   return (
     <span
       style={{

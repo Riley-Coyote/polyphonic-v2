@@ -1,8 +1,12 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuthStore } from '@/stores/authStore';
+import { useMemoryStore } from '@/stores/memoryStore';
+import { useCognitiveStore } from '@/stores/cognitiveStore';
+import { useMemoryCandidatesStore } from '@/stores/memoryCandidatesStore';
+import { useDialogFocus } from '@/hooks/useDialogFocus';
 import {
   SectionTitle,
   SettingRow,
@@ -11,7 +15,6 @@ import {
   DangerButton,
   ConfirmDialog,
   GhostButton,
-  PrimaryButton,
 } from '@/components/settings/FormControls';
 import MnemosStreamShell from './MnemosStreamShell';
 import MemoryLocationSection from './MemoryLocationSection';
@@ -57,11 +60,30 @@ export default function MemorySettingsPanel() {
   const [showResetModal, setShowResetModal] = useState(false);
   const [resetText, setResetText] = useState('');
   const [resetting, setResetting] = useState(false);
+  const [resetInputFocused, setResetInputFocused] = useState(false);
+  const dirtyRef = useRef(false);
+  const resetModalRef = useRef<HTMLDivElement>(null);
+  const resetInputRef = useRef<HTMLInputElement>(null);
+  const resetTitleId = useId();
+
+  useDialogFocus({
+    active: showResetModal,
+    containerRef: resetModalRef,
+    initialFocusRef: resetInputRef,
+    onEscape: () => {
+      if (!resetting) {
+        setShowResetModal(false);
+        setResetText('');
+      }
+    },
+  });
 
   // Load settings from backend
   useEffect(() => {
     if (!user) return;
     let cancelled = false;
+    setLoaded(false);
+    dirtyRef.current = false;
     (async () => {
       const { data } = await supabase
         .from('memory_settings')
@@ -83,6 +105,7 @@ export default function MemorySettingsPanel() {
         // Row should exist via trigger but backfill defensively
         await supabase.from('memory_settings').insert({ user_id: user.id, ...DEFAULTS });
       }
+      dirtyRef.current = false;
       setLoaded(true);
     })();
     return () => {
@@ -90,33 +113,70 @@ export default function MemorySettingsPanel() {
     };
   }, [user]);
 
-  // Persist on change (debounced)
+  // Persist on user-initiated change only (debounced)
   useEffect(() => {
-    if (!user || !loaded) return;
+    if (!user || !loaded || !dirtyRef.current) return;
     const t = window.setTimeout(async () => {
+      if (!dirtyRef.current) return;
       setSaving(true);
-      await supabase
+      const { error } = await supabase
         .from('memory_settings')
         .upsert({ user_id: user.id, ...settings }, { onConflict: 'user_id' });
+      if (error) {
+        toast.error('Could not save memory settings', { description: error.message });
+      } else {
+        dirtyRef.current = false;
+      }
       setSaving(false);
     }, 400);
     return () => window.clearTimeout(t);
   }, [user, loaded, settings]);
 
-  const update = <K extends keyof MemorySettings>(key: K, value: MemorySettings[K]) =>
+  const update = <K extends keyof MemorySettings>(key: K, value: MemorySettings[K]) => {
+    if (!loaded) return;
+    dirtyRef.current = true;
     setSettings((s) => ({ ...s, [key]: value }));
+  };
 
   const clearAll = async () => {
     if (!user) return;
     setClearing(true);
+    const tables = [
+      'memory_events',
+      'thought_stream',
+      'cognitive_state',
+      'engrams',
+      'connections',
+      'beliefs',
+    ] as const;
+    const results = await Promise.allSettled(
+      tables.map((table) =>
+        supabase.from(table).delete().eq('user_id', user.id).eq('agent_id', activeAgentId),
+      ),
+    );
+    const failedTables: string[] = [];
+    results.forEach((res, idx) => {
+      if (res.status === 'rejected' || res.value?.error) {
+        failedTables.push(tables[idx]);
+      }
+    });
+
     await Promise.allSettled([
-      supabase.from('memory_events').delete().eq('user_id', user.id).eq('agent_id', activeAgentId),
-      supabase.from('thought_stream').delete().eq('user_id', user.id).eq('agent_id', activeAgentId),
-      supabase.from('cognitive_state').delete().eq('user_id', user.id).eq('agent_id', activeAgentId),
-      supabase.from('engrams').delete().eq('user_id', user.id).eq('agent_id', activeAgentId),
-      supabase.from('connections').delete().eq('user_id', user.id).eq('agent_id', activeAgentId),
-      supabase.from('beliefs').delete().eq('user_id', user.id).eq('agent_id', activeAgentId),
+      useMemoryStore.getState().loadAll(user.id, activeAgentId, true),
+      useCognitiveStore.getState().load(user.id, activeAgentId),
+      useCognitiveStore.getState().loadMindData(user.id, activeAgentId),
+      useMemoryCandidatesStore.getState().load(user.id, activeAgentId),
     ]);
+
+    if (failedTables.length > 0) {
+      toast.error('Could not clear every memory table', {
+        description: `Failed: ${failedTables.join(', ')}`,
+      });
+    } else {
+      toast.success('Memory cleared', {
+        description: `Cleared live mind state for ${activeAgentName}.`,
+      });
+    }
     setClearing(false);
     setShowClearConfirm(false);
   };
@@ -186,91 +246,101 @@ export default function MemorySettingsPanel() {
 
       <SectionTitle>
         Memory system
-        {saving && (
+        {!loaded && (
+          <span style={{ marginLeft: 12, fontSize: 10, color: 'var(--text-ghost)', textTransform: 'uppercase', letterSpacing: '0.08em' }}>
+            loading…
+          </span>
+        )}
+        {loaded && saving && (
           <span style={{ marginLeft: 12, fontSize: 10, color: 'var(--text-ghost)', textTransform: 'uppercase', letterSpacing: '0.08em' }}>
             saving…
           </span>
         )}
       </SectionTitle>
 
-      <SettingRow
-        label="Enable mnemos memory"
-        description="Master switch — when off, decay and consolidation cron jobs skip your account"
+      <div
+        aria-busy={!loaded}
+        style={!loaded ? { opacity: 0.55, pointerEvents: 'none' } : undefined}
       >
-        <Toggle on={settings.mnemos_enabled} onChange={() => update('mnemos_enabled', !settings.mnemos_enabled)} />
-      </SettingRow>
+        <SettingRow
+          label="Enable mnemos memory"
+          description="Master switch — when off, decay and consolidation cron jobs skip your account"
+        >
+          <Toggle on={settings.mnemos_enabled} onChange={() => update('mnemos_enabled', !settings.mnemos_enabled)} />
+        </SettingRow>
 
-      <SettingRow
-        label="Full cognition"
-        description="Background Mnemos cognition: dreaming, rehearsal, digest review, and belief maintenance (on by default; turn off anytime)"
-      >
-        <Toggle
-          on={settings.full_cognition_enabled}
-          onChange={() => update('full_cognition_enabled', !settings.full_cognition_enabled)}
-        />
-      </SettingRow>
-
-      <SettingRow label="Memory decay rate" description="How quickly older memories fade (50 = baseline)">
-        <div className="flex items-center gap-3 shrink-0">
-          <span style={{ fontSize: 11, color: 'var(--text-ghost)' }}>Slow</span>
-          <input
-            type="range"
-            min={0}
-            max={100}
-            value={settings.decay_rate}
-            onChange={(e) => update('decay_rate', parseInt(e.target.value, 10))}
-            disabled={!settings.mnemos_enabled}
-            style={{
-              width: 120,
-              height: 3,
-              borderRadius: 2,
-              background: 'var(--bg-surface)',
-              outline: 'none',
-              appearance: 'none',
-              cursor: settings.mnemos_enabled ? 'pointer' : 'not-allowed',
-              opacity: settings.mnemos_enabled ? 1 : 0.4,
-            }}
+        <SettingRow
+          label="Full cognition"
+          description="Background Mnemos cognition: dreaming, rehearsal, digest review, and belief maintenance (on by default; turn off anytime)"
+        >
+          <Toggle
+            on={settings.full_cognition_enabled}
+            onChange={() => update('full_cognition_enabled', !settings.full_cognition_enabled)}
           />
-          <span style={{ fontSize: 11, color: 'var(--text-ghost)' }}>Fast</span>
-          <span style={{ fontSize: 11, color: 'var(--text-tertiary)', minWidth: 28, textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>
-            {settings.decay_rate}
-          </span>
-        </div>
-      </SettingRow>
+        </SettingRow>
 
-      <SettingRow label="Dream frequency" description="How often consolidation/dreaming runs">
-        <SelectInput
-          value={settings.dream_frequency}
-          onChange={(v) => update('dream_frequency', v as DreamFreq)}
-          options={[
-            { label: 'Every hour', value: 'hourly' },
-            { label: 'Every 6 hours', value: '6h' },
-            { label: 'Daily', value: 'daily' },
-            { label: 'Weekly', value: 'weekly' },
-          ]}
-        />
-      </SettingRow>
+        <SettingRow label="Memory decay rate" description="How quickly older memories fade (50 = baseline)">
+          <div className="flex items-center gap-3 shrink-0">
+            <span style={{ fontSize: 11, color: 'var(--text-ghost)' }}>Slow</span>
+            <input
+              type="range"
+              aria-label="Memory decay rate"
+              min={0}
+              max={100}
+              value={settings.decay_rate}
+              onChange={(e) => update('decay_rate', parseInt(e.target.value, 10))}
+              disabled={!loaded || !settings.mnemos_enabled}
+              style={{
+                width: 120,
+                height: 3,
+                borderRadius: 2,
+                background: 'var(--bg-surface)',
+                appearance: 'none',
+                cursor: loaded && settings.mnemos_enabled ? 'pointer' : 'not-allowed',
+                opacity: loaded && settings.mnemos_enabled ? 1 : 0.4,
+              }}
+            />
+            <span style={{ fontSize: 11, color: 'var(--text-ghost)' }}>Fast</span>
+            <span style={{ fontSize: 11, color: 'var(--text-tertiary)', minWidth: 28, textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>
+              {settings.decay_rate}
+            </span>
+          </div>
+        </SettingRow>
 
-      <SettingRow label="Enable consolidation" description="Merge related memories and update beliefs during dreams">
-        <Toggle
-          on={settings.consolidation_enabled}
-          onChange={() => update('consolidation_enabled', !settings.consolidation_enabled)}
-        />
-      </SettingRow>
+        <SettingRow label="Dream frequency" description="How often consolidation/dreaming runs">
+          <SelectInput
+            value={settings.dream_frequency}
+            onChange={(v) => update('dream_frequency', v as DreamFreq)}
+            options={[
+              { label: 'Every hour', value: 'hourly' },
+              { label: 'Every 6 hours', value: '6h' },
+              { label: 'Daily', value: 'daily' },
+              { label: 'Weekly', value: 'weekly' },
+            ]}
+          />
+        </SettingRow>
 
-      <SettingRow label="Enable softening" description="Allow Mnemos to propose compressed forms for old connected memories">
-        <Toggle
-          on={settings.softening_enabled}
-          onChange={() => update('softening_enabled', !settings.softening_enabled)}
-        />
-      </SettingRow>
+        <SettingRow label="Enable consolidation" description="Merge related memories and update beliefs during dreams">
+          <Toggle
+            on={settings.consolidation_enabled}
+            onChange={() => update('consolidation_enabled', !settings.consolidation_enabled)}
+          />
+        </SettingRow>
 
-      <SettingRow label="Softening dry run" description="Store softening proposals for review without changing memory content">
-        <Toggle
-          on={settings.softening_dry_run}
-          onChange={() => update('softening_dry_run', !settings.softening_dry_run)}
-        />
-      </SettingRow>
+        <SettingRow label="Enable softening" description="Allow Mnemos to propose compressed forms for old connected memories">
+          <Toggle
+            on={settings.softening_enabled}
+            onChange={() => update('softening_enabled', !settings.softening_enabled)}
+          />
+        </SettingRow>
+
+        <SettingRow label="Softening dry run" description="Store softening proposals for review without changing memory content">
+          <Toggle
+            on={settings.softening_dry_run}
+            onChange={() => update('softening_dry_run', !settings.softening_dry_run)}
+          />
+        </SettingRow>
+      </div>
 
       <SectionTitle>Danger zone</SectionTitle>
 
@@ -297,7 +367,7 @@ export default function MemorySettingsPanel() {
           Reset {activeAgentName}'s understanding of me
         </div>
         <div style={{ fontSize: 12, color: 'var(--text-tertiary)', marginBottom: 12, lineHeight: 1.55 }}>
-          Wipes everything {activeAgentName} has learned or inferred about you — memories, beliefs, engrams, hypomnema, mind state, emotional history, and curiosity questions. Keeps your chat threads, agent configs, imports, and account.
+          Wipes everything {activeAgentName} has learned or inferred about you — memories, beliefs, engrams, handoff notes, mind state, emotional history, and curiosity questions. Keeps your chat threads, agent configs, imports, and account.
         </div>
         <DangerButton
           label={resetting ? 'Resetting…' : `Reset ${activeAgentName}`}
@@ -316,7 +386,12 @@ export default function MemorySettingsPanel() {
 
       {showResetModal && (
         <div
-          onClick={() => !resetting && setShowResetModal(false)}
+          onClick={() => {
+            if (!resetting) {
+              setShowResetModal(false);
+              setResetText('');
+            }
+          }}
           style={{
             position: 'fixed',
             inset: 0,
@@ -329,6 +404,11 @@ export default function MemorySettingsPanel() {
           }}
         >
           <div
+            ref={resetModalRef}
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby={resetTitleId}
+            tabIndex={-1}
             onClick={(e) => e.stopPropagation()}
             style={{
               background: 'var(--surface-1)',
@@ -339,40 +419,54 @@ export default function MemorySettingsPanel() {
               width: '90%',
             }}
           >
-            <div style={{ fontFamily: 'var(--font-grotesque)', fontSize: 18, fontWeight: 500, color: 'var(--ink)', marginBottom: 10 }}>
+            <div id={resetTitleId} style={{ fontFamily: 'var(--font-grotesque)', fontSize: 18, fontWeight: 500, color: 'var(--ink)', marginBottom: 10 }}>
               Reset {activeAgentName}'s understanding of me
             </div>
             <div style={{ fontSize: 13, color: 'var(--text-body)', lineHeight: 1.55, marginBottom: 16 }}>
-              This permanently deletes this agent's inferred records across memories, beliefs, engrams, hypomnema, mind/emotional state, and curiosity questions. Chat threads, imports, agent configs, and account stay. This cannot be undone.
+              This permanently deletes this agent's inferred records across memories, beliefs, engrams, handoff notes, mind/emotional state, and curiosity questions. Chat threads, imports, agent configs, and account stay. This cannot be undone.
             </div>
-            <div style={{ fontSize: 12, color: 'var(--text-tertiary)', marginBottom: 8 }}>
+            <label
+              htmlFor="reset-cognition-confirm"
+              style={{ display: 'block', fontSize: 12, color: 'var(--text-tertiary)', marginBottom: 8 }}
+            >
               Type <span style={{ fontFamily: 'var(--font-mono)', color: 'var(--ink)' }}>RESET</span> to confirm:
-            </div>
+            </label>
             <input
-              autoFocus
+              id="reset-cognition-confirm"
+              ref={resetInputRef}
+              aria-label="Type RESET to confirm"
               value={resetText}
               onChange={(e) => setResetText(e.target.value)}
+              onFocus={() => setResetInputFocused(true)}
+              onBlur={() => setResetInputFocused(false)}
               disabled={resetting}
               style={{
                 width: '100%',
                 padding: '8px 12px',
                 background: 'var(--bg-surface)',
-                border: '1px solid var(--border-subtle)',
+                border: `1px solid ${resetInputFocused ? 'hsl(var(--mn-ink) / 0.55)' : 'var(--border-subtle)'}`,
+                boxShadow: resetInputFocused ? '0 0 0 2px hsl(var(--mn-ink) / 0.28)' : undefined,
                 borderRadius: 'var(--radius-sm, 6px)',
                 color: 'var(--ink)',
                 fontFamily: 'var(--font-mono)',
-                fontSize: 13,
+                fontSize: '1rem',
                 marginBottom: 20,
-                outline: 'none',
               }}
             />
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-              <GhostButton label="Cancel" onClick={() => { setShowResetModal(false); setResetText(''); }} />
-              {resetText === 'RESET' ? (
-                <DangerButton label={resetting ? 'Resetting…' : 'Reset everything'} onClick={resetCognition} />
-              ) : (
-                <PrimaryButton label="Reset everything" onClick={() => {}} />
-              )}
+              <GhostButton
+                label="Cancel"
+                disabled={resetting}
+                onClick={() => {
+                  setShowResetModal(false);
+                  setResetText('');
+                }}
+              />
+              <DangerButton
+                label={resetting ? 'Resetting…' : 'Reset everything'}
+                onClick={resetCognition}
+                disabled={resetText !== 'RESET' || resetting}
+              />
             </div>
           </div>
         </div>

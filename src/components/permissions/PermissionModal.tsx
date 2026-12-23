@@ -1,54 +1,62 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Pill } from '@/components/ui/luca';
+import { useDialogFocus } from '@/hooks/useDialogFocus';
 import { usePermissionModalStore } from '@/stores/permissionModalStore';
-
-const FOCUSABLE = 'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 export default function PermissionModal() {
   const active = usePermissionModalStore((s) => s.active);
   const dismiss = usePermissionModalStore((s) => s.dismiss);
   const ref = useRef<HTMLDivElement | null>(null);
-  const prevFocus = useRef<HTMLElement | null>(null);
+  const [confirming, setConfirming] = useState(false);
+  const [confirmError, setConfirmError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!active) return;
-    prevFocus.current = document.activeElement as HTMLElement | null;
-    const t = requestAnimationFrame(() => {
-      ref.current?.querySelector<HTMLElement>(FOCUSABLE)?.focus();
-    });
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        e.stopPropagation();
-        dismiss(true);
-      }
-      if (e.key === 'Tab' && ref.current) {
-        const nodes = ref.current.querySelectorAll<HTMLElement>(FOCUSABLE);
-        if (nodes.length === 0) { e.preventDefault(); return; }
-        const first = nodes[0];
-        const last = nodes[nodes.length - 1];
-        const act = document.activeElement as HTMLElement | null;
-        if (e.shiftKey && act === first) { e.preventDefault(); last.focus(); }
-        else if (!e.shiftKey && act === last) { e.preventDefault(); first.focus(); }
-      }
-    };
-    document.addEventListener('keydown', onKey);
+    setConfirming(false);
+    setConfirmError(null);
+  }, [active]);
+
+  useEffect(() => {
+    if (!active || typeof document === 'undefined') return undefined;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     return () => {
-      cancelAnimationFrame(t);
-      document.removeEventListener('keydown', onKey);
-      prevFocus.current?.focus?.();
+      document.body.style.overflow = prevOverflow;
     };
-  }, [active, dismiss]);
+  }, [active]);
+
+  const handleEscape = useCallback(() => {
+    if (!confirming) dismiss(true);
+  }, [confirming, dismiss]);
+
+  useDialogFocus({
+    active: Boolean(active),
+    containerRef: ref,
+    onEscape: handleEscape,
+  });
 
   if (!active) return null;
+
+  const handleConfirm = async () => {
+    if (confirming) return;
+    setConfirming(true);
+    setConfirmError(null);
+    try {
+      await Promise.resolve(active.onConfirm());
+      setConfirming(false);
+      dismiss(false);
+    } catch (err) {
+      setConfirming(false);
+      setConfirmError(err instanceof Error ? err.message : 'Action failed. Please try again.');
+    }
+  };
 
   return createPortal(
     <div
       className="perm-modal-backdrop"
       role="presentation"
       onMouseDown={(e) => {
-        if (e.target === e.currentTarget) dismiss(true);
+        if (e.target === e.currentTarget && !confirming) dismiss(true);
       }}
     >
       <div
@@ -57,6 +65,7 @@ export default function PermissionModal() {
         role="alertdialog"
         aria-modal="true"
         aria-label={active.title}
+        tabIndex={-1}
       >
         <header className="perm-modal-header">
           <div className="perm-modal-icon-circle" aria-hidden="true">
@@ -80,17 +89,29 @@ export default function PermissionModal() {
             ))}
           </div>
         )}
+        {confirmError && (
+          <div
+            role="alert"
+            style={{
+              margin: '0 0 14px',
+              fontSize: 12,
+              color: 'hsl(var(--destructive))',
+            }}
+          >
+            {confirmError}
+          </div>
+        )}
         <footer className="perm-modal-footer">
-          <Pill variant="ghost" size="sm" onClick={() => dismiss(true)}>Cancel</Pill>
+          <Pill variant="ghost" size="sm" onClick={() => dismiss(true)} disabled={confirming}>
+            Cancel
+          </Pill>
           <Pill
             variant="destructive"
             size="sm"
-            onClick={() => {
-              active.onConfirm();
-              dismiss(false);
-            }}
+            onClick={() => void handleConfirm()}
+            disabled={confirming}
           >
-            {active.confirmLabel || 'Confirm'}
+            {confirming ? 'Working…' : active.confirmLabel || 'Confirm'}
           </Pill>
         </footer>
       </div>

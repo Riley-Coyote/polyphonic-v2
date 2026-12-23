@@ -14,6 +14,7 @@ import {
 import {
   formatBytesCompact,
   formatMailRelativeTime,
+  resolveSafeReplyTarget,
   type MindMailMessage,
   type MindMailThreadSummary,
 } from './types';
@@ -37,36 +38,6 @@ export interface MindMailThreadViewProps {
     inReplyTo: string | null;
     referencesIds: string[];
   }) => Promise<void>;
-}
-
-function extractDomain(email: string | null | undefined): string | null {
-  if (!email) return null;
-  const trimmed = email.trim().toLowerCase();
-  const at = trimmed.lastIndexOf('@');
-  return at > 0 ? trimmed.slice(at + 1) : null;
-}
-
-function areReplyDomainsAligned(a: string | null, b: string | null): boolean {
-  if (!a || !b) return false;
-  if (a === b) return true;
-  return a.endsWith(`.${b}`) || b.endsWith(`.${a}`);
-}
-
-function resolveSafeReplyTarget(
-  latestInbound: MindMailMessage | null,
-  participants: string[],
-  mailboxEmail: string,
-): string | null {
-  const envelopeFrom = latestInbound?.envelope_from?.trim().toLowerCase() || null;
-  const replyTo = latestInbound?.reply_to?.trim().toLowerCase() || null;
-  if (
-    replyTo &&
-    envelopeFrom &&
-    areReplyDomainsAligned(extractDomain(replyTo), extractDomain(envelopeFrom))
-  ) {
-    return replyTo;
-  }
-  return envelopeFrom || participants.find((p) => p.toLowerCase() !== mailboxEmail.toLowerCase()) || null;
 }
 
 function formatQuarantineReason(reason: string | null): string {

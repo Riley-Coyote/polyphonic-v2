@@ -21,9 +21,16 @@ interface ActivityTimelineProps {
   emptyText?: string;
 }
 
-function formatTimeCompact(iso: string): string {
-  const then = new Date(iso).getTime();
-  const diff = Math.max(0, Date.now() - then);
+function parseTimestamp(iso: string): Date | null {
+  if (!iso) return null;
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+function formatTimeCompact(iso: string, hasDateDivider: boolean): string {
+  const d = parseTimestamp(iso);
+  if (!d) return '—';
+  const diff = Math.max(0, Date.now() - d.getTime());
   const mins = Math.round(diff / 60000);
   if (mins < 1) return 'now';
   if (mins < 60) return `${mins}m`;
@@ -31,17 +38,20 @@ function formatTimeCompact(iso: string): string {
   if (hrs < 24) return `${hrs}h`;
   const days = Math.round(hrs / 24);
   if (days < 7) return `${days}d`;
-  const d = new Date(iso);
-  return d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+  if (hasDateDivider) {
+    return d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+  }
+  return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 }
 
 function dayKey(iso: string): string {
-  const d = new Date(iso);
-  return d.toDateString();
+  const d = parseTimestamp(iso);
+  return d ? d.toDateString() : 'unknown';
 }
 
 function dayLabel(iso: string): string {
-  const d = new Date(iso);
+  const d = parseTimestamp(iso);
+  if (!d) return 'EARLIER';
   const now = new Date();
   if (d.toDateString() === now.toDateString()) return 'TODAY';
   const y = new Date(now);
@@ -50,12 +60,12 @@ function dayLabel(iso: string): string {
   return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }).toUpperCase();
 }
 
-function Row({ row }: { row: TimelineRow }) {
+function Row({ row, showDateDividers }: { row: TimelineRow; showDateDividers: boolean }) {
   const isCheckpoint = row.type === 'checkpoint';
   return (
     <div className="timeline-row">
       <span className={`timeline-dot ${row.type ?? 'default'}`} aria-hidden="true" />
-      <span className="timeline-time">{formatTimeCompact(row.timestamp)}</span>
+      <span className="timeline-time">{formatTimeCompact(row.timestamp, showDateDividers)}</span>
       <span className="timeline-text">
         {isCheckpoint ? (
           <>
@@ -111,7 +121,7 @@ export default function ActivityTimeline({ rows, showDateDividers, emptyText }: 
             </div>
           )}
           {g.rows.map((row) => (
-            <Row key={row.id} row={row} />
+            <Row key={row.id} row={row} showDateDividers={Boolean(showDateDividers)} />
           ))}
         </React.Fragment>
       ))}

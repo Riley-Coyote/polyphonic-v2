@@ -523,6 +523,7 @@ export default function AppearanceSettings() {
           }
         >
           <RadioGroup
+            ariaLabel="Interface depth"
             options={depthOptions}
             value={interfaceMode}
             onChange={(v) => handleDepthChange(v as InterfaceMode)}
@@ -536,6 +537,7 @@ export default function AppearanceSettings() {
           desc="How tightly content packs into each surface."
         >
           <RadioGroup
+            ariaLabel="Interface density"
             options={DENSITY_OPTIONS}
             value={interface_density}
             onChange={(v) => updateSetting('interface_density', v)}
@@ -618,6 +620,7 @@ export default function AppearanceSettings() {
             <div className="set-row-control">
               <Toggle
                 on={show_timestamps}
+                ariaLabel="Show timestamps"
                 onChange={() => updateSetting('show_timestamps', !show_timestamps)}
               />
             </div>
@@ -630,6 +633,7 @@ export default function AppearanceSettings() {
             <div className="set-row-control">
               <Toggle
                 on={show_agent_colors}
+                ariaLabel="Agent colors"
                 onChange={() => updateSetting('show_agent_colors', !show_agent_colors)}
               />
             </div>

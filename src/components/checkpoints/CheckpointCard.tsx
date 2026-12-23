@@ -26,11 +26,15 @@ function relativeTime(iso: string): string {
   return `${days}d ago`;
 }
 
+const EMPTY_OPEN_FILES = new Set<string>();
+
 export default function CheckpointCard({ checkpoint, selectedForCompare }: Props) {
   const { toast } = useToast();
   const expanded = useCheckpointStore((s) => s.expandedIds.has(checkpoint.id));
-  const openFilesSet = useCheckpointStore((s) => s.openFiles[checkpoint.id]) ?? new Set<string>();
+  const openFilesSet = useCheckpointStore((s) => s.openFiles[checkpoint.id]) ?? EMPTY_OPEN_FILES;
   const toggleExpand = useCheckpointStore((s) => s.toggleExpand);
+  const loadFiles = useCheckpointStore((s) => s.loadFiles);
+  const loadDiff = useCheckpointStore((s) => s.loadDiff);
   const toggleFileOpen = useCheckpointStore((s) => s.toggleFileOpen);
   const selectForCompare = useCheckpointStore((s) => s.selectForCompare);
   const restore = useCheckpointStore((s) => s.restore);
@@ -39,6 +43,7 @@ export default function CheckpointCard({ checkpoint, selectedForCompare }: Props
   const [restoring, setRestoring] = useState(false);
 
   const handleRestore = async () => {
+    if (restoring) return;
     setRestoring(true);
     const res = await restore(checkpoint.id);
     setRestoring(false);
@@ -82,7 +87,16 @@ export default function CheckpointCard({ checkpoint, selectedForCompare }: Props
         {expanded && (
           <>
             <div className="cp-files">
-              {checkpoint.files.length === 0 && (
+              {checkpoint.filesError && (
+                <div role="alert" className="cp-files-empty" style={{ color: 'hsl(var(--destructive))', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                  <span>Could not load file changes: {checkpoint.filesError}</span>
+                  <Pill size="xs" variant="ghost" onClick={() => void loadFiles(checkpoint.id)}>Retry</Pill>
+                </div>
+              )}
+              {!checkpoint.filesError && !checkpoint.filesLoaded && (
+                <div className="cp-files-empty" role="status">Loading file changes…</div>
+              )}
+              {!checkpoint.filesError && checkpoint.filesLoaded && checkpoint.files.length === 0 && (
                 <div className="cp-files-empty">No file detail recorded for this checkpoint.</div>
               )}
               {checkpoint.files.map((file) => {
@@ -100,7 +114,14 @@ export default function CheckpointCard({ checkpoint, selectedForCompare }: Props
                       <span className="cp-file-del">{file.removed ? `-${file.removed}` : ''}</span>
                       <span className="cp-file-chev" aria-hidden="true">›</span>
                     </button>
-                    {isOpen && <DiffViewer hunks={file.diff} loading={file.diffLoading} />}
+                    {isOpen && (
+                      <DiffViewer
+                        hunks={file.diff}
+                        loading={file.diffLoading}
+                        error={file.diffError}
+                        onRetry={() => void loadDiff(checkpoint.id, file.path)}
+                      />
+                    )}
                   </React.Fragment>
                 );
               })}
@@ -124,7 +145,10 @@ export default function CheckpointCard({ checkpoint, selectedForCompare }: Props
       <RestoreConfirmModal
         open={confirmOpen}
         checkpointTime={formatTime(checkpoint.createdAt)}
-        onCancel={() => setConfirmOpen(false)}
+        restoring={restoring}
+        onCancel={() => {
+          if (!restoring) setConfirmOpen(false);
+        }}
         onConfirm={handleRestore}
       />
     </div>

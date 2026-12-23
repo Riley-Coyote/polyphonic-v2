@@ -19,6 +19,7 @@ import { isModelMindConfig } from '@/lib/modelMinds';
 import { useThreadStore } from '@/stores/threadStore';
 import { useTokenGateStore } from '@/stores/tokenGateStore';
 import { useShellStore } from '@/stores/shellStore';
+import { useThemeStore } from '@/stores/themeStore';
 import '@/styles/identity-card.css';
 import '@/styles/agent-room.css';
 
@@ -37,9 +38,13 @@ export interface AgentsRosterViewProps {
 
 function RosterCard({
   item,
+  edition,
+  countsHydrating = false,
   onSelect,
 }: {
   item: AgentsRosterItem;
+  edition: 'lid' | 'tag';
+  countsHydrating?: boolean;
   onSelect: (id: string) => void;
 }) {
   const walletSpec = useMemo(
@@ -85,12 +90,16 @@ function RosterCard({
       className="poly-agents-roster__card"
       data-testid={`roster-card-${item.id}`}
       onClick={() => onSelect(item.id)}
-      aria-label={`Open ${item.name}’s room — ${statusText}, ${memorySummary}, ${worksSummary}`}
+      aria-label={
+        countsHydrating
+          ? `Open ${item.name}’s room — ${statusText}`
+          : `Open ${item.name}’s room — ${statusText}, ${memorySummary}, ${worksSummary}`
+      }
     >
       <div className="poly-agents-roster__plate" aria-hidden="true">
         <WalletCardFrontFace
           spec={walletSpec}
-          edition="auto"
+          edition={edition}
           initialScale={220 / 600}
           displaySignaturePx={40}
         />
@@ -105,7 +114,7 @@ function RosterCard({
           <span>{statusText}</span>
         </span>
         <span className="poly-agents-roster__counts" data-luca-count="">
-          {memorySummary} · {worksSummary}
+          {countsHydrating ? 'Syncing…' : `${memorySummary} · ${worksSummary}`}
         </span>
       </div>
     </button>
@@ -124,6 +133,7 @@ export const AgentsRosterView: React.FC<AgentsRosterViewProps> = ({
 
   const user = useAuthStore((s) => s.user);
   const storeAgents = useAgentSettingsStore((s) => s.agents);
+  const storeError = useAgentSettingsStore((s) => s.error);
   const loadStoreAgents = useAgentSettingsStore((s) => s.load);
   const isStreaming = useThreadStore((s) => s.isStreaming);
   const activeScopeAgentId = useAgentScopeStore((s) => s.activeAgentId);
@@ -131,18 +141,30 @@ export const AgentsRosterView: React.FC<AgentsRosterViewProps> = ({
   const hydrateTokenGate = useTokenGateStore((s) => s.hydrate);
   const setLip = useShellStore((s) => s.setLip);
   const clearLip = useShellStore((s) => s.clearLip);
+  const resolvedDark = useThemeStore((s) => s.resolvedDark);
+  const cardEdition: 'lid' | 'tag' = resolvedDark ? 'lid' : 'tag';
 
   const [loadedItems, setLoadedItems] = useState<AgentsRosterItem[] | null>(null);
   const [loading, setLoading] = useState(!isPreview);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [filter, setFilter] = useState<RosterFilter>('all');
   const [createOpen, setCreateOpen] = useState(false);
 
   const refreshRoster = useCallback(async (userId: string) => {
     setLoading(true);
-    const items = await loadAgentsRoster(userId);
-    setLoadedItems(items);
-    setLoading(false);
-  }, []);
+    setLoadError(null);
+    try {
+      const [items] = await Promise.all([
+        loadAgentsRoster(userId),
+        loadStoreAgents(userId),
+      ]);
+      setLoadedItems(items);
+    } catch (err) {
+      setLoadError(err instanceof Error ? err.message : 'Could not load your minds.');
+    } finally {
+      setLoading(false);
+    }
+  }, [loadStoreAgents]);
 
   useEffect(() => {
     if (isPreview || !user?.id) {
@@ -150,13 +172,19 @@ export const AgentsRosterView: React.FC<AgentsRosterViewProps> = ({
       return;
     }
     let cancelled = false;
-    void loadStoreAgents(user.id);
     setLoading(true);
-    void loadAgentsRoster(user.id).then((items) => {
-      if (cancelled) return;
-      setLoadedItems(items);
-      setLoading(false);
-    });
+    setLoadError(null);
+    void Promise.all([loadAgentsRoster(user.id), loadStoreAgents(user.id)])
+      .then(([items]) => {
+        if (cancelled) return;
+        setLoadedItems(items);
+        setLoading(false);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setLoadError(err instanceof Error ? err.message : 'Could not load your minds.');
+        setLoading(false);
+      });
     return () => {
       cancelled = true;
     };
@@ -178,7 +206,7 @@ export const AgentsRosterView: React.FC<AgentsRosterViewProps> = ({
     && (tokenGateStatus === 'unknown' || tokenGateStatus === 'checking');
   const canCreateAgent = customAgentCount < 1 || hasAdditionalAgentAccess;
   const newMindLabel =
-    customAgentCount >= 1 && !hasAdditionalAgentAccess ? 'Unlock more' : 'New agent';
+    customAgentCount >= 1 && !hasAdditionalAgentAccess ? 'Unlock more' : 'New mind';
 
   const handleNewMind = useCallback(() => {
     if (onNewMind) {
@@ -209,7 +237,7 @@ export const AgentsRosterView: React.FC<AgentsRosterViewProps> = ({
     if (isPreview) return;
     const ownerPath = location.pathname;
     setLip({
-      title: 'Agents',
+      title: 'Minds',
       ownerPath,
       actionsNode: (
         <button
@@ -259,7 +287,7 @@ export const AgentsRosterView: React.FC<AgentsRosterViewProps> = ({
               locked: a.locked,
               memoryCount: 0,
               worksCount: 0,
-              hatchedDate: new Date().toISOString(),
+              hatchedDate: undefined,
             };
           });
 
@@ -302,7 +330,7 @@ export const AgentsRosterView: React.FC<AgentsRosterViewProps> = ({
       <div className="poly-agents-roster__inner">
         <header className="poly-agents-roster__head">
           <div>
-            <h1 className="poly-agents-roster__title t-own">Agents</h1>
+            <h1 className="poly-agents-roster__title t-own">Minds</h1>
             <p className="poly-agents-roster__subtitle">
               Private rooms and notebooks
             </p>
@@ -368,10 +396,39 @@ export const AgentsRosterView: React.FC<AgentsRosterViewProps> = ({
           </div>
         ) : null}
 
+        {(loadError || storeError) && !loading ? (
+          <div
+            role="alert"
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 12,
+              padding: '12px 16px',
+              borderRadius: 12,
+              background: 'hsl(var(--mn-raised))',
+              color: 'hsl(var(--destructive))',
+              fontSize: 13,
+              marginBottom: 16,
+            }}
+          >
+            <span>Could not load minds: {loadError || storeError}</span>
+            {user?.id ? (
+              <button
+                type="button"
+                className="poly-agents-roster__btn"
+                onClick={() => void refreshRoster(user.id)}
+              >
+                Retry
+              </button>
+            ) : null}
+          </div>
+        ) : null}
+
         <SkeletonReveal
           loading={loading && items.length === 0}
           fallback={
-            <div className="poly-agents-roster__grid" role="status" aria-label="Loading agents">
+            <div className="poly-agents-roster__grid" role="status" aria-label="Loading minds">
               {[0, 1, 2].map((idx) => (
                 <div
                   key={idx}
@@ -394,11 +451,23 @@ export const AgentsRosterView: React.FC<AgentsRosterViewProps> = ({
           {visibleItems.length === 0 ? (
             <div className="poly-agents-roster__empty">
               <span>
-                {filter === 'imessage'
-                  ? 'No minds are linked over iMessage yet.'
-                  : 'No minds here yet.'}
+                {loadError || storeError
+                  ? 'We couldn’t reach your minds right now.'
+                  : filter === 'imessage'
+                    ? 'No minds are linked over iMessage yet.'
+                    : 'No minds here yet.'}
               </span>
-              {filter === 'imessage' && !isPreview ? (
+              {loadError || storeError ? (
+                user?.id ? (
+                  <button
+                    type="button"
+                    className="poly-agents-roster__btn"
+                    onClick={() => void refreshRoster(user.id)}
+                  >
+                    Try again
+                  </button>
+                ) : null
+              ) : filter === 'imessage' && !isPreview ? (
                 <button
                   type="button"
                   className="poly-agents-roster__btn"
@@ -419,7 +488,13 @@ export const AgentsRosterView: React.FC<AgentsRosterViewProps> = ({
           ) : (
             <div className="poly-agents-roster__grid">
               {visibleItems.map((item) => (
-                <RosterCard key={item.id} item={item} onSelect={handleSelect} />
+                <RosterCard
+                  key={item.id}
+                  item={item}
+                  edition={cardEdition}
+                  countsHydrating={!isPreview && loading && loadedItems === null}
+                  onSelect={handleSelect}
+                />
               ))}
             </div>
           )}

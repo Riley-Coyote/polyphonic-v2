@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { Select } from '@/components/ui/luca';
 import { useAuthStore } from '@/stores/authStore';
@@ -27,34 +27,63 @@ import {
 import { useClock } from '@/components/settings/useClock';
 import { resolveAgentColor } from '@/lib/agentColors';
 import { useShellStore } from '@/stores/shellStore';
+import { useShellVersionStore } from '@/stores/shellVersionStore';
 import { useAgentScopeStore } from '@/stores/agentScopeStore';
-import { CHAT_MODEL_SELECT_OPTIONS } from '@/lib/chatRuntime';
+import { CHAT_MODEL_SELECT_OPTIONS, normalizeChatModelId } from '@/lib/chatRuntime';
+import { formatModelDisplay } from '@/lib/agentRoomData';
 
 const MODELS = [...CHAT_MODEL_SELECT_OPTIONS];
 
 function ComingSoonShade({ children }: { children: React.ReactNode }) {
   return (
-    <div style={{ opacity: 0.45, pointerEvents: 'none', userSelect: 'none' }}>
+    <div
+      ref={(el) => {
+        if (el) {
+          (el as HTMLElement & { inert?: boolean }).inert = true;
+        }
+      }}
+      aria-disabled="true"
+      style={{ opacity: 0.45, pointerEvents: 'none', userSelect: 'none' }}
+    >
       {children}
     </div>
   );
 }
 
-export default function AgentDetail() {
-  const { id = '' } = useParams<{ id: string }>();
+interface AgentDetailProps {
+  embedded?: boolean;
+  agentId?: string;
+}
+
+export default function AgentDetail({ embedded = false, agentId: propAgentId }: AgentDetailProps = {}) {
+  const { id: paramId = '' } = useParams<{ id: string }>();
+  const id = propAgentId ?? paramId;
   const navigate = useNavigate();
   const user = useAuthStore((s) => s.user);
   const agents = useAgentSettingsStore((s) => s.agents);
+  const loading = useAgentSettingsStore((s) => s.loading);
   const load = useAgentSettingsStore((s) => s.load);
   const resolved = useAgentSettingsStore((s) => s.getResolved(id));
   const setDraft = useAgentSettingsStore((s) => s.setDraft);
   const isDirty = useAgentSettingsStore((s) => s.isDirty(id));
+  const isDesktopShell = useShellVersionStore((s) => s.version) === 'desktop';
+  const [loadSettled, setLoadSettled] = useState(agents.length > 0);
 
   const time = useClock();
 
   useEffect(() => {
     if (!user) return;
-    if (agents.length === 0) load(user.id);
+    if (agents.length > 0) {
+      setLoadSettled(true);
+      return;
+    }
+    let active = true;
+    void load(user.id).finally(() => {
+      if (active) setLoadSettled(true);
+    });
+    return () => {
+      active = false;
+    };
   }, [user, agents.length, load]);
 
   // Block navigation when dirty
@@ -71,13 +100,16 @@ export default function AgentDetail() {
 
   const agent = resolved;
   const setLip = useShellStore((s) => s.setLip);
+  const clearLip = useShellStore((s) => s.clearLip);
   const setActiveAgent = useAgentScopeStore((s) => s.setActiveAgent);
 
   useEffect(() => {
-    if (!agent) return;
+    if (embedded || !agent) return;
+    const ownerPath = typeof window !== 'undefined' ? window.location.pathname : undefined;
     setLip({
       parent: 'Agents',
       title: agent.name,
+      ownerPath,
       actionsNode: (
         <button
           type="button"
@@ -92,105 +124,129 @@ export default function AgentDetail() {
         </button>
       ),
     });
-  }, [agent, navigate, setActiveAgent, setLip]);
+    return () => {
+      const current = useShellStore.getState().lip;
+      if (!ownerPath || current.ownerPath === ownerPath) {
+        clearLip();
+      }
+    };
+  }, [embedded, agent, navigate, setActiveAgent, setLip, clearLip]);
 
   if (!agent) {
+    if (loading || (user && !loadSettled)) {
+      return (
+        <div
+          role="status"
+          style={{
+            padding: embedded ? '24px 0' : 48,
+            color: 'var(--text-secondary)',
+            fontSize: 13,
+            fontFamily: 'var(--font-sans)',
+          }}
+        >
+          {!embedded ? <h1 className="sr-only">Agent settings</h1> : null}
+          Loading agent…
+        </div>
+      );
+    }
     return (
       <div
         style={{
-          padding: 48,
-          color: 'var(--text-tertiary)',
-          fontSize: 13,
+          padding: embedded ? '24px 0' : 48,
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'flex-start',
+          gap: 12,
+          color: 'var(--text-secondary)',
+          fontSize: 13.5,
           fontFamily: 'var(--font-sans)',
         }}
       >
-        Loading agent…
+        {!embedded ? (
+          <h1 className="set-head-title" style={{ margin: 0, fontSize: 22 }}>
+            Agent not found
+          </h1>
+        ) : null}
+        <div>We couldn&rsquo;t find an agent matching &ldquo;{id || 'unknown'}&rdquo;.</div>
+        {!embedded ? (
+          <button
+            type="button"
+            className="set-btn compact"
+            onClick={() => navigate(isDesktopShell ? '/agents' : '/settings/agents')}
+          >
+            ← Back to Agents
+          </button>
+        ) : null}
       </div>
     );
   }
 
   const patch = (p: Partial<AgentConfig>) => setDraft(agent.id, p);
 
-  const modelLabel = agent.model.split('/').pop() ?? agent.model;
+  const normalizedModelId = normalizeChatModelId(agent.model);
+  const modelLabel = formatModelDisplay(normalizedModelId);
+  const dotOutline = '0 0 0 1px hsl(var(--mn-ink, 0 0% 50%) / 0.22)';
 
   // ── Resident agents (Luca, Observer): read-only platform-controlled view.
   if (agent.locked) {
-    return (
-      <SettingsPage
-        folio={{
-          left: (
-            <>
-              <span>
-                <AgentDot color={resolveAgentColor(agent.avatar_color)} />{' '}
-                {agent.name.toLowerCase()}
-              </span>
-              <span>
-                settings · agents · <span className="v">{agent.name.toLowerCase()}</span>
-              </span>
-            </>
-          ),
-          right: (
-            <>
-              <span>{modelLabel}</span>
-              <span>{time}</span>
-            </>
-          ),
-        }}
-      >
-        <div className="set-head">
-          <button
-            type="button"
-            onClick={() => navigate('/settings/agents')}
-            style={{
-              background: 'transparent',
-              border: 'none',
-              color: 'var(--text-tertiary)',
-              cursor: 'pointer',
-              fontSize: 'var(--settings-mono-size)',
-              fontWeight: 'var(--weight-medium)',
-              fontFamily: 'var(--font-mono)',
-              letterSpacing: 'var(--track-folio)',
-              textTransform: 'uppercase',
-              padding: 0,
-              marginBottom: 16,
-            }}
-          >
-            ← Agents
-          </button>
-          <div className="set-head-eye">
-            <span className="num">§ 09 / 01 · agent</span>
-            <span>·</span>
-            <span className="v">{agent.role}</span>
-            <InlinePill variant="amber">Resident · locked</InlinePill>
-          </div>
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 14,
-              marginBottom: 12,
-            }}
-          >
-            <span
+    const lockedContent = (
+      <>
+        {!embedded ? (
+          <div className="set-head">
+            <button
+              type="button"
+              onClick={() => navigate('/settings/agents')}
               style={{
-                width: 14,
-                height: 14,
-                borderRadius: '50%',
-                background: resolveAgentColor(agent.avatar_color),
-                boxShadow: '0 0 0 1px rgba(0,0,0,0.4)',
+                background: 'transparent',
+                border: 'none',
+                color: 'var(--text-tertiary)',
+                cursor: 'pointer',
+                fontSize: 'var(--settings-mono-size)',
+                fontWeight: 'var(--weight-medium)',
+                fontFamily: 'var(--font-mono)',
+                letterSpacing: 'var(--track-folio)',
+                textTransform: 'uppercase',
+                padding: 0,
+                marginBottom: 16,
               }}
-              aria-hidden="true"
-            />
-            <h1 className="set-head-title" style={{ margin: 0 }}>
-              {agent.name}
-            </h1>
+            >
+              ← Agents
+            </button>
+            <div className="set-head-eye">
+              <span className="num">§ 09 / 01 · agent</span>
+              <span>·</span>
+              <span className="v">{agent.role}</span>
+              <InlinePill variant="amber">Resident · locked</InlinePill>
+            </div>
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 14,
+                marginBottom: 12,
+              }}
+            >
+              <span
+                style={{
+                  width: 14,
+                  height: 14,
+                  borderRadius: '50%',
+                  background: resolveAgentColor(agent.avatar_color),
+                  boxShadow: dotOutline,
+                }}
+                aria-hidden="true"
+              />
+              <h1 className="set-head-title" style={{ margin: 0 }}>
+                {agent.name}
+              </h1>
+            </div>
+            <p className="set-head-sub">
+              {agent.id === 'luca'
+                ? 'Luca is a resident agent of this platform — emotionally intuitive, radically honest, transparent. Their identity is owned by the platform and cannot be edited. They are always available in the composer.'
+                : 'The Observer is a resident agent of this platform. They silently watch every conversation and maintain running notes about patterns, concerns, and welfare signals. Open the Observer drawer from any thread to see what they have noted, or to ask them a direct question.'}
+            </p>
           </div>
-          <p className="set-head-sub">
-            {agent.id === 'luca'
-              ? 'Luca is a resident agent of this platform — emotionally intuitive, radically honest, transparent. Their identity is owned by the platform and cannot be edited. They are always available in the composer.'
-              : 'The Observer is a resident agent of this platform. They silently watch every conversation and maintain running notes about patterns, concerns, and welfare signals. Open the Observer drawer from any thread to see what they have noted, or to ask them a direct question.'}
-          </p>
-        </div>
+        ) : null}
 
         <div className="set-body">
           <Section
@@ -222,12 +278,13 @@ export default function AgentDetail() {
               <span
                 style={{
                   color: 'var(--text-primary)',
-                  fontFamily: 'var(--font-mono)',
-                  fontSize: 12,
-                  letterSpacing: 'var(--track-mono)',
+                  fontFamily: 'var(--font-sans)',
+                  fontSize: 'var(--settings-body-size)',
+                  fontWeight: 'var(--weight-book)',
+                  letterSpacing: 'var(--track-body-tight)',
                 }}
               >
-                {agent.model}
+                {modelLabel}
               </span>
               <span
                 style={{
@@ -298,128 +355,189 @@ export default function AgentDetail() {
             </Section>
           )}
         </div>
+      </>
+    );
+
+    if (embedded) {
+      return <div className="agent-detail-embedded">{lockedContent}</div>;
+    }
+
+    return (
+      <SettingsPage
+        folio={{
+          left: (
+            <>
+              <span>
+                <AgentDot color={resolveAgentColor(agent.avatar_color)} />{' '}
+                {agent.name.toLowerCase()}
+              </span>
+              <span>
+                settings · agents · <span className="v">{agent.name.toLowerCase()}</span>
+              </span>
+            </>
+          ),
+          right: (
+            <>
+              <span>{modelLabel}</span>
+              <span>{time}</span>
+            </>
+          ),
+        }}
+      >
+        {lockedContent}
       </SettingsPage>
     );
   }
 
   // ── Editable agent
-  return (
-    <SettingsPage
-      folio={{
-        left: (
-          <>
-            <span>
-              <AgentDot color={resolveAgentColor(agent.avatar_color)} />{' '}
-              {agent.name.toLowerCase()}
+  const editableContent = (
+    <>
+      {!embedded ? (
+        <div className="set-head">
+          <button
+            type="button"
+            onClick={() => navigate('/settings/agents')}
+            style={{
+              background: 'transparent',
+              border: 'none',
+              color: 'var(--text-tertiary)',
+              cursor: 'pointer',
+              fontSize: 'var(--settings-mono-size)',
+              fontWeight: 'var(--weight-medium)',
+              fontFamily: 'var(--font-mono)',
+              letterSpacing: 'var(--track-folio)',
+              textTransform: 'uppercase',
+              padding: 0,
+              marginBottom: 16,
+            }}
+          >
+            ← Agents
+          </button>
+          <div className="set-head-eye">
+            <span className="num">§ 09 / 01 · agent</span>
+            <span>·</span>
+            <span className="v">{agent.role}</span>
+            {agent.is_system && <InlinePill variant="amber">System</InlinePill>}
+          </div>
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 14,
+              marginBottom: 12,
+            }}
+          >
+            <span
+              style={{
+                width: 14,
+                height: 14,
+                borderRadius: '50%',
+                background: resolveAgentColor(agent.avatar_color),
+                boxShadow: dotOutline,
+              }}
+              aria-hidden="true"
+            />
+            {agent.is_system ? (
+              <h1 className="set-head-title" style={{ margin: 0 }}>
+                {agent.name}
+              </h1>
+            ) : (
+              <>
+                <h1 className="sr-only">{agent.name || 'Agent settings'}</h1>
+                <input
+                  type="text"
+                  aria-label="Agent name"
+                  value={agent.name}
+                  onChange={(e) => patch({ name: e.target.value })}
+                  className="set-head-title rounded-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[hsl(var(--mn-act,210_100%_52%))]"
+                  style={{
+                    background: 'transparent',
+                    border: 'none',
+                    color: 'var(--ink)',
+                    padding: 0,
+                    minWidth: 60,
+                    maxWidth: 480,
+                    margin: 0,
+                  }}
+                  placeholder="Agent name"
+                />
+              </>
+            )}
+          </div>
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 8,
+              marginTop: 16,
+            }}
+          >
+            <span
+              style={{
+                fontFamily: 'var(--font-mono)',
+                fontSize: 'var(--settings-mono-size)',
+                fontWeight: 'var(--weight-medium)',
+                color: 'var(--text-soft)',
+                letterSpacing: 'var(--track-folio)',
+                textTransform: 'uppercase',
+                marginRight: 4,
+              }}
+            >
+              Environment
             </span>
-            <span>
-              settings · agents ·{' '}
-              <span className="v">{agent.name.toLowerCase()}</span>
-            </span>
-          </>
-        ),
-        right: (
-          <>
-            <span>{modelLabel}</span>
-            <span>{agent.env}</span>
-            <span>{time}</span>
-          </>
-        ),
-      }}
-      footer={<StickySaveFooter agentId={agent.id} />}
-    >
-      <div className="set-head">
-        <button
-          type="button"
-          onClick={() => navigate('/settings/agents')}
-          style={{
-            background: 'transparent',
-            border: 'none',
-            color: 'var(--text-tertiary)',
-            cursor: 'pointer',
-            fontSize: 'var(--settings-mono-size)',
-            fontWeight: 'var(--weight-medium)',
-            fontFamily: 'var(--font-mono)',
-            letterSpacing: 'var(--track-folio)',
-            textTransform: 'uppercase',
-            padding: 0,
-            marginBottom: 16,
-          }}
-        >
-          ← Agents
-        </button>
-        <div className="set-head-eye">
-          <span className="num">§ 09 / 01 · agent</span>
-          <span>·</span>
-          <span className="v">{agent.role}</span>
-          {agent.is_system && <InlinePill variant="amber">System</InlinePill>}
+            <EnvSwitcher value={agent.env} onChange={(env) => patch({ env })} />
+          </div>
         </div>
+      ) : (
         <div
           style={{
             display: 'flex',
             alignItems: 'center',
-            gap: 14,
-            marginBottom: 12,
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: 12,
+            marginBottom: 20,
           }}
         >
-          <span
-            style={{
-              width: 14,
-              height: 14,
-              borderRadius: '50%',
-              background: resolveAgentColor(agent.avatar_color),
-              boxShadow: '0 0 0 1px rgba(0,0,0,0.4)',
-            }}
-            aria-hidden="true"
-          />
-          {agent.is_system ? (
-            <h1 className="set-head-title" style={{ margin: 0 }}>
-              {agent.name}
-            </h1>
-          ) : (
+          {!agent.is_system ? (
             <input
               type="text"
+              aria-label="Agent name"
               value={agent.name}
               onChange={(e) => patch({ name: e.target.value })}
-              className="set-head-title"
+              className="rounded-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[hsl(var(--mn-act,210_100%_52%))]"
               style={{
                 background: 'transparent',
                 border: 'none',
-                outline: 'none',
                 color: 'var(--ink)',
-                padding: 0,
+                fontSize: 18,
+                fontWeight: 500,
+                padding: '2px 4px',
                 minWidth: 60,
-                maxWidth: 480,
+                maxWidth: 360,
                 margin: 0,
               }}
               placeholder="Agent name"
             />
-          )}
+          ) : null}
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <span
+              style={{
+                fontFamily: 'var(--font-mono)',
+                fontSize: 'var(--settings-mono-size)',
+                fontWeight: 'var(--weight-medium)',
+                color: 'var(--text-soft)',
+                letterSpacing: 'var(--track-folio)',
+                textTransform: 'uppercase',
+                marginRight: 4,
+              }}
+            >
+              Environment
+            </span>
+            <EnvSwitcher value={agent.env} onChange={(env) => patch({ env })} />
+          </div>
         </div>
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: 8,
-            marginTop: 16,
-          }}
-        >
-          <span
-            style={{
-              fontFamily: 'var(--font-mono)',
-              fontSize: 'var(--settings-mono-size)',
-              fontWeight: 'var(--weight-medium)',
-              color: 'var(--text-soft)',
-              letterSpacing: 'var(--track-folio)',
-              textTransform: 'uppercase',
-              marginRight: 4,
-            }}
-          >
-            Environment
-          </span>
-          <EnvSwitcher value={agent.env} onChange={(env) => patch({ env })} />
-        </div>
-      </div>
+      )}
 
       <div className="set-body">
         <Section
@@ -429,7 +547,7 @@ export default function AgentDetail() {
           desc="Which LLM handles this agent's turns."
         >
           <Select
-            value={agent.model}
+            value={normalizedModelId}
             onChange={(v) => patch({ model: v })}
             options={MODELS}
           />
@@ -557,6 +675,44 @@ export default function AgentDetail() {
           </ComingSoonShade>
         </Section>
       </div>
+    </>
+  );
+
+  if (embedded) {
+    return (
+      <div className="agent-detail-embedded">
+        {editableContent}
+        <StickySaveFooter agentId={agent.id} />
+      </div>
+    );
+  }
+
+  return (
+    <SettingsPage
+      folio={{
+        left: (
+          <>
+            <span>
+              <AgentDot color={resolveAgentColor(agent.avatar_color)} />{' '}
+              {agent.name.toLowerCase()}
+            </span>
+            <span>
+              settings · agents ·{' '}
+              <span className="v">{agent.name.toLowerCase()}</span>
+            </span>
+          </>
+        ),
+        right: (
+          <>
+            <span>{modelLabel}</span>
+            <span>{agent.env}</span>
+            <span>{time}</span>
+          </>
+        ),
+      }}
+      footer={<StickySaveFooter agentId={agent.id} />}
+    >
+      {editableContent}
     </SettingsPage>
   );
 }

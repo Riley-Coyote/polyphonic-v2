@@ -20,18 +20,21 @@ interface ModelCardProps {
   id: string;
   flags?: ModelFlag[];
   active: boolean;
+  disabled?: boolean;
   onToggle: () => void;
 }
 
-export function ModelCard({ name, id, flags = [], active, onToggle }: ModelCardProps) {
+export function ModelCard({ name, id, flags = [], active, disabled = false, onToggle }: ModelCardProps) {
   const isDesktopShell = useShellVersionStore((s) => s.version) === 'desktop';
   return (
     <div
       role="checkbox"
       aria-checked={active}
-      tabIndex={0}
-      onClick={onToggle}
+      aria-disabled={disabled ? 'true' : undefined}
+      tabIndex={disabled ? undefined : 0}
+      onClick={disabled ? undefined : onToggle}
       onKeyDown={(e) => {
+        if (disabled) return;
         if (e.key === ' ' || e.key === 'Enter') {
           e.preventDefault();
           onToggle();
@@ -50,17 +53,17 @@ export function ModelCard({ name, id, flags = [], active, onToggle }: ModelCardP
           ? 'none'
           : `1px solid ${active ? 'var(--border)' : 'var(--border-faint)'}`,
         borderRadius: 'var(--radius-md)',
-        cursor: 'pointer',
+        cursor: disabled ? 'default' : 'pointer',
         transition: 'background var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out)',
       }}
       onMouseEnter={(e) => {
-        if (!active) {
+        if (!disabled && !active) {
           e.currentTarget.style.background = isDesktopShell ? 'hsl(var(--mn-hover))' : 'var(--surface-2)';
           if (!isDesktopShell) e.currentTarget.style.borderColor = 'var(--border-subtle)';
         }
       }}
       onMouseLeave={(e) => {
-        if (!active) {
+        if (!disabled && !active) {
           e.currentTarget.style.background = isDesktopShell ? 'hsl(var(--mn-raised))' : 'var(--surface-1)';
           if (!isDesktopShell) e.currentTarget.style.borderColor = 'var(--border-faint)';
         }

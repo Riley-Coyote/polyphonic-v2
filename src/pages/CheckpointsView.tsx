@@ -1,34 +1,85 @@
 import React, { useEffect } from 'react';
-import { EmptyState } from '@/components/ui/luca';
+import { useLocation } from 'react-router-dom';
+import { EmptyState, Pill } from '@/components/ui/luca';
 import CheckpointTimeline from '@/components/checkpoints/CheckpointTimeline';
 import CompareBar from '@/components/checkpoints/CompareBar';
 import { useAuthStore } from '@/stores/authStore';
 import { useCheckpointStore } from '@/stores/checkpointStore';
+import { useShellStore } from '@/stores/shellStore';
+import { useShellVersionStore } from '@/stores/shellVersionStore';
 
 export default function CheckpointsView() {
+  const location = useLocation();
   const user = useAuthStore((s) => s.user);
   const load = useCheckpointStore((s) => s.load);
   const subscribe = useCheckpointStore((s) => s.subscribe);
   const loading = useCheckpointStore((s) => s.loading);
+  const error = useCheckpointStore((s) => s.error);
   const checkpoints = useCheckpointStore((s) => s.checkpoints);
+  const isDesktopShell = useShellVersionStore((s) => s.version === 'desktop');
+  const setLip = useShellStore((s) => s.setLip);
+  const clearLip = useShellStore((s) => s.clearLip);
 
   useEffect(() => {
     if (!user) return;
-    load(user.id);
+    void load(user.id);
     const unsub = subscribe(user.id);
     return unsub;
   }, [user, load, subscribe]);
 
+  useEffect(() => {
+    if (!isDesktopShell) return;
+    const ownerPath = location.pathname;
+    setLip({
+      title: 'Checkpoints',
+      ownerPath,
+      actionsNode: <CompareBar />,
+    });
+    return () => {
+      if (useShellStore.getState().lip.ownerPath === ownerPath) {
+        clearLip();
+      }
+    };
+  }, [isDesktopShell, location.pathname, setLip, clearLip]);
+
   return (
     <div className="flex flex-col flex-1 min-h-0 overflow-hidden" style={{ animation: 'viewFadeIn var(--dur-normal) var(--ease-out) both' }}>
-      <header className="cp-page-header">
-        <h1 className="cp-page-title">Checkpoints</h1>
-        <div style={{ flex: 1 }} />
-        <CompareBar />
-      </header>
+      {isDesktopShell ? (
+        <h1 className="sr-only">Checkpoints</h1>
+      ) : (
+        <header className="cp-page-header">
+          <h1 className="cp-page-title">Checkpoints</h1>
+          <div style={{ flex: 1 }} />
+          <CompareBar />
+        </header>
+      )}
       <div className="cp-page-body">
-        {loading && <div style={{ color: 'var(--text-ghost)', fontSize: 12 }}>Loading checkpoints…</div>}
-        {!loading && checkpoints.length === 0 && (
+        {loading && <div role="status" style={{ color: 'var(--text-secondary)', fontSize: 12 }}>Loading checkpoints…</div>}
+        {!loading && error && (
+          <div
+            role="alert"
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 12,
+              padding: '12px 14px',
+              borderRadius: 10,
+              background: 'hsl(var(--mn-raised, 0 0% 10%))',
+              color: 'hsl(var(--destructive))',
+              fontSize: 13,
+              marginBottom: 14,
+            }}
+          >
+            <span>Could not load checkpoints: {error}</span>
+            {user && (
+              <Pill size="xs" variant="ghost" onClick={() => void load(user.id)}>
+                Retry
+              </Pill>
+            )}
+          </div>
+        )}
+        {!loading && !error && checkpoints.length === 0 && (
           <EmptyState
             text="No checkpoints yet"
             hint="They'll appear here as work progresses."

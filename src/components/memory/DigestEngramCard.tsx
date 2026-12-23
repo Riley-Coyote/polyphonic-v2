@@ -2,7 +2,7 @@
  * DigestEngramCard — single reviewable engram in the daily digest.
  * Mirrors `.mn-cand` markup from the round-2 mockup.
  */
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { DigestEngram } from '@/stores/digestStore';
 import { useAgentScopeStore, type AgentScope } from '@/stores/agentScopeStore';
 
@@ -29,11 +29,23 @@ function rationaleFor(e: DigestEngram): string {
   return reasons.join(' · ');
 }
 
-function suggestionLabel(action: DigestEngram['digest_suggestion_action']): string {
-  if (action === 'keep') return 'Luca suggests keep';
-  if (action === 'release') return 'Luca suggests release';
-  if (action === 'distill') return 'Luca suggests distill';
+function suggestionLabel(
+  action: DigestEngram['digest_suggestion_action'],
+  suggesterName: string,
+): string {
+  if (action === 'keep') return `${suggesterName} suggests keep`;
+  if (action === 'release') return `${suggesterName} suggests release`;
+  if (action === 'distill') return `${suggesterName} suggests distill`;
   return '';
+}
+
+function decisionLabel(decision: string | null): string {
+  if (decision === 'confirmed') return '✓ confirmed';
+  if (decision === 'rejected') return '× discarded';
+  if (decision === 'edited') return '✎ edited';
+  if (decision === 'auto_confirmed') return '✓ auto-confirmed';
+  if (decision && decision.trim()) return decision.replace(/[_-]+/g, ' ');
+  return 'reviewed';
 }
 
 const BUILT_IN_AGENT_LABELS: Record<string, string> = {
@@ -45,6 +57,14 @@ const BUILT_IN_AGENT_LABELS: Record<string, string> = {
 
 function cleanString(value: unknown): string | null {
   return typeof value === 'string' && value.trim().length > 0 ? value.trim() : null;
+}
+
+function resolveAgentName(id: string | null | undefined, availableAgents: AgentScope[]): string | null {
+  const cleanId = cleanString(id);
+  if (!cleanId) return null;
+  return availableAgents.find((agent) => agent.id === cleanId)?.name
+    ?? BUILT_IN_AGENT_LABELS[cleanId]
+    ?? cleanId;
 }
 
 function agentBadgeFor(e: DigestEngram, availableAgents: AgentScope[]): { id: string; label: string; tone: string } {
@@ -62,11 +82,22 @@ function agentBadgeFor(e: DigestEngram, availableAgents: AgentScope[]): { id: st
 
 export default function DigestEngramCard({ engram, onConfirm, onReject, onEdit }: Props) {
   const availableAgents = useAgentScopeStore((s) => s.availableAgents);
+  const activeAgentId = useAgentScopeStore((s) => s.activeAgentId);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(engram.content);
   const reviewed = !!engram.reviewed_at;
   const decision = engram.review_decision;
   const agent = agentBadgeFor(engram, availableAgents);
+  const suggesterName =
+    resolveAgentName(engram.digest_suggested_by, availableAgents)
+    ?? resolveAgentName(activeAgentId, availableAgents)
+    ?? agent.label;
+
+  useEffect(() => {
+    if (!editing) {
+      setDraft(engram.content);
+    }
+  }, [editing, engram.content]);
 
   const save = () => {
     const next = draft.trim();
@@ -105,7 +136,7 @@ export default function DigestEngramCard({ engram, onConfirm, onReject, onEdit }
 
       {engram.digest_suggestion_action && !reviewed && (
         <p className="mn-cand-reason">
-          {suggestionLabel(engram.digest_suggestion_action)}
+          {suggestionLabel(engram.digest_suggestion_action, suggesterName)}
           {typeof engram.digest_suggestion_confidence === 'number' && (
             <> ({Math.round(engram.digest_suggestion_confidence * 100)}%)</>
           )}
@@ -115,10 +146,8 @@ export default function DigestEngramCard({ engram, onConfirm, onReject, onEdit }
 
       <div className="mn-cand-actions">
         {reviewed ? (
-          <span className="mn-cand-decision" data-decision={decision}>
-            {decision === 'confirmed' && '✓ confirmed'}
-            {decision === 'rejected' && '× discarded'}
-            {decision === 'edited' && '✎ edited'}
+          <span className="mn-cand-decision" data-decision={decision ?? undefined}>
+            {decisionLabel(decision)}
             {engram.reviewed_by ? ` by ${engram.reviewed_by}` : ''}
           </span>
         ) : editing ? (
@@ -129,7 +158,16 @@ export default function DigestEngramCard({ engram, onConfirm, onReject, onEdit }
         ) : (
           <>
             <button type="button" className="mn-action primary" onClick={onConfirm}>Confirm</button>
-            <button type="button" className="mn-action" onClick={() => setEditing(true)}>Modify</button>
+            <button
+              type="button"
+              className="mn-action"
+              onClick={() => {
+                setDraft(engram.content);
+                setEditing(true);
+              }}
+            >
+              Modify
+            </button>
             <button type="button" className="mn-action ghost" onClick={onReject}>Discard</button>
           </>
         )}

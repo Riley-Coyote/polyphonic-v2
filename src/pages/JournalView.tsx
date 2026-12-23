@@ -61,9 +61,11 @@ function sourceLabel(source: NotebookItem['source']): string {
 }
 
 function DesktopJournalView() {
+  const location = useLocation();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const setLip = useShellStore((s) => s.setLip);
+  const clearLip = useShellStore((s) => s.clearLip);
   const activeAgentId = useAgentScopeStore((s) => s.activeAgentId);
   const activeAgentName = useAgentScopeStore(
     (s) => s.availableAgents.find((a) => a.id === s.activeAgentId)?.name ?? 'Luca',
@@ -71,8 +73,14 @@ function DesktopJournalView() {
   const selectedItemId = searchParams.get('id');
 
   useEffect(() => {
-    setLip({ title: 'Mnemos' });
-  }, [setLip]);
+    const ownerPath = location.pathname;
+    setLip({ title: 'Mnemos', ownerPath });
+    return () => {
+      if (useShellStore.getState().lip.ownerPath === ownerPath) {
+        clearLip();
+      }
+    };
+  }, [location.pathname, setLip, clearLip]);
 
   const handleRoomChange = useCallback(
     (nextRoom: MnemosShellRoom, itemId?: string | null) => {
@@ -108,6 +116,7 @@ function ClassicJournalView() {
     load,
     loadMindData,
     subscribe,
+    loaded,
     journalEntries,
     thoughts,
     dreams,
@@ -117,6 +126,8 @@ function ClassicJournalView() {
     beliefs,
     activityLog,
   } = useCognitiveStore();
+  const setLip = useShellStore((s) => s.setLip);
+  const clearLip = useShellStore((s) => s.clearLip);
   const activeAgentId = useAgentScopeStore((s) => s.activeAgentId);
   const activeAgentName = useAgentScopeStore(
     (s) => s.availableAgents.find((a) => a.id === s.activeAgentId)?.name ?? 'Luca',
@@ -126,6 +137,16 @@ function ClassicJournalView() {
   const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
   const detailRef = useRef<HTMLDivElement | null>(null);
   const closeButtonRef = useRef<HTMLButtonElement | null>(null);
+
+  useEffect(() => {
+    const ownerPath = location.pathname;
+    setLip({ parent: activeAgentName, title: surfaceLabel, ownerPath });
+    return () => {
+      if (useShellStore.getState().lip.ownerPath === ownerPath) {
+        clearLip();
+      }
+    };
+  }, [activeAgentName, location.pathname, setLip, clearLip, surfaceLabel]);
 
   const setNotebookFilter = useCallback(
     (value: NotebookFilter) => {
@@ -224,7 +245,11 @@ function ClassicJournalView() {
           query={query}
           onQueryChange={setQuery}
         >
-          {visible.length === 0 ? (
+          {!loaded && notebookItems.length === 0 ? (
+            <div className="s-empty" role="status">
+              Loading {surfaceLabel.toLowerCase()}…
+            </div>
+          ) : visible.length === 0 ? (
             <div className="s-empty">
               {notebookItems.length === 0
                 ? `Nothing in the ${surfaceLabel.toLowerCase()} yet. As ${activeAgentName} thinks, journals, dreams, and reflects, those entries gather here.`
@@ -295,7 +320,7 @@ function ClassicJournalView() {
                           aria-label={`Open ${item.title} ${item.label} entry from ${fullTimeLabel(item.created_at)}`}
                           onClick={() => setSelectedItemId(item.id)}
                           onKeyDown={(event) => {
-                            if (event.key === 'Enter' || event.key === ' ') {
+                            if (event.key === 'Enter' && !event.repeat) {
                               event.preventDefault();
                               setSelectedItemId(item.id);
                             }

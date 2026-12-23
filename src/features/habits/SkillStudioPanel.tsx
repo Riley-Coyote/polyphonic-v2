@@ -10,6 +10,7 @@ import {
   RotateCcw,
 } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
+import { invalidateAgentSkillsCache } from '@/hooks/useAgentSkills';
 import {
   editSkill,
   exportSkillMd,
@@ -102,6 +103,10 @@ export default function SkillStudioPanel({ skill, agentName, onChanged }: SkillS
   }, [tab, versionsLoaded, skill.id]);
 
   async function handleSaveEdit() {
+    if (!editName.trim() || !editContent.trim()) {
+      setError('Habit slug and markdown content are required.');
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
@@ -119,6 +124,7 @@ export default function SkillStudioPanel({ skill, agentName, onChanged }: SkillS
       });
       setChangeNote('');
       setVersionsLoaded(false);
+      invalidateAgentSkillsCache();
       toast({
         title: 'Habit updated',
         description: `Previous version archived as v${res.snapshot_version}.`,
@@ -155,13 +161,15 @@ export default function SkillStudioPanel({ skill, agentName, onChanged }: SkillS
     setBusy(true);
     setError(null);
     try {
-      const res = await rollbackSkillVersion(skill.id, ver.id);
-      setVersionsLoaded(false);
-      toast({
-        title: `Restored v${res.restored_from_version}`,
-        description: 'Current state was archived first so rollback is reversible.',
+      await rollbackSkillVersion(skill.id, ver.id).then((res) => {
+        setVersionsLoaded(false);
+        invalidateAgentSkillsCache();
+        toast({
+          title: `Restored v${res.restored_from_version}`,
+          description: 'Current state was archived first so rollback is reversible.',
+        });
+        onChanged();
       });
-      onChanged();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Rollback failed.');
     } finally {
@@ -184,7 +192,10 @@ export default function SkillStudioPanel({ skill, agentName, onChanged }: SkillS
         a.click();
         URL.revokeObjectURL(url);
       } else {
-        await navigator.clipboard?.writeText(res.markdown);
+        if (!navigator.clipboard?.writeText) {
+          throw new Error('Clipboard is unavailable in this browser. Download SKILL.md or copy from the preview below.');
+        }
+        await navigator.clipboard.writeText(res.markdown);
         toast({ title: `Copied ${res.filename}` });
       }
     } catch (err) {

@@ -26,16 +26,23 @@ function digestTitle(): string {
 }
 
 function fmtClock(iso: string): string {
-  return new Date(iso).toTimeString().slice(0, 5);
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  return d.toTimeString().slice(0, 5);
 }
 
-export default function DailyDigest() {
+interface DailyDigestProps {
+  embedded?: boolean;
+}
+
+export default function DailyDigest({ embedded = false }: DailyDigestProps) {
   const user = useAuthStore((s) => s.user);
   const activeAgentId = useAgentScopeStore((s) => s.activeAgentId);
   const digest = useDigestStore((s) => s.digest);
   const engrams = useDigestStore((s) => s.engrams);
   const loading = useDigestStore((s) => s.loading);
   const refreshing = useDigestStore((s) => s.refreshing);
+  const error = useDigestStore((s) => s.error);
   const load = useDigestStore((s) => s.load);
   const subscribe = useDigestStore((s) => s.subscribe);
   const refresh = useDigestStore((s) => s.refresh);
@@ -61,38 +68,95 @@ export default function DailyDigest() {
   }, [engrams]);
 
   const pendingCount = engrams.filter((e) => !e.reviewed_at).length;
+  const generatedStamp = digest ? fmtClock(digest.generated_at) : '';
 
   return (
-    <div className="mn-digest">
-      <div className="mn-digest-head">
-        <div className="mn-digest-title-block">
-          <div className="mn-digest-eye">Memory · review queue</div>
-          <h2 className="mn-digest-title">{digestTitle()}</h2>
-          <p className="mn-digest-sub">
+    <div
+      className={embedded ? 'mn-digest mn-digest--embedded' : 'mn-digest'}
+      style={embedded ? { padding: 0, maxWidth: 'none' } : undefined}
+    >
+      <div
+        className="mn-digest-head"
+        style={{
+          flexWrap: 'wrap',
+          gap: 12,
+          ...(embedded ? { marginBottom: 20, paddingBottom: 14, borderBottom: 'none' } : {}),
+        }}
+      >
+        <div className="mn-digest-title-block" style={{ minWidth: 0, flex: '1 1 240px' }}>
+          {!embedded && (
+            <>
+              <div className="mn-digest-eye">Memory · review queue</div>
+              <h2 className="mn-digest-title">{digestTitle()}</h2>
+            </>
+          )}
+          <p className="mn-digest-sub" style={embedded ? { marginTop: 0 } : undefined}>
             {loading
               ? 'Loading the day…'
+              : error
+              ? 'Could not load today’s digest.'
               : !digest
               ? 'No digest yet. Mnemos will surface today\u2019s formations once the day has activity.'
               : engrams.length === 0
-              ? 'Quiet day. No engrams crossed the salience threshold.'
-              : `${engrams.length} engram${engrams.length === 1 ? '' : 's'} formed today. Confirm, modify, or discard each. Unreviewed after 48h auto-finalize as silent acceptance — engrams remain and decay naturally.`}
+              ? 'Quiet day. No memories crossed the review threshold.'
+              : `${engrams.length} memor${engrams.length === 1 ? 'y' : 'ies'} formed today. Confirm, modify, or discard each. Unreviewed after 48h auto-finalize as silent acceptance — memories remain and fade naturally.`}
           </p>
         </div>
-        <div className="mn-digest-stamp">
-          {digest ? `generated ${fmtClock(digest.generated_at)} · today` : ''}
-          {' '}
+        <div
+          className="mn-digest-stamp"
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            flexWrap: 'wrap',
+            gap: 10,
+            whiteSpace: 'normal',
+          }}
+        >
+          {generatedStamp ? <span>generated {generatedStamp} · today</span> : null}
           <button
             type="button"
             className="mn-action ghost"
-            onClick={() => refresh(activeAgentId)}
+            onClick={() => void refresh(user?.id, activeAgentId)}
             aria-label="Refresh digest"
-            disabled={refreshing}
-            style={{ marginLeft: 10 }}
+            disabled={refreshing || loading}
           >
             {refreshing ? 'refreshing…' : 'refresh'}
           </button>
         </div>
       </div>
+
+      {error && (
+        <div
+          role="alert"
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: 12,
+            padding: '12px 14px',
+            marginBottom: 18,
+            borderRadius: 10,
+            background: 'hsl(var(--destructive) / 0.1)',
+            color: 'hsl(var(--destructive))',
+            fontSize: 13,
+          }}
+        >
+          <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}>{error}</span>
+          <button
+            type="button"
+            className="mn-action ghost"
+            onClick={() => {
+              if (user) void load(user.id, activeAgentId);
+              else void refresh(undefined, activeAgentId);
+            }}
+            disabled={loading || refreshing}
+            style={{ color: 'hsl(var(--destructive))', flexShrink: 0 }}
+          >
+            Retry
+          </button>
+        </div>
+      )}
 
       {TYPE_ORDER.map((type) => {
         const rows = grouped[type] ?? [];

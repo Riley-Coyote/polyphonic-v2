@@ -81,6 +81,7 @@ interface AgentSocialChannelState {
   draftXPost: (agentId: string, text: string) => Promise<{ ok: boolean; error?: string }>;
   approveXPost: (agentId: string, postId: string) => Promise<{ ok: boolean; error?: string }>;
   postXNow: (agentId: string, input: { postId?: string; text?: string; explicitApproval?: boolean }) => Promise<{ ok: boolean; error?: string }>;
+  reset: () => void;
 }
 
 const EMPTY_POLICY: AgentXPolicy = {
@@ -257,6 +258,13 @@ export const useAgentSocialChannelStore = create<AgentSocialChannelState>((set, 
     set((state) => ({ byAgentId: { ...state.byAgentId, [agentId]: summary } }));
     return { ok: true };
   },
+
+  reset: () =>
+    set({
+      byAgentId: {},
+      loadingByAgentId: {},
+      errorByAgentId: {},
+    }),
 }));
 
 export function selectAgentXSummary(agentId: string): AgentXSummary {

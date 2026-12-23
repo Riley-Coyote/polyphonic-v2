@@ -23,6 +23,8 @@ interface Props {
   toolbarExtra?: ReactNode;
   /** When true, omit the toolbar entirely (overview pages without filter chrome). */
   hideToolbar?: boolean;
+  /** When true (embedded inside MnemosNotebookShell), suppress duplicate hero heading and outer padding. */
+  embedded?: boolean;
   children: ReactNode;
 }
 
@@ -32,9 +34,9 @@ function fmtClock(d = new Date()): string {
 
 export default function MnemosStreamShell({
   num, streamLabel, title, subtitle,
-  searchPlaceholder = 'Search the substrate…',
+  searchPlaceholder = 'Search memory…',
   filter, onFilterChange, query = '', onQueryChange,
-  toolbarExtra, hideToolbar, children,
+  toolbarExtra, hideToolbar, embedded = false, children,
 }: Props) {
   const showToolbar = useMemo(
     () => !hideToolbar && (onQueryChange || onFilterChange || toolbarExtra),
@@ -42,16 +44,25 @@ export default function MnemosStreamShell({
   );
 
   return (
-    <div className="s-stream">
+    <div className={embedded ? 's-stream s-stream--embedded' : 's-stream'}>
       {/* Folio strip + hero-eye preamble removed at Riley's request — they were
           leftover from early mockups and redundant with the nav. Title + sub
           alone carry the page now. The `num` and `streamLabel` props are kept
           for callsite compatibility but no longer rendered. */}
-      <div className="s-stream-inner">
-        <div className="s-hero">
-          <h1 className="s-hero-title">{title}</h1>
-          <p className="s-hero-sub">{subtitle}</p>
-        </div>
+      <div
+        className="s-stream-inner"
+        style={embedded ? { padding: 0, maxWidth: 'none' } : undefined}
+      >
+        {embedded ? (
+          <p className="poly-mnemos-note-k" style={{ marginTop: 0, marginBottom: 16 }}>
+            {subtitle}
+          </p>
+        ) : (
+          <div className="s-hero">
+            <h1 className="s-hero-title">{title}</h1>
+            <p className="s-hero-sub">{subtitle}</p>
+          </div>
+        )}
 
         {showToolbar && (
           <div className="s-toolbar">

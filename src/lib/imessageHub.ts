@@ -1134,6 +1134,7 @@ export async function updateIMessageDrop(
     enabled?: boolean;
     title?: string;
     cadence?: IMessageDropCadence;
+    intervalHours?: number;
     preferredHour?: number;
     preferredMinute?: number;
     themes?: string[] | string;
@@ -1203,7 +1204,18 @@ export async function startIMessageOpenRouterConnect(
     },
   );
   const authorizeUrl = resolveIMessagePublicUrl(res.authorizeUrl);
-  if (!authorizeUrl || !authorizeUrl.startsWith('https://')) {
+  let allowedOrigin = false;
+  if (authorizeUrl) {
+    try {
+      const parsed = new URL(authorizeUrl);
+      allowedOrigin =
+        parsed.protocol === 'https:'
+        && (parsed.origin === 'https://openrouter.ai' || parsed.origin === IMESSAGE_API_ORIGIN);
+    } catch {
+      allowedOrigin = false;
+    }
+  }
+  if (!authorizeUrl || !allowedOrigin) {
     throw new IMessageHubError('Could not start OpenRouter sign-in.', 502, 'INVALID_REDIRECT');
   }
   return { authorizeUrl, model: res.model };

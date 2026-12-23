@@ -24,6 +24,8 @@ export default function MemoryLocationSection() {
   const [status, setStatus] = useState<MacStatus | null>(null);
   const [pairing, setPairing] = useState<PairingCode | null>(null);
   const [now, setNow] = useState(Date.now());
+  const [confirmDisconnect, setConfirmDisconnect] = useState(false);
+  const [disconnecting, setDisconnecting] = useState(false);
 
   const refreshStatus = useCallback(async () => {
     if (user) setStatus(await getMacStatus(user.id));
@@ -73,12 +75,16 @@ export default function MemoryLocationSection() {
   };
 
   const disconnect = async () => {
+    setDisconnecting(true);
     try {
       await revokeMac();
       await refreshStatus();
+      setConfirmDisconnect(false);
       toast.success('Mac disconnected');
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Couldn't disconnect this Mac");
+    } finally {
+      setDisconnecting(false);
     }
   };
 
@@ -125,7 +131,7 @@ export default function MemoryLocationSection() {
               {pairing && !expired ? (
                 <>
                   <div style={{ marginBottom: 8 }}>On your Mac, run:</div>
-                  <code style={{ display: 'inline-block', padding: '8px 12px', borderRadius: 'var(--radius-md)', background: 'var(--surface-1)', border: '1px solid var(--border)', fontFamily: 'JetBrains Mono, monospace', color: 'var(--text-primary)' }}>
+                  <code style={{ display: 'inline-block', padding: '8px 12px', borderRadius: 'var(--radius-md)', background: 'var(--surface-1)', border: '1px solid var(--border)', fontFamily: 'var(--font-mono)', color: 'var(--text-primary)' }}>
                     mnemos link {pairing.code}
                   </code>
                   <div style={{ marginTop: 8, fontSize: 12, color: 'var(--text-tertiary)' }}>
@@ -143,7 +149,27 @@ export default function MemoryLocationSection() {
 
           {(status?.state === 'connected' || status?.state === 'offline') && (
             <div>
-              <DangerButton label="Disconnect this Mac" onClick={disconnect} />
+              {confirmDisconnect ? (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                  <div style={{ fontSize: 12.5, color: 'var(--text-secondary)', lineHeight: 1.5 }}>
+                    Disconnect this Mac? Memories stored on your Mac stay intact, but Polyphonic won&rsquo;t be able to reach them until you pair again.
+                  </div>
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                    <GhostButton
+                      label="Cancel"
+                      disabled={disconnecting}
+                      onClick={() => setConfirmDisconnect(false)}
+                    />
+                    <DangerButton
+                      label={disconnecting ? 'Disconnecting…' : 'Confirm disconnect'}
+                      disabled={disconnecting}
+                      onClick={disconnect}
+                    />
+                  </div>
+                </div>
+              ) : (
+                <DangerButton label="Disconnect this Mac" onClick={() => setConfirmDisconnect(true)} />
+              )}
             </div>
           )}
         </div>

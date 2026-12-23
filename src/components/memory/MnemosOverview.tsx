@@ -38,6 +38,7 @@ export default function MnemosOverview() {
   const engrams = useMemoryStore((s) => s.engrams);
   const beliefs = useMemoryStore((s) => s.beliefs);
   const connections = useMemoryStore((s) => s.connections);
+  const memoryLoading = useMemoryStore((s) => s.loading);
   const loadAll = useMemoryStore((s) => s.loadAll);
   const setSelectedEngram = useMemoryStore((s) => s.setSelectedEngram);
   const openDrawer = useDrawerStore((s) => s.open);
@@ -45,6 +46,7 @@ export default function MnemosOverview() {
   const [consolidating, setConsolidating] = useState(false);
 
   const candidates = useMemoryCandidatesStore((s) => s.items);
+  const candidatesLoading = useMemoryCandidatesStore((s) => s.loading);
   const loadCandidates = useMemoryCandidatesStore((s) => s.load);
   const subscribeCandidates = useMemoryCandidatesStore((s) => s.subscribe);
   const commitCandidate = useMemoryCandidatesStore((s) => s.commit);
@@ -61,6 +63,8 @@ export default function MnemosOverview() {
     const active = engrams.filter((e) => e.state === 'active').length;
     const consolidating = engrams.filter((e) => e.state === 'consolidating').length;
     const semantic = engrams.filter((e) => e.engram_type === 'semantic').length;
+    const convictions = beliefs.filter((b) => b.confidence >= 0.9).length;
+    const strongBeliefs = beliefs.filter((b) => b.confidence >= 0.7 && b.confidence < 0.9).length;
     const linkedEngramIds = new Set<string>();
     for (const connection of connections) {
       linkedEngramIds.add(connection.source_id);
@@ -73,11 +77,16 @@ export default function MnemosOverview() {
       consolidating,
       semantic,
       beliefs: beliefs.length,
+      convictions,
+      strongBeliefs,
       connections: connections.length,
       linkedEngrams: linkedEngramIds.size,
       candidates: candidates.length,
     };
   }, [memories, engrams, beliefs, connections, candidates]);
+
+  const initialMemoryLoading =
+    memoryLoading && engrams.length === 0 && memories.length === 0 && beliefs.length === 0;
 
   const distribution = useMemo(() => {
     const counts: Record<string, number> = {};
@@ -145,23 +154,33 @@ export default function MnemosOverview() {
       <div className="s-stat-strip">
         <div className="s-stat">
           <span className="s-stat-label">Committed memories</span>
-          <span className="s-stat-value">{stats.committed}</span>
-          <span className="s-stat-delta">{stats.candidates} pending commit</span>
+          <span className="s-stat-value">{initialMemoryLoading ? '—' : stats.committed}</span>
+          <span className="s-stat-delta">
+            {candidatesLoading && stats.candidates === 0 ? 'Loading…' : `${stats.candidates} pending commit`}
+          </span>
         </div>
         <div className="s-stat">
           <span className="s-stat-label">Mnemos engrams</span>
-          <span className="s-stat-value">{stats.engrams}</span>
-          <span className="s-stat-delta">{stats.active} active · {stats.semantic} semantic</span>
+          <span className="s-stat-value">{initialMemoryLoading ? '—' : stats.engrams}</span>
+          <span className="s-stat-delta">
+            {initialMemoryLoading ? 'Loading…' : `${stats.active} active · ${stats.semantic} semantic`}
+          </span>
         </div>
         <div className="s-stat">
           <span className="s-stat-label">Beliefs</span>
-          <span className="s-stat-value">{stats.beliefs}</span>
-          <span className="s-stat-delta">{stats.semantic} semantic engrams</span>
+          <span className="s-stat-value">{initialMemoryLoading ? '—' : stats.beliefs}</span>
+          <span className="s-stat-delta">
+            {initialMemoryLoading
+              ? 'Loading…'
+              : `${stats.convictions} conviction · ${stats.strongBeliefs} strong`}
+          </span>
         </div>
         <div className="s-stat">
-          <span className="s-stat-label">Substrate connections</span>
-          <span className="s-stat-value">{stats.connections}</span>
-          <span className="s-stat-delta">{stats.linkedEngrams} linked engrams</span>
+          <span className="s-stat-label">Memory connections</span>
+          <span className="s-stat-value">{initialMemoryLoading ? '—' : stats.connections}</span>
+          <span className="s-stat-delta">
+            {initialMemoryLoading ? 'Loading…' : `${stats.linkedEngrams} linked engrams`}
+          </span>
         </div>
       </div>
 
@@ -172,11 +191,11 @@ export default function MnemosOverview() {
         <div className="s-panel">
           <div className="s-panel-eye">
             <span>· Distribution</span>
-            <span className="right">{stats.engrams} total</span>
+            <span className="right">{initialMemoryLoading ? 'loading…' : `${stats.engrams} total`}</span>
           </div>
           <div className="s-panel-title">Engram composition</div>
           <p className="s-hero-sub" style={{ fontSize: 12, marginBottom: 14 }}>
-            How the substrate breaks down by engram type.
+            How memory breaks down by type.
           </p>
           {distribution.map((d) => (
             <div key={d.type} className="s-dist-row">
@@ -231,7 +250,12 @@ export default function MnemosOverview() {
           <p className="s-hero-sub" style={{ fontSize: 12, marginBottom: 14 }}>
             Memory candidates awaiting commit. Auto-commits at lower confidence after 48h.
           </p>
-          {topCandidates.length === 0 && (
+          {candidatesLoading && topCandidates.length === 0 && (
+            <div role="status" style={{ padding: '20px 0', fontSize: 12, color: 'var(--text-whisper)' }}>
+              Loading candidates…
+            </div>
+          )}
+          {!candidatesLoading && topCandidates.length === 0 && (
             <div style={{ padding: '20px 0', fontSize: 12, color: 'var(--text-whisper)' }}>
               No durable candidates pending.
             </div>
@@ -245,22 +269,22 @@ export default function MnemosOverview() {
                 <span className="conf">{c.confidence.toFixed(2)}</span>
               </div>
               <div className="s-cand-content">{c.content}</div>
-              <div style={{ display: 'flex', gap: 6 }}>
+              <div style={{ display: 'flex', gap: 8 }}>
                 <button
                   type="button"
                   onClick={() => commitCandidate(c.id)}
                   className="s-segment-btn active"
-                  style={{ height: 26, padding: '0 12px', fontSize: 9 }}
+                  style={{ minHeight: 32, padding: '0 14px', fontSize: 12 }}
                 >
-                  commit
+                  Commit
                 </button>
                 <button
                   type="button"
                   onClick={() => rejectCandidate(c.id)}
                   className="s-segment-btn"
-                  style={{ height: 26, padding: '0 12px', fontSize: 9 }}
+                  style={{ minHeight: 32, padding: '0 14px', fontSize: 12 }}
                 >
-                  reject
+                  Reject
                 </button>
               </div>
             </div>
@@ -282,7 +306,12 @@ export default function MnemosOverview() {
           </button>
         </div>
         <div className="s-panel-title">Latest formations</div>
-        {recentEngrams.length === 0 && (
+        {initialMemoryLoading && (
+          <div role="status" style={{ padding: '20px 0', fontSize: 12, color: 'var(--text-whisper)' }}>
+            Loading recent memories…
+          </div>
+        )}
+        {!initialMemoryLoading && recentEngrams.length === 0 && (
           <div style={{ padding: '20px 0', fontSize: 12, color: 'var(--text-whisper)' }}>
             No engrams yet. They form as conversations consolidate.
           </div>

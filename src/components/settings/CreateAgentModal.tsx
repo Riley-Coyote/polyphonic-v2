@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Modal, Pill } from '@/components/ui/luca';
 import { TextInput, TextArea } from '@/components/settings/FormControls';
@@ -12,6 +12,7 @@ import { CHAT_MODEL_SELECT_OPTIONS } from '@/lib/chatRuntime';
 interface Props {
   open: boolean;
   onClose: () => void;
+  onCreated?: (agentId: string) => void;
 }
 
 const MODELS = [...CHAT_MODEL_SELECT_OPTIONS];
@@ -40,7 +41,7 @@ const fieldLabelStyle = {
   fontFamily: 'var(--font-mono)',
 } as const;
 
-export default function CreateAgentModal({ open, onClose }: Props) {
+export default function CreateAgentModal({ open, onClose, onCreated }: Props) {
   const isDesktopShell = useShellVersionStore((s) => s.version) === 'desktop';
   const labelStyle = isDesktopShell ? desktopFieldLabelStyle : fieldLabelStyle;
   const user = useAuthStore((s) => s.user);
@@ -63,6 +64,15 @@ export default function CreateAgentModal({ open, onClose }: Props) {
     setModel(DEFAULT_NEW_AGENT_MODEL);
     setPrompt('');
     setVoiceDescription('');
+  };
+
+  useEffect(() => {
+    if (!open) reset();
+  }, [open]);
+
+  const handleClose = () => {
+    reset();
+    onClose();
   };
 
   const handleSubmit = async () => {
@@ -100,11 +110,15 @@ export default function CreateAgentModal({ open, onClose }: Props) {
     toast({ title: 'Agent created', description: `${trimmed} is ready.` });
     reset();
     onClose();
-    navigate(`/settings/agents/${res.id}`);
+    if (onCreated) {
+      onCreated(res.id);
+    } else {
+      navigate(isDesktopShell ? `/agents/${res.id}` : `/settings/agents/${res.id}`);
+    }
   };
 
   return (
-    <Modal open={open} onClose={onClose} title="New agent" width={560}>
+    <Modal open={open} onClose={handleClose} title="New agent" width={560}>
       <div className="flex flex-col gap-5">
         {/* Name */}
         <div>
@@ -255,7 +269,7 @@ export default function CreateAgentModal({ open, onClose }: Props) {
 
         {/* Footer */}
         <div className="flex justify-end gap-2" style={{ marginTop: 8 }}>
-          <Pill variant="ghost" size="sm" onClick={onClose} disabled={submitting}>
+          <Pill variant="ghost" size="sm" onClick={handleClose} disabled={submitting}>
             Cancel
           </Pill>
           <Pill variant="primary" size="sm" onClick={handleSubmit} disabled={submitting || !name.trim()}>

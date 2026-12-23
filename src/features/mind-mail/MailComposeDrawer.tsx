@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Loader2, Send, Sparkles, X } from 'lucide-react';
 import { mindMailApi } from './api';
 import { MIND_MAIL_DOMAIN, type MindMailbox, type MindMailMessage, type MindMailThreadSummary } from './types';
@@ -28,17 +28,30 @@ export function MailComposeDrawer({
   const [aiBusy, setAiBusy] = useState(false);
   const [busyMode, setBusyMode] = useState<'draft' | 'send' | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const defaultMailboxIdRef = useRef(mailboxes[0]?.id || '');
+  defaultMailboxIdRef.current = mailboxes[0]?.id || '';
+  const createdDraftRef = useRef<{
+    id: string;
+    mailboxId: string;
+    versionHash: string | null;
+    thread: MindMailThreadSummary;
+    draft: MindMailMessage;
+    toKey: string;
+    subject: string;
+    body: string;
+  } | null>(null);
 
   useEffect(() => {
     if (!open) return;
-    setMailboxId(preset?.mailboxId || mailboxes[0]?.id || '');
+    setMailboxId(preset?.mailboxId || defaultMailboxIdRef.current || '');
     setTo(preset?.to || '');
     setSubject(preset?.subject || '');
     setBody(preset?.body || '');
     setAiPrompt('');
     setAiOpen(false);
     setError(null);
-  }, [open, preset, mailboxes]);
+    createdDraftRef.current = null;
+  }, [open, preset]);
 
   useEffect(() => {
     if (!open) return;
@@ -101,29 +114,78 @@ export function MailComposeDrawer({
 
     setBusyMode(sendImmediately ? 'send' : 'draft');
     setError(null);
+    const cleanSubject = subject.trim();
+    const cleanBody = body.trim();
+    const toKey = recipients.join(',');
     try {
-      const created = await mindMailApi.composeDraft({
-        mailboxId: activeMailbox.id,
-        to: recipients,
-        subject: subject.trim(),
-        textBody: body.trim(),
-      });
+      let thread: MindMailThreadSummary;
+      let draft: MindMailMessage;
+      const existing = createdDraftRef.current;
 
-      if (sendImmediately && created.draft.approved_version_hash) {
+      if (existing && existing.mailboxId === activeMailbox.id) {
+        thread = existing.thread;
+        if (
+          existing.toKey !== toKey ||
+          existing.subject !== cleanSubject ||
+          existing.body !== cleanBody
+        ) {
+          const edited = await mindMailApi.editDraft({
+            messageId: existing.id,
+            to: recipients,
+            subject: cleanSubject,
+            textBody: cleanBody,
+            approvedVersionHash: existing.versionHash ?? undefined,
+          });
+          draft = edited.draft;
+          createdDraftRef.current = {
+            ...existing,
+            versionHash: draft.approved_version_hash,
+            draft,
+            toKey,
+            subject: cleanSubject,
+            body: cleanBody,
+          };
+        } else {
+          draft = existing.draft;
+        }
+      } else {
+        const created = await mindMailApi.composeDraft({
+          mailboxId: activeMailbox.id,
+          to: recipients,
+          subject: cleanSubject,
+          textBody: cleanBody,
+        });
+        thread = created.thread;
+        draft = created.draft;
+        createdDraftRef.current = {
+          id: draft.id,
+          mailboxId: activeMailbox.id,
+          versionHash: draft.approved_version_hash,
+          thread,
+          draft,
+          toKey,
+          subject: cleanSubject,
+          body: cleanBody,
+        };
+      }
+
+      if (sendImmediately && draft.approved_version_hash) {
         const sent = await mindMailApi.approveAndSendDraft(
-          created.draft.id,
-          created.draft.approved_version_hash,
+          draft.id,
+          draft.approved_version_hash,
         );
         if (!sent.ok) {
           throw new Error(sent.error || 'Draft was saved, but sending failed.');
         }
+        createdDraftRef.current = null;
         onCreated({
-          thread: created.thread,
-          draft: sent.message ?? { ...created.draft, status: 'sent' },
+          thread,
+          draft: sent.message ?? { ...draft, status: 'sent' },
           sent: true,
         });
       } else {
-        onCreated({ thread: created.thread, draft: created.draft, sent: false });
+        createdDraftRef.current = null;
+        onCreated({ thread, draft, sent: false });
       }
       onClose();
     } catch (err) {

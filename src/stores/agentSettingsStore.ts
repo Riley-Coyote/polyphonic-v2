@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { supabase } from '@/integrations/supabase/client';
+import { normalizeChatModelId } from '@/lib/chatRuntime';
 import {
   MODEL_MIND_ROLE,
   isModelMindConfig,
@@ -83,6 +84,8 @@ const DEFAULT_PERSONALITY: Personality = {
 interface AgentSettingsState {
   agents: AgentConfig[];
   loading: boolean;
+  loaded: boolean;
+  error: string | null;
   draftById: Record<string, Partial<AgentConfig>>;
   load: (userId: string) => Promise<void>;
   getResolved: (id: string) => AgentConfig | null;
@@ -160,7 +163,7 @@ function rowToConfig(
     locked: !!row.locked,
     created_by: ((row.created_by as CreatedBy) || 'user'),
     pending: !!row.pending,
-    model: normalizeAgentModel((row.model as string | null) ?? 'anthropic/claude-opus-4-7'),
+    model: normalizeAgentModel((row.model as string | null) ?? DEFAULT_AGENT_MODEL),
     status: 'on',
     uptimeMs: 0,
     env: ((row.env as Env | null) ?? 'prod'),
@@ -209,30 +212,38 @@ function slugify(name: string): string {
     .slice(0, 32);
 }
 
+const DEFAULT_AGENT_MODEL = 'anthropic/claude-opus-5.5';
+
+const LEGACY_AGENT_MODEL_ALIASES: Record<string, string> = {
+  'anthropic/claude-sonnet-4-20250514': 'anthropic/claude-sonnet-4',
+  'anthropic/claude-opus-4-20250514': 'anthropic/claude-opus-4',
+  'anthropic/claude-fable-5-2': 'anthropic/claude-fable-5.2',
+  'anthropic/claude-fable-5-1': 'anthropic/claude-fable-5.1',
+  'anthropic/claude-opus-5-5': 'anthropic/claude-opus-5.5',
+  'anthropic/claude-sonnet-5-5': 'anthropic/claude-sonnet-5.5',
+  'anthropic/claude-haiku-5-5': 'anthropic/claude-haiku-5.5',
+  'anthropic/claude-opus-4-8': 'anthropic/claude-opus-4.8',
+  'anthropic/claude-4.8-opus-20260528': 'anthropic/claude-opus-4.8',
+  'anthropic/claude-opus-4-7': 'anthropic/claude-opus-4.7',
+  'anthropic/claude-4.7-opus-20260416': 'anthropic/claude-opus-4.7',
+  'anthropic/claude-sonnet-4-6': 'anthropic/claude-sonnet-4.6',
+  'anthropic/claude-opus-4-6': 'anthropic/claude-opus-4.6',
+  'anthropic/claude-opus-4-5': 'anthropic/claude-opus-4.5',
+  'anthropic/claude-4.5-opus-20251124': 'anthropic/claude-opus-4.5',
+  'anthropic/claude-sonnet-4-5': 'anthropic/claude-sonnet-4.5',
+  'anthropic/claude-haiku-4-5': 'anthropic/claude-haiku-4.5',
+  'anthropic/claude-opus-4-1': 'anthropic/claude-opus-4.1',
+  'anthropic/claude-4.1-opus-20250805': 'anthropic/claude-opus-4.1',
+};
+
 function normalizeAgentModel(model: string | null | undefined): string {
-  switch (model) {
-    case 'anthropic/claude-sonnet-4-20250514':
-      return 'anthropic/claude-sonnet-4';
-    case 'anthropic/claude-opus-4-20250514':
-      return 'anthropic/claude-opus-4';
-    case 'anthropic/claude-opus-4-8':
-    case 'anthropic/claude-4.8-opus-20260528':
-      return 'anthropic/claude-opus-4.8';
-    case 'anthropic/claude-opus-4.7':
-    case 'anthropic/claude-4.7-opus-20260416':
-      return 'anthropic/claude-opus-4-7';
-    case 'anthropic/claude-opus-4-5':
-    case 'anthropic/claude-4.5-opus-20251124':
-      return 'anthropic/claude-opus-4.5';
-    case 'anthropic/claude-opus-4-1':
-    case 'anthropic/claude-4.1-opus-20250805':
-      return 'anthropic/claude-opus-4.1';
-    case 'anthropic/claude-haiku-4-5':
-      return 'anthropic/claude-haiku-4.5';
-    default:
-      return model ?? 'anthropic/claude-opus-4-7';
-  }
+  const trimmed = typeof model === 'string' ? model.trim() : '';
+  if (!trimmed) return DEFAULT_AGENT_MODEL;
+  const legacyMapped = LEGACY_AGENT_MODEL_ALIASES[trimmed] ?? trimmed;
+  return normalizeChatModelId(legacyMapped);
 }
+
+const loadInFlightByUser = new Map<string, Promise<void>>();
 
 function readFunctionError(data: unknown, fallback: string): string {
   if (data && typeof data === 'object' && 'error' in data) {
@@ -254,30 +265,56 @@ function sortAgents(a: AgentConfig, b: AgentConfig): number {
 export const useAgentSettingsStore = create<AgentSettingsState>((set, get) => ({
   agents: [],
   loading: false,
+  loaded: false,
+  error: null,
   draftById: {},
 
   load: async (userId) => {
-    set({ loading: true });
-    const [configsRes, mcpRes, secretsRes] = await Promise.allSettled([
-      supabase.from('agent_configs').select('*').eq('user_id', userId).eq('pending', false),
-      supabase.from('mcp_servers').select('*').eq('user_id', userId),
-      supabase.from('agent_secrets').select('*').eq('user_id', userId),
-    ]);
+    const existingFlight = loadInFlightByUser.get(userId);
+    if (existingFlight) return existingFlight;
 
-    const configs = configsRes.status === 'fulfilled' ? (configsRes.value.data ?? []) : [];
-    const mcp = mcpRes.status === 'fulfilled' ? (mcpRes.value.data ?? []) : [];
-    const secrets = secretsRes.status === 'fulfilled' ? (secretsRes.value.data ?? []) : [];
+    const run = (async () => {
+      set({ loading: true, error: null });
+      const [configsRes, mcpRes, secretsRes] = await Promise.allSettled([
+        supabase.from('agent_configs').select('*').eq('user_id', userId).eq('pending', false),
+        supabase.from('mcp_servers').select('*').eq('user_id', userId),
+        supabase.from('agent_secrets').select('*').eq('user_id', userId),
+      ]);
 
-    const agents = (configs as Array<Record<string, unknown>>)
-      .filter((row) => row.id !== 'observer' && row.id !== 'guardian')
-      .map((row) =>
-        rowToConfig(row, mcp as Array<Record<string, unknown>>, secrets as Array<Record<string, unknown>>),
-      );
+      const configsError =
+        configsRes.status === 'rejected'
+          ? (configsRes.reason instanceof Error ? configsRes.reason.message : 'Could not load agents.')
+          : configsRes.value.error?.message ?? null;
 
-    // Sort: Luca → user-created agents (alphabetical). Observer is an alcove sidecar, not an agent setting.
-    agents.sort(sortAgents);
+      if (configsError) {
+        set({ loading: false, loaded: true, error: configsError });
+        return;
+      }
 
-    set({ agents, loading: false });
+      const configs = configsRes.status === 'fulfilled' ? (configsRes.value.data ?? []) : [];
+      const mcp = mcpRes.status === 'fulfilled' ? (mcpRes.value.data ?? []) : [];
+      const secrets = secretsRes.status === 'fulfilled' ? (secretsRes.value.data ?? []) : [];
+
+      const agents = (configs as Array<Record<string, unknown>>)
+        .filter((row) => row.id !== 'observer' && row.id !== 'guardian')
+        .map((row) =>
+          rowToConfig(row, mcp as Array<Record<string, unknown>>, secrets as Array<Record<string, unknown>>),
+        );
+
+      // Sort: Luca → user-created agents (alphabetical). Observer is an alcove sidecar, not an agent setting.
+      agents.sort(sortAgents);
+
+      set({ agents, loading: false, loaded: true, error: null });
+    })();
+
+    loadInFlightByUser.set(userId, run);
+    try {
+      await run;
+    } finally {
+      if (loadInFlightByUser.get(userId) === run) {
+        loadInFlightByUser.delete(userId);
+      }
+    }
   },
 
   getResolved: (id) => {
@@ -321,7 +358,11 @@ export const useAgentSettingsStore = create<AgentSettingsState>((set, get) => ({
           name_customized: resolved.personality.name_customized === true || renamedModelMind,
         }
       : resolved.personality;
-    const nextResolved: AgentConfig = { ...resolved, personality: nextPersonality };
+    const nextResolved: AgentConfig = {
+      ...resolved,
+      model: normalizeAgentModel(resolved.model),
+      personality: nextPersonality,
+    };
 
     const { data, error } = await supabase.functions.invoke('agent-config-save', {
       body: {
@@ -388,7 +429,7 @@ export const useAgentSettingsStore = create<AgentSettingsState>((set, get) => ({
         role: input.role,
         avatar_color: input.avatar_color,
         env: 'prod',
-        model: input.model,
+        model: normalizeAgentModel(input.model),
         prompt: input.prompt,
         personality,
         tools: SEED_TOOLS,

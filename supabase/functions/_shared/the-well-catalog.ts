@@ -584,16 +584,26 @@ export function rankWellDatasets(query: string, limit = 5): WellDatasetFamily[] 
     .map((entry) => entry.dataset);
 }
 
-export function createWellTruthCard(question: string, dataset: WellDatasetFamily): WellTruthCard {
+export interface CreateWellTruthCardOptions {
+  evidenceLevel?: WellTruthCard['evidenceLevel'];
+  hasExecutedArtifact?: boolean;
+}
+
+export function createWellTruthCard(
+  question: string,
+  dataset: WellDatasetFamily,
+  options?: CreateWellTruthCardOptions,
+): WellTruthCard {
   const normalizedQuestion = question.trim() || `What can ${dataset.label} test?`;
   const primaryAccessName = getPrimaryAccessName(dataset);
-  const directness = normalizedQuestion.length > 16 ? 'simulation-direct' : 'catalog-only';
+  const evidenceLevel: WellTruthCard['evidenceLevel'] = options?.evidenceLevel
+    ?? (options?.hasExecutedArtifact ? 'simulation-direct' : 'catalog-only');
 
   return {
     question: normalizedQuestion,
     datasetId: dataset.id,
     datasetLabel: dataset.label,
-    evidenceLevel: directness,
+    evidenceLevel,
     claimBoundary: `Evidence is conditional on The Well's simulated ${dataset.domain.toLowerCase()} setup, ${dataset.coordinateSystem.toLowerCase()} grid, ${dataset.resolution} resolution, and generated ${dataset.software} trajectories.`,
     accessPlan: [
       `Use catalog metadata first: ${dataset.label}, ${dataset.resolution}, ${dataset.nSteps} steps, ${dataset.trajectories} trajectories.`,

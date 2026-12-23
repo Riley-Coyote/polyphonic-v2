@@ -72,7 +72,8 @@ type ImportStatusRow = {
   conflicts_detected: number | null;
 };
 
-const CHUNK_SIZE = 5;
+export const IMPORT_CHUNK_SIZE = 5;
+const CHUNK_SIZE = IMPORT_CHUNK_SIZE;
 const MAX_CONVERSATIONS = 500;
 
 const PERSONAL_PATTERN = /\b(I am|I'm|I was|I feel|I felt|I think|I've been|I have been|my family|my wife|my husband|my partner|my kid|my child|my son|my daughter|my mom|my dad|my mother|my father|my friend|my job|my work|my career|I love|I hate|I want|I need|I wish|I believe|I struggle|I learned)\b/i;
@@ -351,8 +352,8 @@ export const useImportStore = create<ImportState>((set, get) => ({
   },
 
   startImport: async (userId: string, requestedAgentId?: string) => {
-    const { preparedConversations, platform, filterStats } = get();
-    if (!preparedConversations || !userId) return;
+    const { preparedConversations, platform } = get();
+    if (!preparedConversations || preparedConversations.length === 0 || !userId) return;
 
     const convos = preparedConversations;
     const totalChunks = Math.ceil(convos.length / CHUNK_SIZE);

@@ -1,27 +1,45 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, Mail } from 'lucide-react';
 import { SettingsPage, AgentDot } from '@/components/settings/SettingsPage';
 import { useClock } from '@/components/settings/useClock';
 import { useAuthStore } from '@/stores/authStore';
+import { useAgentSettingsStore } from '@/stores/agentSettingsStore';
+import { useMailClientStore } from '@/stores/mailClientStore';
+import { isModelMindConfig } from '@/lib/modelMinds';
 import { mindMailApi } from './api';
 import MindMailTab from './MindMailTab';
 import { MIND_MAIL_DOMAIN, type MindMailbox } from './types';
 import '@/styles/shell-secondary.css';
 import './mind-mail.css';
 
+interface CompanionEntry {
+  id: string;
+  name: string;
+  mailbox: MindMailbox | null;
+}
+
 /**
- * Lazy-loaded Settings -> Mind Mail page (`/settings/mail`).
+ * Lazy-loaded Settings -> Agent Mail page (`/settings/mail`).
  * Registered strictly via `src/features/registry/slots/teamA.ts`.
  */
 export default function MindMailSettingsPage() {
   const user = useAuthStore((s) => s.user);
+  const storeAgents = useAgentSettingsStore((s) => s.agents);
+  const loadAgents = useAgentSettingsStore((s) => s.load);
+  const refreshNonce = useMailClientStore((s) => s.refreshNonce);
   const time = useClock();
   const [mailboxes, setMailboxes] = useState<MindMailbox[] | null>(null);
   const [selectedAgent, setSelectedAgent] = useState<{ id: string; name: string }>({
     id: 'luca',
     name: 'Luca',
   });
+  const [hasUserPicked, setHasUserPicked] = useState(false);
+
+  useEffect(() => {
+    if (!user?.id) return;
+    void loadAgents(user.id);
+  }, [user?.id, loadAgents]);
 
   useEffect(() => {
     if (!user) return;
@@ -31,7 +49,7 @@ export default function MindMailSettingsPage() {
       .then((res) => {
         if (!active) return;
         setMailboxes(res.mailboxes);
-        if (res.mailboxes.length > 0) {
+        if (!hasUserPicked && res.mailboxes.length > 0) {
           setSelectedAgent({
             id: res.mailboxes[0].agent_id,
             name: res.mailboxes[0].display_name,
@@ -45,7 +63,52 @@ export default function MindMailSettingsPage() {
     return () => {
       active = false;
     };
-  }, [user]);
+  }, [user, refreshNonce, hasUserPicked]);
+
+  const companions = useMemo<CompanionEntry[]>(() => {
+    const mailboxByAgent = new Map<string, MindMailbox>();
+    for (const mb of mailboxes ?? []) {
+      mailboxByAgent.set(mb.agent_id, mb);
+    }
+
+    const list: CompanionEntry[] = storeAgents
+      .filter((a) => a.id !== 'observer' && a.id !== 'guardian' && !isModelMindConfig(a))
+      .map((a) => ({
+        id: a.id,
+        name: a.name || a.id,
+        mailbox: mailboxByAgent.get(a.id) ?? null,
+      }));
+
+    const seen = new Set(list.map((item) => item.id));
+    for (const mb of mailboxes ?? []) {
+      if (!seen.has(mb.agent_id)) {
+        list.push({
+          id: mb.agent_id,
+          name: mb.display_name || mb.agent_id,
+          mailbox: mb,
+        });
+        seen.add(mb.agent_id);
+      }
+    }
+
+    if (list.length === 0) {
+      list.push({
+        id: 'luca',
+        name: 'Luca',
+        mailbox: mailboxByAgent.get('luca') ?? null,
+      });
+    }
+
+    list.sort((a, b) => {
+      if (a.mailbox && !b.mailbox) return -1;
+      if (!a.mailbox && b.mailbox) return 1;
+      if (a.id === 'luca') return -1;
+      if (b.id === 'luca') return 1;
+      return a.name.localeCompare(b.name);
+    });
+
+    return list;
+  }, [storeAgents, mailboxes]);
 
   const count = mailboxes?.length ?? 0;
 
@@ -76,7 +139,7 @@ export default function MindMailSettingsPage() {
               <span>·</span>
               <span className="v">@{MIND_MAIL_DOMAIN}</span>
             </div>
-            <h1 className="set-head-title">Personal Mind Email</h1>
+            <h1 className="set-head-title">Agent Mail</h1>
             <p className="set-head-sub">
               Each companion can hold a private @{MIND_MAIL_DOMAIN} address. Unlisted or unverified
               senders are quarantined automatically, forwarded notes enter memory calmly, and every
@@ -102,21 +165,27 @@ export default function MindMailSettingsPage() {
         </div>
 
         <div className="set-body">
-          {mailboxes && mailboxes.length > 1 ? (
+          {companions.length > 0 ? (
             <div className="mind-mail-settings__switcher" role="group" aria-label="Companion mailboxes">
-              {mailboxes.map((mb) => {
-                const active = mb.agent_id === selectedAgent.id;
+              {companions.map((companion) => {
+                const active = companion.id === selectedAgent.id;
+                const mb = companion.mailbox;
                 return (
                   <button
-                    key={mb.id}
+                    key={companion.id}
                     type="button"
                     aria-pressed={active}
                     className="mind-mail__view-btn mind-mail-settings__pill"
-                    onClick={() => setSelectedAgent({ id: mb.agent_id, name: mb.display_name })}
+                    onClick={() => {
+                      setHasUserPicked(true);
+                      setSelectedAgent({ id: companion.id, name: companion.name });
+                    }}
                   >
                     <Mail size={13} aria-hidden="true" />
-                    <span>{mb.display_name}</span>
-                    <span className="mind-mail__view-count">{mb.local_part}@{mb.domain}</span>
+                    <span>{companion.name}</span>
+                    <span className="mind-mail__view-count">
+                      {mb ? `${mb.local_part}@${mb.domain}` : 'Claim'}
+                    </span>
                   </button>
                 );
               })}

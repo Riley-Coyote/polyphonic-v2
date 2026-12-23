@@ -42,16 +42,27 @@ export function BillingSection({ summary, loading, error, onRefresh, tab, onTabC
     const popup = window.open('about:blank', '_blank');
     if (popup) popup.opener = null;
     setBusy('portal'); setActionError('');
-    try { const url = await openBillingPortal(`${window.location.origin}/settings/account`); if (popup) popup.location.href = url; else setActionError('Allow pop-ups to open the billing portal.'); }
+    try {
+      const url = await openBillingPortal(`${window.location.origin}/settings/account`);
+      if (popup) popup.location.href = url;
+      else window.location.assign(url);
+    }
     catch (err) { popup?.close(); setActionError(err instanceof Error ? err.message : 'Billing portal could not open.'); }
     finally { setBusy(null); }
   };
   const label = summary ? formatPlanLabel(summary.plan, summary.founding_byok_free) : '—';
-  const allowance = summary?.monthly_allowance ?? summary?.monthly_balance ?? 0;
-  const monthlyWidth = Math.min(100, ((summary?.monthly_balance ?? 0) / Math.max(1, allowance)) * 100);
+  const totalBalance = typeof summary?.total_balance === 'number' && Number.isFinite(summary.total_balance) ? summary.total_balance : 0;
+  const monthlyBalance = typeof summary?.monthly_balance === 'number' && Number.isFinite(summary.monthly_balance) ? summary.monthly_balance : 0;
+  const topupBalance = typeof summary?.topup_balance === 'number' && Number.isFinite(summary.topup_balance) ? summary.topup_balance : 0;
+  const allowance =
+    typeof summary?.monthly_allowance === 'number' && Number.isFinite(summary.monthly_allowance)
+      ? summary.monthly_allowance
+      : monthlyBalance;
+  const monthlyWidth = Math.max(0, Math.min(100, (monthlyBalance / Math.max(1, allowance)) * 100));
   const period = formatBillingDate(summary?.current_period_end ?? null);
   const refreshDate = formatBillingDate(summary?.next_credit_grant_at ?? null);
-  const entries = tab === 'activity' ? [...(summary?.ledger ?? []), ...older] : (summary?.ledger ?? []).slice(0, 4);
+  const ledger = Array.isArray(summary?.ledger) ? summary.ledger : [];
+  const entries = tab === 'activity' ? [...ledger, ...older] : ledger.slice(0, 4);
   const unavailable = !summary || loading;
 
   return <>
@@ -62,9 +73,9 @@ export function BillingSection({ summary, loading, error, onRefresh, tab, onTabC
     {tab === 'overview' && <>
       <div className="account-heading"><div><h2>Your subscription</h2><p>A clear view of your plan and available credits.</p></div><Button variant="ghost" size="icon" className="account-button account-button-ghost account-button-icon" aria-label="Refresh balance" title="Refresh balance" onClick={onRefresh} disabled={loading}><RefreshCw size={16} className={loading ? 'animate-spin' : ''} /></Button></div>
       <div className="account-overview">
-        <div><span className="account-small">Available balance</span><div className="account-balance-number">{summary ? summary.total_balance.toLocaleString() : '—'}<small>credits</small></div><p className="account-small">Across all your linked minds.</p>
-          <div className="account-meter" role="progressbar" aria-label="Monthly credits remaining" aria-valuemin={0} aria-valuemax={allowance} aria-valuenow={Math.min(allowance, summary?.monthly_balance ?? 0)}><div className="account-meter-fill" style={{ width: `${monthlyWidth}%` }} /></div>
-          <div className="account-breakdown"><span>Monthly credits <strong>{summary?.monthly_balance.toLocaleString() ?? '—'}</strong></span><span>Top-up credits <strong>{summary?.topup_balance.toLocaleString() ?? '—'}</strong></span></div>
+        <div><span className="account-small">Available balance</span><div className="account-balance-number">{summary ? totalBalance.toLocaleString() : '—'}<small>credits</small></div><p className="account-small">Across all your linked minds.</p>
+          <div className="account-meter" role="progressbar" aria-label="Monthly credits remaining" aria-valuemin={0} aria-valuemax={allowance} aria-valuenow={Math.min(allowance, monthlyBalance)}><div className="account-meter-fill" style={{ width: `${monthlyWidth}%` }} /></div>
+          <div className="account-breakdown"><span>Monthly credits <strong>{summary ? monthlyBalance.toLocaleString() : '—'}</strong></span><span>Top-up credits <strong>{summary ? topupBalance.toLocaleString() : '—'}</strong></span></div>
           <div className="account-actions"><Button className="account-button account-button-primary" onClick={() => setTopupOpen(true)} disabled={unavailable || !summary?.can_buy_topups}><Plus size={14} /> Add credits</Button><Button variant="outline" className="account-button account-button-muted" onClick={() => navigate('/chat/credits')} disabled={unavailable || !summary?.credit_chat_available} title={summary?.credit_chat_available ? undefined : 'Credit chat is temporarily unavailable'}><ArrowUpRight size={14} /> Chat with credits</Button></div>
         </div>
         <div className="account-plan-summary"><div className="account-plan-title"><strong>{label}</strong>{summary && <span className="account-tag">{formatStatusLabel(summary.status, summary.cancel_at_period_end)}</span>}</div>

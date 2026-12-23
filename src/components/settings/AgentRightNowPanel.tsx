@@ -30,8 +30,10 @@ const EMOTION_LABELS: Record<string, string> = {
 
 function Bar({ value, signed = false }: { value: number; signed?: boolean }) {
   // Signed bars (valence) center at 50% and grow left/right; unsigned bars
-  // grow from the left edge.
-  const pct = Math.min(1, Math.max(-1, value));
+  // grow from the left edge and clamp to [0, 1].
+  const pct = signed
+    ? Math.min(1, Math.max(-1, value))
+    : Math.min(1, Math.max(0, value));
   return (
     <div
       style={{
@@ -48,7 +50,7 @@ function Bar({ value, signed = false }: { value: number; signed?: boolean }) {
           position: 'absolute',
           top: 0,
           bottom: 0,
-          left: signed && pct < 0 ? `${(0.5 + pct / 2) * 100}%` : 0,
+          left: signed ? (pct < 0 ? `${(0.5 + pct / 2) * 100}%` : '50%') : 0,
           width: signed ? `${(Math.abs(pct) / 2) * 100}%` : `${pct * 100}%`,
           background: 'var(--metric-fill)',
           borderRadius: 2,
@@ -80,7 +82,7 @@ function MetricRow({ label, value, signed = false }: { label: string; value: num
           width: 40,
           fontSize: 11,
           fontFamily: 'var(--font-mono)',
-          color: 'var(--text-ghost)',
+          color: 'var(--text-secondary)',
           textAlign: 'right',
           fontVariantNumeric: 'tabular-nums',
         }}
@@ -173,7 +175,7 @@ export default function AgentRightNowPanel({ agentId }: Props) {
           Beliefs ({beliefs.length})
         </div>
         {topBeliefs.length === 0 ? (
-          <div style={{ fontSize: 13, color: 'var(--text-ghost)', fontStyle: 'italic', padding: '8px 0' }}>
+          <div style={{ fontSize: 13, color: 'var(--text-secondary)', fontStyle: 'italic', padding: '8px 0' }}>
             No beliefs formed yet. Beliefs emerge from patterns across many memories.
           </div>
         ) : (
@@ -200,7 +202,7 @@ export default function AgentRightNowPanel({ agentId }: Props) {
                     width: 36,
                     fontSize: 10,
                     fontFamily: 'var(--font-mono)',
-                    color: 'var(--text-ghost)',
+                    color: 'var(--text-secondary)',
                     textAlign: 'right',
                   }}
                 >

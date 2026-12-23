@@ -1,11 +1,6 @@
 /**
  * MindStreamShell — shared chrome for every Mind sub-stream
  * (Thoughts / Dreams / Wanderings / Insights / Reflections / Beliefs / Activity).
- *
- * Reference: Round-2 mockup screenshot — folio strip, hero (# 0X · INNER LIFE · STREAM),
- * big title, lede, search pill, ALL/TODAY/SALIENT segmented filter, body.
- *
- * MOCK: session number + sync time in folio (templated until wired).
  */
 import { ReactNode } from 'react';
 
@@ -33,10 +28,6 @@ interface Props {
   query: string;
   onQueryChange: (v: string) => void;
   children: ReactNode;
-}
-
-function fmtClock(d = new Date()): string {
-  return d.toTimeString().slice(0, 5);
 }
 
 export default function MindStreamShell({

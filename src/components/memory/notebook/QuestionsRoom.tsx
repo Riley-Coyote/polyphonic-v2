@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ASK,
   ASK_ORDER,
@@ -15,6 +15,7 @@ import {
   useMemoryCandidatesStore,
   type MemoryCandidate,
 } from '@/stores/memoryCandidatesStore';
+import { useVisibleMinute } from './useVisibleMinute';
 
 export interface QuestionsRoomProps {
   bundle: NotebookBundle;
@@ -39,14 +40,34 @@ export function QuestionsRoom({
 }: QuestionsRoomProps) {
   const { life } = bundle;
   const q = life.questions;
-  const now = useMemo(() => new Date(), []);
+  const now = useVisibleMinute();
   const [activeKind, setActiveKind] = useState<string | null>(null);
+  const rowRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
 
   const rawCandidates = useMemoryCandidatesStore((s) => s.items);
-  const candidates = bundle.source === 'sample' ? EMPTY_CANDIDATES : rawCandidates;
+  const scopedAgentId = life.identity.agentId || 'luca';
+  const candidates = useMemo(
+    () =>
+      bundle.source === 'sample'
+        ? EMPTY_CANDIDATES
+        : rawCandidates.filter(
+            (c) => (c.agent_id || 'luca') === scopedAgentId && c.status === 'pending',
+          ),
+    [bundle.source, rawCandidates, scopedAgentId],
+  );
   const pinCandidate = useMemoryCandidatesStore((s) => s.pin);
   const commitCandidate = useMemoryCandidatesStore((s) => s.commit);
   const rejectCandidate = useMemoryCandidatesStore((s) => s.reject);
+
+  useEffect(() => {
+    if (!selectedItemId) return;
+    setActiveKind(null);
+    const frame = window.requestAnimationFrame(() => {
+      const node = rowRefs.current.get(selectedItemId);
+      node?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [selectedItemId, q.asked, q.answered]);
 
   const kindCards = useMemo(() => {
     const keys = new Set<string>(DEFAULT_KINDS);
@@ -197,6 +218,10 @@ export function QuestionsRoom({
                   return (
                     <li key={item.id}>
                       <button
+                        ref={(node) => {
+                          if (node) rowRefs.current.set(item.id, node);
+                          else rowRefs.current.delete(item.id);
+                        }}
                         type="button"
                         className="poly-mnemos-rowb"
                         disabled={!canOpen}
@@ -262,6 +287,10 @@ export function QuestionsRoom({
                   return (
                     <li key={`${key}:${i}`}>
                       <button
+                        ref={(node) => {
+                          if (node) rowRefs.current.set(key, node);
+                          else rowRefs.current.delete(key);
+                        }}
                         type="button"
                         className="poly-mnemos-rowb"
                         disabled={!canOpen}

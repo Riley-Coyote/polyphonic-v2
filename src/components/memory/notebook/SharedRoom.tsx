@@ -8,6 +8,7 @@ import {
   shortDay,
   type NotebookBundle,
 } from '@/lib/mnemos';
+import { useVisibleMinute } from './useVisibleMinute';
 
 export interface SharedRoomProps {
   bundle: NotebookBundle;
@@ -20,7 +21,7 @@ export interface SharedRoomProps {
  */
 export function SharedRoom({ bundle }: SharedRoomProps) {
   const { shared } = bundle.life;
-  const now = useMemo(() => new Date(), []);
+  const now = useVisibleMinute();
   const [query, setQuery] = useState('');
   const [authorFilter, setAuthorFilter] = useState<string>('all');
 

@@ -1,5 +1,6 @@
-import React from 'react';
+import React, { useId, useRef } from 'react';
 import { useShellVersionStore } from '@/stores/shellVersionStore';
+import { useDialogFocus } from '@/hooks/useDialogFocus';
 
 /* ======================================================================
    Shared form primitives for settings surfaces.
@@ -94,19 +95,37 @@ export function SettingRow({
    Toggle — flat surface step on, ink knob, no glow.
    ───────────────────────────────────────────────────────────────────── */
 
-export function Toggle({ on, onChange }: { on: boolean; onChange: () => void }) {
+export function Toggle({
+  on,
+  onChange,
+  ariaLabel,
+  disabled = false,
+}: {
+  on: boolean;
+  onChange: () => void;
+  ariaLabel?: string;
+  disabled?: boolean;
+}) {
   const isDesktopShell = useShellVersionStore((s) => s.version) === 'desktop';
+  const handleToggle = () => {
+    if (disabled) return;
+    onChange();
+  };
   return (
     <div
       role="switch"
       aria-checked={on}
-      tabIndex={0}
-      className="relative cursor-pointer shrink-0"
+      aria-label={ariaLabel}
+      aria-disabled={disabled ? 'true' : undefined}
+      tabIndex={disabled ? -1 : 0}
+      className="relative shrink-0"
       style={{
         width: 36,
         height: isDesktopShell ? 20 : 18,
+        cursor: disabled ? 'not-allowed' : 'pointer',
+        opacity: disabled ? 0.45 : 1,
         background: isDesktopShell
-          ? (on ? 'hsl(var(--mn-ink) / 0.28)' : 'hsl(var(--mn-ink) / 0.12)')
+          ? (on ? 'hsl(var(--mn-ink))' : 'hsl(var(--mn-ink) / 0.16)')
           : (on ? 'hsl(var(--mn-ink) / 0.16)' : 'hsl(var(--mn-ink) / 0.04)'),
         border: isDesktopShell
           ? 'none'
@@ -114,11 +133,12 @@ export function Toggle({ on, onChange }: { on: boolean; onChange: () => void }) 
         borderRadius: 999,
         transition: 'all var(--dur-fast) var(--ease-out)',
       }}
-      onClick={onChange}
+      onClick={handleToggle}
       onKeyDown={(e) => {
+        if (disabled) return;
         if (e.key === ' ' || e.key === 'Enter') {
           e.preventDefault();
-          onChange();
+          handleToggle();
         }
       }}
     >
@@ -129,7 +149,10 @@ export function Toggle({ on, onChange }: { on: boolean; onChange: () => void }) 
           height: isDesktopShell ? 14 : 12,
           top: isDesktopShell ? 3 : 2,
           left: isDesktopShell ? (on ? 19 : 3) : (on ? 20 : 2),
-          background: on ? 'var(--ink)' : 'var(--text-tertiary)',
+          background: isDesktopShell
+            ? (on ? 'hsl(var(--mn-surface))' : 'hsl(var(--mn-surface))')
+            : (on ? 'var(--ink)' : 'var(--text-tertiary)'),
+          boxShadow: isDesktopShell && !on ? '0 1px 2px rgb(0 0 0 / 0.25)' : undefined,
           transition: 'all var(--dur-fast) var(--ease-out)',
         }}
       />
@@ -156,10 +179,12 @@ export function RadioGroup({
   options,
   value,
   onChange,
+  ariaLabel,
 }: {
   options: string[] | RadioOption[];
   value: string;
   onChange: (v: string) => void;
+  ariaLabel?: string;
 }) {
   const isDesktopShell = useShellVersionStore((s) => s.version) === 'desktop';
   // Normalize to RadioOption[]
@@ -168,7 +193,7 @@ export function RadioGroup({
   );
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+    <div role="radiogroup" aria-label={ariaLabel} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
       {normalized.map((opt) => {
         const active = value === opt.value;
         return (
@@ -278,15 +303,21 @@ export function RadioGroup({
 export function TextInput({
   value,
   onChange,
+  onBlur,
   placeholder,
   type = 'text',
   mono = false,
+  ariaLabel,
+  inputMode,
 }: {
   value: string;
   onChange: (v: string) => void;
+  onBlur?: () => void;
   placeholder?: string;
   type?: 'text' | 'password' | 'email';
   mono?: boolean;
+  ariaLabel?: string;
+  inputMode?: React.HTMLAttributes<HTMLInputElement>['inputMode'];
 }) {
   const isDesktopShell = useShellVersionStore((s) => s.version) === 'desktop';
   return (
@@ -294,6 +325,8 @@ export function TextInput({
       type={type}
       value={value}
       placeholder={placeholder}
+      aria-label={ariaLabel}
+      inputMode={inputMode}
       onChange={(e) => onChange(e.target.value)}
       style={{
         height: 40,
@@ -321,9 +354,10 @@ export function TextInput({
         if (isDesktopShell) {
           e.currentTarget.style.background = 'hsl(var(--mn-raised))';
           e.currentTarget.style.boxShadow = 'none';
-          return;
+        } else {
+          e.currentTarget.style.borderColor = 'var(--border)';
         }
-        e.currentTarget.style.borderColor = 'var(--border)';
+        onBlur?.();
       }}
     />
   );
@@ -532,6 +566,7 @@ export function ConfirmDialog({
   title,
   message,
   confirmLabel = 'Confirm',
+  cancelLabel = 'Cancel',
   destructive = true,
   onConfirm,
   onCancel,
@@ -539,11 +574,22 @@ export function ConfirmDialog({
   title: string;
   message: string;
   confirmLabel?: string;
+  cancelLabel?: string;
   destructive?: boolean;
   onConfirm: () => void;
   onCancel: () => void;
 }) {
   const isDesktopShell = useShellVersionStore((s) => s.version) === 'desktop';
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const titleId = useId();
+  const descId = useId();
+
+  useDialogFocus({
+    active: true,
+    containerRef: dialogRef,
+    onEscape: onCancel,
+  });
+
   return (
     <div
       style={{
@@ -559,6 +605,12 @@ export function ConfirmDialog({
       onClick={onCancel}
     >
       <div
+        ref={dialogRef}
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        aria-describedby={descId}
+        tabIndex={-1}
         onClick={(e) => e.stopPropagation()}
         style={{
           background: isDesktopShell ? 'hsl(var(--mn-raised))' : 'var(--surface-1)',
@@ -570,9 +622,11 @@ export function ConfirmDialog({
           padding: 28,
           maxWidth: 440,
           width: '90%',
+          outline: 'none',
         }}
       >
         <div
+          id={titleId}
           style={{
             fontFamily: 'var(--font-grotesque)',
             fontSize: 18,
@@ -585,6 +639,7 @@ export function ConfirmDialog({
           {title}
         </div>
         <div
+          id={descId}
           style={{
             fontFamily: 'var(--font-sans)',
             fontSize: 'var(--settings-body-size)',
@@ -598,7 +653,7 @@ export function ConfirmDialog({
           {message}
         </div>
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-          <GhostButton label="Cancel" onClick={onCancel} />
+          <GhostButton label={cancelLabel} onClick={onCancel} />
           {destructive ? (
             <DangerButton label={confirmLabel} onClick={onConfirm} />
           ) : (

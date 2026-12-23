@@ -145,10 +145,13 @@ export const AgentIdentityCard: React.FC<AgentIdentityCardProps> = ({
   const stageRef = useRef<HTMLDivElement | null>(null);
   const cipherCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const copyTimerRef = useRef<number | null>(null);
+  const tiltRafRef = useRef<number | null>(null);
+  const pendingPointerRef = useRef<{ x: number; y: number } | null>(null);
 
   const [flipped, setFlipped] = useState(defaultFlipped);
   const [tilting, setTilting] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [copyError, setCopyError] = useState(false);
 
   const isCipher = mode === 'cipher';
 
@@ -236,6 +239,9 @@ export const AgentIdentityCard: React.FC<AgentIdentityCardProps> = ({
       if (copyTimerRef.current !== null) {
         window.clearTimeout(copyTimerRef.current);
       }
+      if (tiltRafRef.current !== null) {
+        window.cancelAnimationFrame(tiltRafRef.current);
+      }
     };
   }, []);
 
@@ -247,38 +253,50 @@ export const AgentIdentityCard: React.FC<AgentIdentityCardProps> = ({
   const handlePointerMove = useCallback(
     (ev: React.PointerEvent<HTMLDivElement>) => {
       if (ev.pointerType === 'touch' || prefersReducedMotion()) return;
-      const root = rootRef.current;
-      const stage = stageRef.current;
-      if (!root || !stage) return;
+      pendingPointerRef.current = { x: ev.clientX, y: ev.clientY };
+      if (tiltRafRef.current !== null) return;
 
-      const rect = stage.getBoundingClientRect();
-      if (rect.width <= 0 || rect.height <= 0) return;
+      tiltRafRef.current = window.requestAnimationFrame(() => {
+        tiltRafRef.current = null;
+        const pt = pendingPointerRef.current;
+        const root = rootRef.current;
+        const stage = stageRef.current;
+        if (!pt || !root || !stage) return;
 
-      const nx = Math.max(-1, Math.min(1, ((ev.clientX - rect.left) / rect.width) * 2 - 1));
-      const ny = Math.max(-1, Math.min(1, ((ev.clientY - rect.top) / rect.height) * 2 - 1));
+        const rect = stage.getBoundingClientRect();
+        if (rect.width <= 0 || rect.height <= 0) return;
 
-      const rx = (-ny * MAX_TILT_DEG).toFixed(2);
-      const ry = (nx * MAX_TILT_DEG).toFixed(2);
-      const holoPos = (50 + nx * 36 + ny * 18).toFixed(1);
-      const holoAngle = (118 + nx * 12).toFixed(1);
-      const gx = (50 + nx * 38).toFixed(1);
-      const gy = (50 + ny * 38).toFixed(1);
-      const intensity = Math.min(1, 0.36 + Math.hypot(nx, ny) * 0.56).toFixed(3);
+        const nx = Math.max(-1, Math.min(1, ((pt.x - rect.left) / rect.width) * 2 - 1));
+        const ny = Math.max(-1, Math.min(1, ((pt.y - rect.top) / rect.height) * 2 - 1));
 
-      root.style.setProperty('--tilt-rx', `${rx}deg`);
-      root.style.setProperty('--tilt-ry', `${ry}deg`);
-      root.style.setProperty('--holo-pos', `${holoPos}%`);
-      root.style.setProperty('--holo-angle', `${holoAngle}deg`);
-      root.style.setProperty('--holo-gx', `${gx}%`);
-      root.style.setProperty('--holo-gy', `${gy}%`);
-      root.style.setProperty('--holo-opacity', intensity);
+        const rx = (-ny * MAX_TILT_DEG).toFixed(2);
+        const ry = (nx * MAX_TILT_DEG).toFixed(2);
+        const holoPos = (50 + nx * 36 + ny * 18).toFixed(1);
+        const holoAngle = (118 + nx * 12).toFixed(1);
+        const gx = (50 + nx * 38).toFixed(1);
+        const gy = (50 + ny * 38).toFixed(1);
+        const intensity = Math.min(1, 0.36 + Math.hypot(nx, ny) * 0.56).toFixed(3);
 
-      if (!tilting) setTilting(true);
+        root.style.setProperty('--tilt-rx', `${rx}deg`);
+        root.style.setProperty('--tilt-ry', `${ry}deg`);
+        root.style.setProperty('--holo-pos', `${holoPos}%`);
+        root.style.setProperty('--holo-angle', `${holoAngle}deg`);
+        root.style.setProperty('--holo-gx', `${gx}%`);
+        root.style.setProperty('--holo-gy', `${gy}%`);
+        root.style.setProperty('--holo-opacity', intensity);
+
+        setTilting((prev) => (prev ? prev : true));
+      });
     },
-    [prefersReducedMotion, tilting],
+    [prefersReducedMotion],
   );
 
   const resetTilt = useCallback(() => {
+    pendingPointerRef.current = null;
+    if (tiltRafRef.current !== null) {
+      window.cancelAnimationFrame(tiltRafRef.current);
+      tiltRafRef.current = null;
+    }
     const root = rootRef.current;
     if (root) {
       root.style.setProperty('--tilt-rx', '0deg');
@@ -357,14 +375,19 @@ export const AgentIdentityCard: React.FC<AgentIdentityCardProps> = ({
         ta.style.opacity = '0';
         document.body.appendChild(ta);
         ta.select();
-        document.execCommand('copy');
+        const ok = document.execCommand('copy');
         ta.remove();
+        if (!ok) throw new Error('Copy command failed');
       }
+      setCopyError(false);
       setCopied(true);
       if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
       copyTimerRef.current = window.setTimeout(() => setCopied(false), 1800);
     } catch {
-      // Clipboard denied — stay quiet
+      setCopied(false);
+      setCopyError(true);
+      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = window.setTimeout(() => setCopyError(false), 2200);
     }
   }, [idLabel]);
 
@@ -530,6 +553,11 @@ export const AgentIdentityCard: React.FC<AgentIdentityCardProps> = ({
               <>
                 <Check size={12} strokeWidth={2} aria-hidden="true" />
                 <span>Copied</span>
+              </>
+            ) : copyError ? (
+              <>
+                <Copy size={12} strokeWidth={1.75} aria-hidden="true" />
+                <span>Copy failed</span>
               </>
             ) : (
               <>

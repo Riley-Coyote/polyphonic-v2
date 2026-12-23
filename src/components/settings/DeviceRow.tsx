@@ -1,5 +1,6 @@
 import React from 'react';
 import { useShellVersionStore } from '@/stores/shellVersionStore';
+import { useIsMobile } from '@/hooks/use-mobile';
 
 /* ======================================================================
    DeviceRow — compact row for a connected runtime in the devices list.
@@ -16,7 +17,8 @@ interface DeviceRowProps {
   status: DeviceStatus;
   version?: string | null; // "0.4.2"
   isDefault?: boolean;
-  onAction?: () => void; // ⋯ menu trigger
+  actionLabel?: string;
+  onAction?: () => void; // ⋯ menu trigger or revoke action
 }
 
 export function DeviceRow({
@@ -26,9 +28,11 @@ export function DeviceRow({
   status,
   version,
   isDefault,
+  actionLabel = 'Device options',
   onAction,
 }: DeviceRowProps) {
   const isDesktopShell = useShellVersionStore((s) => s.version) === 'desktop';
+  const isMobile = useIsMobile();
   const statusColor =
     status === 'online'
       ? 'var(--green-accent)'
@@ -43,11 +47,13 @@ export function DeviceRow({
     <div
       style={{
         display: 'grid',
-        gridTemplateColumns: '28px 1fr 90px 80px 24px',
-        gap: 16,
+        gridTemplateColumns: isMobile
+          ? (onAction ? '28px minmax(0, 1fr) auto' : '28px minmax(0, 1fr)')
+          : (onAction ? '28px minmax(0, 1fr) 90px 80px 28px' : '28px minmax(0, 1fr) 90px 80px'),
+        gap: isMobile ? 12 : 16,
         alignItems: 'center',
-        padding: '14px 16px',
-        margin: '0 -16px',
+        padding: isMobile ? '14px 4px' : '14px 16px',
+        margin: isMobile ? 0 : '0 -16px',
         borderBottom: isDesktopShell ? '0.5px solid hsl(var(--mn-ink) / 0.08)' : '1px solid var(--hairline)',
         borderRadius: 'var(--radius-md)',
         transition: 'background var(--dur-fast) var(--ease-out)',
@@ -60,6 +66,7 @@ export function DeviceRow({
       }}
     >
       <div
+        aria-hidden="true"
         style={{
           width: 28,
           height: 28,
@@ -100,7 +107,7 @@ export function DeviceRow({
             whiteSpace: 'nowrap',
           }}
         >
-          {name}
+          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{name}</span>
           {isDefault && (
             <span
               style={{
@@ -114,6 +121,7 @@ export function DeviceRow({
                 background: isDesktopShell ? 'hsl(var(--mn-raised))' : 'var(--surface-2)',
                 border: isDesktopShell ? 'none' : '1px solid var(--hairline)',
                 borderRadius: 999,
+                flexShrink: 0,
               }}
             >
               Default
@@ -126,81 +134,121 @@ export function DeviceRow({
             fontSize: 10,
             color: 'var(--text-soft)',
             letterSpacing: 'var(--track-body-tight)',
+            display: 'flex',
+            flexWrap: 'wrap',
+            alignItems: 'center',
+            gap: 6,
           }}
         >
-          {platform ? `${platform}` : ''}
-          {platform && lastSeen ? ' · ' : ''}
-          {lastSeen ? `last seen ${lastSeen}` : ''}
+          <span>
+            {platform ? `${platform}` : ''}
+            {platform && lastSeen ? ' · ' : ''}
+            {lastSeen ? `last seen ${lastSeen}` : ''}
+          </span>
+          {isMobile && (
+            <>
+              <span
+                style={{
+                  fontFamily: isDesktopShell ? 'var(--font-ui)' : 'var(--font-mono)',
+                  fontSize: isDesktopShell ? 11 : 9.5,
+                  fontWeight: 'var(--weight-medium)',
+                  color: statusColor,
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 5,
+                }}
+              >
+                <span
+                  aria-hidden="true"
+                  style={{
+                    width: 5,
+                    height: 5,
+                    borderRadius: '50%',
+                    background: statusColor,
+                  }}
+                />
+                {statusLabel}
+              </span>
+              {version ? <span>· v {version}</span> : null}
+            </>
+          )}
         </div>
       </div>
 
-      <span
-        style={{
-          fontFamily: isDesktopShell ? 'var(--font-ui)' : 'var(--font-mono)',
-          fontSize: isDesktopShell ? 12 : 9.5,
-          fontWeight: 'var(--weight-medium)',
-          color: statusColor,
-          letterSpacing: isDesktopShell ? '-0.004em' : 'var(--track-folio)',
-          textTransform: isDesktopShell ? 'none' : 'uppercase',
-          display: 'inline-flex',
-          alignItems: 'center',
-          gap: 7,
-        }}
-      >
-        <span
+      {!isMobile && (
+        <>
+          <span
+            style={{
+              fontFamily: isDesktopShell ? 'var(--font-ui)' : 'var(--font-mono)',
+              fontSize: isDesktopShell ? 12 : 9.5,
+              fontWeight: 'var(--weight-medium)',
+              color: statusColor,
+              letterSpacing: isDesktopShell ? '-0.004em' : 'var(--track-folio)',
+              textTransform: isDesktopShell ? 'none' : 'uppercase',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 7,
+            }}
+          >
+            <span
+              aria-hidden="true"
+              style={{
+                width: 5,
+                height: 5,
+                borderRadius: '50%',
+                background: statusColor,
+              }}
+            />
+            {statusLabel}
+          </span>
+
+          <span
+            style={{
+              fontFamily: 'var(--font-mono)',
+              fontSize: 10,
+              color: 'var(--text-tertiary)',
+              letterSpacing: 'var(--track-body-tight)',
+              textAlign: 'right',
+            }}
+          >
+            {version ? `v ${version}` : ''}
+          </span>
+        </>
+      )}
+
+      {onAction ? (
+        <button
+          type="button"
+          onClick={onAction}
           style={{
-            width: 5,
-            height: 5,
-            borderRadius: '50%',
-            background: statusColor,
+            fontFamily: 'var(--font-mono)',
+            fontSize: 14,
+            color: 'var(--text-tertiary)',
+            background: 'transparent',
+            border: 'none',
+            cursor: 'pointer',
+            padding: 0,
+            width: 28,
+            height: 28,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            borderRadius: 4,
+            transition: 'color var(--dur-fast) var(--ease-out), background var(--dur-fast) var(--ease-out)',
           }}
-        />
-        {statusLabel}
-      </span>
-
-      <span
-        style={{
-          fontFamily: 'var(--font-mono)',
-          fontSize: 10,
-          color: 'var(--text-tertiary)',
-          letterSpacing: 'var(--track-body-tight)',
-          textAlign: 'right',
-        }}
-      >
-        {version ? `v ${version}` : ''}
-      </span>
-
-      <button
-        type="button"
-        onClick={onAction}
-        style={{
-          fontFamily: 'var(--font-mono)',
-          fontSize: 14,
-          color: 'var(--text-tertiary)',
-          background: 'transparent',
-          border: 'none',
-          cursor: 'pointer',
-          padding: 0,
-          width: 24,
-          height: 24,
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          borderRadius: 4,
-          transition: 'color var(--dur-fast) var(--ease-out), background var(--dur-fast) var(--ease-out)',
-        }}
-        onMouseEnter={(e) => {
-          e.currentTarget.style.color = 'var(--ink)';
-          e.currentTarget.style.background = 'var(--overlay-hover)';
-        }}
-        onMouseLeave={(e) => {
-          e.currentTarget.style.color = 'var(--text-tertiary)';
-          e.currentTarget.style.background = 'transparent';
-        }}
-        aria-label="Device options"
-      >
-        ⋯
-      </button>
+          onMouseEnter={(e) => {
+            e.currentTarget.style.color = 'var(--ink)';
+            e.currentTarget.style.background = 'var(--overlay-hover)';
+          }}
+          onMouseLeave={(e) => {
+            e.currentTarget.style.color = 'var(--text-tertiary)';
+            e.currentTarget.style.background = 'transparent';
+          }}
+          aria-label={actionLabel}
+        >
+          ⋯
+        </button>
+      ) : null}
     </div>
   );
 }

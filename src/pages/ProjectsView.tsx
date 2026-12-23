@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type CSSProperties } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Archive, MessageCircle, Plus, Save, X } from 'lucide-react';
 import { useAuthStore } from '@/stores/authStore';
 import { useProjectStore, threadsForProject, type Project } from '@/stores/projectStore';
@@ -22,6 +22,7 @@ function formatProjectDate(value: string) {
 
 export default function ProjectsView() {
   const { projectId } = useParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
   const isMobile = useIsMobile();
   const isDesktopShell = useShellVersionStore((s) => s.version) === 'desktop';
@@ -38,7 +39,8 @@ export default function ProjectsView() {
   const assignThread = useProjectStore((s) => s.assignThread);
   const threads = useThreadStore((s) => s.threads);
   const loadThreads = useThreadStore((s) => s.loadThreads);
-  const [creating, setCreating] = useState(false);
+  const wantsNew = searchParams.get('new') === '1';
+  const [creating, setCreating] = useState(wantsNew);
   const [newName, setNewName] = useState('');
   const [threadSearch, setThreadSearch] = useState('');
   const [saving, setSaving] = useState(false);
@@ -54,10 +56,23 @@ export default function ProjectsView() {
   }, [loadProjects, loadThreads]);
 
   useEffect(() => {
-    if (!projectId && projects[0]) {
+    if (wantsNew) setCreating(true);
+  }, [wantsNew]);
+
+  useEffect(() => {
+    if (!projectId && !wantsNew && !creating && projects[0]) {
       navigate(`/projects/${projects[0].id}`, { replace: true });
     }
-  }, [navigate, projectId, projects]);
+  }, [creating, navigate, projectId, projects, wantsNew]);
+
+  const cancelCreating = () => {
+    setCreating(false);
+    if (wantsNew) {
+      const next = new URLSearchParams(searchParams);
+      next.delete('new');
+      setSearchParams(next, { replace: true });
+    }
+  };
 
   useEffect(() => {
     setDraft({
@@ -183,7 +198,16 @@ export default function ProjectsView() {
               Organize threads into focused workspaces. Project instructions are carried into Luca&apos;s runtime when a thread belongs to the project.
             </p>
           </div>
-          <button type="button" className="luca-place-cta" onClick={() => setCreating(true)} style={{ flexShrink: 0, marginLeft: 0 }}>
+          <button
+            type="button"
+            className={isDesktopShell ? 'luca-place-cta' : 'btn-primary'}
+            onClick={() => setCreating(true)}
+            style={
+              isDesktopShell
+                ? { flexShrink: 0, marginLeft: 0 }
+                : { flexShrink: 0, display: 'inline-flex', alignItems: 'center', gap: 6, height: 34, padding: '0 13px', borderRadius: 8 }
+            }
+          >
             <Plus size={15} aria-hidden="true" />
             <span>New project</span>
           </button>
@@ -194,24 +218,44 @@ export default function ProjectsView() {
             className={isDesktopShell ? 'poly-sec-projects-chips' : undefined}
             style={isDesktopShell ? undefined : { display: 'flex', gap: 6, overflowX: 'auto', paddingBottom: 14, marginBottom: 12 }}
           >
-            {projects.map((p) => (
-              <button
-                key={p.id}
-                type="button"
-                className="poly-mobile-subtab"
-                data-active={selected?.id === p.id ? 'true' : undefined}
-                onClick={() => navigate(`/projects/${p.id}`)}
-              >
-                {p.name}
-              </button>
-            ))}
+            {projects.map((p) => {
+              const active = selected?.id === p.id;
+              return (
+                <button
+                  key={p.id}
+                  type="button"
+                  className={isDesktopShell ? 'poly-mobile-subtab' : undefined}
+                  data-active={active ? 'true' : undefined}
+                  aria-current={active ? 'page' : undefined}
+                  style={
+                    isDesktopShell
+                      ? undefined
+                      : {
+                          flex: 'none',
+                          minHeight: 36,
+                          padding: '0 12px',
+                          borderRadius: 999,
+                          border: active ? '1px solid var(--border-focus)' : '1px solid var(--border-faint)',
+                          background: active ? 'var(--overlay-active)' : 'var(--surface-1)',
+                          color: active ? 'var(--text-primary)' : 'var(--text-tertiary)',
+                          fontSize: 13,
+                          whiteSpace: 'nowrap',
+                          cursor: 'pointer',
+                        }
+                  }
+                  onClick={() => navigate(`/projects/${p.id}`)}
+                >
+                  {p.name}
+                </button>
+              );
+            })}
           </div>
         )}
 
         {creating && (
           <section
             className={isDesktopShell ? 'poly-sec-plate poly-sec-plate--pad poly-sec-project-create' : undefined}
-            style={isDesktopShell ? undefined : panelStyle}
+            style={isDesktopShell ? undefined : { ...panelStyle, marginBottom: 20 }}
           >
             <label
               className={isDesktopShell ? 'poly-sec-field-label' : undefined}
@@ -227,15 +271,15 @@ export default function ProjectsView() {
                 onChange={(event) => setNewName(event.target.value)}
                 onKeyDown={(event) => {
                   if (event.key === 'Enter') void handleCreateProject();
-                  if (event.key === 'Escape') setCreating(false);
+                  if (event.key === 'Escape') cancelCreating();
                 }}
                 autoFocus
                 placeholder="Product launch, thesis, client work…"
                 className={isDesktopShell ? 'poly-sec-input' : undefined}
                 style={isDesktopShell ? undefined : inputStyle}
               />
-              <button type="button" className="icon-btn" aria-label="Cancel" onClick={() => setCreating(false)}><X size={15} /></button>
-              <button type="button" className="icon-btn" aria-label="Create project" onClick={handleCreateProject} disabled={!newName.trim()}><Plus size={15} /></button>
+              <button type="button" className="icon-btn" aria-label="Cancel" onClick={cancelCreating}><X size={15} aria-hidden="true" /></button>
+              <button type="button" className="icon-btn" aria-label="Create project" onClick={handleCreateProject} disabled={!newName.trim()}><Plus size={15} aria-hidden="true" /></button>
             </div>
           </section>
         )}
@@ -255,7 +299,7 @@ export default function ProjectsView() {
             <p style={isDesktopShell ? { margin: 0 } : emptyStyle}>No projects yet. Create one to start grouping threads.</p>
           </section>
         ) : (
-          <main style={{ minWidth: 0 }}>
+          <div role="region" aria-label="Project details" style={{ minWidth: 0 }}>
             {!selected ? (
               <section className={isDesktopShell ? 'poly-sec-empty' : undefined} style={isDesktopShell ? undefined : panelStyle}>
                 <p style={isDesktopShell ? { margin: 0 } : emptyStyle}>Select a project from the sidebar to edit, or create a new one.</p>
@@ -392,7 +436,7 @@ export default function ProjectsView() {
                 </section>
               </div>
             )}
-          </main>
+          </div>
         )}
       </div>
     </div>
@@ -483,19 +527,6 @@ const textareaStyle: CSSProperties = {
   padding: 12,
   resize: 'vertical',
   lineHeight: 1.6,
-};
-
-const projectRowStyle: CSSProperties = {
-  width: '100%',
-  display: 'grid',
-  gridTemplateColumns: '18px minmax(0, 1fr)',
-  gap: 10,
-  alignItems: 'start',
-  textAlign: 'left',
-  borderRadius: 8,
-  border: '1px solid var(--border-faint)',
-  padding: '10px 11px',
-  color: 'var(--text-tertiary)',
 };
 
 const threadRowStyle: CSSProperties = {

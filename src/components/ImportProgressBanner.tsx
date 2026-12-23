@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { useImportStore, type PipelineStage } from '@/stores/importStore';
 import { useAuthStore } from '@/stores/authStore';
 import { useAgentScopeStore } from '@/stores/agentScopeStore';
+import { useShellVersionStore } from '@/stores/shellVersionStore';
 import { useNavigate } from 'react-router-dom';
 
 const STAGE_LABELS: Record<PipelineStage, string> = {
@@ -19,6 +20,7 @@ export default function ImportProgressBanner() {
   const { stage, processedChunks, totalChunks, memoriesCreated, pipelineDetail, error, importId, dismissed, dismiss, reset, syncImportStatus } = useImportStore();
   const user = useAuthStore((s) => s.user);
   const activeAgentId = useAgentScopeStore((s) => s.activeAgentId);
+  const isDesktopShell = useShellVersionStore((s) => s.version) === 'desktop';
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -43,15 +45,18 @@ export default function ImportProgressBanner() {
 
   return (
     <div
+      role={stage === 'error' ? 'alert' : 'status'}
       style={{
-        height: 36,
+        minHeight: 36,
         display: 'flex',
         alignItems: 'center',
-        gap: 12,
-        padding: '0 16px',
+        gap: 10,
+        padding: '6px 14px',
         background: 'var(--bg-elevated)',
         borderBottom: '1px solid var(--border-subtle)',
         flexShrink: 0,
+        minWidth: 0,
+        overflow: 'hidden',
         animation: 'viewFadeIn 0.3s ease-out both',
       }}
     >
@@ -66,20 +71,58 @@ export default function ImportProgressBanner() {
       )}
 
       {/* Label */}
-      <span style={{ fontSize: 12, color: stage === 'error' ? '#f87171' : 'var(--text-secondary)', whiteSpace: 'nowrap' }}>
+      <span
+        style={{
+          fontSize: 12,
+          color: stage === 'error' ? 'hsl(var(--destructive))' : 'var(--text-secondary)',
+          whiteSpace: 'nowrap',
+          flexShrink: 0,
+          fontWeight: stage === 'error' ? 500 : undefined,
+        }}
+      >
         {STAGE_LABELS[stage]}
       </span>
 
+      {/* Error detail */}
+      {stage === 'error' && error && (
+        <span
+          title={error}
+          style={{
+            fontSize: 11,
+            color: 'hsl(var(--destructive))',
+            minWidth: 0,
+            overflow: 'hidden',
+            textOverflow: 'ellipsis',
+            whiteSpace: 'nowrap',
+            flex: '1 1 0',
+          }}
+        >
+          {error}
+        </span>
+      )}
+
       {/* Detail */}
       {pipelineDetail && isActive && (
-        <span style={{ fontSize: 11, color: 'var(--text-ghost)', fontFamily: 'var(--font-mono)', whiteSpace: 'nowrap' }}>
+        <span
+          title={pipelineDetail}
+          style={{
+            fontSize: 11,
+            color: 'var(--text-ghost)',
+            fontFamily: 'var(--font-mono)',
+            minWidth: 0,
+            overflow: 'hidden',
+            textOverflow: 'ellipsis',
+            whiteSpace: 'nowrap',
+            flex: '0 1 auto',
+          }}
+        >
           {pipelineDetail}
         </span>
       )}
 
       {/* Progress bar */}
       {isActive && (
-        <div style={{ flex: 1, maxWidth: 200, height: 3, background: 'var(--bg-surface)', borderRadius: 2, overflow: 'hidden' }}>
+        <div style={{ flex: '1 1 48px', minWidth: 32, maxWidth: 200, height: 3, background: 'var(--bg-surface)', borderRadius: 2, overflow: 'hidden' }}>
           <div style={{
             width: `${progress}%`,
             height: '100%',
@@ -92,19 +135,37 @@ export default function ImportProgressBanner() {
 
       {/* Memories counter */}
       {memoriesCreated > 0 && (
-        <span style={{ fontSize: 11, color: 'var(--text-ghost)', fontFamily: 'var(--font-mono)', whiteSpace: 'nowrap' }}>
+        <span
+          style={{
+            fontSize: 11,
+            color: 'var(--text-ghost)',
+            fontFamily: 'var(--font-mono)',
+            whiteSpace: 'nowrap',
+            flexShrink: 0,
+          }}
+        >
           {memoriesCreated} memories
         </span>
       )}
 
       {/* Spacer */}
-      <div style={{ flex: 1 }} />
+      {!(stage === 'error' && error) && <div style={{ flex: 1, minWidth: 0 }} />}
 
       {/* View details link */}
       <button
-        onClick={() => navigate('/import')}
+        type="button"
+        onClick={() => navigate(isDesktopShell ? '/settings/portability' : '/import')}
         className="cursor-pointer"
-        style={{ fontSize: 11, color: 'var(--text-tertiary)', background: 'none', border: 'none', fontFamily: 'var(--font-sans)', padding: 0 }}
+        style={{
+          fontSize: 11,
+          color: 'var(--text-tertiary)',
+          background: 'none',
+          border: 'none',
+          fontFamily: 'var(--font-sans)',
+          padding: 0,
+          whiteSpace: 'nowrap',
+          flexShrink: 0,
+        }}
       >
         View details
       </button>
@@ -112,9 +173,19 @@ export default function ImportProgressBanner() {
       {/* Dismiss */}
       {!isActive && (
         <button
+          type="button"
+          aria-label="Dismiss import status"
           onClick={() => { dismiss(); if (stage === 'complete') setTimeout(reset, 500); }}
           className="cursor-pointer"
-          style={{ fontSize: 14, color: 'var(--text-ghost)', background: 'none', border: 'none', padding: '0 2px', lineHeight: 1 }}
+          style={{
+            fontSize: 14,
+            color: 'var(--text-ghost)',
+            background: 'none',
+            border: 'none',
+            padding: '0 4px',
+            lineHeight: 1,
+            flexShrink: 0,
+          }}
         >
           ×
         </button>

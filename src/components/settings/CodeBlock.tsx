@@ -14,6 +14,7 @@ interface CodeBlockProps {
 export function CodeBlock({ code, prompt = '$' }: CodeBlockProps) {
   const isDesktopShell = useShellVersionStore((s) => s.version) === 'desktop';
   const [copied, setCopied] = useState(false);
+  const [hovered, setHovered] = useState(false);
 
   const handleCopy = async () => {
     try {
@@ -67,31 +68,25 @@ export function CodeBlock({ code, prompt = '$' }: CodeBlockProps) {
       <button
         type="button"
         onClick={handleCopy}
+        onMouseEnter={() => setHovered(true)}
+        onMouseLeave={() => setHovered(false)}
         style={{
           padding: '0 16px',
-          background: 'transparent',
+          background: !copied && hovered ? 'var(--overlay-hover)' : 'transparent',
           border: 'none',
           borderLeft: isDesktopShell ? 'none' : '1px solid var(--hairline)',
           fontFamily: isDesktopShell ? 'var(--font-ui)' : 'var(--font-mono)',
           fontSize: isDesktopShell ? 12 : 9.5,
           fontWeight: 'var(--weight-medium)',
-          color: copied ? 'var(--green-accent)' : 'var(--text-tertiary)',
+          color: copied
+            ? 'var(--green-accent)'
+            : hovered
+              ? 'var(--ink)'
+              : 'var(--text-tertiary)',
           letterSpacing: isDesktopShell ? '-0.004em' : 'var(--track-folio)',
           textTransform: isDesktopShell ? 'none' : 'uppercase',
           cursor: 'pointer',
           transition: 'color var(--dur-fast) var(--ease-out), background var(--dur-fast) var(--ease-out)',
-        }}
-        onMouseEnter={(e) => {
-          if (!copied) {
-            e.currentTarget.style.color = 'var(--ink)';
-            e.currentTarget.style.background = 'var(--overlay-hover)';
-          }
-        }}
-        onMouseLeave={(e) => {
-          if (!copied) {
-            e.currentTarget.style.color = 'var(--text-tertiary)';
-            e.currentTarget.style.background = 'transparent';
-          }
         }}
       >
         {copied ? 'Copied' : 'Copy'}
@@ -121,6 +116,7 @@ export function PairCodeDisplay({
   onIssue,
 }: PairCodeDisplayProps) {
   const isDesktopShell = useShellVersionStore((s) => s.version) === 'desktop';
+  const [copiedCode, setCopiedCode] = useState(false);
   const remaining = expiresAt ? Math.max(0, expiresAt - now) : 0;
   const minutes = Math.floor(remaining / 60_000);
   const seconds = Math.floor((remaining % 60_000) / 1000);
@@ -128,6 +124,17 @@ export function PairCodeDisplay({
     expiresAt && remaining > 0
       ? `${minutes}:${String(seconds).padStart(2, '0')}`
       : '—';
+
+  const handleCopyCode = async () => {
+    if (!code) return;
+    try {
+      await navigator.clipboard.writeText(code);
+      setCopiedCode(true);
+      window.setTimeout(() => setCopiedCode(false), 1600);
+    } catch {
+      /* ignore clipboard denial */
+    }
+  };
 
   // Render placeholder digits if no code yet
   const digits = (code ?? '------').split('');
@@ -205,14 +212,25 @@ export function PairCodeDisplay({
             <span style={{ color: 'var(--text-tertiary)' }}>no active code</span>
           )}
         </div>
-        <button
-          type="button"
-          className="set-btn compact"
-          onClick={onIssue}
-          disabled={issuing}
-        >
-          {issuing ? 'Issuing…' : code ? 'Issue new code' : 'Issue code'}
-        </button>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          {code && remaining > 0 ? (
+            <button
+              type="button"
+              className="set-btn compact"
+              onClick={() => void handleCopyCode()}
+            >
+              {copiedCode ? 'Copied' : 'Copy code'}
+            </button>
+          ) : null}
+          <button
+            type="button"
+            className="set-btn compact"
+            onClick={onIssue}
+            disabled={issuing}
+          >
+            {issuing ? 'Issuing…' : code ? 'Issue new code' : 'Issue code'}
+          </button>
+        </div>
       </div>
     </div>
   );

@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { Plus } from 'lucide-react';
 import { useAuthStore } from '@/stores/authStore';
 import { useAgentSettingsStore } from '@/stores/agentSettingsStore';
+import { useSettingsStore } from '@/stores/settingsStore';
 import { useTokenGateStore } from '@/stores/tokenGateStore';
 import { useToast } from '@/hooks/use-toast';
 import { ConfirmDialog } from '@/components/settings/FormControls';
@@ -16,14 +17,17 @@ import {
 import { useClock } from '@/components/settings/useClock';
 import { resolveAgentColor } from '@/lib/agentColors';
 import { isModelMindConfig } from '@/lib/modelMinds';
+import { formatModelDisplay } from '@/lib/agentRoomData';
 
 export default function AgentsList() {
   const navigate = useNavigate();
   const user = useAuthStore((s) => s.user);
   const { toast } = useToast();
   const agents = useAgentSettingsStore((s) => s.agents);
+  const loading = useAgentSettingsStore((s) => s.loading);
   const load = useAgentSettingsStore((s) => s.load);
   const deleteAgent = useAgentSettingsStore((s) => s.deleteAgent);
+  const defaultModel = useSettingsStore((s) => s.default_model);
   const tokenGateStatus = useTokenGateStore((s) => s.status);
   const hydrateTokenGate = useTokenGateStore((s) => s.hydrate);
 
@@ -96,7 +100,7 @@ export default function AgentsList() {
         ),
         right: (
           <>
-            <span>opus 4.7</span>
+            <span>{formatModelDisplay(defaultModel)}</span>
             <span>{time}</span>
           </>
         ),
@@ -131,10 +135,10 @@ export default function AgentsList() {
           </Pill>
         </div>
         <p className="set-head-sub">
-          The resident agent Luca and any custom agents you've created. Every
-          user can create one custom agent; additional agents currently require
-          $MNEMOS access until subscriptions arrive. Custom-agent chat still
-          requires your own model key.
+          The resident agent Luca and any custom agents you&rsquo;ve created. Every
+          user can create one custom agent; create more with a Polyphonic plan or
+          $MNEMOS access. Chat runs on Polyphonic credits or your own connected
+          model key.
         </p>
       </div>
 
@@ -150,15 +154,7 @@ export default function AgentsList() {
               <div
                 key={a.id}
                 className="agent-row"
-                role="button"
-                tabIndex={0}
                 onClick={() => navigate(`/settings/agents/${a.id}`)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    navigate(`/settings/agents/${a.id}`);
-                  }
-                }}
               >
                 <div className="agent-identity">
                   <span
@@ -167,12 +163,28 @@ export default function AgentsList() {
                     aria-hidden="true"
                   />
                   <div>
-                    <div className="agent-identity-name">{a.name}</div>
+                    <button
+                      type="button"
+                      className="agent-identity-name focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[hsl(var(--mn-act,210_100%_52%))] rounded-sm"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        navigate(`/settings/agents/${a.id}`);
+                      }}
+                      style={{
+                        background: 'transparent',
+                        border: 'none',
+                        padding: 0,
+                        textAlign: 'left',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      {a.name}
+                    </button>
                     <span className="agent-identity-role">{a.role}</span>
                   </div>
                 </div>
                 <span className="agent-model">
-                  {a.model.split('/').pop() ?? a.model}
+                  {formatModelDisplay(a.model)}
                 </span>
                 <span className="agent-status">
                   <span
@@ -229,6 +241,7 @@ export default function AgentsList() {
 
             {agents.length === 0 && (
               <div
+                role={loading ? 'status' : undefined}
                 style={{
                   padding: 48,
                   textAlign: 'center',
@@ -237,7 +250,7 @@ export default function AgentsList() {
                   fontFamily: 'var(--font-sans)',
                 }}
               >
-                Loading agents…
+                {loading ? 'Loading agents…' : 'No agents found yet.'}
               </div>
             )}
           </div>
@@ -251,14 +264,12 @@ export default function AgentsList() {
               lineHeight: 1.5,
             }}
           >
-            Your first custom agent is included. After that, verify $MNEMOS
-            access to create more; existing agents can still be edited here or
-            by asking Luca in chat.
+            Your first custom agent is included. Upgrade in Account or verify
+            $MNEMOS access to create additional agents; existing agents can
+            always be edited here or by asking Luca in chat.
           </div>
         </Section>
       </div>
-
-
 
       <CreateAgentModal open={createOpen} onClose={() => setCreateOpen(false)} />
 

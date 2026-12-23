@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronLeft } from 'lucide-react';
 import {
   atDate,
@@ -14,6 +14,7 @@ import {
   type NotebookBundle,
   type NotebookMemory,
 } from '@/lib/mnemos';
+import { useVisibleMinute } from './useVisibleMinute';
 
 export interface BeliefsRoomProps {
   bundle: NotebookBundle;
@@ -38,7 +39,13 @@ function fmtShort(iso: string | null | undefined, now: Date): string {
  */
 export function BeliefsRoom({ bundle, selectedItemId, onGoTo }: BeliefsRoomProps) {
   const { life, memories } = bundle;
-  const now = useMemo(() => new Date(), []);
+  const agentId = life.identity.agentId;
+  const now = useVisibleMinute();
+  const splitRef = useRef<HTMLDivElement | null>(null);
+  const [isWide, setIsWide] = useState(() =>
+    typeof window === 'undefined' ? true : window.innerWidth > 720,
+  );
+  const [userClosed, setUserClosed] = useState(false);
 
   const byId = useMemo(
     () => new Map(memories.memories.map((m) => [m.id, m])),
@@ -61,29 +68,57 @@ export function BeliefsRoom({ bundle, selectedItemId, onGoTo }: BeliefsRoomProps
       );
       if (hit) return hit.key;
     }
-    return items[0]?.key ?? null;
+    return isWide ? (items[0]?.key ?? null) : null;
   });
 
   useEffect(() => {
-    if (!selectedItemId) return;
-    const hit = items.find(
-      (x) => x.key === selectedItemId || x.belief.id === selectedItemId,
-    );
-    if (hit) setSelectedKey(hit.key);
-  }, [items, selectedItemId]);
+    const el = splitRef.current;
+    if (!el) return;
+    const measure = () => setIsWide((el.clientWidth || window.innerWidth) > 720);
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const obs = new ResizeObserver(measure);
+    obs.observe(el);
+    return () => obs.disconnect();
+  }, [items.length]);
+
+  useEffect(() => {
+    setUserClosed(false);
+    setSelectedKey(isWide ? (items[0]?.key ?? null) : null);
+    // Only reset on agent switch; item/selection sync runs below
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [agentId]);
+
+  useEffect(() => {
+    if (selectedItemId) {
+      const hit = items.find(
+        (x) => x.key === selectedItemId || x.belief.id === selectedItemId,
+      );
+      if (hit) {
+        setUserClosed(false);
+        setSelectedKey(hit.key);
+        return;
+      }
+    }
+    const stillExists = selectedKey !== null && items.some((x) => x.key === selectedKey);
+    if (!stillExists) {
+      setSelectedKey(isWide && !userClosed ? (items[0]?.key ?? null) : null);
+    }
+  }, [isWide, items, selectedItemId, selectedKey, userClosed]);
 
   const active = items.find((x) => x.key === selectedKey) ?? null;
 
   if (items.length === 0) {
     return (
       <p className="poly-mnemos-empty" data-testid="mnemos-beliefs-empty">
-        No beliefs yet. One forms only when it says yes to a question its memory asks.
+        No beliefs yet. One forms only when they say yes to a question their memory asks.
       </p>
     );
   }
 
   return (
     <div
+      ref={splitRef}
       className="poly-mnemos-split"
       data-open={active ? 'true' : undefined}
       data-testid="mnemos-beliefs"
@@ -100,7 +135,10 @@ export function BeliefsRoom({ bundle, selectedItemId, onGoTo }: BeliefsRoomProps
                     type="button"
                     className="poly-mnemos-group-row"
                     aria-current={isCurrent ? 'true' : undefined}
-                    onClick={() => setSelectedKey(key)}
+                    onClick={() => {
+                      setUserClosed(false);
+                      setSelectedKey(key);
+                    }}
                   >
                     <span className="poly-mnemos-group-row-title">
                       {firstLine(belief.text, 200)}
@@ -128,7 +166,10 @@ export function BeliefsRoom({ bundle, selectedItemId, onGoTo }: BeliefsRoomProps
               <button
                 type="button"
                 className="poly-mnemos-back"
-                onClick={() => setSelectedKey(null)}
+                onClick={() => {
+                  setUserClosed(true);
+                  setSelectedKey(null);
+                }}
               >
                 <ChevronLeft size={15} aria-hidden="true" />
                 Beliefs

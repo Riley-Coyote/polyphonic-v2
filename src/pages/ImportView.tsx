@@ -2,7 +2,7 @@ import { useRef, useCallback, useState, useEffect, type CSSProperties } from 're
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuthStore } from '@/stores/authStore';
 import { useThreadStore } from '@/stores/threadStore';
-import { useImportStore, type PipelineStage } from '@/stores/importStore';
+import { IMPORT_CHUNK_SIZE, useImportStore, type PipelineStage } from '@/stores/importStore';
 import { useAgentScopeStore } from '@/stores/agentScopeStore';
 import { useShellVersionStore } from '@/stores/shellVersionStore';
 import { supabase } from '@/integrations/supabase/client';
@@ -593,15 +593,43 @@ export default function ImportView() {
                 </div>
               </div>
 
+              {/* Empty-filter notice */}
+              {filterStats.filteredCount === 0 && (
+                <div
+                  role="status"
+                  className={isDesktopShell ? 'poly-sec-plate poly-sec-plate--pad' : undefined}
+                  style={{
+                    marginBottom: 20,
+                    padding: isDesktopShell ? undefined : '14px 16px',
+                    borderRadius: isDesktopShell ? undefined : 'var(--radius-md)',
+                    border: isDesktopShell ? undefined : '1px solid var(--amber-border, rgba(217, 167, 68, 0.28))',
+                    background: isDesktopShell ? undefined : 'var(--amber-bg, rgba(217, 167, 68, 0.08))',
+                    fontSize: 13,
+                    color: 'var(--amber-accent)',
+                    lineHeight: 1.5,
+                  }}
+                >
+                  No conversations met the signal threshold (at least 6 messages and 500 characters of your writing).
+                  Cancel and choose a fuller export file to continue.
+                </div>
+              )}
+
               {/* Actions */}
               <div className="flex items-center flex-wrap gap-2">
                 <button
                   type="button"
-                  onClick={() => user && startImport(user.id, activeAgentId)}
+                  disabled={filterStats.filteredCount === 0 || !user}
+                  onClick={() => {
+                    if (!user || filterStats.filteredCount === 0) return;
+                    startImport(user.id, activeAgentId);
+                  }}
                   className={isDesktopShell ? 'poly-sec-btn-primary' : 'cursor-pointer'}
                   style={
                     isDesktopShell
-                      ? undefined
+                      ? {
+                          opacity: filterStats.filteredCount === 0 || !user ? 0.45 : undefined,
+                          cursor: filterStats.filteredCount === 0 || !user ? 'not-allowed' : undefined,
+                        }
                       : {
                           height: 40, padding: '0 28px',
                           background: 'var(--bg-surface)',
@@ -609,6 +637,8 @@ export default function ImportView() {
                           borderRadius: 'var(--radius-md)',
                           color: 'var(--text-primary)',
                           fontSize: 13, fontFamily: 'var(--font-sans)', fontWeight: 500,
+                          opacity: filterStats.filteredCount === 0 || !user ? 0.45 : 1,
+                          cursor: filterStats.filteredCount === 0 || !user ? 'not-allowed' : 'pointer',
                         }
                   }
                 >
@@ -693,7 +723,7 @@ export default function ImportView() {
               <div className={isDesktopShell ? 'poly-sec-stat-grid' : 'grid gap-4'} style={isDesktopShell ? undefined : { gridTemplateColumns: 'repeat(3, 1fr)' }}>
                 <StatCard
                   label="Conversations"
-                  value={stage === 'extracting' ? `${Math.min(processedChunks * 50, filteredCount)}/${filteredCount}` : String(filteredCount)}
+                  value={stage === 'extracting' ? `${Math.min(processedChunks * IMPORT_CHUNK_SIZE, filteredCount)}/${filteredCount}` : String(filteredCount)}
                 />
                 <StatCard label="Memories" value={String(memoriesCreated)} />
                 <StatCard label="Patterns" value={String(conflictsDetected)} />

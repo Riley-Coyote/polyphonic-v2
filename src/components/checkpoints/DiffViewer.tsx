@@ -1,14 +1,29 @@
 import React from 'react';
+import { Pill } from '@/components/ui/luca';
 import type { DiffHunk } from '@/stores/checkpointStore';
 
 interface Props {
   hunks?: DiffHunk[];
   loading?: boolean;
+  error?: string | null;
+  onRetry?: () => void;
 }
 
-export default function DiffViewer({ hunks, loading }: Props) {
+export default function DiffViewer({ hunks, loading, error, onRetry }: Props) {
   if (loading) {
-    return <div className="diff-viewer diff-viewer--loading">Loading diff…</div>;
+    return <div className="diff-viewer diff-viewer--loading" role="status">Loading diff…</div>;
+  }
+  if (error) {
+    return (
+      <div
+        className="diff-viewer diff-viewer--empty"
+        role="alert"
+        style={{ color: 'hsl(var(--destructive))', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}
+      >
+        <span>Could not load diff: {error}</span>
+        {onRetry && <Pill size="xs" variant="ghost" onClick={onRetry}>Retry</Pill>}
+      </div>
+    );
   }
   if (!hunks || hunks.length === 0) {
     return <div className="diff-viewer diff-viewer--empty">No diff content.</div>;

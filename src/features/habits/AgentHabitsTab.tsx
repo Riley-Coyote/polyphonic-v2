@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Check, Loader2, X } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuthStore } from '@/stores/authStore';
 import { useToast } from '@/hooks/use-toast';
+import { invalidateAgentSkillsCache } from '@/hooks/useAgentSkills';
 import type { AgentRoomTabComponentProps } from '@/features/registry/types';
 import { approveSkillCandidate, rejectSkillCandidate } from './habitsClient';
 import TeachByExampleDrawer from './TeachByExampleDrawer';
@@ -37,37 +38,67 @@ export default function AgentHabitsTab({ agentId, agentName, isPreview }: AgentR
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [busyCandidateId, setBusyCandidateId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const requestSeqRef = useRef(0);
 
   const loadSkills = useCallback(async () => {
+    const seq = ++requestSeqRef.current;
     if (!user || isPreview) {
       setLoading(false);
+      setLoadError(null);
       return;
     }
-    const [skillsRes, candidatesRes] = await Promise.all([
-      supabase
-        .from('agent_skills')
-        .select('id, name, description, trigger_keywords, content, use_count')
-        .eq('user_id', user.id)
-        .eq('agent_id', agentId)
-        .order('updated_at', { ascending: false })
-        .limit(40),
-      supabase
-        .from('agent_skill_candidates')
-        .select('id, name, description, trigger_keywords, content')
-        .eq('user_id', user.id)
-        .eq('agent_id', agentId)
-        .eq('status', 'pending')
-        .order('updated_at', { ascending: false })
-        .limit(20),
-    ]);
-    setSkills((skillsRes.data ?? []) as RoomSkillRow[]);
-    setCandidates((candidatesRes.data ?? []) as RoomCandidateRow[]);
-    setLoading(false);
+    setLoading(true);
+    setLoadError(null);
+    try {
+      const [skillsRes, candidatesRes] = await Promise.all([
+        supabase
+          .from('agent_skills')
+          .select('id, name, description, trigger_keywords, content, use_count')
+          .eq('user_id', user.id)
+          .eq('agent_id', agentId)
+          .order('updated_at', { ascending: false })
+          .limit(40),
+        supabase
+          .from('agent_skill_candidates')
+          .select('id, name, description, trigger_keywords, content')
+          .eq('user_id', user.id)
+          .eq('agent_id', agentId)
+          .eq('status', 'pending')
+          .order('updated_at', { ascending: false })
+          .limit(20),
+      ]);
+      if (seq !== requestSeqRef.current) return;
+      const errMsg = skillsRes.error?.message || candidatesRes.error?.message || null;
+      if (errMsg) {
+        setLoadError(errMsg);
+        setLoading(false);
+        return;
+      }
+      setSkills((skillsRes.data ?? []) as RoomSkillRow[]);
+      setCandidates((candidatesRes.data ?? []) as RoomCandidateRow[]);
+      setLoadError(null);
+      setLoading(false);
+    } catch (err) {
+      if (seq !== requestSeqRef.current) return;
+      setLoadError(err instanceof Error ? err.message : 'Could not load habits.');
+      setLoading(false);
+    }
   }, [user, agentId, isPreview]);
 
   useEffect(() => {
+    setSelectedId(null);
+    setSkills([]);
+    setCandidates([]);
+    setLoadError(null);
+    setLoading(!isPreview && Boolean(user));
     void loadSkills();
-  }, [loadSkills]);
+  }, [agentId, isPreview, user, loadSkills]);
+
+  const handleHabitsChanged = useCallback(() => {
+    invalidateAgentSkillsCache(user?.id, agentId);
+    void loadSkills();
+  }, [user?.id, agentId, loadSkills]);
 
   async function handleCandidateDecision(candidate: RoomCandidateRow, decision: 'approve' | 'reject') {
     setBusyCandidateId(candidate.id);
@@ -79,6 +110,7 @@ export default function AgentHabitsTab({ agentId, agentName, isPreview }: AgentR
         await rejectSkillCandidate(candidate.id);
         toast({ title: `Rejected "${candidate.name}"` });
       }
+      invalidateAgentSkillsCache(user?.id, agentId);
       await loadSkills();
     } catch (err) {
       toast({
@@ -102,10 +134,29 @@ export default function AgentHabitsTab({ agentId, agentName, isPreview }: AgentR
           <TeachByExampleDrawer
             agentId={agentId}
             agentName={agentName}
-            onCreated={() => void loadSkills()}
+            onCreated={handleHabitsChanged}
           />
         ) : null}
       </div>
+
+      {loadError ? (
+        <div
+          className="hb-drawer"
+          role="alert"
+          style={{ marginTop: 0, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}
+        >
+          <span style={{ color: 'hsl(var(--destructive))', fontSize: 13 }}>
+            Could not load habits: {loadError}
+          </span>
+          <button
+            type="button"
+            className="hb-btn hb-btn--dense"
+            onClick={() => void loadSkills()}
+          >
+            Retry
+          </button>
+        </div>
+      ) : null}
 
       {candidates.length > 0 ? (
         <div className="hb-list" data-testid="agent-habits-pending">
@@ -147,8 +198,8 @@ export default function AgentHabitsTab({ agentId, agentName, isPreview }: AgentR
       ) : null}
 
       {loading ? (
-        <p className="hb-meta">Loading habits…</p>
-      ) : skills.length === 0 ? (
+        <p className="hb-meta" role="status">Loading habits…</p>
+      ) : loadError ? null : skills.length === 0 ? (
         <p className="hb-meta">No active habits yet for {agentName}.</p>
       ) : (
         <div className="hb-list">
@@ -164,13 +215,14 @@ export default function AgentHabitsTab({ agentId, agentName, isPreview }: AgentR
                   <button
                     type="button"
                     className="hb-btn hb-btn--dense"
+                    aria-expanded={isOpen}
                     onClick={() => setSelectedId(isOpen ? null : skill.id)}
                   >
                     {isOpen ? 'Close studio' : 'Open studio'}
                   </button>
                 </div>
                 {isOpen ? (
-                  <SkillStudioPanel skill={skill} agentName={agentName} onChanged={() => void loadSkills()} />
+                  <SkillStudioPanel skill={skill} agentName={agentName} onChanged={handleHabitsChanged} />
                 ) : null}
               </div>
             );

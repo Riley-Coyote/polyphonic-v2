@@ -47,10 +47,76 @@ export function splitQuotedPlainText(raw: string): { main: string; quoted: strin
   return { main, quoted: quoted || null };
 }
 
+const ALLOWED_EMAIL_TAGS = new Set([
+  'p',
+  'br',
+  'a',
+  'b',
+  'strong',
+  'i',
+  'em',
+  'u',
+  'ul',
+  'ol',
+  'li',
+  'blockquote',
+  'pre',
+  'code',
+  'h1',
+  'h2',
+  'h3',
+  'h4',
+  'h5',
+  'h6',
+  'hr',
+  'table',
+  'thead',
+  'tbody',
+  'tr',
+  'th',
+  'td',
+  'div',
+  'span',
+  'img',
+]);
+
+const DROP_CONTENT_TAGS = new Set([
+  'script',
+  'style',
+  'iframe',
+  'object',
+  'embed',
+  'form',
+  'input',
+  'button',
+  'textarea',
+  'select',
+  'option',
+  'optgroup',
+  'meta',
+  'link',
+  'base',
+  'head',
+  'title',
+  'svg',
+  'math',
+  'audio',
+  'video',
+  'source',
+  'track',
+  'canvas',
+  'noscript',
+  'template',
+  'applet',
+  'frame',
+  'frameset',
+]);
+
 /**
- * Strictly sanitizes inbound HTML email into a safe, clean DOM fragment:
- * - Removes scripts, styles, iframes, objects, forms, SVG/math injection vectors
- * - Strips all `on*` event handlers and unsafe `javascript:` / `data:` URLs
+ * Strictly sanitizes inbound HTML email into a safe, clean DOM fragment using
+ * an explicit safe-tag and safe-attribute allowlist:
+ * - Drops executable/embedded/media elements completely and unwraps unknown tags
+ * - Strips all `on*`, `style`, `background`, `ping`, `srcset`, and other unlisted attributes
  * - Blocks remote tracking images by default until the user opts in
  */
 export function sanitizeEmailHtml(
@@ -62,72 +128,94 @@ export function sanitizeEmailHtml(
   }
 
   const doc = new DOMParser().parseFromString(rawHtml, 'text/html');
-  const forbiddenTags = new Set([
-    'script',
-    'style',
-    'iframe',
-    'object',
-    'embed',
-    'form',
-    'input',
-    'button',
-    'textarea',
-    'select',
-    'meta',
-    'link',
-    'base',
-    'svg',
-    'math',
-    'audio',
-    'video',
-    'canvas',
-    'noscript',
-  ]);
-
   let blockedImages = 0;
 
   const walk = (root: Element) => {
     const children = Array.from(root.children);
     for (const el of children) {
       const tag = el.tagName.toLowerCase();
-      if (forbiddenTags.has(tag)) {
+
+      if (DROP_CONTENT_TAGS.has(tag)) {
         el.remove();
         continue;
       }
+
+      if (!ALLOWED_EMAIL_TAGS.has(tag)) {
+        walk(el);
+        const parent = el.parentNode;
+        if (parent) {
+          while (el.firstChild) {
+            parent.insertBefore(el.firstChild, el);
+          }
+          el.remove();
+        }
+        continue;
+      }
+
+      let removed = false;
+      let validHref: string | null = null;
+      let validImgSrc: string | null = null;
 
       for (const attr of Array.from(el.attributes)) {
         const name = attr.name.toLowerCase();
         const val = attr.value.trim();
 
-        if (name.startsWith('on') || name === 'style' || name === 'class' || name === 'id' || name === 'srcset') {
+        if (tag === 'a' && name === 'href') {
+          if (/^(?:https?:|mailto:)/i.test(val)) {
+            validHref = val;
+          } else {
+            el.removeAttribute(attr.name);
+          }
+          continue;
+        }
+
+        if (tag === 'img') {
+          if (name === 'src') {
+            if (!/^https?:\/\//i.test(val)) {
+              el.removeAttribute(attr.name);
+              continue;
+            }
+            if (!allowRemoteImages) {
+              blockedImages += 1;
+              el.remove();
+              removed = true;
+              break;
+            }
+            validImgSrc = val;
+            continue;
+          }
+          if (name === 'alt') {
+            continue;
+          }
+          if ((name === 'width' || name === 'height') && /^\d+(?:px|%)?$/i.test(val)) {
+            continue;
+          }
           el.removeAttribute(attr.name);
           continue;
         }
 
-        if (name === 'href') {
-          if (!/^(?:https?:|mailto:)/i.test(val)) {
-            el.removeAttribute('href');
-          } else {
-            el.setAttribute('target', '_blank');
-            el.setAttribute('rel', 'noopener noreferrer nofollow');
+        if ((tag === 'td' || tag === 'th') && (name === 'colspan' || name === 'rowspan')) {
+          if (!/^\d+$/.test(val)) {
+            el.removeAttribute(attr.name);
           }
           continue;
         }
 
-        if (tag === 'img' && name === 'src') {
-          const isHttp = /^https?:\/\//i.test(val);
-          if (!isHttp) {
-            el.removeAttribute('src');
-            continue;
-          }
-          if (!allowRemoteImages) {
-            blockedImages += 1;
-            el.remove();
-            break;
-          }
-          el.setAttribute('referrerpolicy', 'no-referrer');
-          el.setAttribute('loading', 'lazy');
-        }
+        el.removeAttribute(attr.name);
+      }
+
+      if (removed) continue;
+
+      if (tag === 'a' && validHref) {
+        el.setAttribute('href', validHref);
+        el.setAttribute('target', '_blank');
+        el.setAttribute('rel', 'noopener noreferrer nofollow');
+      }
+
+      if (tag === 'img' && validImgSrc) {
+        el.setAttribute('src', validImgSrc);
+        el.setAttribute('referrerpolicy', 'no-referrer');
+        el.setAttribute('loading', 'lazy');
       }
 
       if (el.parentElement) {

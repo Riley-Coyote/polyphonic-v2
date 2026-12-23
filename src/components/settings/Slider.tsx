@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { useShellVersionStore } from '@/stores/shellVersionStore';
 
 /* ======================================================================
@@ -39,7 +39,9 @@ export function Slider({
   onChange,
 }: SliderProps) {
   const isDesktopShell = useShellVersionStore((s) => s.version) === 'desktop';
-  const pct = ((value - min) / (max - min)) * 100;
+  const [focusVisible, setFocusVisible] = useState(false);
+  const span = max - min;
+  const pct = span > 0 ? Math.min(100, Math.max(0, ((value - min) / span) * 100)) : 0;
 
   return (
     <div
@@ -51,6 +53,7 @@ export function Slider({
       }}
     >
       <div
+        className="focus-within:ring-2 focus-within:ring-[hsl(var(--mn-act,210_100%_52%))] focus-within:ring-offset-2 rounded-full"
         style={{
           position: 'relative',
           width: 180,
@@ -94,7 +97,11 @@ export function Slider({
             height: 14,
             background: 'var(--ink)',
             border: isDesktopShell ? 'none' : '2px solid var(--canvas)',
-            boxShadow: isDesktopShell ? '0 1px 3px rgb(0 0 0 / 0.28)' : undefined,
+            boxShadow: focusVisible
+              ? '0 0 0 3px hsl(var(--mn-act, 210 100% 52%) / 0.55)'
+              : isDesktopShell
+                ? '0 1px 3px rgb(0 0 0 / 0.28)'
+                : undefined,
             borderRadius: '50%',
             pointerEvents: 'none',
           }}
@@ -107,7 +114,18 @@ export function Slider({
           max={max}
           step={step}
           value={value}
-          onChange={(e) => onChange(parseInt(e.target.value, 10))}
+          onChange={(e) => {
+            const next = Number(e.target.value);
+            if (Number.isFinite(next)) onChange(next);
+          }}
+          onFocus={(e) => {
+            try {
+              setFocusVisible(e.currentTarget.matches(':focus-visible'));
+            } catch {
+              setFocusVisible(true);
+            }
+          }}
+          onBlur={() => setFocusVisible(false)}
           style={{
             position: 'absolute',
             inset: 0,

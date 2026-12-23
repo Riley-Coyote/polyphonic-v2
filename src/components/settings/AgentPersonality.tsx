@@ -21,7 +21,7 @@ export default function AgentPersonality({ agentId }: Props) {
         style={{
           fontSize: 'var(--settings-caption-size)',
           fontWeight: 'var(--weight-book)',
-          color: 'var(--text-ghost)',
+          color: 'var(--text-secondary)',
         }}
       >
         Loading personality…
@@ -74,6 +74,7 @@ export default function AgentPersonality({ agentId }: Props) {
         </div>
         <Toggle
           on={personality.inner_life}
+          ariaLabel="Inner life"
           onChange={() => patch({ ...personality, inner_life: !personality.inner_life })}
         />
       </div>
@@ -105,27 +106,29 @@ export default function AgentPersonality({ agentId }: Props) {
           </div>
         </div>
         <div className="flex items-center gap-3 shrink-0">
-          <span style={{ fontSize: 11, color: 'var(--text-ghost)', minWidth: 36 }}>Quiet</span>
+          <span style={{ fontSize: 11, color: 'var(--text-secondary)', minWidth: 36 }}>Quiet</span>
           <input
             type="range"
             min={0}
             max={2}
             step={1}
+            aria-label="Thought verbosity"
+            aria-valuetext={(['Quiet', 'Balanced', 'Verbose'][personality.thought_verbosity] ?? String(personality.thought_verbosity))}
             value={personality.thought_verbosity}
             onChange={(e) =>
-              patch({ ...personality, thought_verbosity: parseInt(e.target.value, 10) })
+              patch({ ...personality, thought_verbosity: Number(e.target.value) })
             }
+            className="focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[hsl(var(--mn-act,210_100%_52%))]"
             style={{
               width: 120,
               height: 3,
               borderRadius: 2,
               background: 'var(--bg-surface)',
-              outline: 'none',
               appearance: 'none',
               cursor: 'pointer',
             }}
           />
-          <span style={{ fontSize: 11, color: 'var(--text-ghost)', minWidth: 50 }}>Verbose</span>
+          <span style={{ fontSize: 11, color: 'var(--text-secondary)', minWidth: 50 }}>Verbose</span>
         </div>
       </div>
     </div>

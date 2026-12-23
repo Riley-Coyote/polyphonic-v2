@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, ChevronDown, ChevronRight, Hammer, Settings, Shuffle, X } from 'lucide-react';
 import { Pill } from '@/components/ui/luca';
 import { FORGE_DOC_ORDER, type ForgeProposalMetadata } from '@/lib/agentForge';
+import { formatModelDisplay } from '@/lib/agentRoomData';
 import { useGenesisStore } from '@/stores/genesisStore';
 import { shapeForAgent, GENESIS_POOL } from '@/lib/genesisShapes';
 
@@ -50,8 +51,21 @@ export default function AgentForgeCard({
   const formed = useGenesisStore((s) => s.formed);
   const dismissCeremony = useGenesisStore((s) => s.dismiss);
   const [celebrating, setCelebrating] = useState(false);
+  const celebratingRef = useRef(false);
   const cardRef = useRef<HTMLElement>(null);
   const prevStatus = useRef(proposal.forge_status);
+
+  useEffect(() => {
+    celebratingRef.current = celebrating;
+  }, [celebrating]);
+
+  useEffect(() => {
+    return () => {
+      if (celebratingRef.current) {
+        dismissCeremony();
+      }
+    };
+  }, [dismissCeremony]);
 
   const ceremonyShape = useMemo(
     () => shapeForAgent(approvedAgentId || blueprint.name, GENESIS_POOL),
@@ -117,7 +131,7 @@ export default function AgentForgeCard({
         </div>
         <div>
           <div className="forge-card-label">Model</div>
-          <div className="forge-card-value">{blueprint.model}</div>
+          <div className="forge-card-value">{formatModelDisplay(blueprint.model)}</div>
         </div>
         <div>
           <div className="forge-card-label">Voice</div>
@@ -125,7 +139,7 @@ export default function AgentForgeCard({
         </div>
         <div>
           <div className="forge-card-label">Continuity</div>
-          <div className="forge-card-value">Standard Polyphonic substrate</div>
+          <div className="forge-card-value">Standard Polyphonic continuity</div>
         </div>
       </div>
 

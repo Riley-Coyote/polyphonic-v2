@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import {
   KIND,
@@ -25,6 +25,7 @@ import {
 } from '@/lib/mnemos';
 import { formatClockTime } from '@/lib/formatTime';
 import { HoursDial } from './HoursDial';
+import { useVisibleMinute } from './useVisibleMinute';
 
 function formatWhen(iso: string | null | undefined, now: Date): string {
   const at = atDate(iso);
@@ -66,26 +67,57 @@ function safeWebUrl(raw: string): { href: string | null; shown: string } {
  */
 export function HoursRoom({ bundle, selectedItemId, onGoTo }: HoursRoomProps) {
   const { life, memories } = bundle;
-  const now = useMemo(() => new Date(), []);
+  const agentId = life.identity.agentId;
+  const now = useVisibleMinute();
   const nowMs = now.getTime();
   const name = life.identity.name || 'Luca';
+  const splitRef = useRef<HTMLDivElement | null>(null);
+  const [isWide, setIsWide] = useState(() =>
+    typeof window === 'undefined' ? true : window.innerWidth > 720,
+  );
+  const [userClosed, setUserClosed] = useState(false);
 
   const [selectedId, setSelectedId] = useState<string | null>(() => {
     if (selectedItemId && life.hours.some((h) => h.id === selectedItemId)) {
       return selectedItemId;
     }
-    return life.hours[0]?.id ?? null;
+    return isWide ? (life.hours[0]?.id ?? null) : null;
   });
-
-  useEffect(() => {
-    if (selectedItemId && life.hours.some((h) => h.id === selectedItemId)) {
-      setSelectedId(selectedItemId);
-    }
-  }, [life.hours, selectedItemId]);
 
   const [gallery, setGallery] = useState<{ items: Picture[]; index: number } | null>(
     null,
   );
+
+  useEffect(() => {
+    const el = splitRef.current;
+    if (!el) return;
+    const measure = () => setIsWide((el.clientWidth || window.innerWidth) > 720);
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const obs = new ResizeObserver(measure);
+    obs.observe(el);
+    return () => obs.disconnect();
+  }, [life.hours.length]);
+
+  useEffect(() => {
+    setGallery(null);
+    setUserClosed(false);
+    setSelectedId(isWide ? (life.hours[0]?.id ?? null) : null);
+    // Only reset on agent switch; item/selection sync runs below
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [agentId]);
+
+  useEffect(() => {
+    if (selectedItemId && life.hours.some((h) => h.id === selectedItemId)) {
+      setUserClosed(false);
+      setSelectedId(selectedItemId);
+      return;
+    }
+    const stillExists = selectedId !== null && life.hours.some((h) => h.id === selectedId);
+    if (!stillExists) {
+      setSelectedId(isWide && !userClosed ? (life.hours[0]?.id ?? null) : null);
+    }
+  }, [isWide, life.hours, selectedId, selectedItemId, userClosed]);
 
   useEffect(() => {
     if (!gallery) return;
@@ -199,6 +231,7 @@ export function HoursRoom({ bundle, selectedItemId, onGoTo }: HoursRoomProps) {
         </p>
       ) : (
         <div
+          ref={splitRef}
           className="poly-mnemos-split"
           data-open={activeHour ? 'true' : undefined}
         >
@@ -225,7 +258,10 @@ export function HoursRoom({ bundle, selectedItemId, onGoTo }: HoursRoomProps) {
                         type="button"
                         className="poly-mnemos-group-row"
                         aria-current={activeHour?.id === hour.id ? 'true' : undefined}
-                        onClick={() => setSelectedId(hour.id)}
+                        onClick={() => {
+                          setUserClosed(false);
+                          setSelectedId(hour.id);
+                        }}
                       >
                         <span className="poly-mnemos-group-row-title">
                           {rowTitle}
@@ -251,7 +287,10 @@ export function HoursRoom({ bundle, selectedItemId, onGoTo }: HoursRoomProps) {
                   <button
                     type="button"
                     className="poly-mnemos-back"
-                    onClick={() => setSelectedId(null)}
+                    onClick={() => {
+                      setUserClosed(true);
+                      setSelectedId(null);
+                    }}
                   >
                     <ChevronLeft size={15} aria-hidden="true" />
                     Hours

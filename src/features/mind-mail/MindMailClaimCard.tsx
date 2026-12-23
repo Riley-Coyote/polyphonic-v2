@@ -99,7 +99,7 @@ export function MindMailClaimCard({
   return (
     <section className="mind-mail__claim" aria-label="Claim an Agent Mail address" data-testid="mind-mail-claim">
       <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-        <span className="mind-mail__claim-eyebrow">Personal Mind Email</span>
+        <span className="mind-mail__claim-eyebrow">Agent Mail</span>
         <h2 className="mind-mail__claim-title">Give {agentName} a private address</h2>
         <p className="mind-mail__claim-sub ch-consent">
           Forward newsletters, receipts, or notes straight into memory, or exchange letters with

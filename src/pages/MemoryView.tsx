@@ -42,6 +42,7 @@ function DesktopMemoryView() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const setLip = useShellStore((s) => s.setLip);
+  const clearLip = useShellStore((s) => s.clearLip);
   const activeAgentId = useAgentScopeStore((s) => s.activeAgentId);
   const activeAgentName = useAgentScopeStore(
     (s) => s.availableAgents.find((a) => a.id === s.activeAgentId)?.name ?? 'Luca',
@@ -51,10 +52,17 @@ function DesktopMemoryView() {
   const selectedItemId = searchParams.get('id');
 
   useEffect(() => {
+    const ownerPath = location.pathname;
     setLip({
       title: 'Mnemos',
+      ownerPath,
     });
-  }, [setLip]);
+    return () => {
+      if (useShellStore.getState().lip.ownerPath === ownerPath) {
+        clearLip();
+      }
+    };
+  }, [location.pathname, setLip, clearLip]);
 
   const handleRoomChange = useCallback(
     (nextRoom: MnemosShellRoom, itemId?: string | null) => {
@@ -79,13 +87,26 @@ function DesktopMemoryView() {
   );
 }
 
+const CLASSIC_TAB_BY_PARAM: Record<string, MemoryTab> = {
+  memories: 'Memories',
+  overview: 'Memories',
+  engrams: 'Engrams',
+  beliefs: 'Beliefs',
+  graph: 'Graph',
+  imports: 'Imports',
+  settings: 'Settings',
+};
+
 function ClassicMemoryView() {
+  const location = useLocation();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const activeTab = useViewTabStore((s) => s.memoryTab);
   const setMemoryTab = useViewTabStore((s) => s.setMemoryTab);
   const mode = useViewTabStore((s) => s.mnemosMode);
   const setMnemosMode = useViewTabStore((s) => s.setMnemosMode);
   const setLip = useShellStore((s) => s.setLip);
+  const clearLip = useShellStore((s) => s.clearLip);
   const user = useAuthStore((s) => s.user);
   const loadAll = useMemoryStore((s) => s.loadAll);
   const loadErrors = useMemoryStore((s) => s.loadErrors);
@@ -95,6 +116,23 @@ function ClassicMemoryView() {
   );
   const loadErrorEntries = Object.entries(loadErrors);
   const isFullBleedGraph = mode === 'browse' && activeTab === 'Graph';
+
+  const urlMode = searchParams.get('mode')?.toLowerCase() ?? null;
+  const urlTab = searchParams.get('tab')?.toLowerCase() ?? null;
+
+  useEffect(() => {
+    if (urlMode === 'digest') {
+      setMnemosMode('digest');
+      return;
+    }
+    if (urlMode === 'browse') {
+      setMnemosMode('browse');
+    }
+    if (urlTab && CLASSIC_TAB_BY_PARAM[urlTab]) {
+      setMnemosMode('browse');
+      setMemoryTab(CLASSIC_TAB_BY_PARAM[urlTab]);
+    }
+  }, [urlMode, urlTab, setMemoryTab, setMnemosMode]);
 
   useEffect(() => {
     if (user) loadAll(user.id, activeAgentId);
@@ -111,37 +149,18 @@ function ClassicMemoryView() {
             : activeTab === 'Settings'
               ? 'Cloud & Mac'
               : activeTab;
+    const ownerPath = location.pathname;
     setLip({
       parent: activeAgentName,
       title: label,
-      actionsNode: (
-        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 2 }}>
-          <button
-            type="button"
-            className="luca-lip-pill"
-            data-active={mode === 'browse' ? 'true' : undefined}
-            onClick={() => {
-              setMnemosMode('browse');
-              navigate(`/memory?tab=${activeTab.toLowerCase()}`, { replace: true });
-            }}
-          >
-            Browse
-          </button>
-          <button
-            type="button"
-            className="luca-lip-pill"
-            data-active={mode === 'digest' ? 'true' : undefined}
-            onClick={() => {
-              setMnemosMode('digest');
-              navigate('/memory?mode=digest', { replace: true });
-            }}
-          >
-            Digest
-          </button>
-        </div>
-      ),
+      ownerPath,
     });
-  }, [activeAgentName, activeTab, mode, navigate, setLip, setMnemosMode]);
+    return () => {
+      if (useShellStore.getState().lip.ownerPath === ownerPath) {
+        clearLip();
+      }
+    };
+  }, [activeAgentName, activeTab, mode, location.pathname, setLip, clearLip]);
 
   return (
     <div

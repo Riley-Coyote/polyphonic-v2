@@ -13,6 +13,7 @@ import {
   type NormalizedWalletCardSpec,
 } from '@/lib/identity';
 import { resolveAgentLidAccent } from '@/lib/identity/walletCard';
+import { useThemeStore } from '@/stores/themeStore';
 
 const useIsomorphicLayoutEffect =
   typeof window !== 'undefined' ? useLayoutEffect : () => undefined;
@@ -553,31 +554,24 @@ export const WalletCardFrontFace: React.FC<{
   className?: string;
 }> = React.memo(({ spec, edition = 'auto', initialScale = 268 / WALLET_CARD_WIDTH, displaySignaturePx = 56, className }) => {
   const { hostRef, sheetRef } = useCardSheetScale(initialScale);
+  const resolvedDark = useThemeStore((s) => s.resolvedDark);
+  const activeEdition: 'lid' | 'tag' = edition === 'auto' ? (resolvedDark ? 'lid' : 'tag') : edition;
 
   return (
     <div
       ref={hostRef}
       className={['poly-wcard', className].filter(Boolean).join(' ')}
-      data-wallet-edition={edition}
+      data-wallet-edition={activeEdition}
     >
       <div
         ref={sheetRef}
         className="poly-wcard__sheet"
         style={{ width: WALLET_CARD_WIDTH, height: WALLET_CARD_HEIGHT }}
       >
-        {edition === 'lid' ? (
+        {activeEdition === 'lid' ? (
           <LidCardSheet spec={spec} displaySignaturePx={displaySignaturePx} />
-        ) : edition === 'tag' ? (
-          <TagCardSheet spec={spec} displaySignaturePx={displaySignaturePx} />
         ) : (
-          <>
-            <div className="poly-wcard__layer poly-wcard__layer--lid">
-              <LidCardSheet spec={spec} displaySignaturePx={displaySignaturePx} />
-            </div>
-            <div className="poly-wcard__layer poly-wcard__layer--tag">
-              <TagCardSheet spec={spec} displaySignaturePx={displaySignaturePx} />
-            </div>
-          </>
+          <TagCardSheet spec={spec} displaySignaturePx={displaySignaturePx} />
         )}
       </div>
     </div>

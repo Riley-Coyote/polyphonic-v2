@@ -49,10 +49,15 @@ async function invokeManage<T>(body: Record<string, unknown>): Promise<T> {
   }
   const parsed = data as ({ ok?: boolean; error?: string; code?: string } & T) | null;
   if (!parsed) {
-    throw new MindMailApiError('Empty response from Mind Mail service');
+    throw new MindMailApiError('Empty response from Agent Mail service');
   }
-  if (parsed.ok === false && parsed.error) {
-    throw new MindMailApiError(parsed.error, parsed.code, undefined, parsed as Record<string, unknown>);
+  if (parsed.ok === false) {
+    throw new MindMailApiError(
+      parsed.error || 'Agent Mail request failed.',
+      parsed.code,
+      undefined,
+      parsed as Record<string, unknown>,
+    );
   }
   return parsed;
 }

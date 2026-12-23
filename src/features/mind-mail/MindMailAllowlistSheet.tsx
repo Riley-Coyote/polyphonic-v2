@@ -1,13 +1,49 @@
 import { useState } from 'react';
 import { Loader2, Plus, Shield, Trash2, X } from 'lucide-react';
-import type {
-  MindMailAllowlistEntry,
-  MindMailAllowlistEntryType,
-  MindMailbox,
-  MindMailInboundPolicy,
-  MindMailOutboundPolicy,
-  MindMailTrustLevel,
+import {
+  MIND_MAIL_DOMAIN,
+  type MindMailAllowlistEntry,
+  type MindMailAllowlistEntryType,
+  type MindMailbox,
+  type MindMailInboundPolicy,
+  type MindMailOutboundPolicy,
+  type MindMailTrustLevel,
 } from './types';
+
+function validateAllowlistPattern(
+  entryType: MindMailAllowlistEntryType,
+  raw: string,
+): { ok: true; normalized: string } | { ok: false; error: string } {
+  const normalized = raw.trim().toLowerCase();
+  if (!normalized) {
+    return { ok: false, error: 'Enter a sender address or domain.' };
+  }
+  if (/\s/.test(normalized)) {
+    return { ok: false, error: 'Remove spaces from the sender address or domain.' };
+  }
+  if (entryType === 'mind_mailbox') {
+    const suffix = `@${MIND_MAIL_DOMAIN}`;
+    if (!normalized.endsWith(suffix)) {
+      return { ok: false, error: `Mind addresses must end with ${suffix} (e.g. sol${suffix}).` };
+    }
+    const local = normalized.slice(0, -suffix.length);
+    if (!/^[a-z0-9](?:[a-z0-9._-]{0,30}[a-z0-9])?$/.test(local) || local.length < 2) {
+      return { ok: false, error: `Enter a valid companion address like sol${suffix}.` };
+    }
+    return { ok: true, normalized };
+  }
+  if (entryType === 'domain') {
+    const clean = normalized.replace(/^@/, '');
+    if (!/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$/.test(clean)) {
+      return { ok: false, error: 'Enter a valid domain like studio.org (without @ or https://).' };
+    }
+    return { ok: true, normalized: clean };
+  }
+  if (!/^[^\s@]+@(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$/.test(normalized)) {
+    return { ok: false, error: 'Enter a valid email address like person@example.com.' };
+  }
+  return { ok: true, normalized };
+}
 
 export interface MindMailAllowlistSheetProps {
   mailbox: MindMailbox;
@@ -108,7 +144,11 @@ export function MindMailAllowlistSheet({
 
   const handleAdd = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!pattern.trim()) return;
+    const checked = validateAllowlistPattern(entryType, pattern);
+    if ('error' in checked) {
+      setError(checked.error);
+      return;
+    }
     setAdding(true);
     setError(null);
     try {
@@ -116,7 +156,7 @@ export function MindMailAllowlistSheet({
         entryType === 'mind_mailbox' ? 'trusted_mind' : 'trusted_contact';
       await onAddAllowlist({
         entryType,
-        pattern: pattern.trim(),
+        pattern: checked.normalized,
         label: label.trim() || undefined,
         trustLevel,
         requireDmarcPass: requireDmarc,
@@ -228,6 +268,9 @@ export function MindMailAllowlistSheet({
           </div>
           <button
             type="button"
+            role="switch"
+            aria-checked={mailbox.auto_ingest_forwarded}
+            aria-label="Auto-capture forwarded mail"
             className="mind-mail__btn mind-mail__btn--sm"
             disabled={saving}
             onClick={() => void handlePatch({ auto_ingest_forwarded: !mailbox.auto_ingest_forwarded })}

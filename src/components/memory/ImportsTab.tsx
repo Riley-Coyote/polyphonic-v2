@@ -11,6 +11,7 @@ import { useNavigate } from 'react-router-dom';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuthStore } from '@/stores/authStore';
 import { useAgentScopeStore } from '@/stores/agentScopeStore';
+import { useShellVersionStore } from '@/stores/shellVersionStore';
 import { useToast } from '@/hooks/use-toast';
 import ImportDetailPanel from '@/components/ImportDetailPanel';
 import MnemosStreamShell, { type StreamFilter } from './MnemosStreamShell';
@@ -59,6 +60,12 @@ function ImportRow({
     <div
       className={`s-row s-engram${selected ? ' selected' : ''}`}
       onClick={onClick}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          onClick();
+        }
+      }}
       role="button"
       tabIndex={0}
     >
@@ -71,7 +78,7 @@ function ImportRow({
         {imp.conflicts_detected != null && imp.conflicts_detected > 0 && (
           <span className="kind">{imp.conflicts_detected} conflicts</span>
         )}
-        <span className="salience">{created} mem</span>
+        <span className="salience" title="Memories created">{created} mem</span>
         <span className="time">{timeAgo(imp.created_at)}</span>
       </div>
       <div className="s-row-content">
@@ -82,16 +89,16 @@ function ImportRow({
             : <>{processed} of {total} conversations processed · {created} memories created</>}
       </div>
       <div className="s-bars">
-        <div className="s-bar">
-          <span className="s-bar-label">prg</span>
+        <div className="s-bar" title={`Progress: ${(progress * 100).toFixed(0)}%`}>
+          <span className="s-bar-label" title="Progress">progress</span>
           <div className="s-bar-track">
             <div className="s-bar-fill" style={{ width: `${progress * 100}%` }} />
           </div>
           <span className="s-bar-val">{(progress * 100).toFixed(0)}%</span>
         </div>
         {imp.questions_generated != null && imp.questions_generated > 0 && (
-          <div className="s-bar">
-            <span className="s-bar-label">q</span>
+          <div className="s-bar" title={`Questions generated: ${imp.questions_generated}`}>
+            <span className="s-bar-label" title="Questions generated">questions</span>
             <div className="s-bar-track">
               <div className="s-bar-fill" style={{ width: `${Math.min(100, imp.questions_generated * 4)}%` }} />
             </div>
@@ -103,27 +110,46 @@ function ImportRow({
   );
 }
 
-export default function ImportsTab() {
+interface ImportsTabProps {
+  embedded?: boolean;
+}
+
+export default function ImportsTab({ embedded = false }: ImportsTabProps) {
   const user = useAuthStore((s) => s.user);
   const activeAgentId = useAgentScopeStore((s) => s.activeAgentId);
+  const isDesktopShell = useShellVersionStore((s) => s.version) === 'desktop';
   const navigate = useNavigate();
   const { toast } = useToast();
   const [imports, setImports] = useState<ImportRecord[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [selectedImport, setSelectedImport] = useState<ImportRecord | null>(null);
   const [reprofiling, setReprofiling] = useState(false);
   const [filter, setFilter] = useState<StreamFilter>('all');
   const [query, setQuery] = useState('');
 
+  const importRoute = isDesktopShell ? '/settings/portability' : '/import';
+
   const refresh = useCallback(async () => {
-    if (!user) return;
-    const { data } = await supabase
+    if (!user) {
+      setImports([]);
+      setLoadError(null);
+      setLoading(false);
+      return;
+    }
+    setLoadError(null);
+    const { data, error } = await supabase
       .from('chat_imports')
       .select('*')
       .eq('user_id', user.id)
       .eq('agent_id', activeAgentId)
       .order('created_at', { ascending: false })
       .limit(50);
+    if (error) {
+      setLoadError(error.message || 'Could not load import history.');
+      setLoading(false);
+      return;
+    }
     if (data) {
       const rows = data as ImportRecord[];
       setImports(rows);
@@ -202,7 +228,7 @@ export default function ImportsTab() {
       </button>
       <button
         type="button"
-        onClick={() => navigate('/import')}
+        onClick={() => navigate(importRoute)}
         className="s-pill"
       >
         New import
@@ -211,33 +237,64 @@ export default function ImportsTab() {
   );
 
   return (
-    <div className="flex h-full min-h-0">
-      <div className="flex-1 min-h-0 overflow-y-auto">
+    <div className="flex h-full min-h-0" style={{ minWidth: 0 }}>
+      <div className="flex-1 min-h-0 overflow-y-auto" style={{ minWidth: 0 }}>
         <MnemosStreamShell
           num="05"
           streamLabel="IMPORTS STREAM"
           title="Imports"
-          subtitle={`${filtered.length} import${filtered.length === 1 ? '' : 's'} on record. Conversation exports feed the substrate; processing happens in the background.`}
+          subtitle={`${filtered.length} import${filtered.length === 1 ? '' : 's'} on record. Conversation exports feed your memory; processing happens in the background.`}
           searchPlaceholder="Search imports…"
           filter={filter}
           onFilterChange={setFilter}
           query={query}
           onQueryChange={setQuery}
           toolbarExtra={toolbarExtra}
+          embedded={embedded}
         >
-          {loading && <div className="s-empty">Loading…</div>}
-          {!loading && imports.length === 0 && (
+          {loading && <div className="s-empty" role="status">Loading…</div>}
+          {!loading && loadError && (
+            <div
+              role="alert"
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                flexWrap: 'wrap',
+                gap: 12,
+                padding: '12px 14px',
+                marginBottom: 16,
+                borderRadius: 10,
+                background: 'hsl(var(--destructive) / 0.1)',
+                color: 'hsl(var(--destructive))',
+                fontSize: 13,
+              }}
+            >
+              <span>{loadError}</span>
+              <button
+                type="button"
+                className="s-pill"
+                onClick={() => {
+                  setLoading(true);
+                  void refresh();
+                }}
+              >
+                Retry
+              </button>
+            </div>
+          )}
+          {!loading && !loadError && imports.length === 0 && (
             <div className="s-empty" style={{ flexDirection: 'column', gap: 12 }}>
               <div>No imports yet.</div>
-              <button type="button" onClick={() => navigate('/import')} className="s-pill">
+              <button type="button" onClick={() => navigate(importRoute)} className="s-pill">
                 Go to Import
               </button>
             </div>
           )}
-          {!loading && imports.length > 0 && filtered.length === 0 && (
+          {!loading && !loadError && imports.length > 0 && filtered.length === 0 && (
             <div className="s-empty">No imports match.</div>
           )}
-          {!loading && filtered.map((imp) => (
+          {!loading && !loadError && filtered.map((imp) => (
             <ImportRow
               key={imp.id}
               imp={imp}

@@ -15,7 +15,7 @@ export default function UndoToast() {
       <button type="button" className="undo-toast-action" onClick={undo}>
         Undo
       </button>
-      <span className="undo-toast-bar" aria-hidden="true" />
+      <span key={pending.expiresAt} className="undo-toast-bar" aria-hidden="true" />
     </div>
   );
 }

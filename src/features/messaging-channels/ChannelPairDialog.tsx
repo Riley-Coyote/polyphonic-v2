@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Check, ChevronDown, Copy, RefreshCw, X } from 'lucide-react';
 import { toast } from '@/hooks/use-toast';
+import { useDialogFocus } from '@/hooks/useDialogFocus';
 import { messagingChannelsApi } from './api';
 import type {
   ChannelMindOption,
@@ -46,7 +47,18 @@ export function ChannelPairDialog({
   onGeneratedRef.current = onGenerated;
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
+  const dialogRef = useRef<HTMLDivElement>(null);
   const requestSeqRef = useRef(0);
+
+  const handleEscape = useCallback(() => {
+    onCloseRef.current();
+  }, []);
+
+  useDialogFocus({
+    active: true,
+    containerRef: dialogRef,
+    onEscape: handleEscape,
+  });
 
   const generateCode = useCallback(async (agentId: string) => {
     const seq = ++requestSeqRef.current;
@@ -77,15 +89,6 @@ export function ChannelPairDialog({
       requestSeqRef.current += 1;
     };
   }, [defaultAgentId, generateCode]);
-
-  // Escape to close
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onCloseRef.current();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, []);
 
   // Live 1-second expiration countdown
   useEffect(() => {
@@ -118,10 +121,12 @@ export function ChannelPairDialog({
       onClick={onClose}
     >
       <div
+        ref={dialogRef}
         className="poly-ch-dialog"
         role="dialog"
         aria-modal="true"
         aria-labelledby="poly-ch-pair-title"
+        tabIndex={-1}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="poly-ch-dialog__head">

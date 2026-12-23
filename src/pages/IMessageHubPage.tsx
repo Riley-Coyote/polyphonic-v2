@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuthStore } from '@/stores/authStore';
+import { useDialogFocus } from '@/hooks/useDialogFocus';
 import { toast } from '@/hooks/use-toast';
 import { isAnonymousUser } from '@/lib/accessTier';
 import {
@@ -382,10 +383,21 @@ interface DropDraft {
   id: string;
   title: string;
   cadence: IMessageDropCadence;
+  intervalHours: string;
   preferredHour: number;
   preferredMinute: number;
   mediaMix: IMessageDropMediaMix;
   themesText: string;
+}
+
+function buildMessagesLinkHref(lineNumber?: string | null): string {
+  const num = (lineNumber || '').trim();
+  return num ? `sms:${num}?&body=LINK` : messagesLinkUrl();
+}
+
+function buildMessagesOpenHref(lineNumber?: string | null): string {
+  const num = (lineNumber || '').trim();
+  return num ? `sms:${num}` : messagesOpenUrl();
 }
 
 export default function IMessageHubPage() {
@@ -817,7 +829,7 @@ export default function IMessageHubPage() {
     return () => document.removeEventListener('visibilitychange', onVisibility);
   }, [phase, activeTab, libLoaded, routinesLoaded, loadBootstrap, loadRecent, loadLibrary, loadRoutines]);
 
-  // Lightbox keyboard dismissal & focus restoration
+  // Lightbox keyboard dismissal, Tab focus trap & focus restoration
   const closeLightbox = useCallback(() => {
     setLightboxItem(null);
     window.requestAnimationFrame(() => lastTriggerRef.current?.focus({ preventScroll: true }));
@@ -826,30 +838,13 @@ export default function IMessageHubPage() {
   const openLightbox = useCallback((item: IMessageLibraryItem, trigger: HTMLElement | null) => {
     lastTriggerRef.current = trigger;
     setLightboxItem(item);
-    window.requestAnimationFrame(() => lightboxRef.current?.focus({ preventScroll: true }));
   }, []);
 
-  useEffect(() => {
-    if (!lightboxItem) return;
-    const onKeyDown = (event: globalThis.KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        closeLightbox();
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [lightboxItem, closeLightbox]);
-
-  // Escape closes unlink confirm dialog
-  useEffect(() => {
-    if (!confirmUnlink) return;
-    const onKeyDown = (event: globalThis.KeyboardEvent) => {
-      if (event.key === 'Escape' && !unlinking) setConfirmUnlink(false);
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [confirmUnlink, unlinking]);
+  useDialogFocus({
+    active: Boolean(lightboxItem),
+    containerRef: lightboxRef,
+    onEscape: closeLightbox,
+  });
 
   const handleManualRefresh = () => {
     if (refreshing) return;
@@ -1143,17 +1138,30 @@ export default function IMessageHubPage() {
       .map((part) => part.trim())
       .filter(Boolean);
 
+    let parsedIntervalHours: number | undefined;
+    if (editingDrop.cadence === 'custom_hours') {
+      const trimmedHours = editingDrop.intervalHours.trim();
+      const hoursNum = Number(trimmedHours);
+      if (!/^\d+$/.test(trimmedHours) || !Number.isInteger(hoursNum) || hoursNum < 1 || hoursNum > 168) {
+        setDropEditError('Enter a custom interval between 1 and 168 hours.');
+        return;
+      }
+      parsedIntervalHours = hoursNum;
+    }
+
     setSavingDrop(true);
     setDropEditError('');
     try {
-      const { drop: updated } = await updateIMessageDrop(editingDrop.id, {
+      const patchPayload: Parameters<typeof updateIMessageDrop>[1] & { intervalHours?: number } = {
         title,
         cadence: editingDrop.cadence,
         preferredHour: editingDrop.preferredHour,
         preferredMinute: editingDrop.preferredMinute,
         mediaMix: editingDrop.mediaMix,
         themes,
-      });
+        ...(parsedIntervalHours !== undefined ? { intervalHours: parsedIntervalHours } : {}),
+      };
+      const { drop: updated } = await updateIMessageDrop(editingDrop.id, patchPayload);
       setRoutines((prev) =>
         prev ? { ...prev, drops: prev.drops.map((d) => (d.id === updated.id ? updated : d)) } : prev,
       );
@@ -1645,7 +1653,7 @@ export default function IMessageHubPage() {
                     Send the word <strong>link</strong> in your Polyphonic thread to get a one-time code.
                   </p>
                   <div className="poly-imsg__actions" style={{ marginTop: 8 }}>
-                    <a href={messagesLinkUrl()} className="poly-imsg__btn poly-imsg__btn--primary">
+                    <a href={buildMessagesLinkHref(unlinkedLine.number)} className="poly-imsg__btn poly-imsg__btn--primary">
                       <MessageSquare size={14} aria-hidden="true" /> Open Messages
                     </a>
                     <button type="button" className="poly-imsg__btn" onClick={() => void handleCopyNumber()}>
@@ -1933,7 +1941,7 @@ export default function IMessageHubPage() {
               <p className="poly-imsg__sub">{linkedSubtitle}</p>
             </div>
             <div className="poly-imsg__head-actions">
-              <a href={messagesOpenUrl()} className="poly-imsg__btn poly-imsg__btn--primary">
+              <a href={buildMessagesOpenHref(bootstrap?.lineNumber || unlinkedLine.number)} className="poly-imsg__btn poly-imsg__btn--primary">
                 <MessageSquare size={14} aria-hidden="true" /> Open Messages
               </a>
               <button
@@ -2433,32 +2441,52 @@ export default function IMessageHubPage() {
                                       ))}
                                     </select>
                                   </div>
-                                  <div className="poly-imsg__field">
-                                    <label htmlFor={`drop-hour-${drop.id}`} className="poly-imsg__label">Hour</label>
-                                    <select
-                                      id={`drop-hour-${drop.id}`}
-                                      className="poly-imsg__select"
-                                      value={String(editingDrop.preferredHour)}
-                                      onChange={(e) => setEditingDrop({ ...editingDrop, preferredHour: Number(e.target.value) })}
-                                    >
-                                      {Array.from({ length: 24 }, (_, hour) => (
-                                        <option key={hour} value={String(hour)}>{formatHourLabel(hour)}</option>
-                                      ))}
-                                    </select>
-                                  </div>
-                                  <div className="poly-imsg__field">
-                                    <label htmlFor={`drop-min-${drop.id}`} className="poly-imsg__label">Minute</label>
-                                    <select
-                                      id={`drop-min-${drop.id}`}
-                                      className="poly-imsg__select"
-                                      value={String(editingDrop.preferredMinute)}
-                                      onChange={(e) => setEditingDrop({ ...editingDrop, preferredMinute: Number(e.target.value) })}
-                                    >
-                                      {minuteChoices.map((minute) => (
-                                        <option key={minute} value={String(minute)}>:{String(minute).padStart(2, '0')}</option>
-                                      ))}
-                                    </select>
-                                  </div>
+                                  {editingDrop.cadence === 'custom_hours' ? (
+                                    <div className="poly-imsg__field">
+                                      <label htmlFor={`drop-interval-${drop.id}`} className="poly-imsg__label">Interval (hours, 1–168)</label>
+                                      <input
+                                        id={`drop-interval-${drop.id}`}
+                                        type="number"
+                                        min={1}
+                                        max={168}
+                                        step={1}
+                                        inputMode="numeric"
+                                        className="poly-imsg__input"
+                                        value={editingDrop.intervalHours}
+                                        onChange={(e) => setEditingDrop({ ...editingDrop, intervalHours: e.target.value })}
+                                        placeholder="6"
+                                      />
+                                    </div>
+                                  ) : (
+                                    <>
+                                      <div className="poly-imsg__field">
+                                        <label htmlFor={`drop-hour-${drop.id}`} className="poly-imsg__label">Hour</label>
+                                        <select
+                                          id={`drop-hour-${drop.id}`}
+                                          className="poly-imsg__select"
+                                          value={String(editingDrop.preferredHour)}
+                                          onChange={(e) => setEditingDrop({ ...editingDrop, preferredHour: Number(e.target.value) })}
+                                        >
+                                          {Array.from({ length: 24 }, (_, hour) => (
+                                            <option key={hour} value={String(hour)}>{formatHourLabel(hour)}</option>
+                                          ))}
+                                        </select>
+                                      </div>
+                                      <div className="poly-imsg__field">
+                                        <label htmlFor={`drop-min-${drop.id}`} className="poly-imsg__label">Minute</label>
+                                        <select
+                                          id={`drop-min-${drop.id}`}
+                                          className="poly-imsg__select"
+                                          value={String(editingDrop.preferredMinute)}
+                                          onChange={(e) => setEditingDrop({ ...editingDrop, preferredMinute: Number(e.target.value) })}
+                                        >
+                                          {minuteChoices.map((minute) => (
+                                            <option key={minute} value={String(minute)}>:{String(minute).padStart(2, '0')}</option>
+                                          ))}
+                                        </select>
+                                      </div>
+                                    </>
+                                  )}
                                   <div className="poly-imsg__field">
                                     <label htmlFor={`drop-mix-${drop.id}`} className="poly-imsg__label">Media mix</label>
                                     <select
@@ -2524,6 +2552,7 @@ export default function IMessageHubPage() {
                                       id: drop.id,
                                       title: drop.title,
                                       cadence: drop.cadence,
+                                      intervalHours: String(drop.intervalHours ?? 6),
                                       preferredHour: drop.preferredHour,
                                       preferredMinute: drop.preferredMinute,
                                       mediaMix: drop.mediaMix,
@@ -2745,6 +2774,11 @@ export default function IMessageHubPage() {
                           );
                         })}
                       </div>
+                      {activeChatConnection && (
+                        <span className="poly-imsg__hint">
+                          Used when replies draw from Polyphonic credits. While your {activeChatConnection.providerLabel || activeChatConnection.provider} key is connected below, that key and its model take precedence on iMessage.
+                        </span>
+                      )}
                     </div>
                   )}
                 </div>
@@ -2755,7 +2789,8 @@ export default function IMessageHubPage() {
                 <div className="poly-imsg__plate">
                   <div className="poly-imsg__row-between">
                     <p className="poly-imsg__row-sub">
-                      Connect OpenRouter or paste your own provider key to cover replies directly. Stored encrypted.
+                      Connect OpenRouter or paste your own provider key to bill iMessage replies directly instead of using Polyphonic credits. Stored encrypted and managed separately from web{' '}
+                      <Link to="/settings/models" className="connected-link">Settings → Models</Link>.
                     </p>
                     <span
                       className={`poly-imsg__badge${
@@ -2823,8 +2858,8 @@ export default function IMessageHubPage() {
                       {startingOpenRouter
                         ? 'Opening OpenRouter…'
                         : activeChatConnection?.provider === 'openrouter'
-                          ? 'Reconnect with OpenRouter'
-                          : 'Connect with OpenRouter'}
+                          ? 'Reconnect OpenRouter'
+                          : 'Connect OpenRouter'}
                     </button>
                     {activeChatConnection && (
                       armedChatDisconnect ? (
@@ -2984,7 +3019,10 @@ export default function IMessageHubPage() {
                 <div className="poly-imsg__plate">
                   <div className="poly-imsg__row-between">
                     <p className="poly-imsg__row-sub">
-                      Kept separate from your chat key so you can pair any chat provider with your preferred image and video key.
+                      Kept separate from your iMessage chat key and web Settings → Models so you can pair any chat provider with your preferred image and video key.{' '}
+                      {activeMediaConnection?.fallbackToCredits || bootstrap.mediaCreditFallbackEnabled
+                        ? 'If this key is unavailable or does not support video, Polyphonic can fall back to your Polyphonic credits.'
+                        : 'Polyphonic credits will not be charged automatically if this key cannot fulfill a request.'}
                     </p>
                     <span
                       className={`poly-imsg__badge${
@@ -3398,14 +3436,14 @@ export default function IMessageHubPage() {
             ref={lightboxRef}
             role="dialog"
             aria-modal="true"
-            aria-label={lightboxTitle}
+            aria-labelledby="imsg-lightbox-title"
             tabIndex={-1}
             className="poly-imsg poly-imsg__lightbox"
             onClick={(event) => event.stopPropagation()}
           >
             <div className="poly-imsg__lightbox-head">
               <div className="poly-imsg__row-copy">
-                <h2 className="poly-imsg__lightbox-title">{lightboxTitle}</h2>
+                <h2 id="imsg-lightbox-title" className="poly-imsg__lightbox-title">{lightboxTitle}</h2>
                 <p className="poly-imsg__row-sub">
                   {[
                     formatKindLabel(lightboxItem),

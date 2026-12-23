@@ -31,6 +31,7 @@ import { useAuthStore } from '@/stores/authStore';
 import { useAgentScopeStore } from '@/stores/agentScopeStore';
 import { useMailClientStore } from '@/stores/mailClientStore';
 import { queueChatPrefill } from '@/lib/imessageHub';
+import { useDialogFocus } from '@/hooks/useDialogFocus';
 import { toast } from '@/hooks/use-toast';
 import { mindMailApi } from './api';
 import { MindMailAllowlistSheet } from './MindMailAllowlistSheet';
@@ -41,6 +42,7 @@ import {
   formatBytesCompact,
   formatMailRelativeTime,
   MIND_MAIL_DOMAIN,
+  resolveSafeReplyTarget,
   type MindMailAllowlistEntry,
   type MindMailbox,
   type MindMailMessage,
@@ -74,19 +76,6 @@ function formatFullTimestamp(iso: string | null | undefined): string {
 function getSenderInitial(nameOrEmail: string): string {
   const cleaned = (nameOrEmail || '?').replace(/^[^a-zA-Z0-9]+/, '');
   return (cleaned[0] || '?').toUpperCase();
-}
-
-function resolveReplyTarget(
-  thread: MindMailThreadSummary,
-  mailboxEmail: string,
-  latestInbound: MindMailMessage | null,
-): string {
-  if (latestInbound?.reply_to) return latestInbound.reply_to;
-  if (latestInbound?.envelope_from) return latestInbound.envelope_from;
-  const external = thread.participant_emails.find(
-    (p) => p.toLowerCase() !== mailboxEmail.toLowerCase(),
-  );
-  return external ?? '';
 }
 
 function base64ToBlob(base64: string, mimeType: string): Blob {
@@ -136,6 +125,7 @@ export default function MailWorkspacePage() {
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [unreadOnly, setUnreadOnly] = useState(false);
 
+  const [mailboxesError, setMailboxesError] = useState<string | null>(null);
   const [threads, setThreads] = useState<MindMailThreadSummary[]>([]);
   const [threadsLoading, setThreadsLoading] = useState(true);
   const [threadsError, setThreadsError] = useState<string | null>(null);
@@ -154,8 +144,10 @@ export default function MailWorkspacePage() {
   // Per-message interactive state
   const [busyId, setBusyId] = useState<string | null>(null);
   const [editingDraftId, setEditingDraftId] = useState<string | null>(null);
+  const [editTo, setEditTo] = useState('');
   const [editSubject, setEditSubject] = useState('');
   const [editBody, setEditBody] = useState('');
+  const [editError, setEditError] = useState<string | null>(null);
   const [securityOpenIds, setSecurityOpenIds] = useState<Record<string, boolean>>({});
   const [previewAttachment, setPreviewAttachment] = useState<{
     filename: string;
@@ -170,10 +162,25 @@ export default function MailWorkspacePage() {
   const [aiDrafting, setAiDrafting] = useState(false);
   const [replyBody, setReplyBody] = useState('');
   const [replyBusy, setReplyBusy] = useState(false);
+  const pendingReplyDraftRef = useRef<{
+    threadId: string;
+    mailboxId: string;
+    draft: MindMailMessage;
+    target: string;
+    subject: string;
+    body: string;
+  } | null>(null);
 
   const searchRef = useRef<HTMLInputElement>(null);
+  const previewModalRef = useRef<HTMLDivElement>(null);
   const threadsSeqRef = useRef(0);
   const detailSeqRef = useRef(0);
+
+  useDialogFocus({
+    active: Boolean(previewAttachment),
+    containerRef: previewModalRef,
+    onEscape: () => setPreviewAttachment(null),
+  });
 
   // Revoke object URL when closing image preview
   useEffect(() => {
@@ -192,11 +199,12 @@ export default function MailWorkspacePage() {
 
   const loadMailboxes = useCallback(async () => {
     if (!user?.id) return;
+    setMailboxesError(null);
     try {
       const res = await mindMailApi.listMailboxes();
       setMailboxes(Array.isArray(res.mailboxes) ? res.mailboxes : [], res.worker_configured);
-    } catch {
-      // Handled calmly by UI
+    } catch (err) {
+      setMailboxesError(err instanceof Error ? err.message : 'Could not load mailboxes.');
     }
   }, [user?.id, setMailboxes]);
 
@@ -279,12 +287,14 @@ export default function MailWorkspacePage() {
   }, [requestedThreadId]);
 
   useEffect(() => {
+    pendingReplyDraftRef.current = null;
     if (!selectedThreadId || claimAgentId) {
       setSelectedThread(null);
       setMessages([]);
       return;
     }
     setEditingDraftId(null);
+    setEditError(null);
     void loadThreadDetail(selectedThreadId);
   }, [selectedThreadId, claimAgentId, loadThreadDetail]);
 
@@ -361,6 +371,14 @@ export default function MailWorkspacePage() {
   const latestInbound = useMemo(
     () => [...messages].reverse().find((m) => m.direction === 'inbound') ?? null,
     [messages],
+  );
+
+  const replyTarget = useMemo(
+    () =>
+      selectedThread
+        ? resolveSafeReplyTarget(latestInbound, selectedThread.participant_emails, activeMailboxEmail)
+        : null,
+    [selectedThread, latestInbound, activeMailboxEmail],
   );
 
   const handleToggleFlag = useCallback(
@@ -526,12 +544,32 @@ export default function MailWorkspacePage() {
   };
 
   const handleSaveDraftEdit = async (msg: MindMailMessage) => {
+    const recipients = editTo
+      .split(/[,\n;]+/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const cleanSubject = editSubject.trim();
+    const cleanBody = editBody.trim();
+    if (recipients.length === 0) {
+      setEditError('Enter at least one recipient email address.');
+      return;
+    }
+    if (!cleanSubject) {
+      setEditError('Subject cannot be empty.');
+      return;
+    }
+    if (!cleanBody) {
+      setEditError('Message body cannot be empty.');
+      return;
+    }
+    setEditError(null);
     setBusyId(msg.id);
     try {
       const res = await mindMailApi.editDraft({
         messageId: msg.id,
-        subject: editSubject.trim() || msg.subject,
-        textBody: editBody,
+        to: recipients,
+        subject: cleanSubject,
+        textBody: cleanBody,
         approvedVersionHash: msg.approved_version_hash ?? undefined,
       });
       setMessages((prev) => prev.map((m) => (m.id === msg.id ? res.draft : m)));
@@ -617,42 +655,91 @@ export default function MailWorkspacePage() {
 
   const handleManualReply = async (sendImmediately: boolean) => {
     if (!selectedThread || !activeMailbox || !replyBody.trim()) return;
-    const target = resolveReplyTarget(selectedThread, activeMailboxEmail, latestInbound);
+    const target = replyTarget;
     if (!target) {
       toast({ title: 'No reply address found for this thread', variant: 'destructive' });
       return;
     }
     setReplyBusy(true);
-    try {
-      const subject = /^re\s*:/i.test(selectedThread.subject)
-        ? selectedThread.subject
-        : `Re: ${selectedThread.subject}`;
-      const refs = Array.from(
-        new Set([
-          ...(latestInbound?.references_ids ?? []),
-          ...(latestInbound?.rfc_message_id ? [latestInbound.rfc_message_id] : []),
-        ]),
+    const cleanBody = replyBody.trim();
+    const subject = /^re\s*:/i.test(selectedThread.subject)
+      ? selectedThread.subject
+      : `Re: ${selectedThread.subject}`;
+    const upsertMessage = (nextMsg: MindMailMessage) => {
+      setMessages((prev) =>
+        prev.some((m) => m.id === nextMsg.id)
+          ? prev.map((m) => (m.id === nextMsg.id ? nextMsg : m))
+          : [...prev, nextMsg],
       );
-      const created = await mindMailApi.composeDraft({
-        mailboxId: selectedThread.mailbox_id,
-        threadId: selectedThread.id,
-        to: [target],
-        subject,
-        textBody: replyBody.trim(),
-        inReplyTo: latestInbound?.rfc_message_id ?? null,
-        referencesIds: refs,
-      });
+    };
+    try {
+      let draft: MindMailMessage;
+      const existing = pendingReplyDraftRef.current;
 
-      if (sendImmediately && created.draft.approved_version_hash) {
+      if (
+        existing &&
+        existing.threadId === selectedThread.id &&
+        existing.mailboxId === selectedThread.mailbox_id
+      ) {
+        if (existing.body !== cleanBody || existing.target !== target || existing.subject !== subject) {
+          const edited = await mindMailApi.editDraft({
+            messageId: existing.draft.id,
+            to: [target],
+            subject,
+            textBody: cleanBody,
+            approvedVersionHash: existing.draft.approved_version_hash ?? undefined,
+          });
+          draft = edited.draft;
+          pendingReplyDraftRef.current = {
+            ...existing,
+            draft,
+            target,
+            subject,
+            body: cleanBody,
+          };
+          upsertMessage(draft);
+        } else {
+          draft = existing.draft;
+        }
+      } else {
+        const refs = Array.from(
+          new Set([
+            ...(latestInbound?.references_ids ?? []),
+            ...(latestInbound?.rfc_message_id ? [latestInbound.rfc_message_id] : []),
+          ]),
+        );
+        const created = await mindMailApi.composeDraft({
+          mailboxId: selectedThread.mailbox_id,
+          threadId: selectedThread.id,
+          to: [target],
+          subject,
+          textBody: cleanBody,
+          inReplyTo: latestInbound?.rfc_message_id ?? null,
+          referencesIds: refs,
+        });
+        draft = created.draft;
+        pendingReplyDraftRef.current = {
+          threadId: selectedThread.id,
+          mailboxId: selectedThread.mailbox_id,
+          draft,
+          target,
+          subject,
+          body: cleanBody,
+        };
+        upsertMessage(draft);
+      }
+
+      if (sendImmediately && draft.approved_version_hash) {
         const sent = await mindMailApi.approveAndSendDraft(
-          created.draft.id,
-          created.draft.approved_version_hash,
+          draft.id,
+          draft.approved_version_hash,
         );
         if (!sent.ok) throw new Error(sent.error || 'Saved draft, but send failed.');
-        setMessages((prev) => [...prev, sent.message ?? { ...created.draft, status: 'sent' }]);
+        pendingReplyDraftRef.current = null;
+        upsertMessage(sent.message ?? { ...draft, status: 'sent' });
         toast({ title: 'Reply sent' });
       } else {
-        setMessages((prev) => [...prev, created.draft]);
+        pendingReplyDraftRef.current = null;
         toast({ title: 'Reply draft saved' });
       }
       setReplyBody('');
@@ -705,8 +792,29 @@ export default function MailWorkspacePage() {
     navigate('/chat');
   };
 
+  if (mailboxesError && mailboxes.length === 0 && !claimAgentId) {
+    return (
+      <div className="mail-app-claim-wrap" data-testid="mail-workspace-error">
+        <div className="mail-list-pane__empty" role="alert">
+          <strong>Could not load Agent Mail</strong>
+          <span>{mailboxesError}</span>
+          <button
+            type="button"
+            className="mind-mail__btn mind-mail__btn--primary mind-mail__btn--sm"
+            onClick={() => {
+              void loadMailboxes();
+              void loadThreads();
+            }}
+          >
+            Retry
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   // Show claim screen when user clicked "Claim" in rail OR has zero claimed mailboxes
-  const showingClaim = Boolean(claimAgentId) || (loadedMailboxes && mailboxes.length === 0);
+  const showingClaim = Boolean(claimAgentId) || (loadedMailboxes && !mailboxesError && mailboxes.length === 0);
 
   if (showingClaim) {
     const suggested = (claimAgentName || 'mind')
@@ -844,7 +952,20 @@ export default function MailWorkspacePage() {
           </div>
         </header>
 
-        <div className="mail-list-pane__scroll" role="listbox" aria-label="Conversations">
+        {mailboxesError ? (
+          <div className="mind-mail__notice mind-mail__notice--error" role="alert" style={{ margin: '8px 8px 0' }}>
+            <span>{mailboxesError}</span>
+            <button
+              type="button"
+              className="mind-mail__btn mind-mail__btn--sm"
+              onClick={() => void loadMailboxes()}
+            >
+              Retry
+            </button>
+          </div>
+        ) : null}
+
+        <div className="mail-list-pane__scroll" role="list" aria-label="Conversations">
           {threadsLoading ? (
             <div className="mail-list-pane__empty" role="status">
               <Loader2 size={16} className="animate-spin" aria-hidden="true" />
@@ -891,69 +1012,64 @@ export default function MailWorkspacePage() {
               return (
                 <div
                   key={t.id}
-                  role="option"
-                  tabIndex={0}
-                  aria-selected={selected}
+                  role="listitem"
                   className="mail-thread-row"
+                  data-selected={selected ? 'true' : undefined}
                   data-unread={unread ? 'true' : undefined}
-                  onClick={() => {
-                    setSelectedThreadId(t.id);
-                    setMobileShowReader(true);
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.preventDefault();
+                >
+                  <button
+                    type="button"
+                    aria-pressed={selected}
+                    className="mail-thread-row__trigger"
+                    onClick={() => {
                       setSelectedThreadId(t.id);
                       setMobileShowReader(true);
-                    }
-                  }}
-                >
-                  <span className="mail-thread-row__dot-slot" aria-hidden="true">
-                    {unread ? <span className="mail-thread-row__unread-dot" /> : null}
-                  </span>
-
-                  <div className="mail-thread-row__body">
-                    <div className="mail-thread-row__top">
-                      <span className="mail-thread-row__sender">
-                        {t.latest_sender || t.participant_emails[0] || t.mailbox_email || 'Unknown'}
-                      </span>
-                      <span className="mail-thread-row__time">
-                        {formatMailRelativeTime(t.last_message_at)}
-                      </span>
-                    </div>
-
-                    <div className="mail-thread-row__subject-row">
-                      <span className="mail-thread-row__subject">{t.subject}</span>
-                      {(t.attachments_count ?? 0) > 0 ? (
-                        <Paperclip size={12} className="mail-thread-row__clip" aria-label="Has attachment" />
-                      ) : null}
-                    </div>
-
-                    {t.preview ? (
-                      <div className="mail-thread-row__preview">{t.preview}</div>
-                    ) : null}
-
-                    <div className="mail-thread-row__tags">
-                      {!activeMailboxId && t.mailbox_display_name ? (
-                        <span className="mail-thread-row__mind-pill">{t.mailbox_display_name}</span>
-                      ) : null}
-                      {t.has_pending_draft ? (
-                        <span className="mail-thread-row__tag mail-thread-row__tag--draft">Draft ready</span>
-                      ) : null}
-                      {t.has_quarantined ? (
-                        <span className="mail-thread-row__tag mail-thread-row__tag--alert">Quarantined</span>
-                      ) : null}
-                      {starred ? (
-                        <Star size={11} className="mail-thread-row__star-inline" fill="currentColor" aria-label="Starred" />
-                      ) : null}
-                    </div>
-                  </div>
-
-                  {/* Quick hover actions */}
-                  <div
-                    className="mail-thread-row__hover-actions"
-                    onClick={(e) => e.stopPropagation()}
+                    }}
                   >
+                    <span className="mail-thread-row__dot-slot" aria-hidden="true">
+                      {unread ? <span className="mail-thread-row__unread-dot" /> : null}
+                    </span>
+
+                    <div className="mail-thread-row__body">
+                      <div className="mail-thread-row__top">
+                        <span className="mail-thread-row__sender">
+                          {t.latest_sender || t.participant_emails[0] || t.mailbox_email || 'Unknown'}
+                        </span>
+                        <span className="mail-thread-row__time">
+                          {formatMailRelativeTime(t.last_message_at)}
+                        </span>
+                      </div>
+
+                      <div className="mail-thread-row__subject-row">
+                        <span className="mail-thread-row__subject">{t.subject}</span>
+                        {(t.attachments_count ?? 0) > 0 ? (
+                          <Paperclip size={12} className="mail-thread-row__clip" aria-label="Has attachment" />
+                        ) : null}
+                      </div>
+
+                      {t.preview ? (
+                        <div className="mail-thread-row__preview">{t.preview}</div>
+                      ) : null}
+
+                      <div className="mail-thread-row__tags">
+                        {!activeMailboxId && t.mailbox_display_name ? (
+                          <span className="mail-thread-row__mind-pill">{t.mailbox_display_name}</span>
+                        ) : null}
+                        {t.has_pending_draft ? (
+                          <span className="mail-thread-row__tag mail-thread-row__tag--draft">Draft ready</span>
+                        ) : null}
+                        {t.has_quarantined ? (
+                          <span className="mail-thread-row__tag mail-thread-row__tag--alert">Quarantined</span>
+                        ) : null}
+                        {starred ? (
+                          <Star size={11} className="mail-thread-row__star-inline" fill="currentColor" aria-label="Starred" />
+                        ) : null}
+                      </div>
+                    </div>
+                  </button>
+
+                  {/* Quick hover / focus-within actions */}
+                  <div className="mail-thread-row__hover-actions">
                     <button
                       type="button"
                       className="mail-row-action"
@@ -1249,9 +1365,26 @@ export default function MailWorkspacePage() {
 
                       {isEditing ? (
                         <div className="mind-mail__form">
+                          {editError ? (
+                            <div className="mind-mail__notice mind-mail__notice--error" role="alert">
+                              <span>{editError}</span>
+                            </div>
+                          ) : null}
                           <div className="mind-mail__field">
-                            <label className="mind-mail__label">Subject</label>
+                            <label className="mind-mail__label" htmlFor={`mail-draft-to-${msg.id}`}>To</label>
                             <input
+                              id={`mail-draft-to-${msg.id}`}
+                              type="text"
+                              className="mind-mail__input"
+                              value={editTo}
+                              onChange={(e) => setEditTo(e.target.value)}
+                              disabled={isBusy}
+                            />
+                          </div>
+                          <div className="mind-mail__field">
+                            <label className="mind-mail__label" htmlFor={`mail-draft-subject-${msg.id}`}>Subject</label>
+                            <input
+                              id={`mail-draft-subject-${msg.id}`}
                               type="text"
                               className="mind-mail__input"
                               value={editSubject}
@@ -1260,8 +1393,9 @@ export default function MailWorkspacePage() {
                             />
                           </div>
                           <div className="mind-mail__field">
-                            <label className="mind-mail__label">Message</label>
+                            <label className="mind-mail__label" htmlFor={`mail-draft-body-${msg.id}`}>Message</label>
                             <textarea
+                              id={`mail-draft-body-${msg.id}`}
                               className="mind-mail__textarea"
                               value={editBody}
                               onChange={(e) => setEditBody(e.target.value)}
@@ -1272,7 +1406,7 @@ export default function MailWorkspacePage() {
                             <button
                               type="button"
                               className="mind-mail__btn mind-mail__btn--primary mind-mail__btn--sm"
-                              disabled={isBusy}
+                              disabled={isBusy || !editBody.trim() || !editSubject.trim() || !editTo.trim()}
                               onClick={() => void handleSaveDraftEdit(msg)}
                             >
                               {isBusy ? <Loader2 size={12} className="animate-spin" aria-hidden="true" /> : null}
@@ -1282,7 +1416,10 @@ export default function MailWorkspacePage() {
                               type="button"
                               className="mind-mail__btn mind-mail__btn--ghost mind-mail__btn--sm"
                               disabled={isBusy}
-                              onClick={() => setEditingDraftId(null)}
+                              onClick={() => {
+                                setEditingDraftId(null);
+                                setEditError(null);
+                              }}
                             >
                               Cancel
                             </button>
@@ -1339,8 +1476,10 @@ export default function MailWorkspacePage() {
                             disabled={isBusy}
                             onClick={() => {
                               setEditingDraftId(msg.id);
+                              setEditTo((msg.header_to ?? []).join(', '));
                               setEditSubject(msg.subject);
                               setEditBody(msg.text_body);
+                              setEditError(null);
                             }}
                           >
                             <Edit3 size={12} aria-hidden="true" />
@@ -1412,18 +1551,32 @@ export default function MailWorkspacePage() {
                   </form>
                 ) : (
                   <div className="mail-reply-dock__manual">
+                    <div className="mail-reply-dock__target" data-testid="mail-reply-target">
+                      {replyTarget ? (
+                        <>
+                          Replying to <strong>{replyTarget}</strong>
+                        </>
+                      ) : (
+                        'No verified reply address found for this thread.'
+                      )}
+                    </div>
                     <textarea
                       className="mind-mail__textarea mail-reply-dock__textarea"
                       value={replyBody}
                       onChange={(e) => setReplyBody(e.target.value)}
-                      placeholder={`Reply as ${activeMailboxEmail}…`}
-                      disabled={replyBusy}
+                      placeholder={
+                        replyTarget
+                          ? `Reply to ${replyTarget} as ${activeMailboxEmail}…`
+                          : `Reply as ${activeMailboxEmail}…`
+                      }
+                      aria-label={replyTarget ? `Reply to ${replyTarget}` : 'Write reply'}
+                      disabled={replyBusy || !replyTarget}
                     />
                     <div className="mail-reply-dock__manual-foot">
                       <button
                         type="button"
                         className="mind-mail__btn mind-mail__btn--primary mind-mail__btn--sm"
-                        disabled={replyBusy || !replyBody.trim()}
+                        disabled={replyBusy || !replyTarget || !replyBody.trim()}
                         onClick={() => void handleManualReply(true)}
                       >
                         {replyBusy ? <Loader2 size={12} className="animate-spin" aria-hidden="true" /> : <Send size={12} aria-hidden="true" />}
@@ -1432,7 +1585,7 @@ export default function MailWorkspacePage() {
                       <button
                         type="button"
                         className="mind-mail__btn mind-mail__btn--sm"
-                        disabled={replyBusy || !replyBody.trim()}
+                        disabled={replyBusy || !replyTarget || !replyBody.trim()}
                         onClick={() => void handleManualReply(false)}
                       >
                         <span>Save draft</span>
@@ -1468,13 +1621,19 @@ export default function MailWorkspacePage() {
       {previewAttachment ? (
         <div
           className="mail-att-modal"
-          role="dialog"
-          aria-label={previewAttachment.filename}
           onClick={() => setPreviewAttachment(null)}
         >
-          <div className="mail-att-modal__inner" onClick={(e) => e.stopPropagation()}>
+          <div
+            ref={previewModalRef}
+            className="mail-att-modal__inner"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="mail-att-modal-title"
+            tabIndex={-1}
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="mail-att-modal__head">
-              <span>{previewAttachment.filename}</span>
+              <span id="mail-att-modal-title">{previewAttachment.filename}</span>
               <div className="mind-mail__actions">
                 <a
                   href={previewAttachment.objectUrl}

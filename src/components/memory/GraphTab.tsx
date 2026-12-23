@@ -156,7 +156,6 @@ export default function GraphTab() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const { engrams, connections, setSelectedEngram, selectedEngram } = useMemoryStore();
-  const loadAll = useMemoryStore((s) => s.loadAll);
   const openDrawer = useDrawerStore((s) => s.open);
   const closeDrawer = useDrawerStore((s) => s.close);
   const userId = useAuthStore((s) => s.user?.id);
@@ -172,23 +171,22 @@ export default function GraphTab() {
   const [hasSettled, setHasSettled] = useState(false);
   const [demoMode, setDemoMode] = useState(false);
 
-  // Inject / remove mock data when demo mode toggles
-  useEffect(() => {
-    if (demoMode) {
-      const uid = userId ?? 'demo-user';
-      const { engrams: mockE, connections: mockC } = generateMockGraph(uid, 140, 7, activeAgentId);
-      useMemoryStore.setState({ engrams: mockE, connections: mockC });
-    } else if (userId) {
-      // Demo mode overwrote the store with mock data, so this load must bypass
-      // the recent-load cache or the mock graph stays on screen.
-      loadAll(userId, activeAgentId, true);
-    }
-  }, [demoMode, userId, activeAgentId, loadAll]);
+  // Keep demo data strictly local to GraphTab so toggling Demo never pollutes global useMemoryStore
+  const demoData = useMemo(() => {
+    if (!demoMode) return null;
+    const uid = userId ?? 'demo-user';
+    return generateMockGraph(uid, 140, 7, activeAgentId);
+  }, [demoMode, userId, activeAgentId]);
+
+  const effectiveEngrams = demoData ? demoData.engrams : engrams;
+  const effectiveConnections = demoData ? demoData.connections : connections;
 
   const nodesRef = useRef<Map<string, GraphNode>>(new Map());
   const edgesRef = useRef<GraphEdge[]>([]);
   const adjacencyRef = useRef<Map<string, Set<string>>>(new Map());
   const animRef = useRef<number>(0);
+  const wakeRafRef = useRef<() => void>(() => {});
+  const hasSettledRef = useRef<boolean>(false);
   const alphaRef = useRef<number>(1);
   const bgMulRef = useRef<number>(1);
   const cameraRef = useRef({ x: 0, y: 0, zoom: 1, tx: 0, ty: 0, tz: 1 });
@@ -205,31 +203,48 @@ export default function GraphTab() {
 
   // ── Filter to active engrams (and apply type filter) ────────────────────
   const activeEngrams = useMemo(
-    () => engrams.filter((e) => {
+    () => effectiveEngrams.filter((e) => {
       if (e.state !== 'active' && e.state !== 'consolidating') return false;
       if (filterType && e.engram_type !== filterType) return false;
       return true;
     }),
-    [engrams, filterType]
+    [effectiveEngrams, filterType]
   );
+
+  // Compute valid visible edges inside useMemo so stats.edges is always exact on first render
+  const validEdges = useMemo<GraphEdge[]>(() => {
+    const idSet = new Set(activeEngrams.map((e) => e.id));
+    const edges: GraphEdge[] = [];
+    for (const c of effectiveConnections) {
+      if (!idSet.has(c.source_id) || !idSet.has(c.target_id)) continue;
+      edges.push({
+        id: c.id,
+        source: c.source_id,
+        target: c.target_id,
+        weight: c.weight,
+        type: c.connection_type,
+      });
+    }
+    return edges;
+  }, [activeEngrams, effectiveConnections]);
+
+  const hasCanvas = activeEngrams.length > 0;
 
   // ── Build adjacency + node/edge collections; preserve positions ─────────
   useEffect(() => {
     const now = performance.now();
     const next = new Map<string, GraphNode>();
     const adj = new Map<string, Set<string>>();
-    const idSet = new Set(activeEngrams.map((e) => e.id));
 
     // Pre-compute degree (only counting edges between visible nodes)
     const degreeMap = new Map<string, number>();
-    for (const c of connections) {
-      if (!idSet.has(c.source_id) || !idSet.has(c.target_id)) continue;
-      degreeMap.set(c.source_id, (degreeMap.get(c.source_id) ?? 0) + 1);
-      degreeMap.set(c.target_id, (degreeMap.get(c.target_id) ?? 0) + 1);
-      if (!adj.has(c.source_id)) adj.set(c.source_id, new Set());
-      if (!adj.has(c.target_id)) adj.set(c.target_id, new Set());
-      adj.get(c.source_id)!.add(c.target_id);
-      adj.get(c.target_id)!.add(c.source_id);
+    for (const e of validEdges) {
+      degreeMap.set(e.source, (degreeMap.get(e.source) ?? 0) + 1);
+      degreeMap.set(e.target, (degreeMap.get(e.target) ?? 0) + 1);
+      if (!adj.has(e.source)) adj.set(e.source, new Set());
+      if (!adj.has(e.target)) adj.set(e.target, new Set());
+      adj.get(e.source)!.add(e.target);
+      adj.get(e.target)!.add(e.source);
     }
 
     const isFirst = nodesRef.current.size === 0;
@@ -267,20 +282,8 @@ export default function GraphTab() {
       }
     });
 
-    const edges: GraphEdge[] = [];
-    for (const c of connections) {
-      if (!next.has(c.source_id) || !next.has(c.target_id)) continue;
-      edges.push({
-        id: c.id,
-        source: c.source_id,
-        target: c.target_id,
-        weight: c.weight,
-        type: c.connection_type,
-      });
-    }
-
     nodesRef.current = next;
-    edgesRef.current = edges;
+    edgesRef.current = validEdges;
     adjacencyRef.current = adj;
 
     // Reheat sim — mild for live updates, hot for first load
@@ -288,8 +291,15 @@ export default function GraphTab() {
     // Re-fit camera whenever the visible set changes (filter switch, new load)
     autoFitRef.current.done = false;
     autoFitRef.current.settleFrames = 0;
+    hasSettledRef.current = false;
     setHasSettled(false);
-  }, [activeEngrams, connections, prefersReducedMotion]);
+    wakeRafRef.current();
+  }, [activeEngrams, validEdges, prefersReducedMotion]);
+
+  // Wake paused RAF when selection or hover focus changes
+  useEffect(() => {
+    wakeRafRef.current();
+  }, [hoveredNode, selectedEngram]);
 
   // ── Physics + render loop ───────────────────────────────────────────────
   useEffect(() => {
@@ -299,8 +309,16 @@ export default function GraphTab() {
     const ctx = canvas.getContext('2d', { alpha: true });
     if (!ctx) return;
 
+    let running = true;
+    let paused = document.hidden;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     let w = 0, h = 0;
+
+    const schedule = () => {
+      if (!running || paused || animRef.current) return;
+      animRef.current = requestAnimationFrame(render);
+    };
+    wakeRafRef.current = schedule;
 
     const resize = () => {
       w = container.clientWidth;
@@ -309,20 +327,22 @@ export default function GraphTab() {
       canvas.height = Math.floor(h * dpr);
       canvas.style.width = w + 'px';
       canvas.style.height = h + 'px';
+      schedule();
     };
     resize();
     const ro = new ResizeObserver(resize);
     ro.observe(container);
 
-    // Pause the simulation + canvas redraw when the tab is backgrounded. The
-    // Barnes-Hut N-body sim and full per-frame redraw otherwise keep running
-    // at 60fps even when the graph isn't visible. Mirrors LandingParticleField.
-    let paused = document.hidden;
+    // Repaint if theme class changes while RAF is paused
+    const mo = new MutationObserver(() => schedule());
+    mo.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'data-theme'] });
+
+    // Pause the simulation + canvas redraw when the tab is backgrounded.
     const onVisibility = () => {
       const wasPaused = paused;
       paused = document.hidden;
-      if (wasPaused && !paused && !animRef.current) {
-        animRef.current = requestAnimationFrame(render);
+      if (wasPaused && !paused) {
+        schedule();
       }
     };
     document.addEventListener('visibilitychange', onVisibility);
@@ -343,7 +363,10 @@ export default function GraphTab() {
     const simulate = () => {
       const alpha = alphaRef.current;
       if (alpha < ALPHA_MIN) {
-        if (!hasSettled) setHasSettled(true);
+        if (!hasSettledRef.current) {
+          hasSettledRef.current = true;
+          setHasSettled(true);
+        }
         // Skip physics when settled (huge perf win)
         return;
       }
@@ -408,10 +431,10 @@ export default function GraphTab() {
     };
 
     const render = () => {
+      animRef.current = 0;
       // Skip the whole frame (draw + physics) while backgrounded; resume is
       // re-armed by the visibilitychange handler above.
-      if (paused) {
-        animRef.current = 0;
+      if (!running || paused) {
         return;
       }
       // Auto-fit: once the layout has begun settling, frame all nodes so the
@@ -518,6 +541,7 @@ export default function GraphTab() {
 
       // Nodes
       const nodes = Array.from(nodesRef.current.values());
+      let hasSpawningNode = false;
       for (const node of nodes) {
         const r = node.radius / cam.zoom;
         const tint = palette[node.engram.engram_type] ?? (isDark ? [204, 204, 208] : [76, 82, 94]);
@@ -528,6 +552,7 @@ export default function GraphTab() {
         // Everything else just recedes via bgMul, it never goes dark.
         const isLit = isHovered || isSelected || isNeighbor;
         const age = Math.min(1, (now - node.spawnedAt) / 1400);
+        if (!prefersReducedMotion && age < 1) hasSpawningNode = true;
         const fadeIn = prefersReducedMotion ? 1 : easeOutCubic(age);
 
         // Glow halo — always rendered. Lit nodes bloom larger/brighter; the
@@ -596,17 +621,37 @@ export default function GraphTab() {
       }
 
       simulate();
-      animRef.current = requestAnimationFrame(render);
+
+      const cameraMoving =
+        !prefersReducedMotion &&
+        (Math.abs(cam.tx - cam.x) > 0.1 ||
+          Math.abs(cam.ty - cam.y) > 0.1 ||
+          Math.abs(cam.tz - cam.zoom) > 0.0005);
+      const inertiaMoving =
+        !prefersReducedMotion &&
+        dragRef.current.mode === 'none' &&
+        (Math.abs(dragRef.current.vx) > 0.05 || Math.abs(dragRef.current.vy) > 0.05);
+      const bgEasing = Math.abs(targetBg - bgMulRef.current) > 0.002;
+      const needsAutoFit = !autoFitRef.current.done && nodesRef.current.size > 0;
+      const simActive = alphaRef.current >= ALPHA_MIN;
+      const dragging = dragRef.current.mode !== 'none';
+
+      if (simActive || needsAutoFit || dragging || inertiaMoving || cameraMoving || bgEasing || hasSpawningNode) {
+        schedule();
+      }
     };
 
-    animRef.current = requestAnimationFrame(render);
+    schedule();
     return () => {
-      cancelAnimationFrame(animRef.current);
+      running = false;
+      wakeRafRef.current = () => {};
+      if (animRef.current) cancelAnimationFrame(animRef.current);
+      animRef.current = 0;
       ro.disconnect();
+      mo.disconnect();
       document.removeEventListener('visibilitychange', onVisibility);
     };
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [prefersReducedMotion, hasSettled]);
+  }, [prefersReducedMotion, hasCanvas]);
 
   // ── Convert client coords → world coords ────────────────────────────────
   const clientToWorld = useCallback((cx: number, cy: number) => {
@@ -646,6 +691,7 @@ export default function GraphTab() {
       cameraRef.current.y += dy;
       drag.vx = dx; drag.vy = dy;
       drag.lastX = e.clientX; drag.lastY = e.clientY;
+      wakeRafRef.current();
       return;
     }
     if (drag.mode === 'node' && drag.nodeId) {
@@ -653,6 +699,7 @@ export default function GraphTab() {
       const n = nodesRef.current.get(drag.nodeId);
       if (n) { n.fx = x; n.fy = y; }
       if (!prefersReducedMotion) alphaRef.current = Math.max(alphaRef.current, 0.3);
+      wakeRafRef.current();
       return;
     }
     const node = getNodeAtClient(e.clientX, e.clientY);
@@ -672,6 +719,7 @@ export default function GraphTab() {
     } else {
       dragRef.current = { mode: 'pan', lastX: e.clientX, lastY: e.clientY, nodeId: null, vx: 0, vy: 0 };
     }
+    wakeRafRef.current();
   }, [getNodeAtClient]);
 
   const handleMouseUp = useCallback((e: React.MouseEvent) => {
@@ -689,6 +737,7 @@ export default function GraphTab() {
     }
     dragRef.current.mode = 'none';
     dragRef.current.nodeId = null;
+    wakeRafRef.current();
   }, [setSelectedEngram, openDrawer, prefersReducedMotion]);
 
   const handleMouseLeave = useCallback(() => {
@@ -696,6 +745,7 @@ export default function GraphTab() {
     dragRef.current.nodeId = null;
     setHoveredNode(null);
     setCursorPos(null);
+    wakeRafRef.current();
   }, []);
 
   const handleWheel = useCallback((e: React.WheelEvent) => {
@@ -711,6 +761,7 @@ export default function GraphTab() {
     cam.tx = mx - (mx - cam.tx) * ratio;
     cam.ty = my - (my - cam.ty) * ratio;
     cam.tz = newZoom;
+    wakeRafRef.current();
   }, []);
 
   const handleDoubleClick = useCallback((e: React.MouseEvent) => {
@@ -725,21 +776,23 @@ export default function GraphTab() {
       autoFitRef.current.done = false;
       autoFitRef.current.settleFrames = 9;
       if (!prefersReducedMotion) alphaRef.current = Math.max(alphaRef.current, 0.15);
+      wakeRafRef.current();
       return;
     }
     if (node.id === currentSelectedId) {
       // Double-click on the selected node → just deselect + close
       setSelectedEngram(null);
       closeDrawer();
+      wakeRafRef.current();
     }
     // Double-click on another node: leave selection to the single-click handler.
   }, [getNodeAtClient, setSelectedEngram, closeDrawer, prefersReducedMotion]);
 
   // ── Stats ───────────────────────────────────────────────────────────────
-  const stats = useMemo(() => {
-    const validEdges = edgesRef.current.length;
-    return { nodes: activeEngrams.length, edges: validEdges };
-  }, [activeEngrams, connections]);
+  const stats = useMemo(
+    () => ({ nodes: activeEngrams.length, edges: validEdges.length }),
+    [activeEngrams.length, validEdges.length],
+  );
 
   const hoveredEngram = hoveredNode ? nodesRef.current.get(hoveredNode)?.engram : null;
   const filterOptions: Array<{ key: string | null; label: string }> = [

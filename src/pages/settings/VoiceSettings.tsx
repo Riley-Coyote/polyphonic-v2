@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Toggle } from '@/components/settings/FormControls';
 import { Section } from '@/components/settings/Section';
 import { SettingsPage, AgentDot } from '@/components/settings/SettingsPage';
@@ -6,12 +6,14 @@ import { useClock } from '@/components/settings/useClock';
 import { useSettingsStore } from '@/stores/settingsStore';
 import { useShellVersionStore } from '@/stores/shellVersionStore';
 import { VoicePicker, ELEVENLABS_VOICES } from '@/components/voice/VoicePicker';
+import { formatModelDisplay } from '@/lib/agentRoomData';
 import '@/styles/shell-secondary.css';
 
 export default function VoiceSettings() {
   const time = useClock();
   const isDesktopShell = useShellVersionStore((s) => s.version) === 'desktop';
   const {
+    default_model,
     default_voice_id,
     elevenlabs_agent_id,
     voice_autospeak,
@@ -19,7 +21,14 @@ export default function VoiceSettings() {
   } = useSettingsStore();
 
   const [agentIdDraft, setAgentIdDraft] = useState(elevenlabs_agent_id ?? '');
+  const [agentIdDirty, setAgentIdDirty] = useState(false);
   const [savingAgent, setSavingAgent] = useState(false);
+
+  useEffect(() => {
+    if (!agentIdDirty) {
+      setAgentIdDraft(elevenlabs_agent_id ?? '');
+    }
+  }, [elevenlabs_agent_id, agentIdDirty]);
 
   const currentVoiceName = ELEVENLABS_VOICES.find((v) => v.id === default_voice_id)?.name ?? 'Custom';
 
@@ -27,6 +36,7 @@ export default function VoiceSettings() {
     setSavingAgent(true);
     try {
       await updateSetting('elevenlabs_agent_id', agentIdDraft.trim() || null);
+      setAgentIdDirty(false);
     } finally {
       setSavingAgent(false);
     }
@@ -43,7 +53,7 @@ export default function VoiceSettings() {
         ),
         right: (
           <>
-            <span>opus 4.7</span>
+            <span>{formatModelDisplay(default_model)}</span>
             <span>{time}</span>
           </>
         ),
@@ -82,6 +92,7 @@ export default function VoiceSettings() {
               <div className="set-row-control">
                 <Toggle
                   on={voice_autospeak}
+                  ariaLabel="Auto-speak replies"
                   onChange={() => updateSetting('voice_autospeak', !voice_autospeak)}
                 />
               </div>
@@ -118,8 +129,12 @@ export default function VoiceSettings() {
               <div className={isDesktopShell ? 'poly-sec-inline-form' : undefined} style={isDesktopShell ? undefined : { display: 'flex', gap: 8 }}>
                 <input
                   type="text"
+                  aria-label="Default ElevenLabs Agent ID"
                   value={agentIdDraft}
-                  onChange={(e) => setAgentIdDraft(e.target.value)}
+                  onChange={(e) => {
+                    setAgentIdDraft(e.target.value);
+                    setAgentIdDirty(true);
+                  }}
                   placeholder="agent_xxxxxxxxxxxxxxxxxxxxxxxx"
                   spellCheck={false}
                   className={isDesktopShell ? 'poly-sec-input poly-sec-input--mono' : undefined}
@@ -129,7 +144,7 @@ export default function VoiceSettings() {
                       : {
                           flex: 1,
                           background: 'hsl(var(--background))',
-                          border: '1px solid hsl(var(--border))',
+                          border: '1px solid var(--border)',
                           borderRadius: 999,
                           padding: '8px 14px',
                           fontFamily: 'var(--font-mono)',
@@ -156,19 +171,18 @@ export default function VoiceSettings() {
           number="03"
           name="Connection"
           title="ElevenLabs"
-          desc="Connected via Lovable connector. Your key never leaves the server."
+          desc="Managed server-side by Polyphonic. Your key never leaves the server."
         >
           <div className="poly-sec-plate poly-sec-plate--rows">
             <div className="set-row">
               <div className="set-row-copy">
-                <div className="set-row-label">Status</div>
-                <div className="set-row-desc">All voice features are using your workspace's connected ElevenLabs account.</div>
+                <div className="set-row-label">Provisioning</div>
+                <div className="set-row-desc">Voice synthesis is managed server-side for this workspace; no personal ElevenLabs key is required here.</div>
               </div>
               <div className="set-row-control">
                 {isDesktopShell ? (
                   <span className="poly-sec-status">
-                    <span className="poly-sec-dot poly-sec-dot--ok" aria-hidden="true" />
-                    Linked
+                    Workspace-managed
                   </span>
                 ) : (
                   <span style={{
@@ -178,8 +192,7 @@ export default function VoiceSettings() {
                     fontSize: 11, letterSpacing: '0.04em', textTransform: 'uppercase',
                     color: 'hsl(var(--foreground))',
                   }}>
-                    <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#4ade80' }} />
-                    Linked
+                    Workspace-managed
                   </span>
                 )}
               </div>

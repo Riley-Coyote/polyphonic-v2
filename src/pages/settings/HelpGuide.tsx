@@ -25,8 +25,8 @@ import '@/styles/shell-secondary.css';
 
 const QUICK_START = [
   {
-    label: 'Connect OpenRouter',
-    body: 'Add your own model key so custom agents, model choice, attachments, and advanced runtime paths can work.',
+    label: 'Choose credits or a model key',
+    body: 'Use a Polyphonic subscription and credits with no key required, or connect OpenRouter / Claude API under Settings → Models to bill your provider directly.',
     href: '/settings/models',
   },
   {
@@ -36,7 +36,7 @@ const QUICK_START = [
   },
   {
     label: 'Create agents',
-    body: 'Ask Luca to draft an agent or open the manual editor. Your first custom agent is included; additional agents currently use the temporary $MNEMOS unlock.',
+    body: 'Ask Luca to draft an agent or open the manual editor. Your first custom agent is included; unlock more with a Polyphonic plan or $MNEMOS access.',
     href: '/settings/agents',
   },
   {
@@ -104,14 +104,13 @@ const GLOSSARY = [
 
 const TROUBLESHOOTING = [
   {
-    problem: 'A custom agent says they need an API key.',
-    fix: 'Open Models and connect OpenRouter. Luca, custom agents, Forge, imports, and memory/autonomy require your own OpenRouter key; the free Polyphonic Guide is only for app questions.',
+    problem: 'A custom agent says they need an API key or credits.',
+    fix: 'Add credits or choose a plan in Settings → Account, or open Models and connect OpenRouter / Claude API to use your own key.',
   },
   {
-    problem: 'Creating another custom agent asks for $MNEMOS.',
-    fix: 'Every user can create one custom agent. Additional agents currently use the temporary $MNEMOS unlock until subscriptions arrive.',
-  },
-  {
+    problem: 'Creating another custom agent asks to unlock more.',
+    fix: 'Every account includes one custom agent. Subscribe to a Polyphonic plan in Account or verify $MNEMOS access to create additional custom agents.',
+  },  {
     problem: 'An agent seems to be using the wrong identity.',
     fix: 'Check the active agent selector in Chat, then open Agents and confirm that agent’s identity documents and model are correct.',
   },
@@ -210,16 +209,16 @@ export default function HelpGuide() {
 
         <Section
           number="02"
-          name="Model key"
+          name="Credits & keys"
           title="Set up OpenRouter"
-          desc="Polyphonic stores one encrypted OpenRouter key. That key authorizes Luca, custom agents, Forge, imports, memory/autonomy, and advanced model paths."
+          desc="Polyphonic plans and credits cover chat with no key required. Connect an OpenRouter or Claude API key anytime if you prefer to bring your own provider billing."
         >
           <div className="guide-callout">
             <KeyRound size={18} strokeWidth={1.7} aria-hidden="true" />
             <div>
               <div className="guide-callout-title">Use Settings → Models</div>
               <p>
-                Click <span className="guide-inline">Connect with OpenRouter</span>
+                Click <span className="guide-inline">Connect OpenRouter</span>
                 {' '}or paste an <span className="guide-inline">sk-or-v1</span>
                 {' '}key. Polyphonic stores only the encrypted key and shows a
                 short preview so you can confirm one is connected.
@@ -229,15 +228,15 @@ export default function HelpGuide() {
           </div>
           <div className="guide-note-row">
             <div>
-              <span>Why it matters</span>
+              <span>Credits vs. BYOK</span>
               <p>
-                Luca may have a platform route, but custom agents are designed
-                to run on your key so their model, tools, and continuity are
-                explicit and under your control.
+                Use Polyphonic plan credits from Settings → Account for simple
+                all-in billing, or bring your own OpenRouter / Claude key for
+                direct provider billing and explicit model control.
               </p>
             </div>
             <div>
-              <span>When it is missing</span>
+              <span>When neither is set</span>
               <p>
                 Custom-agent chat will fail clearly instead of silently becoming
                 Luca. That protects identity separation.

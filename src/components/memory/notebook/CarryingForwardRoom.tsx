@@ -5,6 +5,7 @@ import {
   whenWords,
   type NotebookBundle,
 } from '@/lib/mnemos';
+import { useVisibleMinute } from './useVisibleMinute';
 
 export interface CarryingForwardRoomProps {
   bundle: NotebookBundle;
@@ -20,7 +21,7 @@ export function CarryingForwardRoom({
   selectedItemId,
 }: CarryingForwardRoomProps) {
   const { life } = bundle;
-  const now = useMemo(() => new Date(), []);
+  const now = useVisibleMinute();
   const itemRefs = useRef<Map<string, HTMLElement>>(new Map());
 
   const items = useMemo(() => {
@@ -45,7 +46,7 @@ export function CarryingForwardRoom({
   if (items.length === 0) {
     return (
       <p className="poly-mnemos-empty" data-testid="mnemos-carrying-empty">
-        No note left for its next session yet.
+        No note left for their next session yet.
       </p>
     );
   }

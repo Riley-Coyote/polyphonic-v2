@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useAuthStore } from '@/stores/authStore';
 import { ProviderConnections } from '@/components/settings/ProviderConnections';
 import { providerConnectionClient } from '@/lib/providerConnections';
@@ -18,6 +18,7 @@ import {
 } from '@/components/settings/SettingsPage';
 import { useClock } from '@/components/settings/useClock';
 import { CHAT_MODEL_OPTIONS, normalizeChatModelId } from '@/lib/chatRuntime';
+import { formatModelDisplay } from '@/lib/agentRoomData';
 import { useShellVersionStore } from '@/stores/shellVersionStore';
 import '@/styles/shell-secondary.css';
 
@@ -28,11 +29,12 @@ const SYNTHESIS_MODEL_OPTIONS = Array.from(
 export default function ModelsSettings() {
   const user = useAuthStore(s => s.user);
   const userId = user?.id;
+  const defaultModel = useSettingsStore(s => s.default_model);
   const navigate = useNavigate();
   const connections = useMemo(() => userId ? providerConnectionClient(userId) : null, [userId]);
   const openRouter = useMemo(() => userId ? openRouterSettingsClient(userId) : null, [userId]);
   const [connectionRevision, setConnectionRevision] = useState(0);
-  const [connectionNotice, setConnectionNotice] = useState('');
+  const [connectionNotice, setConnectionNotice] = useState<{ text: string; isError: boolean } | null>(null);
   const finishing = useRef(false);
   useEffect(() => {
     if (!connections || finishing.current) return;
@@ -41,11 +43,21 @@ export default function ModelsSettings() {
     if (!ticket && !failure) return;
     // Completion tickets never remain in browser history, referers, or persistent browser storage.
     window.history.replaceState(window.history.state, '', `${window.location.pathname}${window.location.search}`);
-    if (failure || !ticket?.match(/^[A-Za-z0-9_-]{43}$/)) { setConnectionNotice('ChatGPT could not be connected. Please try sign-in again.'); return; }
+    if (failure || !ticket?.match(/^[A-Za-z0-9_-]{43}$/)) {
+      setConnectionNotice({ text: 'ChatGPT could not be connected. Please try sign-in again.', isError: true });
+      return;
+    }
     finishing.current = true;
-    setConnectionNotice('Finishing ChatGPT connection…');
-    connections.finishChatGPT(ticket).then(() => { setConnectionNotice('ChatGPT account connected. Choose an available model below.'); setConnectionRevision(x => x + 1); })
-      .catch(error => setConnectionNotice(error instanceof Error ? error.message : 'Could not finish the ChatGPT connection.'))
+    setConnectionNotice({ text: 'Finishing ChatGPT connection…', isError: false });
+    connections.finishChatGPT(ticket)
+      .then(() => {
+        setConnectionNotice({ text: 'ChatGPT account connected. Choose an available model below.', isError: false });
+        setConnectionRevision(x => x + 1);
+      })
+      .catch(error => setConnectionNotice({
+        text: error instanceof Error ? error.message : 'Could not finish the ChatGPT connection.',
+        isError: true,
+      }))
       .finally(() => { finishing.current = false; });
   }, [connections]);
   const time = useClock();
@@ -65,7 +77,7 @@ export default function ModelsSettings() {
         ),
         right: (
           <>
-            <span>opus 4.7</span>
+            <span>{formatModelDisplay(defaultModel)}</span>
             <span>{time}</span>
           </>
         ),
@@ -85,9 +97,52 @@ export default function ModelsSettings() {
       </div>
 
       <div className="set-body">
+        <Section
+          number="01"
+          name="Billing & keys"
+          title="How billing & keys work"
+          desc="Polyphonic Plan Credits and bring-your-own-key (BYOK) accounts stay clearly separated."
+        >
+          <div className="poly-sec-plate poly-sec-plate--rows">
+            <div className="set-row">
+              <div className="set-row-copy">
+                <div className="set-row-label">Polyphonic Plan Credits</div>
+                <div className="set-row-desc">
+                  Monthly plan allowances and top-ups (managed in{' '}
+                  <Link to="/settings/account" className="connected-link">
+                    Settings → Account
+                  </Link>
+                  ) cover frontier models across web and iMessage with no API key required.
+                </div>
+              </div>
+            </div>
+            <div className="set-row">
+              <div className="set-row-copy">
+                <div className="set-row-label">Bring your own key (BYOK)</div>
+                <div className="set-row-desc">
+                  Connect OpenRouter or Claude API below to bill your own provider directly. Threads stay pinned to the connection you choose and never silently fall back to another paid provider.
+                </div>
+              </div>
+            </div>
+          </div>
+        </Section>
+
         {openRouter && <div className="set-section"><OpenRouterConnection key={userId} client={openRouter} onConversation={id => navigate(`/chat/${id}`)} onModelSaved={model => useSettingsStore.setState({ default_model: model })} /></div>}
         {connections && <div className="set-section">
-          {connectionNotice && <p role="status" className="poly-sec-notice" style={{ marginBottom: 20, color: 'var(--text-secondary)' }}>{connectionNotice}</p>}
+          {connectionNotice && (
+            <p
+              role={connectionNotice.isError ? 'alert' : 'status'}
+              className="poly-sec-notice"
+              style={{
+                marginBottom: 20,
+                color: connectionNotice.isError
+                  ? 'var(--red-accent, hsl(var(--destructive, 0 62% 48%)))'
+                  : 'var(--text-secondary)',
+              }}
+            >
+              {connectionNotice.text}
+            </p>
+          )}
           <ProviderConnections key={`${user?.id}:${connectionRevision}`} title="Other AI connections" description="Connect a provider directly, or use an available subscription connection." client={connections} onConversation={id => navigate(`/chat/${id}`)} />
         </div>}
 
@@ -126,14 +181,14 @@ function ImageModelSection() {
       number="02"
       name="Image generation"
       title="Image model"
-      desc="Default routes through OpenRouter (uses your OpenRouter key when set, otherwise the platform key). Switch to OpenAI to use your personal OpenAI key — requires OPENAI_API_KEY on the server."
+      desc="Default routes through OpenRouter (uses your connected OpenRouter key when set, otherwise Polyphonic credits). OpenAI image models use the workspace's managed OpenAI image route."
     >
       <div className="poly-sec-plate poly-sec-plate--rows">
         <div className="set-row">
           <div className="set-row-copy">
             <div className="set-row-label">Provider</div>
             <div className="set-row-desc">
-              OpenRouter is the default. OpenAI is an opt-in path for your personal key.
+              OpenRouter is the default. Choose OpenAI to use GPT Image models when available on your workspace.
             </div>
           </div>
           <div
@@ -271,6 +326,7 @@ function EnsembleSection() {
             <div className="set-row-control">
               <Toggle
                 on={multi_model_enabled}
+                ariaLabel="Default ensemble to on"
                 onChange={() =>
                   updateSetting('multi_model_enabled', !multi_model_enabled)
                 }
@@ -317,6 +373,7 @@ function EnsembleSection() {
               id={m.id}
               flags={m.flags}
               active={isSelected(m.id)}
+              disabled
               onToggle={() => toggleSelected(m.id)}
             />
           ))}

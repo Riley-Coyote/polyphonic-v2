@@ -342,6 +342,9 @@ function DraftMailCard({
     setError(null);
     try {
       const res = await mindMailApi.approveAndSendDraft(card.message_id, versionHash);
+      if (!res.ok) {
+        throw new Error(res.error || 'Could not send email.');
+      }
       setLifecycle('sent');
       setSentAt(res.message?.sent_at || new Date().toISOString());
       setEditing(false);

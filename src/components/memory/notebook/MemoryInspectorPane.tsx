@@ -25,6 +25,7 @@ import {
 } from '@/lib/mnemos';
 import { formatClockTime } from '@/lib/formatTime';
 import { SpecimenFamily } from '../SpecimenFamily';
+import { useVisibleMinute } from './useVisibleMinute';
 
 const LazySensoryLinkedStrip = lazy(() =>
   import('@/features/sensory-memory/SensoryMemoryGallery').then((m) => ({
@@ -78,7 +79,7 @@ export function MemoryInspectorPane({
 }: MemoryInspectorPaneProps) {
   const { life } = bundle;
   const allMemories = bundle.memories.memories;
-  const now = useMemo(() => new Date(), []);
+  const now = useVisibleMinute();
 
   const [mode, setMode] = useState<'read' | 'edit' | 'confirm-forget'>('read');
   const [draft, setDraft] = useState(memory.content);
@@ -165,7 +166,8 @@ export function MemoryInspectorPane({
   const bornDate = atDate(memory.born);
   const topDate = bornDate ? shortDay(bornDate, now) : '';
   const signature = signedBy(memory, life.identity);
-  const correctedStamp = memory.corrected ? shortDay(new Date(memory.corrected), now) : null;
+  const correctedDate = atDate(memory.corrected);
+  const correctedStamp = correctedDate ? shortDay(correctedDate, now) : null;
   const field = fieldState(draft);
   const canSaveEdit =
     field.canSend && draft.trim() !== memory.content.trim() && !busy;

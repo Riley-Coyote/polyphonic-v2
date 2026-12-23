@@ -10,6 +10,7 @@ import {
   type NoteThread,
   type NotebookBundle,
 } from '@/lib/mnemos';
+import { useVisibleMinute } from './useVisibleMinute';
 
 export interface NotesRoomProps {
   bundle: NotebookBundle;
@@ -24,7 +25,7 @@ export interface NotesRoomProps {
  */
 export function NotesRoom({ bundle, selectedItemId }: NotesRoomProps) {
   const { life } = bundle;
-  const now = useMemo(() => new Date(), []);
+  const now = useVisibleMinute();
   const threadRefs = useRef<Map<string, HTMLElement>>(new Map());
 
   const allThreads = useMemo(() => threads(life.notes), [life.notes]);

@@ -8,6 +8,7 @@
  * The frame always speaks of the mind in the third person; only the mind's own
  * words say "I".
  */
+import { getChatModelLabel, normalizeChatModelId } from '@/lib/chatRuntime';
 import type {
   CanonicalRelation,
   NotebookAnswered,
@@ -203,21 +204,36 @@ export function titleOf(text: string | null | undefined): {
   return { title, body: t.slice(title.length).trim() };
 }
 
-/** Model display name as Mnemos writes it: `claude-opus-5-5` → `Opus 5.5`. */
+/** Model display name as Mnemos writes it: `claude-opus-5-5` → `Opus 5.5`, `openai/gpt-6.3-astra` → `GPT-6.3 Astra`. */
 export function modelName(model: string | null | undefined): string {
-  const m = (model || '')
-    .replace(/\[[^\]]*\]$/, '')
+  const raw = (model || '').trim();
+  if (!raw) return '';
+  const cleaned = raw.replace(/\[[^\]]*\]$/, '');
+  const m = cleaned
     .split('/')
     .pop()
     ?.replace(/-\d{8}$/, '');
-  if (!m) return model || '';
-  let x = m.match(/^claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?$/);
+  if (!m) return raw;
+  let x = m.match(/^claude-([a-z]+)-(\d+)(?:[-.](\d{1,2}))?$/);
   if (x)
     return `${x[1][0].toUpperCase()}${x[1].slice(1)} ${x[2]}${x[3] ? `.${x[3]}` : ''}`;
-  x = m.match(/^claude-(\d+)(?:-(\d{1,2}))?-([a-z]+)$/);
+  x = m.match(/^claude-(\d+)(?:[-.](\d{1,2}))?-([a-z]+)$/);
   if (x)
     return `${x[3][0].toUpperCase()}${x[3].slice(1)} ${x[1]}${x[2] ? `.${x[2]}` : ''}`;
-  return model || '';
+  const normalized = normalizeChatModelId(cleaned);
+  const catalogLabel = getChatModelLabel(normalized);
+  if (catalogLabel && catalogLabel !== normalized) return catalogLabel;
+  return m
+    .replace(/-preview$/i, '')
+    .replace(/(\d)-(\d)/g, '$1.$2')
+    .split('-')
+    .map((part) => {
+      if (!part) return '';
+      if (/^(gpt|glm|o\d|v\d)$/i.test(part)) return part.toUpperCase();
+      if (/^\d/.test(part)) return part;
+      return part[0].toUpperCase() + part.slice(1);
+    })
+    .join(' ');
 }
 
 /** Whether two model strings identify the same model family/version. */

@@ -13,6 +13,8 @@ import {
 } from 'lucide-react';
 import { LOOKBOOK_FIVE_COLORS } from '@/lib/identity';
 import { sanitizeSvg, svgToSafeDataUrl } from '@/lib/sanitizeSvg';
+import { useDialogFocus } from '@/hooks/useDialogFocus';
+import { useShellVersionStore } from '@/stores/shellVersionStore';
 import { useThemeStore } from '@/stores/themeStore';
 import '@/styles/sketchbook-lightbox.css';
 
@@ -265,7 +267,6 @@ export const SketchbookLightbox: React.FC<SketchbookLightboxProps> = ({
   const handDotRef = useRef<HTMLSpanElement | null>(null);
   const progressRef = useRef<HTMLDivElement | null>(null);
   const progressFillRef = useRef<HTMLDivElement | null>(null);
-  const prevFocusRef = useRef<HTMLElement | null>(null);
 
   const engineRef = useRef<MarkEngineInstance | null>(null);
   const loopRef = useRef<LoopInstance | null>(null);
@@ -290,7 +291,9 @@ export const SketchbookLightbox: React.FC<SketchbookLightboxProps> = ({
   }>({ active: false, startMs: 0, fromX: 0, fromY: 0, toX: 0, toY: 0 });
 
   const resolvedDark = useThemeStore((s) => s.resolvedDark);
+  const isDesktopShell = useShellVersionStore((s) => s.version === 'desktop');
   const [deskTheme, setDeskTheme] = useState<'light' | 'dark'>(defaultShellDeskTheme);
+  const [imageErrorSrc, setImageErrorSrc] = useState<string | null>(null);
   const [overlayState, setOverlayState] = useState<{
     visible: boolean;
     title: string;
@@ -374,18 +377,22 @@ export const SketchbookLightbox: React.FC<SketchbookLightboxProps> = ({
     if (!chatSlot) setChatOpen(false);
   }, [chatSlot]);
 
-  // Body scroll lock & focus restore while modal is open
+  // Trap Tab focus inside dialog, handle Escape, and restore opener focus on close
+  useDialogFocus({
+    active: Boolean(open && item),
+    containerRef: dialogRef,
+    onEscape: onClose,
+  });
+
+  // Body scroll lock while modal is open
   useEffect(() => {
-    if (!open) return;
-    prevFocusRef.current = document.activeElement as HTMLElement | null;
+    if (!open || !item) return;
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
-    dialogRef.current?.focus();
     return () => {
       document.body.style.overflow = prevOverflow;
-      prevFocusRef.current?.focus?.();
     };
-  }, [open]);
+  }, [open, item]);
 
   // Size glitter overlay canvas STRICTLY from offsetWidth / offsetHeight (NEVER getBoundingClientRect!)
   const syncHandCanvasSize = useCallback(() => {
@@ -633,7 +640,10 @@ export const SketchbookLightbox: React.FC<SketchbookLightboxProps> = ({
     };
 
     const tick = (now: number) => {
-      if (cancelled) return;
+      if (cancelled || document.hidden) {
+        rafId = 0;
+        return;
+      }
       rafId = requestAnimationFrame(tick);
       const rawDt = Math.min(0.05, Math.max(0, (now - lastTime) / 1000));
       lastTime = now;
@@ -852,11 +862,30 @@ export const SketchbookLightbox: React.FC<SketchbookLightboxProps> = ({
       setOverlayState({ visible: false, title: '', msg: '' });
       setEngineReady(true);
       lastTime = performance.now();
-      rafId = requestAnimationFrame(tick);
+      if (!document.hidden) {
+        rafId = requestAnimationFrame(tick);
+      }
     })();
+
+    const onVisibilityChange = () => {
+      if (cancelled) return;
+      if (document.hidden) {
+        if (rafId) {
+          cancelAnimationFrame(rafId);
+          rafId = 0;
+        }
+        return;
+      }
+      if (!rafId && (engineRef.current || loopRef.current)) {
+        lastTime = performance.now();
+        rafId = requestAnimationFrame(tick);
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
 
     return () => {
       cancelled = true;
+      document.removeEventListener('visibilitychange', onVisibilityChange);
       if (rafId) cancelAnimationFrame(rafId);
       resizeObs?.disconnect();
       loopRef.current?.stop();
@@ -1003,12 +1032,45 @@ export const SketchbookLightbox: React.FC<SketchbookLightboxProps> = ({
     }
 
     if (item.kind === 'image' && item.src) {
-      const a = document.createElement('a');
-      a.href = item.src;
-      a.download = item.filename || `${sanitizeFilenamePart(item.title, 'artwork')}.png`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
+      const filename = item.filename || `${sanitizeFilenamePart(item.title, 'artwork')}.png`;
+      const src = item.src;
+      const isLocal =
+        src.startsWith('data:') ||
+        src.startsWith('blob:') ||
+        (() => {
+          try {
+            return new URL(src, window.location.href).origin === window.location.origin;
+          } catch {
+            return true;
+          }
+        })();
+      if (isLocal) {
+        const a = document.createElement('a');
+        a.href = src;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        return;
+      }
+      void fetch(src, { mode: 'cors' })
+        .then((res) => {
+          if (!res.ok) throw new Error('download_failed');
+          return res.blob();
+        })
+        .then((blob) => {
+          const objectUrl = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = objectUrl;
+          a.download = filename;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+        })
+        .catch(() => {
+          window.open(src, '_blank', 'noopener,noreferrer');
+        });
     }
   }, [item]);
 
@@ -1136,14 +1198,16 @@ export const SketchbookLightbox: React.FC<SketchbookLightboxProps> = ({
     swipeOriginRef.current = null;
   }, []);
 
-  /* ── Keyboard Shortcuts (Space / R / F / Esc) ───────────────────────── */
+  /* ── Keyboard Shortcuts (Space / R / F / Arrows / Esc) ──────────────── */
 
   useEffect(() => {
     if (!open || !item) return;
     const onKeyDown = (ev: KeyboardEvent) => {
       if (ev.key === 'Escape') {
-        ev.preventDefault();
-        onClose();
+        if (!ev.defaultPrevented) {
+          ev.preventDefault();
+          onClose();
+        }
         return;
       }
       if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
@@ -1155,6 +1219,16 @@ export const SketchbookLightbox: React.FC<SketchbookLightboxProps> = ({
         tag === 'SELECT' ||
         target?.isContentEditable
       ) {
+        return;
+      }
+      if (
+        bookPages &&
+        bookPages.length > 1 &&
+        onSelectPage &&
+        (ev.key === 'ArrowLeft' || ev.key === 'ArrowRight')
+      ) {
+        ev.preventDefault();
+        stepBookPage(ev.key === 'ArrowRight' ? 1 : -1);
         return;
       }
       if (item.kind === 'sketchbook') {
@@ -1184,7 +1258,19 @@ export const SketchbookLightbox: React.FC<SketchbookLightboxProps> = ({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [open, item, onClose, togglePlayPause, triggerReplay, triggerFinish, stepZoom, resetZoom]);
+  }, [
+    open,
+    item,
+    bookPages,
+    onSelectPage,
+    stepBookPage,
+    onClose,
+    togglePlayPause,
+    triggerReplay,
+    triggerFinish,
+    stepZoom,
+    resetZoom,
+  ]);
 
   const sanitizedSvgDataUrl = useMemo(() => {
     if (!item || item.kind !== 'svg' || !item.svgSource) return '';
@@ -1193,7 +1279,7 @@ export const SketchbookLightbox: React.FC<SketchbookLightboxProps> = ({
 
   if (!open || !item || typeof document === 'undefined') return null;
 
-  const isDesktopShell = document.documentElement.hasAttribute('data-luca-shell');
+  const imageFailed = item.kind === 'image' && (!item.src || imageErrorSrc === item.src);
   const handleLabel = item.agentHandle ? `@${item.agentHandle.replace(/^@+/, '')}` : item.agentName;
   const crumbParts = isSketchbook
     ? [
@@ -1354,7 +1440,15 @@ export const SketchbookLightbox: React.FC<SketchbookLightboxProps> = ({
               onPointerCancel={handleMediaPointerUp}
               onClick={handleMediaClick}
             >
-              {item.kind === 'image' && item.src && (
+              {item.kind === 'image' && imageFailed && (
+                <div className="sb-lb__state" role="alert">
+                  <div className="sb-lb__state-inner">
+                    <h2 className="sb-lb__state-title">Could not load image</h2>
+                    <p className="sb-lb__state-msg">This artwork could not be displayed right now.</p>
+                  </div>
+                </div>
+              )}
+              {item.kind === 'image' && item.src && !imageFailed && (
                 <img
                   src={item.src}
                   alt={item.alt || titleText}
@@ -1367,6 +1461,7 @@ export const SketchbookLightbox: React.FC<SketchbookLightboxProps> = ({
                   style={{
                     transform: `translate3d(${pan.x}px, ${pan.y}px, 0) scale(${zoom})`,
                   }}
+                  onError={() => setImageErrorSrc(item.src ?? null)}
                 />
               )}
               {item.kind === 'svg' && sanitizedSvgDataUrl && (

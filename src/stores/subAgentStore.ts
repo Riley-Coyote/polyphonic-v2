@@ -44,6 +44,8 @@ export interface SubAgentEvent {
   agentId: string | null;
   agentName: string;
   text: string;
+  parentAgent?: string;
+  threadId?: string;
 }
 
 interface PendingCancel {
@@ -101,7 +103,15 @@ export const useSubAgentStore = create<SubAgentStore>((set, get) => ({
     set((s) => ({
       agents: { ...s.agents, [id]: agent },
       events: [
-        { id: genId('ev'), ts: Date.now(), agentId: id, agentName: a.family, text: `spawned: ${a.task}` },
+        {
+          id: genId('ev'),
+          ts: Date.now(),
+          agentId: id,
+          agentName: a.family,
+          text: `spawned: ${a.task}`,
+          parentAgent: a.parentAgent,
+          threadId: a.threadId,
+        },
         ...s.events,
       ].slice(0, MAX_EVENTS),
     }));
@@ -141,6 +151,15 @@ export const useSubAgentStore = create<SubAgentStore>((set, get) => ({
     if (!existing) return;
     if (pendingCancel) {
       window.clearTimeout(pendingCancel.timeoutId);
+      if (pendingCancel.agentId !== id) {
+        const displaced = agents[pendingCancel.agentId];
+        if (displaced && displaced.source === 'remote' && displaced.id.startsWith('remote-')) {
+          const displacedDbId = displaced.id.slice('remote-'.length);
+          cancelRemoteSubagent(displacedDbId).catch((err) =>
+            console.warn('[subagent] displaced remote cancel failed:', err),
+          );
+        }
+      }
     }
     const previousState = existing.state;
     set((s) => ({

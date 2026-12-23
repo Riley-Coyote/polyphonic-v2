@@ -38,7 +38,7 @@
   font: inherit;
 }
 
-.research-view button {
+:where(.research-view button) {
   border: 0;
   background: transparent;
   color: inherit;
@@ -354,6 +354,36 @@
   display: grid;
 }
 
+.research-match-empty {
+  display: grid;
+  gap: 10px;
+  padding: 16px;
+  border: 1px dashed var(--research-line-2);
+  border-radius: var(--research-r);
+  color: var(--research-t-dim);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.research-match-empty p {
+  margin: 0;
+}
+
+.research-match-empty button {
+  justify-self: start;
+  padding: 5px 10px;
+  border: 1px solid var(--research-line-2);
+  border-radius: var(--research-r-sm);
+  color: var(--research-t-hi);
+  font-size: 12px;
+  transition: border-color 160ms var(--ease-out), background 160ms var(--ease-out);
+}
+
+.research-match-empty button:hover {
+  border-color: var(--research-line-3);
+  background: hsl(var(--mn-ink) / 0.04);
+}
+
 .research-match-row {
   display: grid;
   grid-template-columns: 24px minmax(0, 1fr);
@@ -660,7 +690,7 @@
 .research-button--primary {
   border-color: var(--research-t-hi);
   background: var(--research-t-hi);
-  color: var(--research-ground);
+  color: hsl(var(--mn-surface));
   font-weight: 500;
 }
 
@@ -824,7 +854,7 @@
   height: 9px;
   border: 1px solid var(--research-t-faint);
   border-radius: 999px;
-  background: var(--research-ground);
+  background: hsl(var(--mn-surface));
 }
 
 .research-spine__step[data-terminal="true"]::after {

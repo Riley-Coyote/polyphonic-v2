@@ -9,15 +9,20 @@ export default function CompareBar() {
   const runCompare = useCheckpointStore((s) => s.runCompare);
   const compareResult = useCheckpointStore((s) => s.compareResult);
   const compareLoading = useCheckpointStore((s) => s.compareLoading);
+  const compareError = useCheckpointStore((s) => s.compareError);
 
   const [modalOpen, setModalOpen] = useState(false);
   const [mode, setMode] = useState<'unified' | 'split'>('unified');
 
   const count = (a ? 1 : 0) + (b ? 1 : 0);
 
+  const matchesCurrentSelection = Boolean(
+    compareResult && a && b && compareResult.id_a === a && compareResult.id_b === b,
+  );
+
   const openCompare = async () => {
     setModalOpen(true);
-    if (!compareResult) await runCompare();
+    if (!matchesCurrentSelection) await runCompare();
   };
 
   const closeCompare = () => {
@@ -52,11 +57,31 @@ export default function CompareBar() {
           />
         </div>
         <div style={{ maxHeight: '60vh', overflowY: 'auto' }}>
-          {compareLoading && <div style={{ color: 'var(--text-ghost)', fontSize: 12 }}>Loading diff…</div>}
-          {!compareLoading && compareResult && compareResult.files.length === 0 && (
+          {compareLoading && <div role="status" style={{ color: 'var(--text-ghost)', fontSize: 12 }}>Loading diff…</div>}
+          {!compareLoading && compareError && (
+            <div
+              role="alert"
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 12,
+                padding: '10px 12px',
+                borderRadius: 8,
+                color: 'hsl(var(--destructive))',
+                fontSize: 12,
+              }}
+            >
+              <span>Could not compare checkpoints: {compareError}</span>
+              <Pill size="xs" variant="ghost" onClick={() => void runCompare()}>
+                Retry
+              </Pill>
+            </div>
+          )}
+          {!compareLoading && !compareError && matchesCurrentSelection && compareResult && compareResult.files.length === 0 && (
             <div style={{ color: 'var(--text-ghost)', fontSize: 12 }}>No changes between these checkpoints.</div>
           )}
-          {!compareLoading && compareResult?.files.map((f) => (
+          {!compareLoading && !compareError && matchesCurrentSelection && compareResult?.files.map((f) => (
             <div key={f.path} className="cp-compare-file">
               <div className="cp-compare-file-head">
                 <span className="cp-file-path">{f.path}</span>

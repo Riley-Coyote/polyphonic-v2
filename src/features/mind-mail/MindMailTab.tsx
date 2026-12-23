@@ -11,6 +11,7 @@ import {
   SlidersHorizontal,
 } from 'lucide-react';
 import type { AgentRoomTabComponentProps } from '@/features/registry/types';
+import { useMailClientStore } from '@/stores/mailClientStore';
 import { MindMailApiError, mindMailApi } from './api';
 import { MindMailAllowlistSheet } from './MindMailAllowlistSheet';
 import { MindMailClaimCard } from './MindMailClaimCard';
@@ -273,6 +274,7 @@ export default function MindMailTab({
     setAllowlist(res.allowlist);
     setWorkerConfigured(res.worker_configured);
     setCounts(EMPTY_COUNTS);
+    useMailClientStore.getState().bumpRefresh();
     setBannerNote(
       res.allowlist.length > 0
         ? `Claimed ${res.mailbox.local_part}@${res.mailbox.domain}. Your verified email was added to the allowlist.`
@@ -348,6 +350,7 @@ export default function MindMailTab({
     setSelectedThread(null);
     setMessages([]);
     setSettingsOpen(false);
+    useMailClientStore.getState().bumpRefresh();
   };
 
   const syncPreviewThreadFlags = (threadId: string, nextMsgs: MindMailMessage[]) => {

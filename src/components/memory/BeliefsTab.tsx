@@ -66,7 +66,7 @@ function BeliefRow({ belief }: { belief: Belief }) {
 }
 
 export default function BeliefsTab() {
-  const { beliefs } = useMemoryStore();
+  const { beliefs, loading } = useMemoryStore();
   const [filter, setFilter] = useState<StreamFilter>('all');
   const [query, setQuery] = useState('');
 
@@ -80,7 +80,11 @@ export default function BeliefsTab() {
     }
     if (query) {
       const q = query.toLowerCase();
-      list = list.filter((b) => b.content.toLowerCase().includes(q));
+      list = list.filter((b) => {
+        const tier = (b.confidence_tier || getTier(b.confidence)).toLowerCase();
+        const domain = (b.domain || 'general').toLowerCase();
+        return b.content.toLowerCase().includes(q) || domain.includes(q) || tier.includes(q);
+      });
     }
     return list;
   }, [beliefs, filter, query]);
@@ -100,14 +104,19 @@ export default function BeliefsTab() {
       num="03"
       streamLabel="BELIEFS STREAM"
       title="Beliefs"
-      subtitle={`${filtered.length} belief${filtered.length === 1 ? '' : 's'} formed across the substrate. Patterns confidence-rated and grouped by tier.`}
+      subtitle={`${filtered.length} belief${filtered.length === 1 ? '' : 's'} formed in memory. Patterns confidence-rated and grouped by tier.`}
       searchPlaceholder="Search beliefs…"
       filter={filter}
       onFilterChange={setFilter}
       query={query}
       onQueryChange={setQuery}
     >
-      {filtered.length === 0 && <div className="s-empty">No beliefs match.</div>}
+      {loading && beliefs.length === 0 && (
+        <div className="s-empty" role="status">Loading beliefs…</div>
+      )}
+      {(!loading || beliefs.length > 0) && filtered.length === 0 && (
+        <div className="s-empty">No beliefs match.</div>
+      )}
       {TIER_ORDER.map((tier) => {
         const group = grouped[tier];
         if (!group || group.length === 0) return null;

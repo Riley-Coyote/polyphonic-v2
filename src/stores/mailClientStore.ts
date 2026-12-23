@@ -43,6 +43,7 @@ export const useMailClientStore = create<MailClientState>((set) => ({
       mailboxes: [],
       workerConfigured: true,
       loaded: false,
+      refreshNonce: 0,
       composeOpen: false,
       composePreset: null,
     }),

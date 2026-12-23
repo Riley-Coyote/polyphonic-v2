@@ -20,6 +20,7 @@ export interface CheckpointFile {
   removed: number;
   diff?: DiffHunk[];
   diffLoading?: boolean;
+  diffError?: string | null;
 }
 
 export interface Checkpoint {
@@ -33,6 +34,7 @@ export interface Checkpoint {
   filesRemoved: number;
   files: CheckpointFile[];
   filesLoaded?: boolean;
+  filesError?: string | null;
 }
 
 interface CompareFile {
@@ -51,11 +53,13 @@ interface CompareResult {
 interface CheckpointState {
   checkpoints: Checkpoint[];
   loading: boolean;
+  error: string | null;
   expandedIds: Set<string>;
   openFiles: Record<string, Set<string>>;
   selectedForCompare: [string | null, string | null];
   compareResult: CompareResult | null;
   compareLoading: boolean;
+  compareError: string | null;
   load: (userId: string) => Promise<void>;
   subscribe: (userId: string) => () => void;
   toggleExpand: (id: string) => Promise<void>;
@@ -108,14 +112,16 @@ function parseUnifiedDiff(blob: string): DiffHunk[] {
 export const useCheckpointStore = create<CheckpointState>((set, get) => ({
   checkpoints: [],
   loading: false,
+  error: null,
   expandedIds: new Set<string>(),
   openFiles: {},
   selectedForCompare: [null, null],
   compareResult: null,
   compareLoading: false,
+  compareError: null,
 
   load: async (userId) => {
-    set({ loading: true });
+    set({ loading: true, error: null });
     const { data, error } = await supabase
       .from('checkpoints')
       .select('id, created_at, agent, summary, annotation, milestone, files_added, files_removed')
@@ -124,7 +130,7 @@ export const useCheckpointStore = create<CheckpointState>((set, get) => ({
       .limit(100);
     if (error) {
       console.error('[checkpointStore] load failed', error);
-      set({ loading: false });
+      set({ loading: false, error: error.message || 'Could not load checkpoints.' });
       return;
     }
     const list: Checkpoint[] = (data ?? []).map((r) => ({
@@ -138,7 +144,7 @@ export const useCheckpointStore = create<CheckpointState>((set, get) => ({
       filesRemoved: r.files_removed,
       files: [],
     }));
-    set({ checkpoints: list, loading: false });
+    set({ checkpoints: list, loading: false, error: null });
   },
 
   subscribe: (userId) => {
@@ -172,11 +178,21 @@ export const useCheckpointStore = create<CheckpointState>((set, get) => ({
   loadFiles: async (checkpointId) => {
     const cp = get().checkpoints.find((c) => c.id === checkpointId);
     if (!cp || cp.filesLoaded) return;
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from('checkpoint_files')
       .select('id, path, added, removed, diff_blob')
       .eq('checkpoint_id', checkpointId)
       .order('path', { ascending: true });
+    if (error) {
+      set((s) => ({
+        checkpoints: s.checkpoints.map((c) =>
+          c.id === checkpointId
+            ? { ...c, filesError: error.message || 'Could not load file changes.' }
+            : c,
+        ),
+      }));
+      return;
+    }
     const files: CheckpointFile[] = (data ?? []).map((r) => ({
       path: r.path as string,
       added: Number(r.added ?? 0),
@@ -184,7 +200,7 @@ export const useCheckpointStore = create<CheckpointState>((set, get) => ({
     }));
     set((s) => ({
       checkpoints: s.checkpoints.map((c) =>
-        c.id === checkpointId ? { ...c, files, filesLoaded: true } : c,
+        c.id === checkpointId ? { ...c, files, filesLoaded: true, filesError: null } : c,
       ),
     }));
   },
@@ -192,25 +208,42 @@ export const useCheckpointStore = create<CheckpointState>((set, get) => ({
   loadDiff: async (checkpointId, filePath) => {
     const cp = get().checkpoints.find((c) => c.id === checkpointId);
     const file = cp?.files.find((f) => f.path === filePath);
-    if (!cp || !file || file.diff) return;
+    if (!cp || !file || (file.diff && !file.diffError) || file.diffLoading) return;
     set((s) => ({
       checkpoints: s.checkpoints.map((c) => c.id !== checkpointId ? c : ({
         ...c,
-        files: c.files.map((f) => f.path === filePath ? { ...f, diffLoading: true } : f),
+        files: c.files.map((f) =>
+          f.path === filePath ? { ...f, diffLoading: true, diffError: null } : f,
+        ),
       })),
     }));
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from('checkpoint_files')
       .select('diff_blob')
       .eq('checkpoint_id', checkpointId)
       .eq('path', filePath)
       .maybeSingle();
+    if (error) {
+      set((s) => ({
+        checkpoints: s.checkpoints.map((c) => c.id !== checkpointId ? c : ({
+          ...c,
+          files: c.files.map((f) =>
+            f.path === filePath
+              ? { ...f, diffLoading: false, diffError: error.message || 'Could not load diff.' }
+              : f,
+          ),
+        })),
+      }));
+      return;
+    }
     const blob = (data as { diff_blob?: string | null } | null)?.diff_blob ?? '';
     const hunks = parseUnifiedDiff(blob);
     set((s) => ({
       checkpoints: s.checkpoints.map((c) => c.id !== checkpointId ? c : ({
         ...c,
-        files: c.files.map((f) => f.path === filePath ? { ...f, diff: hunks, diffLoading: false } : f),
+        files: c.files.map((f) =>
+          f.path === filePath ? { ...f, diff: hunks, diffLoading: false, diffError: null } : f,
+        ),
       })),
     }));
   },
@@ -231,40 +264,55 @@ export const useCheckpointStore = create<CheckpointState>((set, get) => ({
   toggleFileOpen: async (checkpointId, filePath) => {
     const open = get().openFiles[checkpointId] ?? new Set<string>();
     const next = new Set(open);
-    if (next.has(filePath)) {
-      next.delete(filePath);
-    } else {
+    const opening = !next.has(filePath);
+    if (opening) {
       next.add(filePath);
-      await get().loadDiff(checkpointId, filePath);
+    } else {
+      next.delete(filePath);
     }
     set((s) => ({ openFiles: { ...s.openFiles, [checkpointId]: next } }));
+    if (opening) {
+      await get().loadDiff(checkpointId, filePath);
+    }
   },
 
   selectForCompare: (id) => set((s) => {
     const [a, b] = s.selectedForCompare;
-    if (a === id) return { selectedForCompare: [null, b] };
-    if (b === id) return { selectedForCompare: [a, null] };
-    if (!a) return { selectedForCompare: [id, b] };
-    if (!b) return { selectedForCompare: [a, id] };
-    return { selectedForCompare: [b, id] };
+    let nextPair: [string | null, string | null];
+    if (a === id) nextPair = [null, b];
+    else if (b === id) nextPair = [a, null];
+    else if (!a) nextPair = [id, b];
+    else if (!b) nextPair = [a, id];
+    else nextPair = [b, id];
+    return {
+      selectedForCompare: nextPair,
+      compareResult: null,
+      compareError: null,
+    };
   }),
 
-  clearCompare: () => set({ selectedForCompare: [null, null], compareResult: null }),
+  clearCompare: () => set({ selectedForCompare: [null, null], compareResult: null, compareError: null }),
 
   runCompare: async () => {
     const [a, b] = get().selectedForCompare;
     if (!a || !b) return;
-    set({ compareLoading: true, compareResult: null });
+    set({ compareLoading: true, compareResult: null, compareError: null });
     const { data, error } = await supabase.functions.invoke('checkpoint-diff', {
       body: { id_a: a, id_b: b },
     });
+    const [curA, curB] = get().selectedForCompare;
+    if (curA !== a || curB !== b) return;
     if (error) {
       console.error('[checkpointStore] compare failed', error);
-      set({ compareLoading: false });
+      set({ compareLoading: false, compareError: error.message || 'Could not compare checkpoints.' });
       return;
     }
     const payload = data as CompareResult | null;
-    set({ compareResult: payload ?? { id_a: a, id_b: b, files: [] }, compareLoading: false });
+    set({
+      compareResult: payload ?? { id_a: a, id_b: b, files: [] },
+      compareLoading: false,
+      compareError: null,
+    });
   },
 
   restore: async (id) => {

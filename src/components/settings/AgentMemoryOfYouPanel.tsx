@@ -70,7 +70,7 @@ export default function AgentMemoryOfYouPanel({ agentId, userId }: Props) {
 
   if (loading) {
     return (
-      <div style={{ fontSize: 12, color: 'var(--text-ghost)', fontFamily: 'var(--font-mono)' }}>
+      <div style={{ fontSize: 12, color: 'var(--text-secondary)', fontFamily: 'var(--font-mono)' }}>
         Loading…
       </div>
     );
@@ -89,7 +89,7 @@ export default function AgentMemoryOfYouPanel({ agentId, userId }: Props) {
       <div
         style={{
           fontSize: 13,
-          color: 'var(--text-ghost)',
+          color: 'var(--text-secondary)',
           fontStyle: 'italic',
           lineHeight: 1.6,
           padding: '8px 0',
@@ -116,7 +116,7 @@ export default function AgentMemoryOfYouPanel({ agentId, userId }: Props) {
           gap: 18,
           fontFamily: isDesktopShell ? 'var(--font-mono-shell)' : 'var(--font-mono)',
           fontSize: isDesktopShell ? '0.6875rem' : 'var(--settings-mono-size)',
-          color: 'var(--text-whisper)',
+          color: 'var(--text-secondary)',
           letterSpacing: isDesktopShell ? '0' : 'var(--track-folio)',
           textTransform: isDesktopShell ? 'none' : 'uppercase',
         }}

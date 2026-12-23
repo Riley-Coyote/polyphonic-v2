@@ -21,6 +21,7 @@ import {
   type VisitStore,
 } from '@/lib/mnemos';
 import { MemoryInspectorPane } from './MemoryInspectorPane';
+import { useVisibleMinute } from './useVisibleMinute';
 
 const LazySensoryMemoryGallery = lazy(() => import('@/features/sensory-memory/SensoryMemoryGallery'));
 
@@ -84,7 +85,7 @@ export function MemoriesRoom({
   onForget,
 }: MemoriesRoomProps) {
   const { life, memories, legacyMemories } = bundle;
-  const nowDate = useMemo(() => new Date(), []);
+  const nowDate = useVisibleMinute();
   const nowMs = nowDate.getTime();
 
   const [query, setQuery] = useState('');
@@ -244,7 +245,10 @@ export function MemoriesRoom({
       data-open={activeMemory && !showSensoryGallery ? 'true' : undefined}
       data-testid="mnemos-memories-room"
     >
-      <div className="poly-mnemos-split-grid poly-mnemos-split-grid--memories">
+      <div
+        className="poly-mnemos-split-grid poly-mnemos-split-grid--memories"
+        style={showSensoryGallery ? { gridTemplateColumns: 'minmax(0, 1fr)' } : undefined}
+      >
         {/* Left: sticky search + filter chips + -12px bleed rows */}
         <div className="poly-mnemos-list-col">
           <div className="poly-mnemos-tools">
@@ -460,50 +464,52 @@ export function MemoriesRoom({
           ) : null}
         </div>
 
-        {/* Right: sticky 424px inspector */}
-        <div className="poly-mnemos-detail-col">
-          {activeMemory ? (
-            <div className="poly-mnemos-push">
-              <button
-                type="button"
-                className="poly-mnemos-back"
-                onClick={() => {
-                  setUserClosed(true);
-                  onSelectMemory(null);
-                }}
-              >
-                <ChevronLeft size={15} aria-hidden="true" />
-                Memories
-              </button>
-              <MemoryInspectorPane
-                memory={activeMemory}
-                bundle={bundle}
-                canStepPrev={activeIndex > 0}
-                canStepNext={activeIndex >= 0 && activeIndex < ordered.length - 1}
-                onStepPrev={() => openByIndex(Math.max(0, activeIndex - 1))}
-                onStepNext={() =>
-                  openByIndex(Math.min(ordered.length - 1, activeIndex + 1))
-                }
-                onClose={() => {
-                  setUserClosed(true);
-                  onSelectMemory(null);
-                }}
-                onOpenMemory={(id) => {
-                  setUserClosed(false);
-                  onSelectMemory(id);
-                }}
-                onSeeInMind={onSeeInMind}
-                onGoTo={onGoTo}
-                onCorrect={onCorrect}
-                onForget={handleForget}
-              />
-            </div>
-          ) : (
-            <p className="poly-mnemos-empty" style={{ paddingTop: 12 }}>
-              Choose a memory to see its figure and links.
-            </p>
-          )}
-        </div>
+        {/* Right: sticky 424px inspector (hidden while Visual & Audio gallery is active) */}
+        {!showSensoryGallery ? (
+          <div className="poly-mnemos-detail-col">
+            {activeMemory ? (
+              <div className="poly-mnemos-push">
+                <button
+                  type="button"
+                  className="poly-mnemos-back"
+                  onClick={() => {
+                    setUserClosed(true);
+                    onSelectMemory(null);
+                  }}
+                >
+                  <ChevronLeft size={15} aria-hidden="true" />
+                  Memories
+                </button>
+                <MemoryInspectorPane
+                  memory={activeMemory}
+                  bundle={bundle}
+                  canStepPrev={activeIndex > 0}
+                  canStepNext={activeIndex >= 0 && activeIndex < ordered.length - 1}
+                  onStepPrev={() => openByIndex(Math.max(0, activeIndex - 1))}
+                  onStepNext={() =>
+                    openByIndex(Math.min(ordered.length - 1, activeIndex + 1))
+                  }
+                  onClose={() => {
+                    setUserClosed(true);
+                    onSelectMemory(null);
+                  }}
+                  onOpenMemory={(id) => {
+                    setUserClosed(false);
+                    onSelectMemory(id);
+                  }}
+                  onSeeInMind={onSeeInMind}
+                  onGoTo={onGoTo}
+                  onCorrect={onCorrect}
+                  onForget={handleForget}
+                />
+              </div>
+            ) : (
+              <p className="poly-mnemos-empty" style={{ paddingTop: 12 }}>
+                Choose a memory to see its figure and links.
+              </p>
+            )}
+          </div>
+        ) : null}
       </div>
     </div>
   );

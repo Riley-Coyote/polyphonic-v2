@@ -179,6 +179,7 @@ interface LiveMindState {
   requestCloseExpandedMind: (latestRect?: DustAnchorRect | null) => void;
   finishCloseExpandedMind: () => void;
   clear: () => void;
+  reset: () => void;
 }
 
 const MAX_RECENT = 16;
@@ -353,5 +354,20 @@ export const useLiveMindStore = create<LiveMindState>((set) => ({
       };
     }),
   finishCloseExpandedMind: () => set({ expandedMind: null }),
-  clear: () => set({ latestBurst: null, recentBursts: [], waveSeq: 0 }),
+  clear: () =>
+    set({
+      activeContext: null,
+      latestBurst: null,
+      recentBursts: [],
+      waveSeq: 0,
+      expandedMind: null,
+    }),
+  reset: () =>
+    set({
+      activeContext: null,
+      latestBurst: null,
+      recentBursts: [],
+      waveSeq: 0,
+      expandedMind: null,
+    }),
 }));

@@ -5,6 +5,7 @@ import { toast } from '@/hooks/use-toast';
 import { Section } from '@/components/settings/Section';
 import { CodeBlock, PairCodeDisplay } from '@/components/settings/CodeBlock';
 import { DeviceRow } from '@/components/settings/DeviceRow';
+import { ConfirmDialog, GhostButton } from '@/components/settings/FormControls';
 import {
   SettingsPage,
   AgentDot,
@@ -46,10 +47,14 @@ export default function LocalRuntimeSettings() {
   const user = useAuthStore((s) => s.user);
   const [devices, setDevices] = useState<Device[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [pairCode, setPairCode] = useState<string | null>(null);
   const [pairExpiresAt, setPairExpiresAt] = useState<number | null>(null);
   const [issuingCode, setIssuingCode] = useState(false);
   const [now, setNow] = useState(Date.now());
+  const [menuDeviceId, setMenuDeviceId] = useState<string | null>(null);
+  const [confirmRevoke, setConfirmRevoke] = useState<Device | null>(null);
+  const [mutatingId, setMutatingId] = useState<string | null>(null);
 
   const time = useClock();
   const isDesktopShell = useShellVersionStore((s) => s.version) === 'desktop';
@@ -62,7 +67,7 @@ export default function LocalRuntimeSettings() {
       )
       .order('created_at', { ascending: false });
     if (error) {
-      console.error(error);
+      setLoadError(error.message || 'Could not load paired devices.');
       setLoading(false);
       return;
     }
@@ -74,14 +79,15 @@ export default function LocalRuntimeSettings() {
         !!d.last_seen_at &&
         Date.now() - new Date(d.last_seen_at).getTime() < 90_000,
     }));
+    setLoadError(null);
     setDevices(withConnected);
     setLoading(false);
   }, []);
 
   useEffect(() => {
     if (!user) return;
-    loadDevices();
-    const t = setInterval(loadDevices, 8000);
+    void loadDevices();
+    const t = setInterval(() => void loadDevices(), 8000);
     return () => clearInterval(t);
   }, [user, loadDevices]);
 
@@ -107,11 +113,12 @@ export default function LocalRuntimeSettings() {
       );
       if (error) throw error;
       if (!data) throw new Error('Pairing response was empty.');
+      setNow(Date.now());
       setPairCode(data.code);
       setPairExpiresAt(new Date(data.expires_at).getTime());
       toast({
         title: 'Pairing code ready',
-        description: 'Enter it in Polyphonic Bridge within 10 minutes.',
+        description: 'Enter it in Polyphonic Bridge within 15 minutes.',
       });
     } catch (e: unknown) {
       const message = e instanceof Error ? e.message : String(e);
@@ -122,6 +129,65 @@ export default function LocalRuntimeSettings() {
       });
     } finally {
       setIssuingCode(false);
+    }
+  };
+
+  const handleSetDefault = async (device: Device) => {
+    if (!user) return;
+    setMutatingId(device.id);
+    setMenuDeviceId(null);
+    try {
+      const { error: clearErr } = await supabase
+        .from('openclaw_devices')
+        .update({ is_default: false })
+        .eq('user_id', user.id)
+        .neq('id', device.id);
+      if (clearErr) throw clearErr;
+      const { error: setErr } = await supabase
+        .from('openclaw_devices')
+        .update({ is_default: true })
+        .eq('id', device.id);
+      if (setErr) throw setErr;
+      toast({ title: `${device.name} set as default` });
+      await loadDevices();
+    } catch (err) {
+      toast({
+        title: 'Could not update default device',
+        description: err instanceof Error ? err.message : 'Please try again.',
+        variant: 'destructive',
+      });
+    } finally {
+      setMutatingId(null);
+    }
+  };
+
+  const handleRevoke = async (device: Device) => {
+    setConfirmRevoke(null);
+    setMenuDeviceId(null);
+    setMutatingId(device.id);
+    try {
+      const { error } = await supabase
+        .from('openclaw_devices')
+        .update({
+          status: 'revoked',
+          is_default: false,
+          revoked_at: new Date().toISOString(),
+        })
+        .eq('id', device.id);
+      if (error) throw error;
+      toast({
+        title: `${device.name} revoked`,
+        description: 'Its bridge token has been invalidated immediately.',
+      });
+      await loadDevices();
+    } catch (err) {
+      toast({
+        title: 'Could not revoke device',
+        description: err instanceof Error ? err.message : 'Please try again.',
+        variant: 'destructive',
+      });
+    } finally {
+      setMutatingId(null);
     }
   };
 
@@ -199,7 +265,7 @@ export default function LocalRuntimeSettings() {
           number="02"
           name="Pair"
           title="Pair this device"
-          desc="Enter this code in your bridge terminal to authorize. Codes expire in ten minutes for security."
+          desc="Enter this code in your bridge terminal to authorize. Codes expire in fifteen minutes for security."
         >
           <div className="poly-sec-pair">
             <PairCodeDisplay
@@ -218,6 +284,35 @@ export default function LocalRuntimeSettings() {
           title="Connected runtimes"
           desc="All devices currently authorized to run agents on your behalf. Revoke at any time to immediately invalidate."
         >
+          {loadError ? (
+            <div
+              role="alert"
+              className={isDesktopShell ? 'poly-sec-alert' : undefined}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 12,
+                padding: '14px 16px',
+                borderRadius: 'var(--radius-md)',
+                background: 'color-mix(in srgb, var(--red-accent, hsl(0 65% 55%)) 10%, transparent)',
+                color: 'var(--red-accent, hsl(0 65% 55%))',
+                fontSize: 13,
+                marginBottom: devices.length > 0 ? 12 : 0,
+              }}
+            >
+              <span>Could not load paired devices: {loadError}</span>
+              <GhostButton
+                label="Retry"
+                onClick={() => {
+                  setLoading(true);
+                  setLoadError(null);
+                  void loadDevices();
+                }}
+              />
+            </div>
+          ) : null}
+
           {loading && devices.length === 0 ? (
             <div
               className={isDesktopShell ? 'poly-sec-empty' : undefined}
@@ -235,7 +330,7 @@ export default function LocalRuntimeSettings() {
             >
               Loading devices…
             </div>
-          ) : devices.length === 0 ? (
+          ) : !loadError && devices.length === 0 ? (
             <div
               className={isDesktopShell ? 'poly-sec-empty' : undefined}
               style={
@@ -257,27 +352,80 @@ export default function LocalRuntimeSettings() {
               No devices paired yet. Install the bridge above and pair your
               first device.
             </div>
-          ) : (
+          ) : devices.length > 0 ? (
             <div
               className={isDesktopShell ? 'poly-sec-plate poly-sec-plate--rows poly-sec-devices' : undefined}
               style={isDesktopShell ? undefined : { margin: '0 -16px' }}
             >
-              {devices.map((d) => (
-                <DeviceRow
-                  key={d.id}
-                  name={d.name}
-                  platform={d.platform}
-                  lastSeen={fmtSeen(d.last_seen_at)}
-                  status={d.connected ? 'online' : d.status}
-                  version={d.bridge_version}
-                  isDefault={d.is_default}
-                />
-              ))}
+              {devices.map((d) => {
+                const canAct = d.status !== 'revoked';
+                const menuOpen = menuDeviceId === d.id;
+                return (
+                  <div key={d.id}>
+                    <DeviceRow
+                      name={d.name}
+                      platform={d.platform}
+                      lastSeen={fmtSeen(d.last_seen_at)}
+                      status={d.connected ? 'online' : d.status}
+                      version={d.bridge_version}
+                      isDefault={d.is_default}
+                      actionLabel={`Options for ${d.name}`}
+                      onAction={
+                        canAct
+                          ? () => setMenuDeviceId((cur) => (cur === d.id ? null : d.id))
+                          : undefined
+                      }
+                    />
+                    {menuOpen && canAct ? (
+                      <div
+                        role="region"
+                        aria-label={`Actions for ${d.name}`}
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'flex-end',
+                          gap: 8,
+                          padding: '8px 16px 12px',
+                        }}
+                      >
+                        {!d.is_default ? (
+                          <button
+                            type="button"
+                            className="set-btn compact"
+                            disabled={mutatingId === d.id}
+                            onClick={() => void handleSetDefault(d)}
+                          >
+                            Set as default
+                          </button>
+                        ) : null}
+                        <button
+                          type="button"
+                          className="set-btn compact danger"
+                          disabled={mutatingId === d.id}
+                          onClick={() => setConfirmRevoke(d)}
+                        >
+                          Revoke device
+                        </button>
+                      </div>
+                    ) : null}
+                  </div>
+                );
+              })}
             </div>
-          )}
+          ) : null}
         </Section>
       </div>
       </div>
+
+      {confirmRevoke ? (
+        <ConfirmDialog
+          title={`Revoke ${confirmRevoke.name}?`}
+          message="This immediately invalidates this device's bridge token. You can pair it again later with a fresh pairing code."
+          confirmLabel="Revoke device"
+          onConfirm={() => void handleRevoke(confirmRevoke)}
+          onCancel={() => setConfirmRevoke(null)}
+        />
+      ) : null}
     </SettingsPage>
   );
 }

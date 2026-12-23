@@ -9,6 +9,7 @@ import {
   writtenWords,
   type NotebookBundle,
 } from '@/lib/mnemos';
+import { useVisibleMinute } from './useVisibleMinute';
 
 const FOLD_CHARS = 520;
 
@@ -24,7 +25,7 @@ export interface JournalRoomProps {
  */
 export function JournalRoom({ bundle, selectedItemId }: JournalRoomProps) {
   const { life } = bundle;
-  const now = useMemo(() => new Date(), []);
+  const now = useVisibleMinute();
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const entryRefs = useRef<Map<string, HTMLElement>>(new Map());
 

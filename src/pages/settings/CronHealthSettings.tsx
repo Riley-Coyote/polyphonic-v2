@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { SettingsPage, AgentDot } from '@/components/settings/SettingsPage';
 import { useClock } from '@/components/settings/useClock';
@@ -47,11 +47,16 @@ function relativeTime(iso: string | null): string {
 
 function statusFor(row: CronHealthRow): 'green' | 'amber' | 'red' | 'idle' {
   if (!row.last_run_at) return 'idle';
-  const lastRunAge = Date.now() - new Date(row.last_run_at).getTime();
+  const lastRunMs = Date.parse(row.last_run_at);
+  if (!Number.isFinite(lastRunMs)) return 'idle';
+  const lastRunAge = Date.now() - lastRunMs;
   if (row.error_count > 0 && row.last_success_at) {
-    const lastSuccessAge = Date.now() - new Date(row.last_success_at).getTime();
-    if (row.last_run_at > row.last_success_at && lastSuccessAge > STALE_AFTER_MS) return 'red';
-    if (row.last_run_at > row.last_success_at) return 'amber';
+    const lastSuccessMs = Date.parse(row.last_success_at);
+    if (Number.isFinite(lastSuccessMs)) {
+      const lastSuccessAge = Date.now() - lastSuccessMs;
+      if (lastRunMs > lastSuccessMs && lastSuccessAge > STALE_AFTER_MS) return 'red';
+      if (lastRunMs > lastSuccessMs) return 'amber';
+    }
   }
   if (row.error_count > 0 && !row.last_success_at) return 'red';
   if (lastRunAge > STALE_AFTER_MS) return 'amber';
@@ -60,7 +65,7 @@ function statusFor(row: CronHealthRow): 'green' | 'amber' | 'red' | 'idle' {
 
 const STATUS_COLOR: Record<'green' | 'amber' | 'red' | 'idle', string> = {
   green: '#82b484',
-  amber: '#60a5fa',
+  amber: 'var(--amber-accent, #d97706)',
   red: '#e15873',
   idle: 'rgba(178, 176, 172, 0.4)',
 };
@@ -78,26 +83,31 @@ export default function CronHealthSettings() {
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const time = useClock();
   const isDesktopShell = useShellVersionStore((s) => s.version) === 'desktop';
-
-  const fetchRows = async (): Promise<void> => {
-    const { data, error } = await supabase
-      .from('cron_health')
-      .select('*')
-      .order('job_name', { ascending: true });
-    if (error) {
-      setLoadError(error.message);
-      return;
-    }
-    setLoadError(null);
-    setRows(data as CronHealthRow[]);
-  };
+  const mountedRef = useRef(true);
 
   useEffect(() => {
+    mountedRef.current = true;
+    const fetchRows = async (): Promise<void> => {
+      const { data, error } = await supabase
+        .from('cron_health')
+        .select('*')
+        .order('job_name', { ascending: true });
+      if (!mountedRef.current) return;
+      if (error) {
+        setLoadError(error.message);
+        return;
+      }
+      setLoadError(null);
+      setRows(data as CronHealthRow[]);
+    };
     void fetchRows();
     const timer = window.setInterval(() => {
       void fetchRows();
     }, REFRESH_MS);
-    return () => window.clearInterval(timer);
+    return () => {
+      mountedRef.current = false;
+      window.clearInterval(timer);
+    };
   }, []);
 
   const summary = useMemo(() => {
@@ -177,6 +187,7 @@ export default function CronHealthSettings() {
               {(['green', 'amber', 'red', 'idle'] as const).map((k) => (
                 <div key={k} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                   <span
+                    aria-hidden="true"
                     style={{
                       width: 8,
                       height: 8,
@@ -194,7 +205,7 @@ export default function CronHealthSettings() {
                       textTransform: 'uppercase',
                     }}
                   >
-                    {k}
+                    {STATUS_LABEL[k]}
                   </span>
                   <span
                     style={{
@@ -288,6 +299,7 @@ export default function CronHealthSettings() {
                   <div key={row.job_name} className="poly-sec-check-row">
                     <div className="poly-sec-check-head">
                       <span
+                        role="img"
                         aria-label={STATUS_LABEL[status]}
                         className={`poly-sec-dot poly-sec-dot--${status}`}
                       />
@@ -308,6 +320,7 @@ export default function CronHealthSettings() {
                       <div className="poly-sec-check-err-wrap">
                         <button
                           type="button"
+                          aria-expanded={Boolean(open)}
                           className="poly-sec-check-err-btn"
                           onClick={() =>
                             setExpanded((e) => ({ ...e, [row.job_name]: !e[row.job_name] }))
@@ -340,7 +353,8 @@ export default function CronHealthSettings() {
                     }}
                   >
                     <span
-                      aria-label={status}
+                      role="img"
+                      aria-label={STATUS_LABEL[status]}
                       style={{
                         width: 8,
                         height: 8,
@@ -402,6 +416,7 @@ export default function CronHealthSettings() {
                     <div style={{ paddingLeft: 20, marginTop: 6 }}>
                       <button
                         type="button"
+                        aria-expanded={Boolean(open)}
                         onClick={() =>
                           setExpanded((e) => ({ ...e, [row.job_name]: !e[row.job_name] }))
                         }

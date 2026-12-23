@@ -331,21 +331,23 @@ export default function ExternalDraftCard({
   };
 
   const shortHash = current.version_hash.slice(0, 10);
+  const providerLabel = isEmailDraft ? 'Agent Mail' : current.provider;
+  const actionLabel = isEmailDraft ? 'email draft' : formatActionLabel(current.action_kind);
 
   return (
     <section
       className="ext-draft-card"
       data-status={current.status}
       data-testid="external-draft-card"
-      aria-label={`${current.provider} ${formatActionLabel(current.action_kind)} draft`}
+      aria-label={isEmailDraft ? `${providerLabel} ${actionLabel}` : `${providerLabel} ${actionLabel} draft`}
     >
       <header className="ext-draft-card__head">
         <div className="ext-draft-card__meta-wrap">
           <div className="ext-draft-card__eyebrow">
             {isEmailDraft ? <Mail size={12} aria-hidden="true" /> : null}
-            <span>{isEmailDraft ? 'Agent Mail' : current.provider}</span>
+            <span>{providerLabel}</span>
             <span aria-hidden="true">·</span>
-            <span>{isEmailDraft ? 'email draft' : formatActionLabel(current.action_kind)}</span>
+            <span>{actionLabel}</span>
           </div>
           <h3 className="ext-draft-card__title">
             {isEmailDraft && emailFields?.subject ? emailFields.subject : current.title}
@@ -371,8 +373,8 @@ export default function ExternalDraftCard({
 
       {isPending && !editing ? (
         <p className="ext-draft-card__voice ch-consent">
-          <span className="ext-draft-card__voice-self">{current.provider}</span>
-          <span className="ext-draft-card__voice-part">{formatActionLabel(current.action_kind)}</span>
+          <span className="ext-draft-card__voice-self">{providerLabel}</span>
+          <span className="ext-draft-card__voice-part">{actionLabel}</span>
           <span className="ext-draft-card__voice-part">waits for your approval</span>
         </p>
       ) : null}
@@ -381,7 +383,7 @@ export default function ExternalDraftCard({
         <div className="ext-draft-card__editor">
           <p id={editVoiceId} className="ext-draft-card__voice ch-consent">
             <span className="ext-draft-card__voice-self">
-              {isEmailDraft ? 'Agent Mail' : `${current.provider} (${formatActionLabel(current.action_kind)})`}
+              {isEmailDraft ? providerLabel : `${providerLabel} (${actionLabel})`}
             </span>
             <span className="ext-draft-card__voice-part">re-locks draft version</span>
             <span className="ext-draft-card__voice-part">sends only after your approval</span>

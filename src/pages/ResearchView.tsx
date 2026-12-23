@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Archive, ArrowRight, Clipboard, ExternalLink, MessageSquare, Save, Search } from 'lucide-react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useShellStore } from '@/stores/shellStore';
@@ -42,8 +42,8 @@ const EXAMPLE_QUESTIONS = [
 
 const QUESTION_ROUTES: Record<string, string> = {
   'Can we test whether a model preserves shock fronts in Euler flow?': 'euler_multi_quadrants',
-  'Show evidence for active matter self-organization from tensor fields.': 'viscoelastic_instability',
-  'What is the smallest dataset Luca can use for a first physics probe?': 'viscoelastic_instability',
+  'Show evidence for active matter self-organization from tensor fields.': 'active_matter',
+  'What is the smallest dataset Luca can use for a first physics probe?': 'turbulent_radiative_layer',
 };
 
 const PROCESS_STEPS = [
@@ -114,33 +114,93 @@ export default function ResearchView() {
   const saveWellTruthCard = useResearchStore((s) => s.saveWellTruthCard);
   const archiveCard = useResearchStore((s) => s.archiveCard);
   const selectedCardId = useResearchStore((s) => s.selectedCardId);
+  const setSelectedCardId = useResearchStore((s) => s.setSelectedCardId);
   const stats = useMemo(() => getWellCatalogStats(), []);
-  const [searchParams] = useSearchParams();
-  const initialUrlQuery = searchParams.get('q')?.trim();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const urlQuery = searchParams.get('q')?.trim() ?? '';
+  const urlFamily = searchParams.get('family')?.trim() ?? '';
   const researchQuerySeed = useShellStore((s) => s.researchQuerySeed);
   const clearResearchQuerySeed = useShellStore((s) => s.clearResearchQuerySeed);
-  const [query, setQuery] = useState(initialUrlQuery || EXAMPLE_QUESTIONS[0]);
-  const [selectedId, setSelectedId] = useState('turbulent_radiative_layer');
+  const [query, setQuery] = useState(urlQuery || EXAMPLE_QUESTIONS[0]);
+  const [selectedId, setSelectedId] = useState(() => {
+    if (urlFamily) {
+      const explicit = getDatasetById(urlFamily);
+      if (explicit) return explicit.id;
+    }
+    if (urlQuery) {
+      const routed = QUESTION_ROUTES[urlQuery];
+      if (routed && getDatasetById(routed)) return routed;
+      const firstHit = rankWellDatasets(urlQuery, 1)[0];
+      if (firstHit) return firstHit.id;
+    }
+    return 'turbulent_radiative_layer';
+  });
   const [copied, setCopied] = useState<'stream' | 'download' | null>(null);
   const [openingChat, setOpeningChat] = useState(false);
+  const prevUrlKeyRef = useRef(`${urlQuery}\0${urlFamily}`);
+  const appliedCardIdRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    const nextKey = `${urlQuery}\0${urlFamily}`;
+    if (prevUrlKeyRef.current === nextKey) return;
+    prevUrlKeyRef.current = nextKey;
+
+    if (urlQuery || urlFamily) {
+      setSelectedCardId(null);
+      appliedCardIdRef.current = null;
+      if (urlQuery) setQuery(urlQuery);
+      if (urlFamily) {
+        const explicit = getDatasetById(urlFamily);
+        if (explicit) {
+          setSelectedId(explicit.id);
+          return;
+        }
+      }
+      if (urlQuery) {
+        const routed = QUESTION_ROUTES[urlQuery];
+        const nextDataset = routed ? getDatasetById(routed) : rankWellDatasets(urlQuery, 1)[0];
+        if (nextDataset) setSelectedId(nextDataset.id);
+      }
+      return;
+    }
+
+    if (!useResearchStore.getState().selectedCardId) {
+      setQuery(EXAMPLE_QUESTIONS[0]);
+      setSelectedId('turbulent_radiative_layer');
+    }
+  }, [urlQuery, urlFamily, setSelectedCardId]);
 
   useEffect(() => {
     if (!researchQuerySeed) return;
+    setSelectedCardId(null);
+    appliedCardIdRef.current = null;
     const nextQ = researchQuerySeed.query.trim();
+    const nextFamily = researchQuerySeed.family?.trim();
     if (nextQ) {
       setQuery(nextQ);
-      const hits = rankWellDatasets(nextQ, 1);
-      if (hits[0]) setSelectedId(hits[0].id);
+      const explicit = nextFamily ? getDatasetById(nextFamily) : undefined;
+      const routed = QUESTION_ROUTES[nextQ];
+      const nextDataset = explicit ?? (routed ? getDatasetById(routed) : undefined) ?? rankWellDatasets(nextQ, 1)[0];
+      if (nextDataset) setSelectedId(nextDataset.id);
+    } else if (nextFamily) {
+      const explicit = getDatasetById(nextFamily);
+      if (explicit) setSelectedId(explicit.id);
     } else {
       setQuery(EXAMPLE_QUESTIONS[0]);
+      setSelectedId('turbulent_radiative_layer');
     }
     clearResearchQuerySeed();
-  }, [researchQuerySeed, clearResearchQuerySeed]);
+  }, [researchQuerySeed, clearResearchQuerySeed, setSelectedCardId]);
 
   useEffect(() => {
-    if (!selectedCardId || cards.length === 0) return;
+    if (!selectedCardId) {
+      appliedCardIdRef.current = null;
+      return;
+    }
+    if (cards.length === 0 || appliedCardIdRef.current === selectedCardId) return;
     const match = cards.find((c) => c.id === selectedCardId && !c.archived);
     if (!match) return;
+    appliedCardIdRef.current = selectedCardId;
     if (match.question) setQuery(match.question);
     if (match.dataset_id) setSelectedId(match.dataset_id);
   }, [selectedCardId, cards]);
@@ -157,6 +217,7 @@ export default function ResearchView() {
   }, [user?.id, loadCards]);
 
   function rankCurrentQuestion() {
+    if (selectedCardId) setSelectedCardId(null);
     const routed = QUESTION_ROUTES[query.trim()];
     const nextDataset = routed ? getDatasetById(routed) : rankedDatasets[0];
     if (nextDataset) setSelectedId(nextDataset.id);
@@ -170,9 +231,11 @@ export default function ResearchView() {
   }
 
   function handleExampleSelect(example: string) {
+    if (selectedCardId) setSelectedCardId(null);
     setQuery(example);
     const routed = QUESTION_ROUTES[example];
-    if (routed) setSelectedId(routed);
+    const nextDataset = routed ? getDatasetById(routed) : rankWellDatasets(example, 1)[0];
+    if (nextDataset) setSelectedId(nextDataset.id);
   }
 
   async function copyText(value: string, type: 'stream' | 'download') {
@@ -262,14 +325,17 @@ export default function ResearchView() {
           </div>
         </header>
 
-        <main className="research-workspace">
+        <div className="research-workspace" role="region" aria-label="Research workspace">
           <section className="research-region research-region--inquiry" aria-label="Research inquiry">
             <RegionHeading title="Find the right simulated world" copy="Ask in physics. Luca ranks datasets by fit." />
 
             <label className="research-query">
               <textarea
                 value={query}
-                onChange={(event) => setQuery(event.target.value)}
+                onChange={(event) => {
+                  if (selectedCardId) setSelectedCardId(null);
+                  setQuery(event.target.value);
+                }}
                 onKeyDown={handleQuestionKeyDown}
                 rows={3}
                 spellCheck={false}
@@ -301,15 +367,37 @@ export default function ResearchView() {
                 <span>{rankedDatasets.length} of {stats.familyCount} families</span>
               </div>
               <div className="research-match-list">
-                {rankedDatasets.map((dataset, index) => (
-                  <DatasetRow
-                    key={dataset.id}
-                    dataset={dataset}
-                    rank={index + 1}
-                    active={selectedDataset.id === dataset.id}
-                    onSelect={() => setSelectedId(dataset.id)}
-                  />
-                ))}
+                {rankedDatasets.length === 0 ? (
+                  <div className="research-match-empty" role="status">
+                    <p>
+                      No catalog families match this phrasing. Try physics terms like turbulence, shock fronts, active
+                      matter, or MHD.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (selectedCardId) setSelectedCardId(null);
+                        setQuery(EXAMPLE_QUESTIONS[0]);
+                        setSelectedId('turbulent_radiative_layer');
+                      }}
+                    >
+                      Reset to example question
+                    </button>
+                  </div>
+                ) : (
+                  rankedDatasets.map((dataset, index) => (
+                    <DatasetRow
+                      key={dataset.id}
+                      dataset={dataset}
+                      rank={index + 1}
+                      active={selectedDataset.id === dataset.id}
+                      onSelect={() => {
+                        if (selectedCardId) setSelectedCardId(null);
+                        setSelectedId(dataset.id);
+                      }}
+                    />
+                  ))
+                )}
               </div>
             </section>
           </section>
@@ -451,7 +539,7 @@ export default function ResearchView() {
               )}
             </article>
           </aside>
-        </main>
+        </div>
 
         <section className="research-spine" aria-label="Claim to truth card process">
           <div className="research-spine__head">
@@ -475,8 +563,13 @@ export default function ResearchView() {
             loading={cardsLoading}
             error={cardsError}
             onOpen={(card) => {
+              appliedCardIdRef.current = card.id;
+              setSelectedCardId(card.id);
               setQuery(card.question);
               setSelectedId(card.dataset_id);
+              if (urlQuery || urlFamily) {
+                setSearchParams({}, { replace: true });
+              }
             }}
             onArchive={handleArchiveCard}
           />

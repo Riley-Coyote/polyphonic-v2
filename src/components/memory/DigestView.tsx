@@ -33,7 +33,7 @@ export default function DigestView() {
 
   const { pinGroup, standardGroup } = useMemo(() => {
     const pinGroup = items.filter((i) => i.candidate_type === 'pin');
-    const standardGroup = items.filter((i) => i.candidate_type === 'standard');
+    const standardGroup = items.filter((i) => i.candidate_type !== 'pin');
     return { pinGroup, standardGroup };
   }, [items]);
 
@@ -48,10 +48,18 @@ export default function DigestView() {
     <div className="digest-wrap">
       <h1 className="digest-title">{digestTitle()}</h1>
       <p className="digest-sub">
-        {items.length === 0
-          ? 'No candidates pending review.'
-          : `${items.length} memory candidate${items.length === 1 ? '' : 's'} from today. Approve, reject, or edit each. Unreviewed after 48h will auto-commit as low-confidence.`}
+        {loading && items.length === 0
+          ? 'Loading candidates…'
+          : items.length === 0
+            ? 'No candidates pending review.'
+            : `${items.length} memory candidate${items.length === 1 ? '' : 's'} from today. Approve, reject, or edit each. Unreviewed after 48h will auto-commit as low-confidence.`}
       </p>
+
+      {loading && items.length === 0 && (
+        <div className="s-empty" role="status">
+          Loading digest…
+        </div>
+      )}
 
       {items.length === 0 && !loading && (
         <EmptyState

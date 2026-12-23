@@ -51,7 +51,11 @@ export default function AccountSettings() {
 
   const planLabel = billing
     ? formatPlanLabel(billing.plan, billing.founding_byok_free)
-    : billingLoading ? 'Loading…' : 'No plan';
+    : billingLoading
+      ? 'Loading…'
+      : billingError
+        ? 'Plan unavailable'
+        : 'No plan';
   const handleSignOut = async () => {
     setSigningOut(true);
     setSignOutError('');
@@ -124,7 +128,7 @@ export default function AccountSettings() {
             {deleteError && <p className="account-error" role="alert">{deleteError}</p>}
           </>}
         </div>
-        <footer className="account-footer"><span><ShieldCheck size={13} className="inline mr-2" />Secure payments by Stripe</span><Button variant="link" className="account-button" onClick={() => setTab('account')}>Account & security <ArrowUpRight /></Button></footer>
+        <footer className="account-footer"><span><ShieldCheck size={13} className="inline mr-2" />Secure payments by Stripe</span>{tab !== 'account' ? <Button variant="link" className="account-button" onClick={() => setTab('account')}>Account & security <ArrowUpRight /></Button> : null}</footer>
         <Dialog open={showDeleteConfirm} onOpenChange={open => { if (!deleting) setShowDeleteConfirm(open); }}><DialogContent className="account-confirm-dialog"><DialogTitle>Delete account?</DialogTitle><DialogDescription>This permanently deletes your account and associated data. Cancel your subscription first so charges cannot continue. Required financial records may be retained.</DialogDescription><div className="flex justify-end gap-3"><Button variant="outline" className="account-button account-button-muted rounded-full" disabled={deleting} onClick={() => setShowDeleteConfirm(false)}>Cancel</Button><Button variant="destructive" className="account-button account-button-danger-solid rounded-full" disabled={deleting} onClick={handleDeleteAccount}>{deleting ? 'Deleting…' : 'Delete permanently'}</Button></div></DialogContent></Dialog>
       </div>
     </SettingsPage>

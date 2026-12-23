@@ -350,6 +350,7 @@ export function MnemosNotebookShell({
           data-testid="mnemos-mind-stage-host"
           aria-hidden={room === 'mind' ? undefined : true}
         >
+          {room === 'mind' ? <h1 className="sr-only">{displayName} — Mind</h1> : null}
           <MindErrorBoundary
             onRetry={() => setMindRetryKey((k) => k + 1)}
             onOpenMemories={() => handleGoTo('memories', selectedMemoryId)}
@@ -511,7 +512,7 @@ export function MnemosNotebookShell({
                       />
                     }
                   >
-                    <LazyDailyDigest />
+                    <LazyDailyDigest embedded />
                   </Suspense>
                 ) : null}
 
@@ -524,7 +525,7 @@ export function MnemosNotebookShell({
                       />
                     }
                   >
-                    <LazyImportsTab />
+                    <LazyImportsTab embedded />
                   </Suspense>
                 ) : null}
               </SkeletonReveal>

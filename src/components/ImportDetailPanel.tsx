@@ -1,7 +1,9 @@
-import { useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
 import { useShellVersionStore } from '@/stores/shellVersionStore';
+import { useDialogFocus } from '@/hooks/useDialogFocus';
+import { useIsMobile } from '@/hooks/use-mobile';
 
 type ImportRecord = {
   id: string;
@@ -35,11 +37,30 @@ function formatBytes(bytes: number | null): string {
 
 export default function ImportDetailPanel({ imp, onClose, onDeleted, onReprofileStarted }: Props) {
   const isDesktopShell = useShellVersionStore((s) => s.version) === 'desktop';
+  const isMobile = useIsMobile();
   const { toast } = useToast();
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [reprofiling, setReprofiling] = useState(false);
   const [cancelling, setCancelling] = useState(false);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const confirmDialogRef = useRef<HTMLDivElement>(null);
+  const deleteTitleId = useId();
+  const panelTitleId = useId();
+
+  useDialogFocus({
+    active: isMobile && !confirmDelete,
+    containerRef: panelRef,
+    onEscape: onClose,
+  });
+
+  useDialogFocus({
+    active: confirmDelete,
+    containerRef: confirmDialogRef,
+    onEscape: () => {
+      if (!deleting) setConfirmDelete(false);
+    },
+  });
 
   const startedMs = Date.now() - new Date(imp.created_at).getTime();
   const isProcessing = imp.status === 'processing';
@@ -130,12 +151,23 @@ export default function ImportDetailPanel({ imp, onClose, onDeleted, onReprofile
     }
   }
 
-  return (
+  const panelBody = (
     <div
+      ref={panelRef}
+      role={isMobile ? 'dialog' : undefined}
+      aria-modal={isMobile ? 'true' : undefined}
+      aria-labelledby={isMobile ? panelTitleId : undefined}
+      tabIndex={isMobile ? -1 : undefined}
+      onClick={isMobile ? (e) => e.stopPropagation() : undefined}
       style={{
-        width: 360,
-        borderLeft: '1px solid var(--border-subtle)',
+        width: isMobile ? 'min(360px, 100vw)' : 'min(360px, 42vw)',
+        minWidth: isMobile ? 0 : 280,
+        maxWidth: '100%',
+        height: isMobile ? '100%' : undefined,
+        flexShrink: 0,
+        borderLeft: isMobile ? 'none' : '1px solid var(--border-subtle)',
         background: isDesktopShell ? 'hsl(var(--mn-raised))' : 'var(--bg-elevated)',
+        boxShadow: isMobile ? '0 16px 40px rgb(0 0 0 / 0.42)' : undefined,
         overflow: 'auto',
         padding: '20px 18px',
         animation: 'viewFadeIn 0.2s var(--ease-out) both',
@@ -143,6 +175,7 @@ export default function ImportDetailPanel({ imp, onClose, onDeleted, onReprofile
     >
       <div className="flex items-center justify-between mb-4">
         <span
+          id={panelTitleId}
           className={isDesktopShell ? 'text-[0.6875rem] font-medium' : 'text-[9px] font-semibold uppercase'}
           style={{ letterSpacing: isDesktopShell ? '0.01em' : '0.08em', color: 'var(--text-soft)' }}
         >
@@ -151,8 +184,22 @@ export default function ImportDetailPanel({ imp, onClose, onDeleted, onReprofile
             : `${imp.source_platform || 'unknown'} · manage`}
         </span>
         <button
+          type="button"
+          aria-label="Close import details"
           onClick={onClose}
-          style={{ background: 'none', border: 'none', color: 'var(--text-ghost)', cursor: 'pointer', fontSize: 14 }}
+          style={{
+            background: 'none',
+            border: 'none',
+            color: 'var(--text-ghost)',
+            cursor: 'pointer',
+            fontSize: 16,
+            minWidth: 32,
+            minHeight: 32,
+            display: 'inline-flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            borderRadius: 6,
+          }}
         >
           ×
         </button>
@@ -177,9 +224,9 @@ export default function ImportDetailPanel({ imp, onClose, onDeleted, onReprofile
               <div
                 className={isDesktopShell ? 'text-xs px-3 py-2 rounded-lg' : 'text-[11px] px-3 py-2 rounded'}
                 style={{
-                  background: isDesktopShell ? 'rgba(234,179,8,0.12)' : 'rgba(234,179,8,0.08)',
-                  border: isDesktopShell ? 'none' : '1px solid rgba(234,179,8,0.25)',
-                  color: '#facc15',
+                  background: 'var(--amber-bg, rgba(217, 167, 68, 0.10))',
+                  border: isDesktopShell ? 'none' : '1px solid var(--amber-border, rgba(217, 167, 68, 0.25))',
+                  color: 'var(--amber-accent)',
                   lineHeight: 1.5,
                 }}
               >
@@ -189,6 +236,7 @@ export default function ImportDetailPanel({ imp, onClose, onDeleted, onReprofile
               </div>
             )}
             <button
+              type="button"
               onClick={handleCancel}
               disabled={cancelling}
               className={isDesktopShell ? 'text-xs px-3 py-2 rounded-lg w-full' : 'text-[11px] px-3 py-2 rounded w-full'}
@@ -205,6 +253,7 @@ export default function ImportDetailPanel({ imp, onClose, onDeleted, onReprofile
         )}
 
         <button
+          type="button"
           onClick={handleReprofile}
           disabled={reprofiling}
           className={isDesktopShell ? 'text-xs px-3 py-2 rounded-lg w-full' : 'text-[11px] px-3 py-2 rounded w-full'}
@@ -220,13 +269,14 @@ export default function ImportDetailPanel({ imp, onClose, onDeleted, onReprofile
         </button>
 
         <button
+          type="button"
           onClick={() => setConfirmDelete(true)}
           disabled={deleting}
           className={isDesktopShell ? 'text-xs px-3 py-2 rounded-lg w-full' : 'text-[11px] px-3 py-2 rounded w-full'}
           style={{
-            background: isDesktopShell ? 'rgba(248,113,113,0.12)' : 'rgba(248,113,113,0.06)',
-            border: isDesktopShell ? 'none' : '1px solid rgba(248,113,113,0.25)',
-            color: '#f87171',
+            background: 'hsl(var(--destructive) / 0.12)',
+            border: isDesktopShell ? 'none' : '1px solid hsl(var(--destructive) / 0.30)',
+            color: 'hsl(var(--destructive))',
             cursor: deleting ? 'wait' : 'pointer',
           }}
         >
@@ -250,9 +300,16 @@ export default function ImportDetailPanel({ imp, onClose, onDeleted, onReprofile
             justifyContent: 'center',
             zIndex: 100,
           }}
-          onClick={() => setConfirmDelete(false)}
+          onClick={() => {
+            if (!deleting) setConfirmDelete(false);
+          }}
         >
           <div
+            ref={confirmDialogRef}
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby={deleteTitleId}
+            tabIndex={-1}
             onClick={(e) => e.stopPropagation()}
             style={{
               background: isDesktopShell ? 'hsl(var(--mn-raised))' : 'var(--bg-elevated)',
@@ -264,7 +321,7 @@ export default function ImportDetailPanel({ imp, onClose, onDeleted, onReprofile
               width: '90%',
             }}
           >
-            <div style={{ fontSize: 15, fontWeight: 500, color: 'var(--text-primary)', marginBottom: 8 }}>
+            <div id={deleteTitleId} style={{ fontSize: 15, fontWeight: 500, color: 'var(--text-primary)', marginBottom: 8 }}>
               Delete this import?
             </div>
             <div style={{ fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.5, marginBottom: 20 }}>
@@ -275,7 +332,9 @@ export default function ImportDetailPanel({ imp, onClose, onDeleted, onReprofile
             </div>
             <div className="flex justify-end gap-3">
               <button
+                type="button"
                 onClick={() => setConfirmDelete(false)}
+                disabled={deleting}
                 className="cursor-pointer"
                 style={{
                   height: 36,
@@ -291,17 +350,19 @@ export default function ImportDetailPanel({ imp, onClose, onDeleted, onReprofile
                 Cancel
               </button>
               <button
+                type="button"
                 onClick={handleDelete}
                 disabled={deleting}
                 className="cursor-pointer"
                 style={{
                   height: 36,
                   padding: '0 16px',
-                  background: 'rgba(248,113,113,0.88)',
+                  background: 'hsl(var(--destructive))',
                   border: 'none',
-                  borderRadius: 'var(--radius-md)',
+                  borderRadius: isDesktopShell ? 8 : 'var(--radius-md)',
                   fontSize: 13,
-                  color: 'var(--text-primary)',
+                  fontWeight: 500,
+                  color: 'hsl(var(--destructive-foreground, 0 0% 100%))',
                   fontFamily: 'var(--font-sans)',
                 }}
               >
@@ -313,6 +374,26 @@ export default function ImportDetailPanel({ imp, onClose, onDeleted, onReprofile
       )}
     </div>
   );
+
+  if (isMobile) {
+    return (
+      <div
+        onClick={onClose}
+        style={{
+          position: 'fixed',
+          inset: 0,
+          zIndex: 80,
+          background: 'rgba(0,0,0,0.45)',
+          display: 'flex',
+          justifyContent: 'flex-end',
+        }}
+      >
+        {panelBody}
+      </div>
+    );
+  }
+
+  return panelBody;
 }
 
 function Row({ label, value, isDesktopShell }: { label: string; value: unknown; isDesktopShell: boolean }) {

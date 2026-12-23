@@ -1496,15 +1496,15 @@ export class MindFrame {
 
   private bind(win: FrameWindow): void {
     let down: { x: number; y: number; t: number } | null = null;
-    win.addEventListener('pointerdown', (e) => {
+    const onPointerDown = (e: PointerEvent) => {
       this.markInteracted();
       down =
         e.button === 0
           ? { x: e.clientX, y: e.clientY, t: performance.now() }
           : null;
-    });
-    win.addEventListener('wheel', () => this.markInteracted(), { passive: true });
-    win.addEventListener('pointerup', (e) => {
+    };
+    const onWheel = () => this.markInteracted();
+    const onPointerUp = (e: PointerEvent) => {
       const d = down;
       down = null;
       const api = this.api;
@@ -1514,7 +1514,11 @@ export class MindFrame {
       if (!(e.target as Element | null)?.closest?.('canvas')) return;
       const id = this.idOf(api.pick(e.clientX, e.clientY));
       if (id) this.options.onPick(id);
-    });
+    };
+
+    win.addEventListener('pointerdown', onPointerDown);
+    win.addEventListener('wheel', onWheel, { passive: true });
+    win.addEventListener('pointerup', onPointerUp);
 
     let named: string | null = null;
     let looking = 0;
@@ -1531,18 +1535,25 @@ export class MindFrame {
       if (!looking) looking = requestAnimationFrame(name);
     };
     win.addEventListener('pointermove', look);
-    win.document.documentElement.addEventListener('pointerleave', look);
-    this.undo.push(() => cancelAnimationFrame(looking));
+    const docEl = win.document.documentElement;
+    docEl.addEventListener('pointerleave', look);
 
-    win.addEventListener(
-      'keydown',
-      (e) => {
-        if (e.key !== 'Escape') return;
-        e.preventDefault();
-        e.stopImmediatePropagation();
-        if (this.want) this.options.onLetGo();
-      },
-      true,
-    );
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (this.want) this.options.onLetGo();
+    };
+    win.addEventListener('keydown', onKeyDown, true);
+
+    this.undo.push(() => {
+      cancelAnimationFrame(looking);
+      win.removeEventListener('pointerdown', onPointerDown);
+      win.removeEventListener('wheel', onWheel);
+      win.removeEventListener('pointerup', onPointerUp);
+      win.removeEventListener('pointermove', look);
+      docEl.removeEventListener('pointerleave', look);
+      win.removeEventListener('keydown', onKeyDown, true);
+    });
   }
 }

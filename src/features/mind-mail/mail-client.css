@@ -317,6 +317,18 @@
 /* ── Thread Row ──────────────────────────────────────────────────────────── */
 .mail-thread-row {
   position: relative;
+  border-radius: 14px;
+  transition: background-color 110ms ease-out;
+}
+
+.mail-thread-row__trigger {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  width: 100%;
+  text-align: left;
+  font: inherit;
+  color: inherit;
   display: grid;
   grid-template-columns: 12px minmax(0, 1fr);
   gap: 6px;
@@ -324,18 +336,19 @@
   border-radius: 14px;
   cursor: pointer;
   outline: none;
-  transition: background-color 110ms ease-out;
 }
 
 .mail-thread-row:hover {
   background: hsl(var(--mn-ink) / 0.045);
 }
 
-.mail-thread-row[aria-selected='true'] {
+.mail-thread-row[aria-selected='true'],
+.mail-thread-row[data-selected='true'] {
   background: hsl(var(--mn-raised));
 }
 
-.mail-thread-row:focus-visible {
+.mail-thread-row:focus-visible,
+.mail-thread-row__trigger:focus-visible {
   box-shadow: inset 0 0 0 1.5px hsl(var(--mn-act, 210 100% 52%));
 }
 
@@ -452,6 +465,11 @@
   color: hsl(38 92% 58%);
 }
 
+:root:not(.dark) .mail-thread-row__star-inline,
+:root:not(.dark) .mail-toolbar-btn[data-starred='true'] {
+  color: hsl(36 80% 34%);
+}
+
 .mail-thread-row__hover-actions {
   position: absolute;
   top: 8px;
@@ -465,7 +483,8 @@
   box-shadow: 0 2px 8px rgb(0 0 0 / 0.25);
 }
 
-.mail-thread-row:hover .mail-thread-row__hover-actions {
+.mail-thread-row:hover .mail-thread-row__hover-actions,
+.mail-thread-row:focus-within .mail-thread-row__hover-actions {
   display: inline-flex;
 }
 
@@ -952,6 +971,16 @@
   display: flex;
   flex-direction: column;
   gap: 10px;
+}
+
+.mail-reply-dock__target {
+  font-size: 12.5px;
+  color: hsl(var(--mn-ink-muted));
+}
+
+.mail-reply-dock__target strong {
+  color: hsl(var(--mn-ink));
+  font-weight: 500;
 }
 
 .mail-reply-dock__textarea {

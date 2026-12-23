@@ -1,23 +1,8 @@
 /**
- * Mind Overview surface — Round 2 redesign.
- * Reference: luca-round2-mind-mnemos-2.html (lines 2000-2380).
- *
- * Sections:
- *  · Folio strip (luca · view · mind · session · synced/clock)
- *  · Hero (eyebrow chips + title + lede)
- *  · Cognitive State (radar + readout)              [real data from cognitiveStore.modulators]
- *  · Memory Pulse (4 stat cells + 24h sparkline)    [stats real, sparkline mocked]
- *  · Substrate Streams (5 mini cards)               [counts real, last-time + preview MOCKED]
- *  · Beliefs preview (top by confidence)            [real]
- *  · Recent Activity log                             [real]
- *
- * MOCK DATA — wire later:
- *  - hero subtitle copy is templated, not derived
- *  - pulse sparkline values (no per-bucket activity backend yet)
- *  - stream "last X ago" + "preview" lines per stream type
- *  - belief domain + "stable / revised today" metadata
- *  - session number + clock time in folio strip
+ * Mind Overview surface — displays live cognitive modulators, 24h activity pulse,
+ * stream previews, top beliefs, and recent activity for the active mind.
  */
+import { useNavigate } from 'react-router-dom';
 import { useViewTabStore } from '@/stores/viewTabStore';
 import { useCognitiveStore } from '@/stores/cognitiveStore';
 import { useAgentScopeStore } from '@/stores/agentScopeStore';
@@ -33,10 +18,6 @@ function timeAgo(date: string): string {
   if (hrs < 24) return `${hrs}h ago`;
   const days = Math.floor(hrs / 24);
   return `${days}d ago`;
-}
-
-function fmtClock(d = new Date()): string {
-  return d.toTimeString().slice(0, 8);
 }
 
 /** Build a real 24h bucketed activity pulse from live stream & log timestamps. */
@@ -60,16 +41,16 @@ function buildLivePulse(timestamps: Array<string | null | undefined>, bucketCoun
 interface StreamDef {
   name: string;
   countKey: 'thoughts' | 'dreams' | 'wanderings' | 'insights' | 'reflections';
-  emptyPreview: string;
+  emptyPreview: (agentName: string) => string;
   footLabel: string;
 }
 
 const STREAMS: StreamDef[] = [
-  { name: 'Thoughts', countKey: 'thoughts', emptyPreview: 'No thoughts yet. This agent will start surfacing observations as you talk.', footLabel: 'autonomous' },
-  { name: 'Dreams', countKey: 'dreams', emptyPreview: 'No dreams yet. Overnight consolidations will appear after enough conversation.', footLabel: 'offline' },
-  { name: 'Wanderings', countKey: 'wanderings', emptyPreview: 'No wanderings yet. Idle drifts will show up here over time.', footLabel: 'untethered' },
-  { name: 'Insights', countKey: 'insights', emptyPreview: 'No insights yet. Patterns will crystallize as Luca learns you.', footLabel: 'crystallized' },
-  { name: 'Reflections', countKey: 'reflections', emptyPreview: 'No reflections yet. Deeper thoughts about your work together will form here.', footLabel: 'introspective' },
+  { name: 'Thoughts', countKey: 'thoughts', emptyPreview: (name) => `No thoughts yet. ${name} will start surfacing observations as you talk.`, footLabel: 'autonomous' },
+  { name: 'Dreams', countKey: 'dreams', emptyPreview: () => 'No dreams yet. Overnight consolidations will appear after enough conversation.', footLabel: 'offline' },
+  { name: 'Wanderings', countKey: 'wanderings', emptyPreview: () => 'No wanderings yet. Idle drifts will show up here over time.', footLabel: 'untethered' },
+  { name: 'Insights', countKey: 'insights', emptyPreview: (name) => `No insights yet. Patterns will crystallize as ${name} learns you.`, footLabel: 'crystallized' },
+  { name: 'Reflections', countKey: 'reflections', emptyPreview: () => 'No reflections yet. Deeper thoughts about your work together will form here.', footLabel: 'introspective' },
 ];
 
 function beliefTierLabel(strength: number): string {
@@ -80,6 +61,7 @@ function beliefTierLabel(strength: number): string {
 }
 
 export default function MindOverview() {
+  const navigate = useNavigate();
   const setMindTab = useViewTabStore((s) => s.setMindTab);
   const { modulators, beliefs, memoryStats, activityLog, thoughts, dreams, insights, reflections, wanderings } = useCognitiveStore();
   const activeAgentName = useAgentScopeStore((s) => s.availableAgents.find((a) => a.id === s.activeAgentId)?.name ?? 'Luca');
@@ -124,12 +106,19 @@ export default function MindOverview() {
     reflections: reflections[0],
   };
 
+  const startOfToday = new Date();
+  startOfToday.setHours(0, 0, 0, 0);
+  const thoughtsToday = thoughts.filter((t) => {
+    const ts = new Date(t.created_at).getTime();
+    return !Number.isNaN(ts) && ts >= startOfToday.getTime();
+  }).length;
+
   const radarVals = {
     openness: modulators.openness ?? 0.5,
     arousal: modulators.arousal ?? 0.5,
     resolution: modulators.resolution ?? 0.5,
     social_drive: modulators.social_drive ?? 0.5,
-    // MOCK: no curiosity/focus modulators in schema yet — derive lightly
+    // Derived from live modulators (curiosity/focus are synthesized from openness/surprise/arousal)
     curiosity: Math.min(1, (modulators.openness + (modulators.surprise_threshold ?? 0.5)) / 2),
     focus: Math.min(1, 1 - (modulators.arousal ?? 0.5) * 0.4 + 0.2),
   };
@@ -138,10 +127,7 @@ export default function MindOverview() {
   const recentActivity = activityLog.slice(0, 4);
 
   return (
-    <main className="m-main">
-      {/* Folio strip + hero-eye preamble removed at Riley's request — they
-          were leftover from early mockups and redundant with the nav. */}
-
+    <div className="m-main">
       {/* Hero */}
       <div className="m-hero">
         <h1 className="m-hero-title">{activeAgentName}'s mind</h1>
@@ -161,7 +147,7 @@ export default function MindOverview() {
             return (
               <>
                 <span className="accent">Open. Alert. Quietly active.</span>{' '}
-                {counts.thoughts} {counts.thoughts === 1 ? 'thought' : 'thoughts'} today.
+                {thoughtsToday} {thoughtsToday === 1 ? 'thought' : 'thoughts'} today.
                 {lastDream ? ` Last dream ${lastDream}.` : ''}
                 {lastInsight ? ` Last insight ${lastInsight}.` : ''}
               </>
@@ -175,7 +161,7 @@ export default function MindOverview() {
         <div className="m-panel m-p-state">
           <div className="m-panel-head">
             <div className="m-panel-eye"><span className="num">i</span> Cognitive state</div>
-            <div className="m-panel-aside">6 modulators · <span className="live">live</span></div>
+            <div className="m-panel-aside">4 live · 2 derived</div>
           </div>
           <div className="m-state-body">
             <div className="m-state-svg-wrap">
@@ -194,7 +180,7 @@ export default function MindOverview() {
               <div className="m-state-row"><span>Curiosity</span><span className="v">{radarVals.curiosity.toFixed(2)}</span></div>
               <div className="m-state-row"><span>Focus</span><span className="v">{radarVals.focus.toFixed(2)}</span></div>
               <div className="m-state-row" style={{ paddingTop: 8, borderTop: '1px solid var(--hairline)', marginTop: 4 }}>
-                <span>Substrate</span><span className="m-state-tick">ticking</span>
+                <span>Inner life</span><span className="m-state-tick">ticking</span>
               </div>
             </div>
           </div>
@@ -254,9 +240,17 @@ export default function MindOverview() {
               const mindTabName = s.name as 'Thoughts' | 'Dreams' | 'Wanderings' | 'Insights' | 'Reflections';
               const item = latest[s.countKey];
               const lastLabel = item ? `last · ${timeAgo(item.created_at)}` : 'no activity yet';
-              const preview = item?.content || s.emptyPreview;
+              const preview = item?.content || s.emptyPreview(activeAgentName);
               return (
-                <button key={s.name} type="button" className="m-stream" onClick={() => setMindTab(mindTabName)}>
+                <button
+                  key={s.name}
+                  type="button"
+                  className="m-stream"
+                  onClick={() => {
+                    setMindTab(mindTabName);
+                    navigate(`/mind?tab=${mindTabName.toLowerCase()}`);
+                  }}
+                >
                   <div className="m-stream-head">
                     <span className="m-stream-name">{s.name}</span>
                     <span className="m-stream-count">{counts[s.countKey]}<span className="total">total</span></span>
@@ -284,8 +278,8 @@ export default function MindOverview() {
               No beliefs formed yet.
             </div>
           )}
-          {topBeliefs.map((b, i) => (
-            <div key={i} className="m-belief-row">
+          {topBeliefs.map((b) => (
+            <div key={b.id || b.text} className="m-belief-row">
               <div className="m-belief-row-head">
                 <span className="m-belief-domain">{beliefTierLabel(b.strength)}</span>
                 <span className="m-belief-conf">{b.strength.toFixed(2)}</span>
@@ -341,7 +335,7 @@ export default function MindOverview() {
           </div>
         </div>
       </div>
-    </main>
+    </div>
   );
 }
 

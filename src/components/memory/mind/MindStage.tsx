@@ -1113,28 +1113,10 @@ function LiveMindStage({
               data-testid="mnemos-mind-fallback"
             >
               <FallbackErrorBoundary
-                fallback={bundleCanvas}
+                fallback={fallback2D !== undefined ? bundleCanvas : undefined}
                 onBackToMemories={onBackToMemories}
               >
-                {fallback2D !== undefined ? (
-                  fallback2D
-                ) : (
-                  <p className="poly-mind-note" data-testid="mnemos-mind-cannot">
-                    {CANNOT_DRAW}
-                    {onBackToMemories ? (
-                      <>
-                        {' '}
-                        <button
-                          type="button"
-                          className="poly-mind-link"
-                          onClick={onBackToMemories}
-                        >
-                          Open Memories
-                        </button>
-                      </>
-                    ) : null}
-                  </p>
-                )}
+                {fallback2D ?? bundleCanvas}
               </FallbackErrorBoundary>
             </div>
           )}

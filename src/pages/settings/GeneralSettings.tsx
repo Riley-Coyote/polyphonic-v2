@@ -109,6 +109,7 @@ export default function GeneralSettings() {
         >
           <div className="poly-sec-radio-group">
             <RadioGroup
+              ariaLabel="Synthesis style"
               options={SYNTHESIS_OPTIONS}
               value={synthesis_style}
               onChange={(v) => updateSetting('synthesis_style', v)}
@@ -134,6 +135,7 @@ export default function GeneralSettings() {
               <div className="set-row-control">
                 <Toggle
                   on={stream_responses}
+                  ariaLabel="Stream responses"
                   onChange={() => updateSetting('stream_responses', !stream_responses)}
                 />
               </div>
@@ -148,6 +150,7 @@ export default function GeneralSettings() {
               <div className="set-row-control">
                 <Toggle
                   on={show_thinking}
+                  ariaLabel="Show thinking"
                   onChange={() => updateSetting('show_thinking', !show_thinking)}
                 />
               </div>
@@ -162,6 +165,7 @@ export default function GeneralSettings() {
               <div className="set-row-control">
                 <Toggle
                   on={auto_title}
+                  ariaLabel="Auto-title threads"
                   onChange={() => updateSetting('auto_title', !auto_title)}
                 />
               </div>

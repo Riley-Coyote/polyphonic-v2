@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronLeft } from 'lucide-react';
 import {
   KIND,
@@ -19,6 +19,7 @@ import {
   type NotebookBundle,
 } from '@/lib/mnemos';
 import { formatClockTime } from '@/lib/formatTime';
+import { useVisibleMinute } from './useVisibleMinute';
 
 const FORMED_SHOWN = 12;
 
@@ -55,7 +56,14 @@ function joinParts(...parts: Array<string | null | false | undefined>): string {
  */
 export function LogRoom({ bundle, selectedItemId, onGoTo }: LogRoomProps) {
   const { life, memories } = bundle;
-  const now = useMemo(() => new Date(), []);
+  const agentId = life.identity.agentId;
+  const now = useVisibleMinute();
+  const splitRef = useRef<HTMLDivElement | null>(null);
+  const [isWide, setIsWide] = useState(() =>
+    typeof window === 'undefined' ? true : window.innerWidth > 720,
+  );
+  const [userClosed, setUserClosed] = useState(false);
+
   const days = useMemo(
     () => logDays(life, memories.memories),
     [life, memories.memories],
@@ -65,16 +73,41 @@ export function LogRoom({ bundle, selectedItemId, onGoTo }: LogRoomProps) {
     if (selectedItemId && days.some((d) => dayItemKey(d.day) === selectedItemId || d.day === selectedItemId)) {
       return selectedItemId.startsWith('#') ? selectedItemId : dayItemKey(selectedItemId);
     }
-    return days[0] ? dayItemKey(days[0].day) : null;
+    return isWide && days[0] ? dayItemKey(days[0].day) : null;
   });
 
   useEffect(() => {
-    if (!selectedItemId) return;
-    const norm = selectedItemId.startsWith('#') ? selectedItemId : dayItemKey(selectedItemId);
-    if (days.some((d) => dayItemKey(d.day) === norm)) {
-      setSelectedKey(norm);
+    const el = splitRef.current;
+    if (!el) return;
+    const measure = () => setIsWide((el.clientWidth || window.innerWidth) > 720);
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const obs = new ResizeObserver(measure);
+    obs.observe(el);
+    return () => obs.disconnect();
+  }, [days.length]);
+
+  useEffect(() => {
+    setUserClosed(false);
+    setSelectedKey(isWide && days[0] ? dayItemKey(days[0].day) : null);
+    // Only reset on agent switch; item/selection sync runs below
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [agentId]);
+
+  useEffect(() => {
+    if (selectedItemId) {
+      const norm = selectedItemId.startsWith('#') ? selectedItemId : dayItemKey(selectedItemId);
+      if (days.some((d) => dayItemKey(d.day) === norm)) {
+        setUserClosed(false);
+        setSelectedKey(norm);
+        return;
+      }
     }
-  }, [days, selectedItemId]);
+    const stillExists = selectedKey !== null && days.some((d) => dayItemKey(d.day) === selectedKey);
+    if (!stillExists) {
+      setSelectedKey(isWide && !userClosed && days[0] ? dayItemKey(days[0].day) : null);
+    }
+  }, [days, isWide, selectedItemId, selectedKey, userClosed]);
 
   const activeDay: LogDay | null =
     days.find((d) => dayItemKey(d.day) === selectedKey) ?? null;
@@ -89,6 +122,7 @@ export function LogRoom({ bundle, selectedItemId, onGoTo }: LogRoomProps) {
 
   return (
     <div
+      ref={splitRef}
       className="poly-mnemos-split"
       data-open={activeDay ? 'true' : undefined}
       data-testid="mnemos-log"
@@ -107,7 +141,10 @@ export function LogRoom({ bundle, selectedItemId, onGoTo }: LogRoomProps) {
                     type="button"
                     className="poly-mnemos-group-row"
                     aria-current={isCurrent ? 'true' : undefined}
-                    onClick={() => setSelectedKey(key)}
+                    onClick={() => {
+                      setUserClosed(false);
+                      setSelectedKey(key);
+                    }}
                   >
                     <span className="poly-mnemos-group-row-title">{label}</span>
                     <span className="poly-mnemos-group-row-summary">
@@ -126,7 +163,10 @@ export function LogRoom({ bundle, selectedItemId, onGoTo }: LogRoomProps) {
               <button
                 type="button"
                 className="poly-mnemos-back"
-                onClick={() => setSelectedKey(null)}
+                onClick={() => {
+                  setUserClosed(true);
+                  setSelectedKey(null);
+                }}
               >
                 <ChevronLeft size={15} aria-hidden="true" />
                 Log

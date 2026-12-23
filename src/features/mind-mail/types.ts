@@ -185,6 +185,46 @@ export interface MindMailCounts {
 
 export const MIND_MAIL_DOMAIN = 'mnemos.world';
 
+function extractEmailDomain(email: string | null | undefined): string | null {
+  if (!email) return null;
+  const trimmed = email.trim().toLowerCase();
+  const at = trimmed.lastIndexOf('@');
+  return at > 0 ? trimmed.slice(at + 1) : null;
+}
+
+function areReplyDomainsAligned(a: string | null, b: string | null): boolean {
+  if (!a || !b) return false;
+  if (a === b) return true;
+  return a.endsWith(`.${b}`) || b.endsWith(`.${a}`);
+}
+
+/**
+ * Resolves a safe reply recipient for an email thread.
+ * Only honors a `Reply-To` header when its domain aligns with the authenticated
+ * SMTP `envelope_from` domain; otherwise falls back to `envelope_from` or an
+ * external thread participant so cross-domain `Reply-To` spoofing cannot hijack replies.
+ */
+export function resolveSafeReplyTarget(
+  latestInbound: MindMailMessage | null,
+  participants: string[],
+  mailboxEmail: string,
+): string | null {
+  const envelopeFrom = latestInbound?.envelope_from?.trim().toLowerCase() || null;
+  const replyTo = latestInbound?.reply_to?.trim().toLowerCase() || null;
+  if (
+    replyTo &&
+    envelopeFrom &&
+    areReplyDomainsAligned(extractEmailDomain(replyTo), extractEmailDomain(envelopeFrom))
+  ) {
+    return replyTo;
+  }
+  return (
+    envelopeFrom ||
+    participants.find((p) => p.toLowerCase() !== mailboxEmail.toLowerCase()) ||
+    null
+  );
+}
+
 export function formatBytesCompact(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes <= 0) return '0 B';
   if (bytes < 1024) return `${bytes} B`;

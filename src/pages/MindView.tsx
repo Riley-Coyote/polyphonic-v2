@@ -39,6 +39,7 @@ function DesktopMindView() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const setLip = useShellStore((s) => s.setLip);
+  const clearLip = useShellStore((s) => s.clearLip);
   const activeAgentId = useAgentScopeStore((s) => s.activeAgentId);
   const activeAgentName = useAgentScopeStore(
     (s) => s.availableAgents.find((a) => a.id === s.activeAgentId)?.name ?? 'Luca',
@@ -48,8 +49,14 @@ function DesktopMindView() {
   const selectedItemId = searchParams.get('id');
 
   useEffect(() => {
-    setLip({ title: 'Mnemos' });
-  }, [setLip]);
+    const ownerPath = location.pathname;
+    setLip({ title: 'Mnemos', ownerPath });
+    return () => {
+      if (useShellStore.getState().lip.ownerPath === ownerPath) {
+        clearLip();
+      }
+    };
+  }, [location.pathname, setLip, clearLip]);
 
   const handleRoomChange = useCallback(
     (nextRoom: MnemosShellRoom, itemId?: string | null) => {
@@ -334,6 +341,7 @@ const MOBILE_MIND_TABS: Array<{ id: MindTab; label: string }> = [
 
 function ClassicMindView() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const activeTab = useViewTabStore((s) => s.mindTab);
   const setMindTab = useViewTabStore((s) => s.setMindTab);
   const user = useAuthStore((s) => s.user);
@@ -341,6 +349,8 @@ function ClassicMindView() {
     load,
     loadMindData,
     subscribe,
+    loaded,
+    scope,
     thoughts,
     dreams,
     insights,
@@ -352,6 +362,15 @@ function ClassicMindView() {
     (s) => s.availableAgents.find((a) => a.id === s.activeAgentId)?.name ?? 'Luca',
   );
 
+  const tabParam = searchParams.get('tab');
+  useEffect(() => {
+    if (!tabParam) return;
+    const match = MOBILE_MIND_TABS.find((t) => t.id.toLowerCase() === tabParam.toLowerCase());
+    if (match && match.id !== activeTab) {
+      setMindTab(match.id);
+    }
+  }, [tabParam, activeTab, setMindTab]);
+
   useEffect(() => {
     if (user) {
       load(user.id, activeAgentId);
@@ -360,6 +379,10 @@ function ClassicMindView() {
       return unsub;
     }
   }, [user, activeAgentId, load, loadMindData, subscribe]);
+
+  const isLoadingScope = Boolean(
+    user && (!loaded || scope?.userId !== user.id || scope?.agentId !== activeAgentId),
+  );
 
   return (
     <div
@@ -376,6 +399,22 @@ function ClassicMindView() {
         }}
       />
       <div className="flex-1 overflow-y-auto" style={{ padding: 0 }}>
+        {isLoadingScope ? (
+          <div
+            role="status"
+            aria-label={`Loading ${activeAgentName}'s mind`}
+            style={{
+              padding: '40px 28px',
+              display: 'grid',
+              gap: 14,
+              maxWidth: 720,
+              color: 'var(--text-ghost)',
+              fontSize: 13,
+            }}
+          >
+            <div>Loading {activeAgentName}&apos;s inner life…</div>
+          </div>
+        ) : (
         <div key={activeTab} className="tab-transition-panel">
           {activeTab === 'Overview' && <MindOverview />}
           {activeTab === 'Thoughts' && (
@@ -457,6 +496,7 @@ function ClassicMindView() {
           {activeTab === 'Beliefs' && <BeliefsTab />}
           {activeTab === 'Activity' && <ActivityTab />}
         </div>
+        )}
       </div>
     </div>
   );
