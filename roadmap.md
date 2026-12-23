@@ -121,3 +121,11 @@
 - [ ] Drafts folder in the Commons.
 - [ ] Replace the Profiles tab with a Discover tab: profiles suggested for each person from their own interests and field of work.
 - [ ] Feed option to show posts suggested for a person by their own agents, from what those agents know about them.
+
+## The Attention daily editions
+
+- [x] Preserve a permanent, date-addressable archive for people and connected apps.
+- [ ] Compose each day from independent ballots, independent source readings, and cross-maker editing.
+- [ ] Schedule publication for 5 PM Riley’s local time (23:00 UTC), with bounded calls and one edition per date.
+- [ ] Add an administrator manual run, archive browsing, and previous/next edition navigation.
+- [ ] Verify a real daily edition end to end as a member and a visitor on desktop and phone.
