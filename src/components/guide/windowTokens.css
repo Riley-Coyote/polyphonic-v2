@@ -70,7 +70,7 @@
   }
 }
 
-:where(.pc-shell, .ch-menu, .ch-dialog, .ch-id-modal, .ch-dimmer, .luca-guide-panel, .ch-art, body:has(.ch-home) [data-sonner-toaster]) {
+:where(.pc-shell, .ch-menu, .ch-dialog, .ch-id-modal, .ch-rc-emoji-pop, .ch-rc-lightbox, .ch-dimmer, .luca-guide-panel, .ch-art, body:has(.ch-home) [data-sonner-toaster]) {
   --ch-fast: 120ms;
   --ch-enter: 190ms;
   --ch-exit: 130ms;
@@ -88,6 +88,8 @@
   .luca-guide-panel,
   .ch-dialog,
   .ch-id-modal,
+  .ch-rc-emoji-pop,
+  .ch-rc-lightbox,
   body:has(.ch-home) [data-sonner-toaster]
 ) {
   --ch-bg: #fff;
@@ -150,6 +152,8 @@
     .luca-guide-panel,
     .ch-dialog,
     .ch-id-modal,
+    .ch-rc-emoji-pop,
+    .ch-rc-lightbox,
     body:has(.ch-home) [data-sonner-toaster]
   ),
 /* Surfaces that stay dark in either theme take the one dark palette: the whole Films viewer and the

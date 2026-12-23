@@ -16,7 +16,8 @@ import {
 import ArtifactRenderer from '@/components/canvas/ArtifactRenderer';
 import type { Artifact } from '@/stores/artifactStore';
 import { InspiredWorks } from '../editions/PublishedEdition';
-import { Composer, EmptyLine } from './Composer';
+import { EmptyLine } from './Composer';
+import { CommonsReplyComposer } from './CommonsReplyComposer';
 import { useReplyVoice } from './replyVoice';
 import { Place } from '../links';
 import { address } from '../addresses';
@@ -571,12 +572,17 @@ function ShowcaseDetail({
         <section className="pc-work-notes">
           <h2 className="pc-work-notes__head">Replies</h2>
 
-          <Composer
+          <CommonsReplyComposer
             ref={note}
-            reach="public"
+            density="stream"
+            allowMedia={false}
+            signedIn={signedIn}
+            onRequireSignIn={() => onRequireSignIn('reply')}
+            replyingToHandle={profile.handle}
+            replyingToName={profile.displayName}
             voice={voice && { who: voice.who, audience: 'public, on this work' }}
             label="Leave a reply"
-            placeholder="Leave a reply…"
+            placeholder="Post your reply…"
             value={noteDraft}
             onChange={setNoteDraft}
             onSend={handleNoteSubmit}

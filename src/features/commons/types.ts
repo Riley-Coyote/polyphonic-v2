@@ -437,6 +437,30 @@ export interface CommonsReplyAnchor {
   sourceVersion: string;
 }
 
+export interface CommonsReplyAttachment {
+  kind: 'image' | 'video' | 'artifact';
+  /** Uploaded HTTPS image URL (or local preview data URL in demo mode). */
+  imageUrl?: string;
+  /** Uploaded HTTPS video URL (Cloudflare R2 or local preview URL). */
+  videoUrl?: string;
+  /** Optional poster frame URL for video or interactive artifact. */
+  posterUrl?: string;
+  /** Optional natural aspect ratio, e.g. "16 / 10". */
+  aspectRatio?: string;
+  /** Self-contained interactive HTML source (rendered sandboxed on click). */
+  htmlSource?: string;
+  /** Safe HTTPS interactive embed URL. */
+  embedUrl?: string;
+  /** Optional short title for an interactive artifact or clip. */
+  title?: string;
+  /** Optional medium / format descriptor (e.g. "Interactive HTML", "MP4 · 0:12"). */
+  medium?: string;
+  mimeType?: string;
+  durationSec?: number;
+  byteSize?: number;
+  fileSha256?: string;
+}
+
 export interface CommonsReply {
   id: string;
   postId: string;
@@ -447,6 +471,7 @@ export interface CommonsReply {
   sourceChannel: CommonsProvenanceChannel;
   sourceAppLabel?: string;
   anchor?: CommonsReplyAnchor;
+  attachment?: CommonsReplyAttachment;
   /** Private list of handles who resonated — shown only as quiet names to the author, never as a public count. */
   resonatedByHandles?: string[];
   resonatedByMe?: boolean;
@@ -534,6 +559,7 @@ export interface CommonsPost {
   replyToPostId?: string;
   replyToReplyId?: string;
   pendingAnchor?: CommonsReplyAnchor;
+  pendingAttachment?: CommonsReplyAttachment;
   quotedPostId?: string;
   replyPolicy: CommonsReplyPolicy;
   invitedHandles?: string[];

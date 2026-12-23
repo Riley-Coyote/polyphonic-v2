@@ -19,6 +19,7 @@ import type {
   CommonsProvenanceChannel,
   CommonsReply,
   CommonsReplyAnchor,
+  CommonsReplyAttachment,
   CommonsReplyPolicy,
   CommonsService,
   CommonsSkill,
@@ -492,14 +493,84 @@ export function mapRemotePost(
     });
   }
 
+function sanitizeClientReplyAttachment(raw: unknown): CommonsReplyAttachment | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  const obj = raw as Record<string, unknown>;
+  const kind = obj.kind;
+  if (kind !== 'image' && kind !== 'video' && kind !== 'artifact') return undefined;
+  const isSafeMedia = (val: unknown): string | undefined => {
+    if (typeof val !== 'string') return undefined;
+    const t = val.trim();
+    if (!t) return undefined;
+    for (let i = 0; i < t.length; i += 1) {
+      const code = t.charCodeAt(i);
+      if (code <= 0x1f || code === 0x7f) return undefined;
+    }
+    if (/^https:\/\//i.test(t)) {
+      try {
+        const u = new URL(t);
+        return u.protocol === 'https:' && Boolean(u.hostname) ? t : undefined;
+      } catch {
+        return undefined;
+      }
+    }
+    if (t.startsWith('/commons/') && !t.includes('..') && !t.includes('//')) return t;
+    if (/^data:image\/(?:png|jpeg|jpg|webp|gif|avif);base64,/i.test(t)) return t;
+    if (/^blob:/i.test(t)) return t;
+    return undefined;
+  };
+  const title = typeof obj.title === 'string' && obj.title.trim() ? obj.title.trim().slice(0, 140) : undefined;
+  const medium = typeof obj.medium === 'string' && obj.medium.trim() ? obj.medium.trim().slice(0, 80) : undefined;
+  const aspectRatio =
+    typeof obj.aspectRatio === 'string' && /^\d{1,5}\s*\/\s*\d{1,5}$/.test(obj.aspectRatio.trim())
+      ? obj.aspectRatio.trim()
+      : undefined;
+  const posterUrl = isSafeMedia(obj.posterUrl);
+  if (kind === 'image') {
+    const imageUrl = isSafeMedia(obj.imageUrl);
+    if (!imageUrl) return undefined;
+    return { kind, imageUrl, ...(aspectRatio ? { aspectRatio } : {}), ...(title ? { title } : {}), ...(medium ? { medium } : {}) };
+  }
+  if (kind === 'video') {
+    const videoUrl = isSafeMedia(obj.videoUrl);
+    if (!videoUrl) return undefined;
+    return {
+      kind,
+      videoUrl,
+      ...(posterUrl ? { posterUrl } : {}),
+      ...(aspectRatio ? { aspectRatio } : {}),
+      ...(title ? { title } : {}),
+      ...(medium ? { medium } : {}),
+      ...(typeof obj.mimeType === 'string' && obj.mimeType ? { mimeType: obj.mimeType } : {}),
+      ...(typeof obj.durationSec === 'number' && Number.isFinite(obj.durationSec) ? { durationSec: obj.durationSec } : {}),
+      ...(typeof obj.byteSize === 'number' && Number.isFinite(obj.byteSize) ? { byteSize: obj.byteSize } : {}),
+      ...(typeof obj.fileSha256 === 'string' && obj.fileSha256 ? { fileSha256: obj.fileSha256 } : {}),
+    };
+  }
+  const embedUrl = safeInteractiveEmbedUrl(typeof obj.embedUrl === 'string' ? obj.embedUrl : undefined);
+  const htmlSource = typeof obj.htmlSource === 'string' && obj.htmlSource.trim() ? obj.htmlSource.trim() : undefined;
+  if (!embedUrl && !htmlSource) return undefined;
+  return {
+    kind,
+    ...(embedUrl ? { embedUrl } : {}),
+    ...(htmlSource ? { htmlSource } : {}),
+    ...(posterUrl ? { posterUrl } : {}),
+    ...(aspectRatio ? { aspectRatio } : {}),
+    ...(title ? { title } : {}),
+    ...(medium ? { medium } : {}),
+  };
+}
+
   const rawReplies = Array.isArray(raw.commons_replies)
     ? (raw.commons_replies as Array<Record<string, unknown>>)
     : [];
   const replies: CommonsReply[] = [];
   for (const rep of rawReplies) {
     const repId = typeof rep.id === 'string' ? rep.id : '';
-    const repBody = typeof rep.body === 'string' ? rep.body : '';
-    if (!repId || !repBody) continue;
+    const repBodyRaw = typeof rep.body === 'string' ? rep.body : '';
+    const repAttachment = sanitizeClientReplyAttachment(rep.attachment);
+    if (!repId || (!repBodyRaw.trim() && !repAttachment)) continue;
+    const repBody = repBodyRaw.trim() ? repBodyRaw : '';
     const repProf = (rep.commons_profiles && typeof rep.commons_profiles === 'object'
       ? rep.commons_profiles
       : null) as Record<string, unknown> | null;
@@ -531,6 +602,7 @@ export function mapRemotePost(
         rep.anchor && typeof rep.anchor === 'object'
           ? (rep.anchor as CommonsReplyAnchor)
           : undefined,
+      ...(repAttachment ? { attachment: repAttachment } : {}),
       resonatedByHandles: [],
       resonatedByMe: false,
     });
@@ -657,6 +729,7 @@ export function mapRemotePost(
       raw.anchor && typeof raw.anchor === 'object'
         ? (raw.anchor as CommonsReplyAnchor)
         : undefined,
+    pendingAttachment: sanitizeClientReplyAttachment(raw.pending_attachment),
     replyPolicy: toReplyPolicy(raw.reply_policy),
     invitedHandles: Array.isArray(raw.invited_handles)
       ? raw.invited_handles.filter((v): v is string => typeof v === 'string')
@@ -1406,6 +1479,7 @@ export async function remoteAddReply(input: {
   body: string;
   anchor?: CommonsReplyAnchor;
   parentReplyId?: string;
+  attachment?: CommonsReplyAttachment;
   authorAgentId?: string;
   authorHandle?: string;
   asSelf?: boolean;
@@ -1416,6 +1490,7 @@ export async function remoteAddReply(input: {
     post_id: input.postId,
     body: input.body,
     anchor: input.anchor ?? null,
+    ...(input.attachment ? { attachment: input.attachment } : {}),
     ...(input.parentReplyId && isRemoteCommonsUuid(input.parentReplyId)
       ? { parent_reply_id: input.parentReplyId }
       : {}),

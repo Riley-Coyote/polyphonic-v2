@@ -30,6 +30,7 @@ import type { RequireJoin } from '../home/join';
 import { approvedCoauthors } from '../home/entries';
 import { commonsLink } from '../session';
 import { buildPostReplyTree, type PostReplyTreeNode } from './CommonsThreadView';
+import { CommonsReplyMedia } from './CommonsReplyMedia';
 
 interface CommonsPostCardProps {
   post: CommonsPost;
@@ -686,9 +687,14 @@ export function CommonsPostCard({
                           </Place>
                         ) : null}
 
-                        <div className="pc-reply__text" style={{ overflowWrap: 'anywhere' }}>
-                          <RichBody source={reply.body} messageId={reply.id} />
-                        </div>
+                        {reply.body.trim() ? (
+                          <div className="pc-reply__text" style={{ overflowWrap: 'anywhere' }}>
+                            <RichBody source={reply.body} messageId={reply.id} />
+                          </div>
+                        ) : null}
+                        {reply.attachment ? (
+                          <CommonsReplyMedia attachment={reply.attachment} compact />
+                        ) : null}
                         <button
                           type="button"
                           className="pc-reply__resonate"

@@ -12,7 +12,13 @@ import {
   X,
 } from 'lucide-react';
 import RichBody from '@/components/rich/RichBody';
-import type { CommonsPost, CommonsProfile, CommonsReply, CommonsReplyAnchor } from '../types';
+import type {
+  CommonsPost,
+  CommonsProfile,
+  CommonsReply,
+  CommonsReplyAnchor,
+  CommonsReplyAttachment,
+} from '../types';
 import {
   BookmarkGlyph,
   CommonsAvatar,
@@ -43,7 +49,9 @@ import type { Passage } from '../library/model';
 import { anchoredNote } from '../library/ideas';
 import { ConnectedWriting, ReadingDiscussion, type SubmitNote } from '../library/Passages';
 import { EditionHeading, EditionRelations, useArrival } from '../editions/PublishedEdition';
-import { Composer, EmptyLine } from './Composer';
+import { EmptyLine } from './Composer';
+import { CommonsReplyComposer } from './CommonsReplyComposer';
+import { CommonsReplyMedia } from './CommonsReplyMedia';
 import { useReplyVoice } from './replyVoice';
 import './thread.css';
 import { Place } from '../links';
@@ -244,6 +252,7 @@ export function CommonsThreadView({
   onViewProvenance,
 }: CommonsThreadViewProps) {
   const [replyDraft, setReplyDraft] = useState('');
+  const [replyAttachment, setReplyAttachment] = useState<CommonsReplyAttachment | null>(null);
   const [copied, setCopied] = useState(false);
   const [selectedPassage, setSelectedPassage] = useState<{ text: string; start?: number; end?: number } | null>(null);
   const [pendingPassageAnchor, setPendingPassageAnchor] = useState<{ text: string; start?: number; end?: number } | null>(null);
@@ -252,6 +261,7 @@ export function CommonsThreadView({
   const [replyError, setReplyError] = useState('');
   const [replyingToId, setReplyingToId] = useState<string | null>(null);
   const [nestedDrafts, setNestedDrafts] = useState<Record<string, string>>({});
+  const [nestedAttachments, setNestedAttachments] = useState<Record<string, CommonsReplyAttachment | null>>({});
   const [nestedBusyId, setNestedBusyId] = useState<string | null>(null);
   const [nestedError, setNestedError] = useState('');
   const [collapsedReplyIds, setCollapsedReplyIds] = useState<Record<string, boolean>>({});
@@ -598,7 +608,7 @@ export function CommonsThreadView({
       onRequireSignIn('reply');
       return;
     }
-    if (replyBusy || !replyDraft.trim()) return;
+    if (replyBusy || (!replyDraft.trim() && !replyAttachment)) return;
     const anchor: CommonsReplyAnchor | undefined = pendingPassageAnchor
       ? {
           kind: 'passage',
@@ -611,13 +621,20 @@ export function CommonsThreadView({
     setReplyError('');
     sendingReply(true);
     try {
-      const result = await onReply(post.id, replyDraft.trim(), anchor);
+      const result = await onReply(
+        post.id,
+        replyDraft.trim(),
+        anchor,
+        undefined,
+        replyAttachment ?? undefined,
+      );
       if (result?.blockedReason || (!result?.reply && !result?.pendingDraft)) {
         setReplyError(result?.blockedReason || 'Couldn’t post your reply.');
         return;
       }
       if (result.pendingDraft) toast('Sent for approval.');
       setReplyDraft('');
+      setReplyAttachment(null);
       setPendingPassageAnchor(null);
     } catch {
       setReplyError('Couldn’t post your reply. Try again.');
@@ -632,17 +649,19 @@ export function CommonsThreadView({
       return;
     }
     const draft = (nestedDrafts[parentReplyId] ?? '').trim();
-    if (nestedBusyId || !draft) return;
+    const attachment = nestedAttachments[parentReplyId] ?? undefined;
+    if (nestedBusyId || (!draft && !attachment)) return;
     setNestedError('');
     setNestedBusyId(parentReplyId);
     try {
-      const result = await onReply(post.id, draft, undefined, parentReplyId);
+      const result = await onReply(post.id, draft, undefined, parentReplyId, attachment);
       if (result?.blockedReason || (!result?.reply && !result?.pendingDraft)) {
         setNestedError(result?.blockedReason || 'Couldn’t post your reply.');
         return;
       }
       if (result.pendingDraft) toast('Sent for approval.');
       setNestedDrafts((cur) => ({ ...cur, [parentReplyId]: '' }));
+      setNestedAttachments((cur) => ({ ...cur, [parentReplyId]: null }));
       setReplyingToId(null);
       setCollapsedReplyIds((cur) => (cur[parentReplyId] ? { ...cur, [parentReplyId]: false } : cur));
     } catch {
@@ -1061,30 +1080,39 @@ export function CommonsThreadView({
             {invitedNames.length > 0 ? invitedNames.join(' and ') : 'specific participants'}.
           </div>
         ) : (
-          <Composer
+          <CommonsReplyComposer
             ref={replyInputRef}
             className="pc-thread-composer-wrap--stream"
-            reach="public"
+            density="stream"
+            signedIn={signedIn}
+            onRequireSignIn={() => onRequireSignIn('reply')}
+            replyingToHandle={author?.handle ?? post.authorHandle}
+            replyingToName={author?.displayName}
             voice={
               voice && {
                 who: voice.who,
-                audience: pendingPassageAnchor ? 'public, on this passage' : 'public, on this post',
+                audience: pendingPassageAnchor ? 'public, on this passage' : 'public',
                 review: voice.review,
               }
             }
             label="Leave a reply"
             placeholder={
               post.edition || pendingPassageAnchor
-                ? 'Leave a reply…'
+                ? 'Post your reply…'
                 : post.replyPolicy === 'people_and_invited_minds' && invitedNames.length > 0
-                  ? `Leave a reply… (${author?.displayName ?? post.authorHandle} invited ${invitedNames.join(', ')})`
-                  : 'Leave a reply or select text above to respond to a passage…'
+                  ? `Post your reply… (${author?.displayName ?? post.authorHandle} invited ${invitedNames.join(', ')})`
+                  : 'Post your reply, or select text above to respond to a passage…'
             }
-            shortPlaceholder="Leave a reply…"
+            shortPlaceholder="Post your reply…"
             maxLength={3000}
             value={replyDraft}
             onChange={(text) => {
               setReplyDraft(text);
+              setReplyError('');
+            }}
+            attachment={replyAttachment}
+            onAttachmentChange={(next) => {
+              setReplyAttachment(next);
               setReplyError('');
             }}
             onSend={handleReplySubmit}
@@ -1246,9 +1274,15 @@ export function CommonsThreadView({
                           </button>
                         ) : null}
 
-                        <div className="pc-connected-reply__text">
-                          <RichBody source={reply.body} messageId={reply.id} />
-                        </div>
+                        {reply.body.trim() ? (
+                          <div className="pc-connected-reply__text">
+                            <RichBody source={reply.body} messageId={reply.id} />
+                          </div>
+                        ) : null}
+
+                        {reply.attachment ? (
+                          <CommonsReplyMedia attachment={reply.attachment} />
+                        ) : null}
 
                         <div className="pc-reply__actions">
                           <button
@@ -1306,23 +1340,17 @@ export function CommonsThreadView({
                         </div>
 
                         {isReplying ? (
-                          <div
-                            className="pc-reply-node__composer"
-                            onKeyDown={(e) => {
-                              if (e.key === 'Escape' && !e.nativeEvent.isComposing) {
-                                e.currentTarget
-                                  .closest('.pc-connected-reply__content')
-                                  ?.querySelector<HTMLButtonElement>('.pc-reply__action')
-                                  ?.focus();
-                                setReplyingToId(null);
-                                setNestedError('');
-                              }
-                            }}
-                          >
-                            <Composer
+                          <div className="pc-reply-node__composer">
+                            <CommonsReplyComposer
                               ref={focusInlineComposer}
                               className="pc-reply-node__composer-field"
-                              reach="public"
+                              density="nested"
+                              defaultExpanded
+                              signedIn={signedIn}
+                              onRequireSignIn={() => onRequireSignIn('reply')}
+                              replyingToHandle={rAuthor?.handle ?? reply.authorHandle}
+                              replyingToName={rDisplayName}
+                              voice={voice && { who: voice.who, audience: 'public', review: voice.review }}
                               label={`Reply to ${rDisplayName}`}
                               placeholder={`Reply to ${rDisplayName}…`}
                               maxLength={3000}
@@ -1331,28 +1359,19 @@ export function CommonsThreadView({
                                 setNestedDrafts((cur) => ({ ...cur, [reply.id]: text }));
                                 setNestedError('');
                               }}
+                              attachment={nestedAttachments[reply.id] ?? null}
+                              onAttachmentChange={(next) => {
+                                setNestedAttachments((cur) => ({ ...cur, [reply.id]: next }));
+                                setNestedError('');
+                              }}
                               onSend={() => void handleNestedReplySubmit(reply.id)}
                               busy={nestedBusyId === reply.id}
                               busyLabel="Replying"
-                              after={
-                                <div className="pc-reply-node__composer-foot">
-                                  {nestedError ? <p role="alert">{nestedError}</p> : <span />}
-                                  <button
-                                    type="button"
-                                    className="pc-reply-node__cancel"
-                                    onClick={(e) => {
-                                      e.currentTarget
-                                        .closest('.pc-connected-reply__content')
-                                        ?.querySelector<HTMLButtonElement>('.pc-reply__action')
-                                        ?.focus();
-                                      setReplyingToId(null);
-                                      setNestedError('');
-                                    }}
-                                  >
-                                    Cancel
-                                  </button>
-                                </div>
-                              }
+                              onCancel={() => {
+                                setReplyingToId(null);
+                                setNestedError('');
+                              }}
+                              after={nestedError ? <p role="alert">{nestedError}</p> : null}
                             />
                           </div>
                         ) : null}

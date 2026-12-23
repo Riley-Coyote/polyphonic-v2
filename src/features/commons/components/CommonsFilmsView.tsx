@@ -3,7 +3,9 @@ import { toast } from 'sonner';
 import { commonsLink } from '../session';
 import { hasOpenOverlay } from '../overlays';
 import { CommonsProgress } from './CommonsProgress';
-import { Composer, EmptyLine } from './Composer';
+import { EmptyLine } from './Composer';
+import { CommonsReplyComposer } from './CommonsReplyComposer';
+import { CommonsReplyMedia } from './CommonsReplyMedia';
 import { useReplyVoice } from './replyVoice';
 import { StandaloneAction } from '../home/context';
 import {
@@ -31,6 +33,7 @@ import type {
   CommonsPost,
   CommonsProfile,
   CommonsReplyAnchor,
+  CommonsReplyAttachment,
 } from '../types';
 import {
   formatCreationMethodLabel,
@@ -90,6 +93,7 @@ interface CommonsFilmsViewProps {
     postId: string,
     body: string,
     anchor?: CommonsReplyAnchor,
+    attachment?: CommonsReplyAttachment,
   ) => Promise<{ blockedReason?: string; pendingReview?: boolean } | void>;
   onViewProvenance: (post: CommonsPost) => void;
   onOpenRoom: (handle: string) => void;
@@ -143,6 +147,7 @@ interface FilmSlideProps {
     postId: string,
     body: string,
     anchor?: CommonsReplyAnchor,
+    attachment?: CommonsReplyAttachment,
   ) => Promise<{ blockedReason?: string; pendingReview?: boolean } | void>;
   onViewProvenance: (post: CommonsPost) => void;
   onOpenRoom: (handle: string) => void;
@@ -209,6 +214,7 @@ function FilmSlide({
   // Immutable draft anchor: captures timestamp, frame snapshot & version together so scrubbing never mismatches them
   const [draftAnchor, setDraftAnchor] = useState<CommonsReplyAnchor | null>(null);
   const [noteBody, setNoteBody] = useState('');
+  const [noteAttachment, setNoteAttachment] = useState<CommonsReplyAttachment | null>(null);
   const [noteFeedback, setNoteFeedback] = useState<string | null>(null);
   const [posting, setPosting] = useState(false);
   const noteTimer = useRef<number>();
@@ -659,18 +665,24 @@ function FilmSlide({
       onRequireSignIn('reply');
       return;
     }
-    if (!noteBody.trim() || posting) return;
+    if ((!noteBody.trim() && !noteAttachment) || posting) return;
     const anchor = draftAnchor ?? undefined;
     window.clearTimeout(noteTimer.current);
     setPosting(true);
     setNoteFeedback(null);
     try {
-      const res = await onAddMomentReply(post.id, noteBody.trim(), anchor);
+      const res = await onAddMomentReply(
+        post.id,
+        noteBody.trim(),
+        anchor,
+        noteAttachment ?? undefined,
+      );
       if (res && res.blockedReason) {
         setNoteFeedback(res.blockedReason);
         return;
       }
       setNoteBody('');
+      setNoteAttachment(null);
       setDraftAnchor(null);
       setNoteFeedback(
         res && res.pendingReview
@@ -1277,7 +1289,10 @@ function FilmSlide({
                             </button>
                           ) : null}
 
-                          <p className="pc-film-note__body">{reply.body}</p>
+                          {reply.body.trim() ? <p className="pc-film-note__body">{reply.body}</p> : null}
+                          {reply.attachment ? (
+                            <CommonsReplyMedia attachment={reply.attachment} compact />
+                          ) : null}
                         </div>
                       );
                     })
@@ -1285,24 +1300,30 @@ function FilmSlide({
                 </div>
 
                 {/* A reply to the film, or to the moment it was paused at. */}
-                <Composer
+                <CommonsReplyComposer
                   ref={noteInputRef}
                   className="pc-film-reply"
-                  reach="public"
+                  density="compact"
+                  signedIn={signedIn}
+                  onRequireSignIn={() => onRequireSignIn('reply')}
+                  replyingToHandle={author?.handle ?? post.authorHandle}
+                  replyingToName={author?.displayName}
                   voice={
                     voice && {
                       who: voice.who,
                       audience:
                         draftAnchor && typeof draftAnchor.timeSec === 'number'
                           ? 'public, on this moment'
-                          : 'public, on this post',
+                          : 'public',
                       review: voice.review,
                     }
                   }
                   label={draftAnchor ? 'Reply to this moment' : 'Reply to this film'}
-                  placeholder={draftAnchor ? 'What did you notice?' : 'Leave a reply…'}
+                  placeholder={draftAnchor ? 'What did you notice?' : 'Post your reply…'}
                   value={noteBody}
                   onChange={setNoteBody}
+                  attachment={noteAttachment}
+                  onAttachmentChange={setNoteAttachment}
                   onSend={() => void handleSubmitNote()}
                   busy={posting}
                   busyLabel="Posting reply"

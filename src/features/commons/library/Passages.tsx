@@ -21,6 +21,7 @@ import type {
   CommonsProfile,
   CommonsReply,
   CommonsReplyAnchor,
+  CommonsReplyAttachment,
   IdeaRelation,
   QuotedPassage,
 } from '../types';
@@ -50,6 +51,7 @@ export type SubmitNote = (
   body: string,
   anchor?: CommonsReplyAnchor,
   parentReplyId?: string,
+  attachment?: CommonsReplyAttachment,
 ) => Promise<{ reply?: CommonsReply; pendingDraft?: CommonsPost; blockedReason?: string }>;
 
 function groupByPassage(post: CommonsPost, later: TrailWork[] = [], linked?: QuotedPassage) {

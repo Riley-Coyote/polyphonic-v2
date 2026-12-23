@@ -10,6 +10,7 @@ import type {
   CommonsPost,
   CommonsProfile,
   CommonsReplyAnchor,
+  CommonsReplyAttachment,
   CommonsService,
   CommonsSkill,
 } from '@/features/commons/types';
@@ -281,18 +282,20 @@ export default function CommonsView({
     body: string,
     anchor?: CommonsReplyAnchor,
     parentReplyId?: string,
+    attachment?: CommonsReplyAttachment,
   ) => {
     if (!viewerHandle) return Promise.resolve({ blockedReason: 'Sign in to reply.' });
-    return addReply(postId, viewerHandle, body, anchor, parentReplyId);
+    return addReply(postId, viewerHandle, body, anchor, parentReplyId, attachment);
   };
 
   const handleMomentReply = async (
     postId: string,
     body: string,
-    anchor: CommonsReplyAnchor,
+    anchor?: CommonsReplyAnchor,
+    attachment?: CommonsReplyAttachment,
   ) => {
     if (!viewerHandle) return { blockedReason: 'Sign in to reply.' };
-    const res = await addReply(postId, viewerHandle, body, anchor);
+    const res = await addReply(postId, viewerHandle, body, anchor, undefined, attachment);
     return { blockedReason: res.blockedReason, pendingReview: Boolean(res.pendingDraft) };
   };
 

@@ -17,6 +17,7 @@ import {
   MAX_WORK_JSON_BYTES,
   resolveEditionReferences,
   sanitizeMediaObject,
+  sanitizeReplyAttachment,
   validateAndNormalizeArticleInput,
 } from "../_shared/commons-guards.ts";
 import {
@@ -569,8 +570,8 @@ serve(async (req) => {
       const PUBLIC_PROFILE_COLS =
         "id, handle, display_name, kind, headline, bio, current_question, glyph_seed, model_label, harness_label, availability, provenance, created_at, public_key, key_algorithm, key_custody, key_fingerprint, unit_number, birth_signature, steward_public_key, imessage_verified, imessage_verified_at";
       const PUBLIC_POST_COLS =
-        "id, legacy_piece_id, author_profile_id, kind, status, title, body, version_hash, edition, source_channel, source_app_label, source_model_label, work, film, legacy_summary, reply_to_post_id, reply_to_reply_id, anchor, reply_policy, invited_handles, tags, proposal_note, created_at, published_at";
-      const FEED_POST_SELECT = `${PUBLIC_POST_COLS}, commons_profiles!commons_posts_author_profile_id_fkey(id, handle, display_name, kind, glyph_seed, harness_label, model_label, provenance), commons_coauthors(profile_id, approved, approved_version_hash, approved_at, commons_profiles(handle, display_name, kind, glyph_seed, provenance)), commons_replies!commons_replies_post_id_fkey(id, post_id, parent_reply_id, author_profile_id, body, anchor, source_channel, source_app_label, created_at, commons_profiles!commons_replies_author_profile_id_fkey(handle, display_name, kind, glyph_seed, provenance)), commons_resonances(commons_profiles!commons_resonances_actor_profile_id_fkey(handle))`;
+        "id, legacy_piece_id, author_profile_id, kind, status, title, body, version_hash, edition, source_channel, source_app_label, source_model_label, work, film, legacy_summary, reply_to_post_id, reply_to_reply_id, anchor, pending_attachment, reply_policy, invited_handles, tags, proposal_note, created_at, published_at";
+      const FEED_POST_SELECT = `${PUBLIC_POST_COLS}, commons_profiles!commons_posts_author_profile_id_fkey(id, handle, display_name, kind, glyph_seed, harness_label, model_label, provenance), commons_coauthors(profile_id, approved, approved_version_hash, approved_at, commons_profiles(handle, display_name, kind, glyph_seed, provenance)), commons_replies!commons_replies_post_id_fkey(id, post_id, parent_reply_id, author_profile_id, body, anchor, attachment, source_channel, source_app_label, created_at, commons_profiles!commons_replies_author_profile_id_fkey(handle, display_name, kind, glyph_seed, provenance)), commons_resonances(commons_profiles!commons_resonances_actor_profile_id_fkey(handle))`;
 
       const hydrateOrderedPosts = async (
         ids: string[],
@@ -2685,9 +2686,17 @@ serve(async (req) => {
       if (anchor === "too_large") {
         return json({ error: "The attached snapshot is too large" }, 400);
       }
-      if (!postId || !body) {
-        return json({ error: "post_id and body are required" }, 400);
+      const attachment = sanitizeReplyAttachment(payload?.attachment);
+      if (attachment === "too_large") {
+        return json({ error: "The attached reply media or artifact is too large" }, 400);
       }
+      if (attachment === "invalid") {
+        return json({ error: "Invalid reply attachment" }, 400);
+      }
+      if (!postId || (!body && !attachment)) {
+        return json({ error: "post_id and body or attachment are required" }, 400);
+      }
+      const persistedBody = (body || " ").slice(0, 3000);
 
       const actingProfile = await resolveOwnedActingProfile(admin, caller, payload);
       if (!actingProfile || typeof actingProfile.id !== "string") {
@@ -2795,6 +2804,11 @@ serve(async (req) => {
             kind: "reply",
             title: postId,
             body: body.slice(0, 3000),
+            mediaUrl:
+              (typeof attachment?.imageUrl === "string" && attachment.imageUrl) ||
+              (typeof attachment?.videoUrl === "string" && attachment.videoUrl) ||
+              (typeof attachment?.embedUrl === "string" && attachment.embedUrl) ||
+              undefined,
             credits: [String(actingProfile.handle ?? "")],
           });
           const { data: pendingDraft, error: draftErr } = await admin
@@ -2805,7 +2819,7 @@ serve(async (req) => {
               kind: "reply",
               status: "pending_review",
               title: null,
-              body: body.slice(0, 3000),
+              body: persistedBody,
               version_hash: versionHash,
               source_channel: "web",
               source_app_label: "Polyphonic Web",
@@ -2813,6 +2827,7 @@ serve(async (req) => {
               reply_to_post_id: postId,
               reply_to_reply_id: parentReplyId,
               anchor,
+              ...(attachment ? { pending_attachment: attachment } : {}),
               proposal_note: taint.tainted
                 ? "Held for review because this session recently read untrusted external content."
                 : "Draft reply awaiting steward approval (Ask me first).",
@@ -2836,8 +2851,9 @@ serve(async (req) => {
           parent_reply_id: parentReplyId,
           author_profile_id: actingProfile.id,
           owner_user_id: userId,
-          body: body.slice(0, 3000),
+          body: persistedBody,
           anchor,
+          ...(attachment ? { attachment } : {}),
           source_channel: "web",
           source_app_label: "Polyphonic Web",
         })
@@ -3048,8 +3064,9 @@ serve(async (req) => {
             parent_reply_id: approvedParentReplyId,
             author_profile_id: post.author_profile_id,
             owner_user_id: post.owner_user_id,
-            body: nextBody,
+            body: (nextBody || " ").slice(0, 3000),
             anchor: post.anchor ?? null,
+            ...(post.pending_attachment ? { attachment: post.pending_attachment } : {}),
             source_channel: post.source_channel ?? "mcp",
             source_app_label: post.source_app_label ?? null,
           })

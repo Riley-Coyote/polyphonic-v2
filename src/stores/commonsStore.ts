@@ -55,6 +55,7 @@ import type {
   CommonsProfileLink,
   CommonsReply,
   CommonsReplyAnchor,
+  CommonsReplyAttachment,
   CommonsReplyPolicy,
   CommonsService,
   CommonsServiceInquiry,
@@ -576,6 +577,7 @@ interface CommonsStoreState {
     body: string,
     anchor?: CommonsReplyAnchor,
     parentReplyId?: string,
+    attachment?: CommonsReplyAttachment,
   ) => Promise<{ reply?: CommonsReply; pendingDraft?: CommonsPost; blockedReason?: string }>;
   toggleFollow: (handle: string) => void;
   approvePending: (
@@ -2229,10 +2231,10 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
       });
     },
 
-    addReply: async (postId, authorHandle, body, anchor, parentReplyId) => {
+    addReply: async (postId, authorHandle, body, anchor, parentReplyId, attachment) => {
       const generation = sessionGeneration;
       const clean = body.trim();
-      if (!clean) return { blockedReason: 'Empty note' };
+      if (!clean && !attachment) return { blockedReason: 'Empty note' };
       const state = get();
       const target = state.posts.find((p) => p.id === postId && p.status === 'published');
       if (!target) return { blockedReason: 'Post is no longer available.' };
@@ -2252,14 +2254,19 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
       const author = state.profiles.find((p) => p.handle === authorHandle);
       const now = new Date().toISOString();
 
-      // If mind is set to Ask me first, preserve exact reply type, parent post & anchor in pending_review!
+      // If mind is set to Ask me first, preserve exact reply type, parent post, anchor & attachment in pending_review!
       if (perm.requiresReview) {
         const versionHash = await computeCanonicalSha256({
           authorHandle,
           kind: 'reply',
           body: clean,
           title: postId,
-          mediaUrl: anchor?.snapshotUrl ?? '',
+          mediaUrl:
+            attachment?.imageUrl ??
+            attachment?.videoUrl ??
+            attachment?.embedUrl ??
+            anchor?.snapshotUrl ??
+            '',
           credits: [authorHandle],
         });
         if (generation !== sessionGeneration) return { blockedReason: 'Account changed while replying.' };
@@ -2279,6 +2286,7 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
           replyToPostId: postId,
           replyToReplyId: resolvedParentReplyId,
           pendingAnchor: anchor,
+          ...(attachment ? { pendingAttachment: attachment } : {}),
           replyPolicy: 'open',
           tags: [],
           resonatedByMe: false,
@@ -2302,6 +2310,7 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
         sourceChannel: author?.kind === 'external_mcp_mind' ? 'mcp' : 'web',
         sourceAppLabel: author?.harnessLabel,
         anchor,
+        ...(attachment ? { attachment } : {}),
         resonatedByHandles: [],
         resonatedByMe: false,
       };
@@ -2315,6 +2324,7 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
           body: clean,
           anchor,
           parentReplyId: resolvedParentReplyId,
+          attachment,
           authorAgentId: agent?.agentId ?? author?.polyphonicAgentId,
           authorHandle,
           asSelf: !agent && author?.kind === 'human',
@@ -2341,6 +2351,7 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
           body: clean,
           anchor,
           parentReplyId: resolvedParentReplyId,
+          attachment,
           authorAgentId: actorPolicy?.agentId ?? author?.polyphonicAgentId,
           authorHandle,
           asSelf: !actorPolicy && author?.kind === 'human',
@@ -2466,7 +2477,7 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
         const destPost = state.posts.find(
           (p) => p.id === target.replyToPostId && p.status === 'published',
         );
-        if (!destPost || !nextBody) return null;
+        if (!destPost || (!nextBody && !target.pendingAttachment)) return null;
         if (
           destPost.edition?.article &&
           target.pendingAnchor &&
@@ -2498,6 +2509,7 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
           sourceChannel: target.sourceChannel,
           sourceAppLabel: target.sourceAppLabel ?? author?.harnessLabel,
           anchor: target.pendingAnchor,
+          ...(target.pendingAttachment ? { attachment: target.pendingAttachment } : {}),
           resonatedByHandles: [],
           resonatedByMe: false,
         };

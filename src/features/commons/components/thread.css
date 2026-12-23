@@ -91,6 +91,9 @@
 .pc-thread-stream-main .pc-connected-replies {
   gap: 24px;
 }
+.pc-thread-stream-main .pc-connected-replies--stream {
+  padding-top: 20px;
+}
 .pc-thread-stream-main .pc-reply-node {
   --reply-rail-w: 36px;
   --reply-gap: 13px;
@@ -172,12 +175,16 @@
   display: inline-flex;
 }
 .pc-thread-stream-main .pc-reply-node__composer {
-  padding-top: 8px;
+  padding-top: 4px;
   padding-bottom: 4px;
 }
 .pc-thread-stream-main .pc-reply-node__composer-field.ch-composer {
   padding-block: 0;
   border-bottom: none;
+}
+.pc-thread-stream-main .pc-reply-node__composer-field.ch-rc {
+  border-bottom: none;
+  padding-bottom: 4px;
 }
 .pc-thread-stream-main .pc-reply-node__composer-foot {
   display: flex;
@@ -224,10 +231,13 @@ html.dark .pc-thread-stream-layout .pc-thread-stream-main .pc-anchor-chip--passa
 .pc-thread-stream-main .pc-connected-replies:empty {
   display: none;
 }
-/* The reply composer's own room: floats cleanly above replies without a bottom rule hugging the pill. */
+/* The reply composer sits flush between the focal post hairline and the reply stream. */
 .pc-thread-stream-main .pc-thread-composer-wrap.ch-composer {
   padding-block: 16px 8px;
   border-bottom: none;
+}
+.pc-thread-stream-main .pc-thread-composer-wrap--stream.ch-rc {
+  padding-block: 14px 16px;
 }
 .pc-thread-stream-main .pc-thread-composer__anchor {
   padding: 0;

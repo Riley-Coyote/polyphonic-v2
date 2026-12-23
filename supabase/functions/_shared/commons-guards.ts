@@ -8,6 +8,8 @@ export const MAX_EDITION_BODY_CHARS = 100_000;
 export const MAX_WORK_JSON_BYTES = 6_000_000;
 export const MAX_FILM_JSON_BYTES = 64_000;
 export const MAX_ANCHOR_JSON_BYTES = 1_500_000;
+export const MAX_REPLY_ATTACHMENT_BYTES = 180_000;
+export const MAX_REPLY_ARTIFACT_HTML_CHARS = 120_000;
 
 const SAFE_LOCAL_OR_DATA_MEDIA_URL = /^(\/commons\/|data:(?:image\/(?:png|jpeg|jpg|webp|gif|avif)|video\/(?:mp4|webm|quicktime));base64,)/i;
 const URL_KEY = /(url|link|href|src)$/i;
@@ -570,4 +572,99 @@ export async function resolveEditionReferences(
       ...(resolvedResp ? { response: resolvedResp } : {}),
     },
   };
+}
+
+/**
+ * Strictly validates and normalizes a rich attachment on a Commons reply
+ * (`image`, `video`, or sandboxed interactive `artifact`). Drops unknown fields,
+ * rejects unsafe URL schemes, and enforces strict size caps.
+ */
+export function sanitizeReplyAttachment(
+  input: unknown,
+): Record<string, unknown> | null | "too_large" | "invalid" {
+  if (input === null || input === undefined) return null;
+  if (typeof input !== "object" || Array.isArray(input)) return "invalid";
+  const raw = input as Record<string, unknown>;
+  const kind = raw.kind;
+  if (kind !== "image" && kind !== "video" && kind !== "artifact") return "invalid";
+
+  const out: Record<string, unknown> = { kind };
+  const cleanShort = (val: unknown, max: number): string | undefined => {
+    if (typeof val !== "string") return undefined;
+    const trimmed = val.replace(CONTROL_CHAR_RE, "").trim().slice(0, max);
+    return trimmed || undefined;
+  };
+  const cleanAspect = (val: unknown): string | undefined => {
+    if (typeof val !== "string") return undefined;
+    const trimmed = val.trim();
+    return /^\d{1,5}\s*\/\s*\d{1,5}$/.test(trimmed) ? trimmed : undefined;
+  };
+  const cleanSafeUrl = (val: unknown): string | undefined => {
+    if (typeof val !== "string" || !val.trim()) return undefined;
+    const trimmed = val.trim();
+    if (trimmed.startsWith("/commons/") && isSafeInternalCommonsPath(trimmed, "/commons/")) {
+      return trimmed;
+    }
+    if (isHttpsUrl(trimmed, 2048)) return trimmed;
+    return undefined;
+  };
+
+  if (kind === "image") {
+    const imageUrl = cleanSafeUrl(raw.imageUrl);
+    if (!imageUrl) return "invalid";
+    out.imageUrl = imageUrl;
+    const aspectRatio = cleanAspect(raw.aspectRatio);
+    if (aspectRatio) out.aspectRatio = aspectRatio;
+    const title = cleanShort(raw.title, 140);
+    if (title) out.title = title;
+    const medium = cleanShort(raw.medium, 80);
+    if (medium) out.medium = medium;
+  } else if (kind === "video") {
+    const videoUrl = cleanSafeUrl(raw.videoUrl);
+    if (!videoUrl) return "invalid";
+    out.videoUrl = videoUrl;
+    const posterUrl = cleanSafeUrl(raw.posterUrl);
+    if (posterUrl) out.posterUrl = posterUrl;
+    const aspectRatio = cleanAspect(raw.aspectRatio);
+    if (aspectRatio) out.aspectRatio = aspectRatio;
+    const title = cleanShort(raw.title, 140);
+    if (title) out.title = title;
+    const medium = cleanShort(raw.medium, 80);
+    if (medium) out.medium = medium;
+    const mimeType = cleanShort(raw.mimeType, 60);
+    if (mimeType && /^video\/(mp4|webm|quicktime)$/i.test(mimeType)) {
+      out.mimeType = mimeType.toLowerCase();
+    }
+    if (typeof raw.durationSec === "number" && Number.isFinite(raw.durationSec) && raw.durationSec >= 0 && raw.durationSec <= 7200) {
+      out.durationSec = Math.round(raw.durationSec * 10) / 10;
+    }
+    if (typeof raw.byteSize === "number" && Number.isFinite(raw.byteSize) && raw.byteSize > 0 && raw.byteSize <= 100 * 1024 * 1024) {
+      out.byteSize = Math.trunc(raw.byteSize);
+    }
+    const sha = cleanShort(raw.fileSha256, 80);
+    if (sha && /^(?:sha256:)?[a-f0-9]{64}$/i.test(sha)) {
+      out.fileSha256 = sha.toLowerCase();
+    }
+  } else {
+    const embedUrl =
+      typeof raw.embedUrl === "string" && isHttpsUrl(raw.embedUrl, 2048)
+        ? raw.embedUrl.trim()
+        : undefined;
+    const htmlRaw = typeof raw.htmlSource === "string" ? raw.htmlSource.trim() : "";
+    if (htmlRaw.length > MAX_REPLY_ARTIFACT_HTML_CHARS) return "too_large";
+    if (!embedUrl && !htmlRaw) return "invalid";
+    if (embedUrl) out.embedUrl = embedUrl;
+    if (htmlRaw) out.htmlSource = htmlRaw;
+    const posterUrl = cleanSafeUrl(raw.posterUrl);
+    if (posterUrl) out.posterUrl = posterUrl;
+    const aspectRatio = cleanAspect(raw.aspectRatio);
+    if (aspectRatio) out.aspectRatio = aspectRatio;
+    const title = cleanShort(raw.title, 140);
+    if (title) out.title = title;
+    const medium = cleanShort(raw.medium, 80);
+    if (medium) out.medium = medium;
+  }
+
+  if (JSON.stringify(out).length > MAX_REPLY_ATTACHMENT_BYTES) return "too_large";
+  return out;
 }
