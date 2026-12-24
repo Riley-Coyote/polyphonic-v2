@@ -60,6 +60,7 @@
 :root[data-luca-shell] .poly-shell .groups-room__header h1,
 :root[data-luca-shell] .poly-shell .groups-room__header h2,
 :root[data-luca-shell] .poly-shell .groups-room__blank h2,
+:root[data-luca-shell] .poly-shell .groups-panel__header h2,
 :root[data-luca-shell] .poly-shell .groups-panel__header h3 {
   margin: 0;
   font-family: var(--font-display);
@@ -2431,6 +2432,7 @@
   color: hsl(var(--mn-ink-muted));
 }
 
+:root[data-luca-shell] .poly-shell .groups-panel__header h2,
 :root[data-luca-shell] .poly-shell .groups-panel__header h3 {
   font-size: var(--text-ui);
   font-weight: var(--w-semibold);
@@ -3546,16 +3548,30 @@
   :root[data-luca-shell] .poly-shell .groups-room__heading {
     gap: 6px;
     min-width: 0;
+    flex: 1 1 auto;
   }
 
   :root[data-luca-shell] .poly-shell .groups-room__header h1,
   :root[data-luca-shell] .poly-shell .groups-room__header h2 {
     font-size: 0.9375rem;
+    min-width: 0;
+    flex: 1 1 auto;
   }
 
   :root[data-luca-shell] .poly-shell .groups-room__lock,
   :root[data-luca-shell] .poly-shell .groups-mode-trigger__auto {
     display: none;
+  }
+
+  /* On narrow phones, hide secondary inline @/+ pills from the room header so
+     the room title stays readable; both actions remain in the composer & Minds panel. */
+  @media (max-width: 520px) {
+    :root[data-luca-shell] .poly-shell .groups-room__header .groups-facepile__action {
+      display: none;
+    }
+    :root[data-luca-shell] .poly-shell .groups-room__header .groups-facepile {
+      padding-right: 6px;
+    }
   }
 
   :root[data-luca-shell] .poly-shell .groups-facepile {

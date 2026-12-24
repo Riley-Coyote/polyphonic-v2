@@ -4,6 +4,7 @@ import {
   useEffect,
   useId,
   useImperativeHandle,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -412,6 +413,8 @@ export const CommonsReplyComposer = forwardRef<HTMLTextAreaElement, CommonsReply
   ) {
     const formRef = useRef<HTMLFormElement>(null);
     const fieldRef = useRef<HTMLTextAreaElement>(null);
+    const contextWrapRef = useRef<HTMLDivElement>(null);
+    const toolbarWrapRef = useRef<HTMLDivElement>(null);
     const imageInputRef = useRef<HTMLInputElement>(null);
     const videoInputRef = useRef<HTMLInputElement>(null);
     const htmlInputRef = useRef<HTMLInputElement>(null);
@@ -467,7 +470,37 @@ export const CommonsReplyComposer = forwardRef<HTMLTextAreaElement, CommonsReply
       if (!attachment) setPreviewArtifactLive(false);
     }, [attachment]);
 
-    // Collapse cleanly when clicking outside if nothing is in progress
+    // Keep collapsed context + toolbar genuinely inert so keyboard Tab never lands on hidden tools.
+    useLayoutEffect(() => {
+      const isInert = !expanded;
+      for (const el of [contextWrapRef.current, toolbarWrapRef.current]) {
+        if (!el) continue;
+        (el as HTMLElement & { inert: boolean }).inert = isInert;
+        if (isInert) el.setAttribute('inert', '');
+        else el.removeAttribute('inert');
+      }
+    }, [expanded]);
+
+    const collapseGuardRef = useRef({
+      value,
+      attachment,
+      lead,
+      uploadState,
+      emojiOpen,
+      artifactOpen,
+      busy,
+    });
+    collapseGuardRef.current = {
+      value,
+      attachment,
+      lead,
+      uploadState,
+      emojiOpen,
+      artifactOpen,
+      busy,
+    };
+
+    // Collapse cleanly when clicking outside if nothing is in progress (stable listener, zero keystroke churn)
     useEffect(() => {
       if (!focusedOrOpen || defaultExpanded) return;
       const onPointerDown = (ev: MouseEvent) => {
@@ -476,14 +509,15 @@ export const CommonsReplyComposer = forwardRef<HTMLTextAreaElement, CommonsReply
         if (formRef.current?.contains(target)) return;
         // Do not collapse while interacting with our Radix emoji popover portal
         if (target.closest('.ch-rc-emoji-pop')) return;
+        const g = collapseGuardRef.current;
         if (
-          !value.trim() &&
-          !attachment &&
-          !lead &&
-          !uploadState &&
-          !emojiOpen &&
-          !artifactOpen &&
-          !busy
+          !g.value.trim() &&
+          !g.attachment &&
+          !g.lead &&
+          !g.uploadState &&
+          !g.emojiOpen &&
+          !g.artifactOpen &&
+          !g.busy
         ) {
           setFocusedOrOpen(false);
           setMediaError('');
@@ -491,7 +525,7 @@ export const CommonsReplyComposer = forwardRef<HTMLTextAreaElement, CommonsReply
       };
       document.addEventListener('mousedown', onPointerDown);
       return () => document.removeEventListener('mousedown', onPointerDown);
-    }, [focusedOrOpen, defaultExpanded, value, attachment, lead, uploadState, emojiOpen, artifactOpen, busy]);
+    }, [focusedOrOpen, defaultExpanded]);
 
     const cancelActiveUpload = useCallback(() => {
       uploadGenRef.current += 1;
@@ -992,7 +1026,7 @@ export const CommonsReplyComposer = forwardRef<HTMLTextAreaElement, CommonsReply
           }}
         >
           {/* Context line revealed smoothly on expand */}
-          <div className="ch-rc__context-wrap" aria-hidden={!expanded || undefined}>
+          <div ref={contextWrapRef} className="ch-rc__context-wrap" aria-hidden={!expanded || undefined}>
             <div className="ch-rc__context-inner">
               <p id={contextId} className="ch-rc__context">
                 {targetLabel ? (
@@ -1276,7 +1310,7 @@ export const CommonsReplyComposer = forwardRef<HTMLTextAreaElement, CommonsReply
           ) : null}
 
           {/* Expanded bottom toolbar: media tools on left, Cancel + Reply on right */}
-          <div className="ch-rc__toolbar-wrap" aria-hidden={!expanded || undefined}>
+          <div ref={toolbarWrapRef} className="ch-rc__toolbar-wrap" aria-hidden={!expanded || undefined}>
             <div className="ch-rc__toolbar-inner">
               <div className="ch-rc__toolbar">
                 <div className="ch-rc__tools">

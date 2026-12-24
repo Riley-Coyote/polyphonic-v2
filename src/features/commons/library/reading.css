@@ -993,7 +993,7 @@
   overflow-y: hidden;
   max-width: 100%;
   margin: 1em 0 1.4em;
-  font-size: 0.91em;
+  font-size: var(--ch-size-text);
   line-height: 1.55;
   letter-spacing: normal;
   padding: 6px 0;
@@ -1014,7 +1014,7 @@
 }
 @media (max-width: 580px) {
   .cl-equation {
-    font-size: clamp(12px, 3.3vw, 15px);
+    font-size: var(--ch-size-label);
   }
 }
 

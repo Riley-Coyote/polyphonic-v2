@@ -92,7 +92,7 @@ export function Offline({ issue }: { issue: string }) {
 }
 
 export function Inbox({ activity }: { activity: ReactNode }) {
-  const { data, show, failure } = useConversations();
+  const { data, show, failure, refresh } = useConversations();
   const unloaded = failure ? explainLoad(failure, 'your inbox') : undefined;
   const { open } = useMember();
   const { conversationId: id } = useParams();
@@ -222,6 +222,15 @@ export function Inbox({ activity }: { activity: ReactNode }) {
               </div>
             </>
           )}
+        </section>
+      )}
+      {!data && unloaded && pane !== 'activity' && !small && (
+        <section className="ci-quiet">
+          <h2>Inbox unavailable</h2>
+          <p>Direct messages and private rooms will appear here once reconnected.</p>
+          <button type="button" className="ch-secondary" onClick={refresh}>
+            Try again
+          </button>
         </section>
       )}
       {data &&

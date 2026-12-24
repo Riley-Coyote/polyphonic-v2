@@ -18,7 +18,7 @@
   --mn-ink: 0 0% 94.5%;
   --mn-ink-muted: 0 0% 69%;
   --mn-ink-faint: 0 0% 53%;
-  --mn-ink-ghost: 0 0% 42%;
+  --mn-ink-ghost: 0 0% 48%;
   --mn-focus: 0 0% 55%;
 
   /* Action blue & quiet unread slate */
@@ -218,8 +218,9 @@
   --text-soft: hsl(var(--mn-ink-faint));
   --text-tertiary: hsl(var(--mn-ink-faint));
   --text-faint: hsl(var(--mn-ink-faint));
-  --text-ghost: hsl(var(--mn-ink-ghost));
-  --text-whisper: hsl(var(--mn-ink-ghost));
+  /* Blend ghost toward faint so secondary labels and placeholders stay >= 4.5:1 AA across all palettes */
+  --text-ghost: color-mix(in srgb, hsl(var(--mn-ink-faint)) 68%, hsl(var(--mn-ink-ghost)));
+  --text-whisper: color-mix(in srgb, hsl(var(--mn-ink-faint)) 68%, hsl(var(--mn-ink-ghost)));
   --text: var(--text-primary);
 
   /* Psychological profile dossier scale follows active palette */
@@ -228,9 +229,9 @@
   --genome-body: hsl(var(--mn-ink) / 0.86);
   --genome-secondary: hsl(var(--mn-ink-muted));
   --genome-soft: hsl(var(--mn-ink-faint));
-  --genome-tertiary: hsl(var(--mn-ink-faint) / 0.85);
-  --genome-ghost: hsl(var(--mn-ink-ghost));
-  --genome-whisper: hsl(var(--mn-ink-ghost) / 0.6);
+  --genome-tertiary: hsl(var(--mn-ink-faint));
+  --genome-ghost: color-mix(in srgb, hsl(var(--mn-ink-faint)) 68%, hsl(var(--mn-ink-ghost)));
+  --genome-whisper: color-mix(in srgb, hsl(var(--mn-ink-faint)) 55%, hsl(var(--mn-ink-ghost)));
   --genome-hairline: hsl(var(--mn-ink) / 0.11);
 
   /* Hairlines & borders */
@@ -258,15 +259,15 @@
   --agent-observer: hsl(var(--mn-ink) / 0.78);
   --agent-neutral: hsl(var(--mn-ink-muted));
 
-  /* Action blue signal & restrained desaturated status green (no neon #4ade80) */
+  /* Action blue signal & luminous dark-surface accents (>= 6.5:1 on Black; Daylight overrides below) */
   --accent-soft: hsl(var(--mn-act));
   --blue-accent: hsl(var(--mn-act));
   --luca-full: hsl(var(--mn-act));
   --luca: hsl(var(--mn-act));
-  --vektor-full: #255980;
-  --anima-full: #933368;
-  --sage: #326230;
-  --guardian: #2e5f4e;
+  --vektor-full: #7ca8c9;
+  --anima-full: #c97ca8;
+  --sage: #8aa888;
+  --guardian: #8ca89c;
   --green-accent: hsl(145 28% 54%);
   --green-bg: hsl(145 28% 54% / 0.1);
   --green-border: hsl(145 28% 54% / 0.24);
@@ -281,7 +282,7 @@
   --cmp-ink: hsl(var(--mn-ink) / 0.94);
   --cmp-ink-muted: hsl(var(--mn-ink-muted));
   --cmp-ink-faint: hsl(var(--mn-ink-faint));
-  --cmp-ink-ghost: hsl(var(--mn-ink-ghost));
+  --cmp-ink-ghost: color-mix(in srgb, hsl(var(--mn-ink-faint)) 68%, hsl(var(--mn-ink-ghost)));
   --cmp-fill: color-mix(in srgb, var(--composer-glass) 70%, transparent);
   --cmp-fill-focus: color-mix(in srgb, var(--composer-glass) 76%, transparent);
   --cmp-hairline: hsl(var(--mn-ink) / 0.08);
@@ -744,15 +745,73 @@ html[data-luca-shell] {
 /* Unified 2px inset focus rings (>= 3:1 in dark & light, forced-colors safe) — zero-blue focus */
 :root[data-luca-shell] button:focus-visible,
 :root[data-luca-shell] a:focus-visible,
+:root[data-luca-shell] [role="button"]:focus-visible,
 :root[data-luca-shell] [role="tab"]:focus-visible,
 :root[data-luca-shell] [role="menuitem"]:focus-visible,
+:root[data-luca-shell] [role="menuitemradio"]:focus-visible,
+:root[data-luca-shell] [role="menuitemcheckbox"]:focus-visible,
 :root[data-luca-shell] [role="switch"]:focus-visible,
+:root[data-luca-shell] [role="checkbox"]:focus-visible,
 :root[data-luca-shell] [role="radio"]:focus-visible,
 :root[data-luca-shell] [role="option"]:focus-visible,
+:root[data-luca-shell] [role="slider"]:focus-visible,
+:root[data-luca-shell] [role="combobox"]:focus-visible,
 :root[data-luca-shell] [role="separator"]:focus-visible {
   outline: 2px solid hsl(var(--mn-ink) / 0.72);
   outline-offset: -2px;
   box-shadow: none;
+}
+
+/* Effort slider track focus ring (overrides low-contrast 0.16 thumb halo cleanly in Dark & Paper Light) */
+:root[data-luca-shell] .thinking-effort__track:has(input:focus-visible),
+.thinking-effort__track:has(input:focus-visible) {
+  outline: 2px solid var(--focus-outline-color, hsl(var(--mn-ink) / 0.72));
+  outline-offset: 2px;
+  border-radius: var(--r-control, 10px);
+}
+
+:root[data-luca-shell] .poly-form-switch:focus-visible,
+.poly-form-switch:focus-visible {
+  outline: 2px solid var(--focus-outline-color, hsl(var(--mn-ink) / 0.72));
+  outline-offset: 2px;
+  box-shadow: none;
+}
+
+:root[data-luca-shell] .poly-form-radio-option:focus-visible,
+.poly-form-radio-option:focus-visible {
+  outline: 2px solid var(--focus-outline-color, hsl(var(--mn-ink) / 0.72));
+  outline-offset: 2px;
+}
+
+/* Invisible 44x44px touch hit-area pads on compact controls for phones & coarse pointers */
+@media (pointer: coarse), (max-width: 767px) {
+  .poly-form-switch,
+  :root[data-luca-shell] .poly-shell-notice__dismiss,
+  :root[data-shell="classic"] .classic-shell-prompt__dismiss {
+    position: relative;
+  }
+
+  .poly-form-switch::after,
+  :root[data-luca-shell] .poly-shell-notice__dismiss::after,
+  :root[data-shell="classic"] .classic-shell-prompt__dismiss::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    min-width: 44px;
+    min-height: 44px;
+    width: 100%;
+    height: 100%;
+    transform: translate(-50%, -50%);
+  }
+
+  .poly-form-field {
+    min-height: 44px;
+  }
+
+  .poly-effort-menu__item {
+    min-height: 44px;
+  }
 }
 
 :root[data-luca-shell] .cmp-send:focus-visible,

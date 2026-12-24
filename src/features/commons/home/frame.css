@@ -253,11 +253,8 @@
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: #059669;
+  background: var(--ch-link);
   flex: none;
-}
-.dark .ch-minds-live-dot {
-  background: #34d399;
 }
 .ch-sidebar .ch-minds-live-dot {
   margin-left: auto;

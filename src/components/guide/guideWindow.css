@@ -772,6 +772,15 @@
   background: color-mix(in srgb, currentColor 18%, transparent);
 }
 
+.luca-guide-target-active {
+  position: relative;
+  outline: 1px solid color-mix(in srgb, var(--accent-soft, var(--ch-link, #318fe5)) 72%, transparent) !important;
+  outline-offset: 4px;
+  box-shadow:
+    0 0 0 6px color-mix(in srgb, var(--accent-soft, var(--ch-link, #318fe5)) 8%, transparent),
+    0 0 36px color-mix(in srgb, var(--accent-soft, var(--ch-link, #318fe5)) 18%, transparent) !important;
+}
+
 .luca-guide-launcher {
   position: fixed;
   right: 18px;

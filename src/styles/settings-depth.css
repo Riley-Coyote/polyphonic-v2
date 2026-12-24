@@ -65,6 +65,10 @@
   border-radius: 50%;
 }
 .agent-status-dot--on { background: var(--green-accent); box-shadow: var(--green-glow); }
+:root[data-luca-shell] .agent-status-dot--on {
+  background: hsl(var(--mn-ink) / 0.72);
+  box-shadow: none;
+}
 .agent-status-dot--off { background: var(--text-tertiary); }
 .agent-status-dot--errored { background: var(--red-accent); }
 .agent-status-label {
@@ -377,7 +381,7 @@
 
 .set-btn.primary:hover {
   background: var(--surface-4);
-  border-color: rgba(255, 255, 255, 0.16);
+  border-color: hsl(var(--mn-ink, 0 0% 94%) / 0.16);
 }
 
 .set-btn.danger {
@@ -466,7 +470,7 @@
 .guide-feature-grid .guide-link,
 .guide-action-row .guide-link {
   border: 1px solid var(--hairline);
-  background: rgba(255, 255, 255, 0.018);
+  background: hsl(var(--mn-ink, 0 0% 94%) / 0.02);
   transition:
     background 180ms var(--ease-out),
     border-color 180ms var(--ease-out),
@@ -476,7 +480,7 @@
 .guide-step-grid .guide-link:hover,
 .guide-feature-grid .guide-link:hover,
 .guide-action-row .guide-link:hover {
-  background: rgba(255, 255, 255, 0.04);
+  background: hsl(var(--mn-ink, 0 0% 94%) / 0.045);
   border-color: var(--border-subtle);
   transform: translateY(-1px);
 }
@@ -555,7 +559,7 @@
   padding: 18px;
   border: 1px solid var(--border-subtle);
   border-radius: 8px;
-  background: rgba(255, 255, 255, 0.024);
+  background: hsl(var(--mn-ink, 0 0% 94%) / 0.026);
 }
 
 .guide-callout > svg {
@@ -583,7 +587,7 @@
   grid-template-columns: auto minmax(0, 1fr);
   margin-top: 16px;
   border-color: var(--hairline);
-  background: rgba(255, 255, 255, 0.012);
+  background: hsl(var(--mn-ink, 0 0% 94%) / 0.015);
 }
 
 .guide-inline {
@@ -635,7 +639,7 @@
   align-items: center;
   justify-content: center;
   color: var(--text-soft);
-  background: rgba(255, 255, 255, 0.018);
+  background: hsl(var(--mn-ink, 0 0% 94%) / 0.02);
 }
 
 .guide-rule-list,
@@ -728,14 +732,17 @@
   gap: 18px 24px;
 }
 
-.luca-guide-target-active {
-  position: relative;
-  outline: 1px solid color-mix(in srgb, var(--accent-soft) 72%, transparent) !important;
-  outline-offset: 4px;
-  box-shadow:
-    0 0 0 6px color-mix(in srgb, var(--accent-soft) 8%, transparent),
-    0 0 36px color-mix(in srgb, var(--accent-soft) 18%, transparent) !important;
-}
+/* Voice picker base rules — ensures /settings/voice renders cleanly on cold load */
+.voice-picker { display: flex; flex-direction: column; gap: 4px; border: 1px solid var(--border); border-radius: 12px; padding: 6px; background: var(--surface-1); }
+.voice-picker-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; border-radius: 8px; cursor: pointer; transition: background var(--dur-fast) var(--ease-out); }
+.voice-picker-row:hover { background: var(--surface-2); }
+.voice-picker-row.selected { background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--border); }
+.voice-picker-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.voice-picker-name { font-size: 13px; color: var(--text-body); }
+.voice-picker-tone { font-size: 11px; color: var(--text-ghost); letter-spacing: 0.02em; }
+.voice-picker-test { flex-shrink: 0; padding: 6px 14px; border-radius: 999px; background: transparent; border: 1px solid var(--border); color: var(--text-body); font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; cursor: pointer; transition: background var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out); }
+.voice-picker-test:hover:not(:disabled) { background: var(--surface-2); border-color: var(--text-ghost); }
+.voice-picker-test:disabled { opacity: 0.5; cursor: not-allowed; }
 
 @media (max-width: 767px) {
   .folio {
@@ -764,13 +771,13 @@
     line-height: 1.05;
   }
 
-  .set-row {
+  .set-row:not(:has([role="switch"])) {
     align-items: stretch;
     flex-direction: column;
     gap: 12px;
   }
 
-  .set-row-control {
+  .set-row:not(:has([role="switch"])) .set-row-control {
     width: 100%;
   }
 

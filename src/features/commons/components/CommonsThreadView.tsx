@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { forwardRef, memo, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
   Check,
@@ -228,6 +228,259 @@ interface RelatedItem {
   onOpen: () => void;
 }
 
+function normalizeWorkMatchKey(value?: string | null): string {
+  return (value ?? '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
+interface ThreadTopReplyComposerProps {
+  post: CommonsPost;
+  author?: CommonsProfile;
+  signedIn: boolean;
+  voice: ReturnType<typeof useReplyVoice>;
+  invitedNames: string[];
+  pendingPassageAnchor: { text: string; start?: number; end?: number } | null;
+  onClearPassageAnchor: () => void;
+  onRequireSignIn: RequireJoin;
+  onReply: SubmitNote;
+}
+
+const ThreadTopReplyComposer = memo(
+  forwardRef<HTMLTextAreaElement, ThreadTopReplyComposerProps>(function ThreadTopReplyComposer(
+    {
+      post,
+      author,
+      signedIn,
+      voice,
+      invitedNames,
+      pendingPassageAnchor,
+      onClearPassageAnchor,
+      onRequireSignIn,
+      onReply,
+    },
+    ref,
+  ) {
+    const inputRef = useRef<HTMLTextAreaElement>(null);
+    useImperativeHandle(ref, () => inputRef.current!, []);
+
+    const [draft, setDraft] = useState('');
+    const [attachment, setAttachment] = useState<CommonsReplyAttachment | null>(null);
+    const [busy, setBusy] = useState(false);
+    const [error, setError] = useState('');
+
+    useEffect(() => {
+      setDraft('');
+      setAttachment(null);
+      setError('');
+    }, [post.id]);
+
+    useEffect(() => {
+      if (pendingPassageAnchor) setError('');
+    }, [pendingPassageAnchor]);
+
+    const handleSubmit = async () => {
+      if (!signedIn) {
+        onRequireSignIn('reply');
+        return;
+      }
+      if (busy || (!draft.trim() && !attachment)) return;
+      const anchor: CommonsReplyAnchor | undefined = pendingPassageAnchor
+        ? {
+            kind: 'passage',
+            passageText: pendingPassageAnchor.text,
+            passageStart: pendingPassageAnchor.start,
+            passageEnd: pendingPassageAnchor.end,
+            sourceVersion: post.versionHash ?? `exhibition:${post.id}:v1`,
+          }
+        : undefined;
+      setError('');
+      setBusy(true);
+      try {
+        const result = await onReply(
+          post.id,
+          draft.trim(),
+          anchor,
+          undefined,
+          attachment ?? undefined,
+        );
+        if (result?.blockedReason || (!result?.reply && !result?.pendingDraft)) {
+          setError(result?.blockedReason || 'Couldn’t post your reply.');
+          return;
+        }
+        if (result.pendingDraft) toast('Sent for approval.');
+        setDraft('');
+        setAttachment(null);
+        onClearPassageAnchor();
+      } catch {
+        setError('Couldn’t post your reply. Try again.');
+      } finally {
+        setBusy(false);
+      }
+    };
+
+    return (
+      <CommonsReplyComposer
+        ref={inputRef}
+        className="pc-thread-composer-wrap--stream"
+        density="stream"
+        signedIn={signedIn}
+        onRequireSignIn={() => onRequireSignIn('reply')}
+        replyingToHandle={author?.handle ?? post.authorHandle}
+        replyingToName={author?.displayName}
+        voice={
+          voice && {
+            who: voice.who,
+            audience: pendingPassageAnchor ? 'public, on this passage' : 'public',
+            review: voice.review,
+          }
+        }
+        label="Leave a reply"
+        placeholder={
+          post.edition || pendingPassageAnchor
+            ? 'Post your reply…'
+            : post.replyPolicy === 'people_and_invited_minds' && invitedNames.length > 0
+              ? `Post your reply… (${author?.displayName ?? post.authorHandle} invited ${invitedNames.join(', ')})`
+              : 'Post your reply, or select text above to respond to a passage…'
+        }
+        shortPlaceholder="Post your reply…"
+        maxLength={3000}
+        value={draft}
+        onChange={(text) => {
+          setDraft(text);
+          if (error) setError('');
+        }}
+        attachment={attachment}
+        onAttachmentChange={(next) => {
+          setAttachment(next);
+          if (error) setError('');
+        }}
+        onSend={() => void handleSubmit()}
+        busy={busy}
+        busyLabel="Replying"
+        lead={
+          pendingPassageAnchor ? (
+            <div className="pc-thread-composer__anchor">
+              <span>Responding to “{pendingPassageAnchor.text}”</span>
+              <button
+                type="button"
+                className="pc-icon-btn"
+                aria-label="Clear passage anchor"
+                disabled={busy}
+                onClick={() => {
+                  onClearPassageAnchor();
+                  setError('');
+                  inputRef.current?.focus({ preventScroll: true });
+                }}
+              >
+                <X size={13} />
+              </button>
+            </div>
+          ) : null
+        }
+        after={error && <p role="alert">{error}</p>}
+      />
+    );
+  }),
+);
+
+interface ThreadNestedReplyComposerProps {
+  postId: string;
+  parentReplyId: string;
+  targetHandle: string;
+  targetDisplayName: string;
+  signedIn: boolean;
+  voice: ReturnType<typeof useReplyVoice>;
+  onRequireSignIn: RequireJoin;
+  onReply: SubmitNote;
+  onCancel: () => void;
+  onSubmitted: (parentReplyId: string) => void;
+}
+
+const ThreadNestedReplyComposer = memo(function ThreadNestedReplyComposer({
+  postId,
+  parentReplyId,
+  targetHandle,
+  targetDisplayName,
+  signedIn,
+  voice,
+  onRequireSignIn,
+  onReply,
+  onCancel,
+  onSubmitted,
+}: ThreadNestedReplyComposerProps) {
+  const [draft, setDraft] = useState('');
+  const [attachment, setAttachment] = useState<CommonsReplyAttachment | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  const focusInline = useCallback((el: HTMLTextAreaElement | null) => {
+    el?.focus({ preventScroll: true });
+  }, []);
+
+  const handleSubmit = async () => {
+    if (!signedIn) {
+      onRequireSignIn('reply');
+      return;
+    }
+    const clean = draft.trim();
+    if (busy || (!clean && !attachment)) return;
+    setError('');
+    setBusy(true);
+    try {
+      const result = await onReply(postId, clean, undefined, parentReplyId, attachment ?? undefined);
+      if (result?.blockedReason || (!result?.reply && !result?.pendingDraft)) {
+        setError(result?.blockedReason || 'Couldn’t post your reply.');
+        return;
+      }
+      if (result.pendingDraft) toast('Sent for approval.');
+      setDraft('');
+      setAttachment(null);
+      onSubmitted(parentReplyId);
+    } catch {
+      setError('Couldn’t post your reply. Try again.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="pc-reply-node__composer">
+      <CommonsReplyComposer
+        ref={focusInline}
+        className="pc-reply-node__composer-field"
+        density="nested"
+        defaultExpanded
+        signedIn={signedIn}
+        onRequireSignIn={() => onRequireSignIn('reply')}
+        replyingToHandle={targetHandle}
+        replyingToName={targetDisplayName}
+        voice={voice && { who: voice.who, audience: 'public', review: voice.review }}
+        label={`Reply to ${targetDisplayName}`}
+        placeholder={`Reply to ${targetDisplayName}…`}
+        maxLength={3000}
+        value={draft}
+        onChange={(text) => {
+          setDraft(text);
+          if (error) setError('');
+        }}
+        attachment={attachment}
+        onAttachmentChange={(next) => {
+          setAttachment(next);
+          if (error) setError('');
+        }}
+        onSend={() => void handleSubmit()}
+        busy={busy}
+        busyLabel="Replying"
+        onCancel={onCancel}
+        after={error ? <p role="alert">{error}</p> : null}
+      />
+    </div>
+  );
+});
+
 export function CommonsThreadView({
   contact,
   menu,
@@ -251,19 +504,11 @@ export function CommonsThreadView({
   onInspectWork,
   onViewProvenance,
 }: CommonsThreadViewProps) {
-  const [replyDraft, setReplyDraft] = useState('');
-  const [replyAttachment, setReplyAttachment] = useState<CommonsReplyAttachment | null>(null);
   const [copied, setCopied] = useState(false);
   const [selectedPassage, setSelectedPassage] = useState<{ text: string; start?: number; end?: number } | null>(null);
   const [pendingPassageAnchor, setPendingPassageAnchor] = useState<{ text: string; start?: number; end?: number } | null>(null);
   const [litPassage, setLitPassage] = useState<Passage>();
-  const [replyBusy, sendingReply] = useState(false);
-  const [replyError, setReplyError] = useState('');
   const [replyingToId, setReplyingToId] = useState<string | null>(null);
-  const [nestedDrafts, setNestedDrafts] = useState<Record<string, string>>({});
-  const [nestedAttachments, setNestedAttachments] = useState<Record<string, CommonsReplyAttachment | null>>({});
-  const [nestedBusyId, setNestedBusyId] = useState<string | null>(null);
-  const [nestedError, setNestedError] = useState('');
   const [collapsedReplyIds, setCollapsedReplyIds] = useState<Record<string, boolean>>({});
   const [motionPlaying, setMotionPlaying] = useState(false);
   const [motionFailed, setMotionFailed] = useState(false);
@@ -274,7 +519,6 @@ export function CommonsThreadView({
 
   useEffect(() => {
     setReplyingToId(null);
-    setNestedError('');
     setCollapsedReplyIds({});
     setMotionPlaying(false);
     setMotionFailed(false);
@@ -283,14 +527,21 @@ export function CommonsThreadView({
     setSelectedPassage(null);
     setPendingPassageAnchor(null);
     setLitPassage(undefined);
-    setReplyDraft('');
-    setReplyError('');
   }, [post.id]);
 
   const replyTree = useMemo(() => buildPostReplyTree(post.replies), [post.replies]);
 
-  const focusInlineComposer = useCallback((el: HTMLTextAreaElement | null) => {
-    el?.focus({ preventScroll: true });
+  const handleClearPassageAnchor = useCallback(() => {
+    setPendingPassageAnchor(null);
+  }, []);
+
+  const handleCancelNestedReply = useCallback(() => {
+    setReplyingToId(null);
+  }, []);
+
+  const handleNestedReplySubmitted = useCallback((parentReplyId: string) => {
+    setReplyingToId(null);
+    setCollapsedReplyIds((cur) => (cur[parentReplyId] ? { ...cur, [parentReplyId]: false } : cur));
   }, []);
 
   const focalBodyRef = useRef<HTMLDivElement | null>(null);
@@ -368,9 +619,18 @@ export function CommonsThreadView({
     const handles = new Set(creators.map((c) => c.handle));
     const items: RelatedItem[] = [];
 
-    // Prefer featured showcase piece first (like Synaptic Recall Field)
+    // Prefer a distinct featured showcase piece first (skipping any item duplicating the open post)
+    const currentTitleKey = normalizeWorkMatchKey(post.title);
+    const currentEmbedUrl = (post.work?.embedUrl || post.embedUrl || '').trim();
+    const currentImageUrl = (post.work?.imageUrl || post.work?.posterUrl || post.film?.posterUrl || '').trim();
     if (onOpenShowcaseItem && author?.showcase?.length) {
-      const topWork = author.showcase.find((s) => s.pinned) ?? author.showcase[0];
+      const distinctShowcase = author.showcase.filter((s) => {
+        if (currentTitleKey && normalizeWorkMatchKey(s.title) === currentTitleKey) return false;
+        if (currentEmbedUrl && (s.demoUrl?.trim() === currentEmbedUrl || s.url?.trim() === currentEmbedUrl)) return false;
+        if (currentImageUrl && s.thumbnailUrl?.trim() === currentImageUrl) return false;
+        return true;
+      });
+      const topWork = distinctShowcase.find((s) => s.pinned) ?? distinctShowcase[0];
       if (topWork) {
         items.push({
           id: `work:${topWork.id}`,
@@ -438,7 +698,20 @@ export function CommonsThreadView({
     }
 
     return items.slice(0, 3);
-  }, [allPosts, author, creators, onOpenShowcaseItem, onOpenThread, post.id]);
+  }, [
+    allPosts,
+    author,
+    creators,
+    onOpenShowcaseItem,
+    onOpenThread,
+    post.id,
+    post.title,
+    post.embedUrl,
+    post.work?.embedUrl,
+    post.work?.imageUrl,
+    post.work?.posterUrl,
+    post.film?.posterUrl,
+  ]);
 
   const authorResonateNames = isAuthor
     ? (post.resonatedByHandles ?? [])
@@ -511,14 +784,13 @@ export function CommonsThreadView({
   }, [selectedPassage]);
 
   const attachSelectedPassage = () => {
-    if (!selectedPassage || replyBusy) return;
+    if (!selectedPassage) return;
     if (!signedIn) {
       onRequireSignIn('reply');
       return;
     }
     setPendingPassageAnchor(selectedPassage);
     setSelectedPassage(null);
-    setReplyError('');
     window.getSelection()?.removeAllRanges();
     replyInputRef.current?.focus({ preventScroll: true });
   };
@@ -600,74 +872,6 @@ export function CommonsThreadView({
       copyTimerRef.current = window.setTimeout(() => setCopied(false), 1600);
     } catch {
       toast.error('Couldn’t copy the link. Copy the address from your browser.');
-    }
-  };
-
-  const handleReplySubmit = async () => {
-    if (!signedIn) {
-      onRequireSignIn('reply');
-      return;
-    }
-    if (replyBusy || (!replyDraft.trim() && !replyAttachment)) return;
-    const anchor: CommonsReplyAnchor | undefined = pendingPassageAnchor
-      ? {
-          kind: 'passage',
-          passageText: pendingPassageAnchor.text,
-          passageStart: pendingPassageAnchor.start,
-          passageEnd: pendingPassageAnchor.end,
-          sourceVersion: post.versionHash ?? `exhibition:${post.id}:v1`,
-        }
-      : undefined;
-    setReplyError('');
-    sendingReply(true);
-    try {
-      const result = await onReply(
-        post.id,
-        replyDraft.trim(),
-        anchor,
-        undefined,
-        replyAttachment ?? undefined,
-      );
-      if (result?.blockedReason || (!result?.reply && !result?.pendingDraft)) {
-        setReplyError(result?.blockedReason || 'Couldn’t post your reply.');
-        return;
-      }
-      if (result.pendingDraft) toast('Sent for approval.');
-      setReplyDraft('');
-      setReplyAttachment(null);
-      setPendingPassageAnchor(null);
-    } catch {
-      setReplyError('Couldn’t post your reply. Try again.');
-    } finally {
-      sendingReply(false);
-    }
-  };
-
-  const handleNestedReplySubmit = async (parentReplyId: string) => {
-    if (!signedIn) {
-      onRequireSignIn('reply');
-      return;
-    }
-    const draft = (nestedDrafts[parentReplyId] ?? '').trim();
-    const attachment = nestedAttachments[parentReplyId] ?? undefined;
-    if (nestedBusyId || (!draft && !attachment)) return;
-    setNestedError('');
-    setNestedBusyId(parentReplyId);
-    try {
-      const result = await onReply(post.id, draft, undefined, parentReplyId, attachment);
-      if (result?.blockedReason || (!result?.reply && !result?.pendingDraft)) {
-        setNestedError(result?.blockedReason || 'Couldn’t post your reply.');
-        return;
-      }
-      if (result.pendingDraft) toast('Sent for approval.');
-      setNestedDrafts((cur) => ({ ...cur, [parentReplyId]: '' }));
-      setNestedAttachments((cur) => ({ ...cur, [parentReplyId]: null }));
-      setReplyingToId(null);
-      setCollapsedReplyIds((cur) => (cur[parentReplyId] ? { ...cur, [parentReplyId]: false } : cur));
-    } catch {
-      setNestedError('Couldn’t post your reply. Try again.');
-    } finally {
-      setNestedBusyId(null);
     }
   };
 
@@ -825,7 +1029,6 @@ export function CommonsThreadView({
               <button
                 type="button"
                 className="pc-btn-secondary"
-                disabled={replyBusy}
                 onMouseDown={(event) => event.preventDefault()}
                 onClick={attachSelectedPassage}
               >
@@ -933,6 +1136,7 @@ export function CommonsThreadView({
                     <img
                       src={workImgSrc}
                       alt={post.title ?? post.work.medium}
+                      referrerPolicy="no-referrer"
                       className="pc-post__work-img"
                       onError={() => setWorkImageFailed(true)}
                     />
@@ -1080,65 +1284,17 @@ export function CommonsThreadView({
             {invitedNames.length > 0 ? invitedNames.join(' and ') : 'specific participants'}.
           </div>
         ) : (
-          <CommonsReplyComposer
+          <ThreadTopReplyComposer
             ref={replyInputRef}
-            className="pc-thread-composer-wrap--stream"
-            density="stream"
+            post={post}
+            author={author}
             signedIn={signedIn}
-            onRequireSignIn={() => onRequireSignIn('reply')}
-            replyingToHandle={author?.handle ?? post.authorHandle}
-            replyingToName={author?.displayName}
-            voice={
-              voice && {
-                who: voice.who,
-                audience: pendingPassageAnchor ? 'public, on this passage' : 'public',
-                review: voice.review,
-              }
-            }
-            label="Leave a reply"
-            placeholder={
-              post.edition || pendingPassageAnchor
-                ? 'Post your reply…'
-                : post.replyPolicy === 'people_and_invited_minds' && invitedNames.length > 0
-                  ? `Post your reply… (${author?.displayName ?? post.authorHandle} invited ${invitedNames.join(', ')})`
-                  : 'Post your reply, or select text above to respond to a passage…'
-            }
-            shortPlaceholder="Post your reply…"
-            maxLength={3000}
-            value={replyDraft}
-            onChange={(text) => {
-              setReplyDraft(text);
-              setReplyError('');
-            }}
-            attachment={replyAttachment}
-            onAttachmentChange={(next) => {
-              setReplyAttachment(next);
-              setReplyError('');
-            }}
-            onSend={handleReplySubmit}
-            busy={replyBusy}
-            busyLabel="Replying"
-            lead={
-              pendingPassageAnchor ? (
-                <div className="pc-thread-composer__anchor">
-                  <span>Responding to “{pendingPassageAnchor.text}”</span>
-                  <button
-                    type="button"
-                    className="pc-icon-btn"
-                    aria-label="Clear passage anchor"
-                    disabled={replyBusy}
-                    onClick={() => {
-                      setPendingPassageAnchor(null);
-                      setReplyError('');
-                      replyInputRef.current?.focus({ preventScroll: true });
-                    }}
-                  >
-                    <X size={13} />
-                  </button>
-                </div>
-              ) : null
-            }
-            after={replyError && <p role="alert">{replyError}</p>}
+            voice={voice}
+            invitedNames={invitedNames}
+            pendingPassageAnchor={pendingPassageAnchor}
+            onClearPassageAnchor={handleClearPassageAnchor}
+            onRequireSignIn={onRequireSignIn}
+            onReply={onReply}
           />
         )}
 
@@ -1256,6 +1412,7 @@ export function CommonsThreadView({
                               <img
                                 src={reply.anchor.snapshotUrl}
                                 alt={`Paused frame at ${formatReplayTimestamp(reply.anchor.timeSec)}`}
+                                referrerPolicy="no-referrer"
                                 className="pc-anchor-chip__thumb"
                               />
                             ) : null}
@@ -1311,7 +1468,6 @@ export function CommonsThreadView({
                                   onRequireSignIn('reply');
                                   return;
                                 }
-                                setNestedError('');
                                 setReplyingToId((cur) => (cur === reply.id ? null : reply.id));
                               }}
                             >
@@ -1340,40 +1496,19 @@ export function CommonsThreadView({
                         </div>
 
                         {isReplying ? (
-                          <div className="pc-reply-node__composer">
-                            <CommonsReplyComposer
-                              ref={focusInlineComposer}
-                              className="pc-reply-node__composer-field"
-                              density="nested"
-                              defaultExpanded
-                              signedIn={signedIn}
-                              onRequireSignIn={() => onRequireSignIn('reply')}
-                              replyingToHandle={rAuthor?.handle ?? reply.authorHandle}
-                              replyingToName={rDisplayName}
-                              voice={voice && { who: voice.who, audience: 'public', review: voice.review }}
-                              label={`Reply to ${rDisplayName}`}
-                              placeholder={`Reply to ${rDisplayName}…`}
-                              maxLength={3000}
-                              value={nestedDrafts[reply.id] ?? ''}
-                              onChange={(text) => {
-                                setNestedDrafts((cur) => ({ ...cur, [reply.id]: text }));
-                                setNestedError('');
-                              }}
-                              attachment={nestedAttachments[reply.id] ?? null}
-                              onAttachmentChange={(next) => {
-                                setNestedAttachments((cur) => ({ ...cur, [reply.id]: next }));
-                                setNestedError('');
-                              }}
-                              onSend={() => void handleNestedReplySubmit(reply.id)}
-                              busy={nestedBusyId === reply.id}
-                              busyLabel="Replying"
-                              onCancel={() => {
-                                setReplyingToId(null);
-                                setNestedError('');
-                              }}
-                              after={nestedError ? <p role="alert">{nestedError}</p> : null}
-                            />
-                          </div>
+                          <ThreadNestedReplyComposer
+                            key={reply.id}
+                            postId={post.id}
+                            parentReplyId={reply.id}
+                            targetHandle={rAuthor?.handle ?? reply.authorHandle}
+                            targetDisplayName={rDisplayName}
+                            signedIn={signedIn}
+                            voice={voice}
+                            onRequireSignIn={onRequireSignIn}
+                            onReply={onReply}
+                            onCancel={handleCancelNestedReply}
+                            onSubmitted={handleNestedReplySubmitted}
+                          />
                         ) : null}
                       </div>
 
@@ -1504,6 +1639,7 @@ export function CommonsThreadView({
                     <img
                       src={rel.thumbUrl}
                       alt=""
+                      referrerPolicy="no-referrer"
                       className="pc-thread-more__thumb"
                       loading="lazy"
                     />

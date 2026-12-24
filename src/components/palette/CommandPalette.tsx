@@ -10,9 +10,11 @@ import { useAuthStore } from '@/stores/authStore';
 import { formatShortcut } from '@/stores/shellStore';
 import { useShellVersionStore } from '@/stores/shellVersionStore';
 import { useDialogFocus } from '@/hooks/useDialogFocus';
+import { usePrefersReducedMotion } from '@/hooks/usePrefersReducedMotion';
 import PaletteResults from './PaletteResults';
 
 const PALETTE_LISTBOX_ID = 'poly-palette-listbox';
+const PALETTE_EXIT_MS = 140;
 
 const SCOPE_TABS: { value: Scope; label: string; index: number }[] = [
   { value: 'all', label: 'All', index: 1 },
@@ -45,7 +47,29 @@ export default function CommandPaletteV2() {
   const setCurrentThread = useThreadStore((s) => s.setCurrentThread);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const paletteRef = useRef<HTMLDivElement | null>(null);
+  const scopeTabRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const prevPathRef = useRef(location.pathname);
+  const reducedMotion = usePrefersReducedMotion();
+
+  const [prevOpen, setPrevOpen] = useState(open);
+  const [leaving, setLeaving] = useState(false);
+  if (open !== prevOpen) {
+    setPrevOpen(open);
+    setLeaving(!open && !reducedMotion);
+  }
+
+  useEffect(() => {
+    if (!leaving) return undefined;
+    const timer = window.setTimeout(() => setLeaving(false), PALETTE_EXIT_MS);
+    return () => window.clearTimeout(timer);
+  }, [leaving]);
+
+  useEffect(() => {
+    const el = paletteRef.current;
+    if (!el) return;
+    if (!open && leaving) el.setAttribute('inert', '');
+    else el.removeAttribute('inert');
+  }, [open, leaving]);
 
   const handlers = useMemo(() => ({
     navigate,
@@ -218,18 +242,50 @@ export default function CommandPaletteV2() {
   };
 
   const handleBackdropClick = () => {
-    closePalette();
+    if (open) closePalette();
   };
 
-  if (!open) return null;
+  const handleScopeKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>, idx: number) => {
+    let nextIdx: number | null = null;
+    if (e.key === 'ArrowRight') nextIdx = (idx + 1) % SCOPE_TABS.length;
+    else if (e.key === 'ArrowLeft') nextIdx = (idx - 1 + SCOPE_TABS.length) % SCOPE_TABS.length;
+    else if (e.key === 'Home') nextIdx = 0;
+    else if (e.key === 'End') nextIdx = SCOPE_TABS.length - 1;
+    if (nextIdx === null) return;
+    e.preventDefault();
+    const target = SCOPE_TABS[nextIdx];
+    if (target) {
+      setScope(target.value);
+      scopeTabRefs.current[nextIdx]?.focus({ preventScroll: true });
+    }
+  };
+
+  if (!open && !leaving) return null;
 
   const activeDescendantId = highlighted ? `palette-option-${highlighted.id}` : undefined;
   const scopeRangeKbd = formatShortcut('⌘1–6', 'Ctrl+1–6');
+  const dataState = open ? 'open' : 'closing';
 
   return createPortal(
     <>
-      <div className="palette-backdrop" data-open="true" onClick={handleBackdropClick} />
-      <div ref={paletteRef} className="palette" data-open="true" role="dialog" aria-modal="true" aria-label="Command palette" tabIndex={-1}>
+      <div
+        className="palette-backdrop"
+        data-open={open ? 'true' : undefined}
+        data-state={dataState}
+        onClick={handleBackdropClick}
+        aria-hidden="true"
+      />
+      <div
+        ref={paletteRef}
+        className="palette"
+        data-open={open ? 'true' : undefined}
+        data-state={dataState}
+        role={open ? 'dialog' : undefined}
+        aria-modal={open ? 'true' : undefined}
+        aria-hidden={!open ? 'true' : undefined}
+        aria-label="Command palette"
+        tabIndex={-1}
+      >
         <div className="palette-search">
           <svg className="palette-search-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <circle cx="7" cy="7" r="5" />
@@ -239,8 +295,8 @@ export default function CommandPaletteV2() {
             ref={inputRef}
             className="palette-search-input"
             role="combobox"
-            aria-expanded={open}
-            aria-controls={PALETTE_LISTBOX_ID}
+            aria-expanded={open && flatItems.length > 0}
+            aria-controls={flatItems.length > 0 ? PALETTE_LISTBOX_ID : undefined}
             aria-autocomplete="list"
             aria-activedescendant={activeDescendantId}
             value={query}
@@ -249,25 +305,33 @@ export default function CommandPaletteV2() {
             placeholder="Search chats, Commons, messages, memory…"
             aria-label="Search"
           />
-          <span className="palette-esc-chip">Esc</span>
+          <span className="palette-esc-chip" aria-hidden="true">Esc</span>
         </div>
 
         <div className="palette-scopes" role="tablist" aria-label="Filter results">
-          {SCOPE_TABS.map((t) => (
-            <button
-              key={t.value}
-              type="button"
-              role="tab"
-              aria-selected={scope === t.value}
-              className="palette-scope"
-              data-active={scope === t.value ? 'true' : undefined}
-              onClick={() => setScope(t.value)}
-            >
-              {t.label}
-              <span className="palette-scope-count">{counts[t.value]}</span>
-              <span className="palette-scope-kbd">{formatShortcut(`⌘${t.index}`, `Ctrl+${t.index}`)}</span>
-            </button>
-          ))}
+          {SCOPE_TABS.map((t, idx) => {
+            const selected = scope === t.value;
+            return (
+              <button
+                key={t.value}
+                ref={(node) => {
+                  scopeTabRefs.current[idx] = node;
+                }}
+                type="button"
+                role="tab"
+                tabIndex={selected ? 0 : -1}
+                aria-selected={selected}
+                className="palette-scope"
+                data-active={selected ? 'true' : undefined}
+                onClick={() => setScope(t.value)}
+                onKeyDown={(e) => handleScopeKeyDown(e, idx)}
+              >
+                {t.label}
+                <span className="palette-scope-count">{counts[t.value]}</span>
+                <span className="palette-scope-kbd" aria-hidden="true">{formatShortcut(`⌘${t.index}`, `Ctrl+${t.index}`)}</span>
+              </button>
+            );
+          })}
         </div>
 
         {emptyQuery && recent.length > 0 && (
@@ -312,7 +376,7 @@ export default function CommandPaletteV2() {
             <span><span className="palette-footer-kbd">↵</span> Select</span>
             <span><span className="palette-footer-kbd">{scopeRangeKbd}</span> Scope</span>
           </div>
-          <div className="palette-footer-group palette-footer-count">
+          <div className="palette-footer-group palette-footer-count" role="status" aria-live="polite" aria-atomic="true">
             <span>
               {searchingMessages
                 ? 'Searching messages…'

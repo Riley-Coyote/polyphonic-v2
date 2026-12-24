@@ -172,7 +172,18 @@ export default function CommonsView({
   }, []);
 
   const path = location.pathname;
-  const normalizedHandle = routeHandle?.replace(/^@/, '').trim().toLowerCase();
+  const profileAliasHandle = /^\/commons\/profile\/([^/]+)\/?$/.exec(path)?.[1];
+  useEffect(() => {
+    if (!profileAliasHandle) return;
+    navigate(`/commons/who/${encodeURIComponent(decodeURIComponent(profileAliasHandle))}${location.search}${location.hash}`, {
+      replace: true,
+    });
+  }, [profileAliasHandle, navigate, location.search, location.hash]);
+
+  const normalizedHandle = (routeHandle ?? (profileAliasHandle ? decodeURIComponent(profileAliasHandle) : undefined))
+    ?.replace(/^@/, '')
+    .trim()
+    .toLowerCase();
   const isFilmsRoute = path === '/commons/films' || path.startsWith('/commons/films/');
 
   // The pages CommonsHome hands back to this view. Everything else it draws itself.

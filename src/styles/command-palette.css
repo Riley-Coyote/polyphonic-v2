@@ -265,3 +265,130 @@
   border-radius: 2px;
   padding: 1px 4px;
 }
+
+/* ── Smooth enter/exit motion, z-index layering, AA contrast & focus rings ── */
+@keyframes polyPaletteBackdropIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes polyPaletteBackdropOut {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+@keyframes polyPaletteIn {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -6px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+  }
+}
+
+@keyframes polyPaletteOut {
+  from {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate(-50%, -4px) scale(0.988);
+  }
+}
+
+@keyframes polyPaletteClassicIn {
+  from {
+    opacity: 0;
+    transform: translate(-50%, calc(-50% + 8px)) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
+}
+
+@keyframes polyPaletteClassicOut {
+  from {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate(-50%, calc(-50% + 6px)) scale(0.988);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .palette-backdrop[data-state="open"] {
+    animation: polyPaletteBackdropIn 150ms var(--motion-ease-give, cubic-bezier(0.2, 0, 0, 1)) both;
+  }
+  .palette-backdrop[data-state="closing"] {
+    pointer-events: none;
+    animation: polyPaletteBackdropOut 130ms var(--motion-ease-exit, cubic-bezier(0.23, 1, 0.32, 1)) both;
+  }
+  .palette[data-state="open"] {
+    animation: polyPaletteClassicIn 180ms var(--ease-premium, cubic-bezier(0.22, 1, 0.36, 1)) both;
+  }
+  .palette[data-state="closing"] {
+    pointer-events: none;
+    animation: polyPaletteClassicOut 130ms var(--motion-ease-exit, cubic-bezier(0.23, 1, 0.32, 1)) both;
+  }
+  :root[data-luca-shell] .palette[data-state="open"] {
+    animation: polyPaletteIn 180ms var(--motion-ease-drawer, cubic-bezier(0.32, 0.72, 0, 1)) both;
+  }
+  :root[data-luca-shell] .palette[data-state="closing"] {
+    pointer-events: none;
+    animation: polyPaletteOut 130ms var(--motion-ease-exit, cubic-bezier(0.23, 1, 0.32, 1)) both;
+  }
+}
+
+/* Desktop shell Paper Light & Dark WCAG AA contrast (>= 4.5:1) and 2px focus rings */
+:root[data-luca-shell] .palette .palette-scope-kbd {
+  opacity: 1;
+  color: hsl(var(--mn-ink-muted));
+}
+
+:root[data-luca-shell] .palette .palette-scope-count,
+:root[data-luca-shell] .palette .palette-hint,
+:root[data-luca-shell] .palette .palette-esc-chip,
+:root[data-luca-shell] .palette .palette-footer,
+:root[data-luca-shell] .palette .palette-footer-kbd {
+  color: hsl(var(--mn-ink-muted));
+}
+
+:root[data-luca-shell] .palette .palette-scope[data-active="true"] .palette-scope-count,
+:root[data-luca-shell] .palette .palette-scope[data-active="true"] .palette-scope-kbd {
+  color: hsl(var(--mn-ink) / 0.78);
+}
+
+:root[data-luca-shell] .palette .palette-scope:focus-visible,
+:root[data-luca-shell] .palette .palette-recent-chip:focus-visible {
+  outline: 2px solid hsl(var(--mn-ink) / 0.72);
+  outline-offset: 2px;
+}
+
+:root[data-luca-shell] .palette .palette-item:focus-visible {
+  outline: 2px solid hsl(var(--mn-ink) / 0.72);
+  outline-offset: -2px;
+}
+
+@media (pointer: coarse), (max-width: 767px) {
+  .palette-scope,
+  .palette-item,
+  .palette-recent-chip {
+    min-height: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .palette-backdrop,
+  .palette,
+  :root[data-luca-shell] .palette-backdrop,
+  :root[data-luca-shell] .palette {
+    animation: none !important;
+    transition: none !important;
+  }
+}

@@ -285,9 +285,9 @@ html:not(.dark) .poly-sensory-audio {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 14px;
   font-family: var(--sm-mono);
-  font-size: var(--ch-size-label, 13px);
+  font-size: 11.5px;
   line-height: var(--ch-lh-label, 1.5);
   color: var(--sm-ink-3);
 }

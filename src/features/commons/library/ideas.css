@@ -200,7 +200,7 @@
 .cl-origin blockquote .cl-equation {
   margin: 0;
   text-align: left;
-  font-size: 0.94em;
+  font-size: var(--ch-size-text);
 }
 .cl-origin blockquote a:has(.cl-equation) {
   display: block;

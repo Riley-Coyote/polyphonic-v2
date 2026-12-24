@@ -52,7 +52,7 @@ const BASE_GROUPS: Array<{ heading: string; items: SettingItem[] }> = [
   {
     heading: 'Agent system',
     items: [
-      { id: 'agents', label: 'Agents', path: '/agents', match: ['/agents', '/settings/agents'], icon: Bot },
+      { id: 'agents', label: 'Agents', path: '/settings/agents', match: ['/settings/agents'], icon: Bot },
       { id: 'models', label: 'Models & keys', path: '/settings/models', icon: KeyRound },
       { id: 'connected', label: 'Connected apps', path: '/settings/connected-apps', icon: Link2 },
       { id: 'imessage', label: 'iMessage', path: '/imessage', icon: MessageSquareText },

@@ -1143,3 +1143,26 @@
     width: auto;
   }
 }
+
+@media (pointer: coarse), (max-width: 767px) {
+  .mail-icon-btn {
+    min-width: 44px;
+    min-height: 44px;
+    width: 44px;
+    height: 44px;
+  }
+
+  .mail-filter-bar {
+    flex-wrap: wrap;
+  }
+
+  .mail-filter-pill {
+    min-width: 44px;
+    min-height: 44px;
+    height: auto;
+    padding: 0 14px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+}

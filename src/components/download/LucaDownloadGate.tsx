@@ -1,6 +1,7 @@
-import { FormEvent, useEffect, useRef, useState } from 'react';
+import { FormEvent, useCallback, useRef, useState } from 'react';
 import { ArrowDownToLine, LockKeyhole, X } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
+import { useDialogFocus } from '@/hooks/useDialogFocus';
 
 type LucaDownloadResponse = {
   ok?: boolean;
@@ -31,29 +32,24 @@ export default function LucaDownloadGate() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
+  const dialogRef = useRef<HTMLElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
 
-  useEffect(() => {
-    if (!open) return;
-    const id = requestAnimationFrame(() => inputRef.current?.focus());
-    return () => cancelAnimationFrame(id);
-  }, [open]);
-
-  useEffect(() => {
-    if (!open) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !submitting) setOpen(false);
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [open, submitting]);
-
-  const close = () => {
+  const close = useCallback(() => {
     if (submitting) return;
     setOpen(false);
     setError('');
     setSuccess('');
-  };
+  }, [submitting]);
+
+  useDialogFocus({
+    active: open,
+    containerRef: dialogRef,
+    initialFocusRef: inputRef,
+    onEscape: close,
+    trapFocus: true,
+    restoreFocus: true,
+  });
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -124,11 +120,13 @@ export default function LucaDownloadGate() {
           }}
         >
           <section
+            ref={dialogRef}
             className="luca-download-dialog"
             role="dialog"
             aria-modal="true"
             aria-labelledby="luca-download-title"
             aria-describedby="luca-download-description"
+            tabIndex={-1}
           >
             <button
               type="button"
@@ -177,6 +175,7 @@ export default function LucaDownloadGate() {
               <p
                 className={`luca-download-status${success ? ' luca-download-status--success' : ''}`}
                 role={error ? 'alert' : 'status'}
+                aria-live={error ? 'assertive' : 'polite'}
               >
                 {error || success}
               </p>

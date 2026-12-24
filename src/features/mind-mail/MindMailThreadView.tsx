@@ -209,7 +209,7 @@ export function MindMailThreadView({
   return (
     <div className="mind-mail__stage" data-testid="mind-mail-thread-view">
       <header className="mind-mail__stage-head">
-        <h3 className="mind-mail__stage-title">{thread.subject}</h3>
+        <h2 className="mind-mail__stage-title">{thread.subject}</h2>
         <div className="mind-mail__stage-participants">
           {thread.participant_emails.join(' · ')}
         </div>

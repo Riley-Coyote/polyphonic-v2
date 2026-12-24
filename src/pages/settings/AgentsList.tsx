@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react';
 import '@/styles/settings-depth.css';
+import '@/styles/shell-secondary.css';
 import { useNavigate } from 'react-router-dom';
 import { Plus } from 'lucide-react';
 import { useAuthStore } from '@/stores/authStore';
 import { useAgentSettingsStore } from '@/stores/agentSettingsStore';
 import { useSettingsStore } from '@/stores/settingsStore';
+import { useShellVersionStore } from '@/stores/shellVersionStore';
 import { useTokenGateStore } from '@/stores/tokenGateStore';
 import { useToast } from '@/hooks/use-toast';
 import { ConfirmDialog } from '@/components/settings/FormControls';
@@ -29,6 +31,7 @@ export default function AgentsList() {
   const load = useAgentSettingsStore((s) => s.load);
   const deleteAgent = useAgentSettingsStore((s) => s.deleteAgent);
   const defaultModel = useSettingsStore((s) => s.default_model);
+  const isDesktopShell = useShellVersionStore((s) => s.version) === 'desktop';
   const tokenGateStatus = useTokenGateStore((s) => s.status);
   const hydrateTokenGate = useTokenGateStore((s) => s.hydrate);
 
@@ -107,12 +110,15 @@ export default function AgentsList() {
         ),
       }}
     >
+      <div className={isDesktopShell ? 'poly-sec' : undefined}>
       <div className="set-head">
-        <div className="set-head-eye">
-          <span className="num">§ 09 / 01</span>
-          <span>·</span>
-          <span className="v">Resident & custom agents</span>
-        </div>
+        {!isDesktopShell && (
+          <div className="set-head-eye">
+            <span className="num">§ 09 / 01</span>
+            <span>·</span>
+            <span className="v">Resident & custom agents</span>
+          </div>
+        )}
         <div
           style={{
             display: 'flex',
@@ -131,6 +137,7 @@ export default function AgentsList() {
             icon={<Plus size={13} strokeWidth={1.8} />}
             onClick={handleNewAgent}
             disabled={checkingAdditionalAgentAccess}
+            className="max-md:!min-h-[44px] max-md:!min-w-[44px] max-md:!px-4 [@media(pointer:coarse)]:!min-h-[44px] [@media(pointer:coarse)]:!min-w-[44px] [@media(pointer:coarse)]:!px-4"
           >
             {checkingAdditionalAgentAccess ? 'Checking…' : newAgentLabel}
           </Pill>
@@ -166,7 +173,7 @@ export default function AgentsList() {
                   <div>
                     <button
                       type="button"
-                      className="agent-identity-name focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[hsl(var(--mn-act,210_100%_52%))] rounded-sm"
+                      className="agent-identity-name p-0 inline-flex items-center max-md:min-h-[44px] max-md:min-w-[44px] [@media(pointer:coarse)]:min-h-[44px] [@media(pointer:coarse)]:min-w-[44px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[hsl(var(--mn-act,210_100%_52%))] rounded-sm"
                       onClick={(e) => {
                         e.stopPropagation();
                         navigate(`/settings/agents/${a.id}`);
@@ -174,7 +181,6 @@ export default function AgentsList() {
                       style={{
                         background: 'transparent',
                         border: 'none',
-                        padding: 0,
                         textAlign: 'left',
                         cursor: 'pointer',
                       }}
@@ -212,6 +218,7 @@ export default function AgentsList() {
                 ) : (
                   <button
                     type="button"
+                    className="inline-flex items-center justify-center px-2 py-1 max-md:min-w-[44px] max-md:min-h-[44px] max-md:p-0 [@media(pointer:coarse)]:min-w-[44px] [@media(pointer:coarse)]:min-h-[44px] [@media(pointer:coarse)]:p-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[hsl(var(--mn-act,210_100%_52%))]"
                     onClick={(e) => {
                       e.stopPropagation();
                       setConfirmDeleteId(a.id);
@@ -223,7 +230,6 @@ export default function AgentsList() {
                       color: 'var(--text-tertiary)',
                       cursor: 'pointer',
                       fontSize: 14,
-                      padding: '4px 8px',
                       borderRadius: 4,
                       transition: 'color var(--dur-fast) var(--ease-out)',
                     }}
@@ -270,6 +276,7 @@ export default function AgentsList() {
             always be edited here or by asking Luca in chat.
           </div>
         </Section>
+      </div>
       </div>
 
       <CreateAgentModal open={createOpen} onClose={() => setCreateOpen(false)} />

@@ -204,6 +204,7 @@
 
 :root[data-luca-shell] .poly-sec .set-row {
   display: flex;
+  flex-direction: row;
   align-items: center;
   justify-content: space-between;
   gap: 20px;
@@ -367,6 +368,21 @@
     background-color var(--motion-duration-leave) var(--motion-ease-give),
     border-color var(--motion-duration-leave) var(--motion-ease-give),
     box-shadow var(--motion-duration-leave) var(--motion-ease-give);
+}
+
+/* Give native <select> controls balanced right padding and an inset theme-adaptive chevron */
+:root[data-luca-shell] .poly-sec select {
+  appearance: none !important;
+  -webkit-appearance: none !important;
+  padding-right: 36px !important;
+  background-repeat: no-repeat !important;
+  background-position: right 12px center !important;
+  background-size: 13px 13px !important;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='13' height='13' viewBox='0 0 12 12' fill='none'%3E%3Cpath d='M3 4.5L6 7.5L9 4.5' stroke='%23d4d4d8' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") !important;
+}
+
+:root[data-luca-shell]:not(.dark) .poly-sec select {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='13' height='13' viewBox='0 0 12 12' fill='none'%3E%3Cpath d='M3 4.5L6 7.5L9 4.5' stroke='%233f3f46' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") !important;
 }
 
 :root[data-luca-shell] .poly-sec .poly-sec-input {

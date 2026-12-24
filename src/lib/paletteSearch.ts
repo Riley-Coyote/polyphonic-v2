@@ -306,8 +306,8 @@ export function buildQuickActions(handlers: NavigationHandlers): PaletteResult[]
     {
       id: 'qa-observer',
       scope: 'settings',
-      title: 'Summon Guardian',
-      subtitle: 'Notifications',
+      title: 'Open Activity',
+      subtitle: 'Notifications and companion alerts',
       glyph: 'agent-anima',
       hint: 'ACTION ↵',
       onActivate: () => handlers.openDrawer('notifications'),

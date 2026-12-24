@@ -56,6 +56,10 @@ export function getMobileSurfaceMeta(
     return { title: 'Profile', subtitle: 'Psychological portrait', contextAction: 'activity' };
   }
 
+  if (pathname.startsWith('/agents')) {
+    return { title: 'Agents', subtitle: 'Your companions', contextAction: 'activity' };
+  }
+
   if (pathname.startsWith('/settings/agents')) {
     return { title: 'Agents', subtitle: 'Create and tune agents', contextAction: 'activity' };
   }

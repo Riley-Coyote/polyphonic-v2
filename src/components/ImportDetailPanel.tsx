@@ -46,6 +46,7 @@ export default function ImportDetailPanel({ imp, onClose, onDeleted, onReprofile
   const panelRef = useRef<HTMLDivElement>(null);
   const confirmDialogRef = useRef<HTMLDivElement>(null);
   const deleteTitleId = useId();
+  const deleteDescId = useId();
   const panelTitleId = useId();
 
   useDialogFocus({
@@ -84,8 +85,8 @@ export default function ImportDetailPanel({ imp, onClose, onDeleted, onReprofile
       }
       toast({ title: 'Import cancelled', description: 'The stuck import has been marked failed.' });
       onDeleted();
-    } catch (e: any) {
-      toast({ title: 'Cancel failed', description: e.message, variant: 'destructive' });
+    } catch (e: unknown) {
+      toast({ title: 'Cancel failed', description: e instanceof Error ? e.message : 'Cancel failed', variant: 'destructive' });
     } finally {
       setCancelling(false);
     }
@@ -114,8 +115,8 @@ export default function ImportDetailPanel({ imp, onClose, onDeleted, onReprofile
         description: `Removed ${data.memories_deleted} memories and ${data.questions_deleted} questions.`,
       });
       onDeleted();
-    } catch (e: any) {
-      toast({ title: 'Delete failed', description: e.message, variant: 'destructive' });
+    } catch (e: unknown) {
+      toast({ title: 'Delete failed', description: e instanceof Error ? e.message : 'Delete failed', variant: 'destructive' });
     } finally {
       setDeleting(false);
       setConfirmDelete(false);
@@ -144,8 +145,8 @@ export default function ImportDetailPanel({ imp, onClose, onDeleted, onReprofile
         description: 'Deep analysis is running in the background. Check the Profile page in 3–6 minutes.',
       });
       onReprofileStarted?.();
-    } catch (e: any) {
-      toast({ title: 'Could not start analysis', description: e.message, variant: 'destructive' });
+    } catch (e: unknown) {
+      toast({ title: 'Could not start analysis', description: e instanceof Error ? e.message : 'Could not start analysis', variant: 'destructive' });
     } finally {
       setReprofiling(false);
     }
@@ -193,15 +194,15 @@ export default function ImportDetailPanel({ imp, onClose, onDeleted, onReprofile
             color: 'var(--text-ghost)',
             cursor: 'pointer',
             fontSize: 16,
-            minWidth: 32,
-            minHeight: 32,
+            minWidth: isMobile ? 44 : 32,
+            minHeight: isMobile ? 44 : 32,
             display: 'inline-flex',
             alignItems: 'center',
             justifyContent: 'center',
             borderRadius: 6,
           }}
         >
-          ×
+          <span aria-hidden="true">×</span>
         </button>
       </div>
 
@@ -222,6 +223,7 @@ export default function ImportDetailPanel({ imp, onClose, onDeleted, onReprofile
           <>
             {isStalled && (
               <div
+                role="alert"
                 className={isDesktopShell ? 'text-xs px-3 py-2 rounded-lg' : 'text-[11px] px-3 py-2 rounded'}
                 style={{
                   background: 'var(--amber-bg, rgba(217, 167, 68, 0.10))',
@@ -241,6 +243,7 @@ export default function ImportDetailPanel({ imp, onClose, onDeleted, onReprofile
               disabled={cancelling}
               className={isDesktopShell ? 'text-xs px-3 py-2 rounded-lg w-full' : 'text-[11px] px-3 py-2 rounded w-full'}
               style={{
+                minHeight: isMobile ? 44 : 36,
                 background: isDesktopShell ? 'hsl(var(--mn-hover))' : 'var(--bg-surface)',
                 border: isDesktopShell ? 'none' : '1px solid var(--border)',
                 color: cancelling ? 'var(--text-ghost)' : 'var(--text-primary)',
@@ -258,11 +261,12 @@ export default function ImportDetailPanel({ imp, onClose, onDeleted, onReprofile
           disabled={reprofiling}
           className={isDesktopShell ? 'text-xs px-3 py-2 rounded-lg w-full' : 'text-[11px] px-3 py-2 rounded w-full'}
           style={{
+            minHeight: isMobile ? 44 : 36,
             background: isDesktopShell ? 'hsl(var(--mn-hover))' : 'var(--bg-surface)',
             border: isDesktopShell ? 'none' : '1px solid var(--border)',
             color: reprofiling ? 'var(--text-ghost)' : 'var(--text-primary)',
             cursor: reprofiling ? 'wait' : 'pointer',
-            transition: 'all 150ms ease',
+            transition: 'background-color 150ms ease, color 150ms ease',
           }}
         >
           {reprofiling ? 'Starting analysis…' : 'Re-run psychological profiling'}
@@ -274,6 +278,7 @@ export default function ImportDetailPanel({ imp, onClose, onDeleted, onReprofile
           disabled={deleting}
           className={isDesktopShell ? 'text-xs px-3 py-2 rounded-lg w-full' : 'text-[11px] px-3 py-2 rounded w-full'}
           style={{
+            minHeight: isMobile ? 44 : 36,
             background: 'hsl(var(--destructive) / 0.12)',
             border: isDesktopShell ? 'none' : '1px solid hsl(var(--destructive) / 0.30)',
             color: 'hsl(var(--destructive))',
@@ -298,7 +303,7 @@ export default function ImportDetailPanel({ imp, onClose, onDeleted, onReprofile
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            zIndex: 100,
+            zIndex: 'var(--z-modal, 150)' as unknown as number,
           }}
           onClick={() => {
             if (!deleting) setConfirmDelete(false);
@@ -309,6 +314,7 @@ export default function ImportDetailPanel({ imp, onClose, onDeleted, onReprofile
             role="alertdialog"
             aria-modal="true"
             aria-labelledby={deleteTitleId}
+            aria-describedby={deleteDescId}
             tabIndex={-1}
             onClick={(e) => e.stopPropagation()}
             style={{
@@ -324,7 +330,7 @@ export default function ImportDetailPanel({ imp, onClose, onDeleted, onReprofile
             <div id={deleteTitleId} style={{ fontSize: 15, fontWeight: 500, color: 'var(--text-primary)', marginBottom: 8 }}>
               Delete this import?
             </div>
-            <div style={{ fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.5, marginBottom: 20 }}>
+            <div id={deleteDescId} style={{ fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.5, marginBottom: 20 }}>
               This will permanently remove the import record, all{' '}
               <strong style={{ color: 'var(--text-primary)' }}>{imp.memories_created ?? 0}</strong> memories
               extracted from it, and any curiosity questions it generated. Engrams and beliefs are preserved.
@@ -337,7 +343,7 @@ export default function ImportDetailPanel({ imp, onClose, onDeleted, onReprofile
                 disabled={deleting}
                 className="cursor-pointer"
                 style={{
-                  height: 36,
+                  minHeight: isMobile ? 44 : 36,
                   padding: '0 16px',
                   background: isDesktopShell ? 'hsl(var(--mn-hover))' : 'var(--bg-surface)',
                   border: isDesktopShell ? 'none' : '1px solid var(--border)',
@@ -355,7 +361,7 @@ export default function ImportDetailPanel({ imp, onClose, onDeleted, onReprofile
                 disabled={deleting}
                 className="cursor-pointer"
                 style={{
-                  height: 36,
+                  minHeight: isMobile ? 44 : 36,
                   padding: '0 16px',
                   background: 'hsl(var(--destructive))',
                   border: 'none',

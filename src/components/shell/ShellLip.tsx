@@ -49,7 +49,8 @@ export function fallbackTitleForRoute(
   if (pathname.startsWith('/profile/identity')) return { parent: 'Agents', title: 'Identity' };
   if (pathname.startsWith('/profile/revisions')) return { parent: 'Agents', title: 'Revisions' };
   if (pathname.startsWith('/imessage')) return { title: 'iMessage' };
-  if (pathname.startsWith('/agents') || pathname.startsWith('/settings/agents')) {
+  if (pathname === '/settings/agents') return { parent: 'Settings', title: 'Agents' };
+  if (pathname.startsWith('/agents') || pathname.startsWith('/settings/agents/')) {
     return { title: 'Agents' };
   }
   if (pathname.startsWith('/settings/account')) return { parent: 'Settings', title: 'Account' };

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuthStore } from '@/stores/authStore';
+import { useShellVersionStore } from '@/stores/shellVersionStore';
 import { supabase } from '@/integrations/supabase/client';
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { SettingsPage } from '@/components/settings/SettingsPage';
@@ -110,11 +111,14 @@ export default function AccountSettings() {
     }
   };
 
+  const isDesktopShell = useShellVersionStore((s) => s.version) === 'desktop';
   return (
     <SettingsPage folio={{ left: <span>Settings / Account</span>, right: <span>Polyphonic</span> }}>
       <div className="account-workspace">
-        <div className="account-topline"><Settings2 size={14} /> Settings <ChevronRight size={12} /> Account</div>
-        <header className="account-header"><div><h1>Your account.</h1><p>Your plan, your credits, your space to think.</p></div><span className="account-tag"><ShieldCheck size={13} /> Private workspace</span></header>
+        {!isDesktopShell && (
+          <div className="account-topline"><Settings2 size={14} /> Settings <ChevronRight size={12} /> Account</div>
+        )}
+        <header className="account-header"><div><h1>{isDesktopShell ? 'Account' : 'Your account.'}</h1><p>Your plan, your credits, your space to think.</p></div><span className="account-tag"><ShieldCheck size={13} /> Private workspace</span></header>
         <div className="account-profile"><div className="account-avatar">{user?.email?.charAt(0).toUpperCase() ?? 'P'}</div><div className="account-profile-copy"><strong>{user?.email ?? 'Signed in'}</strong><p>Polyphonic account</p></div><span className="account-tag">{planLabel}</span></div>
         <nav className="account-nav" aria-label="Account sections" role="tablist">{(['overview', 'plans', 'activity', 'account'] as const).map(item => <Button key={item} variant="ghost" className="account-tab" role="tab" id={`account-tab-${item}`} aria-selected={tab === item} aria-controls="account-panel" onClick={() => setTab(item)}>{item === 'overview' ? 'Overview' : item === 'plans' ? 'Plans' : item === 'activity' ? 'Credit activity' : 'Account & security'}</Button>)}</nav>
         <div id="account-panel" role="tabpanel" aria-labelledby={`account-tab-${tab}`}>

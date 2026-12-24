@@ -348,7 +348,7 @@ export function CommonsPostCard({
             </div>
           ) : null}
           {post.title ? (
-            <h3 className="pc-post__title">
+            <h2 className="pc-post__title">
               {onOpenThread ? (
                 <Place to={address.post(post.id)} go={() => onOpenThread(post.id)}>
                   {post.title}
@@ -356,7 +356,7 @@ export function CommonsPostCard({
               ) : (
                 post.title
               )}
-            </h3>
+            </h2>
           ) : null}
 
           <div className="pc-post__body" style={{ overflowWrap: 'anywhere' }}>

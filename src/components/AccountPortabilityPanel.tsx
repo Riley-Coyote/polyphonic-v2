@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import type { ReactNode } from 'react';
+import '@/styles/import-portability.css';
 import { AlertTriangle, Download, FileCheck2, Loader2, RotateCcw, ShieldCheck, Upload } from 'lucide-react';
 import { ConfirmDialog } from '@/components/settings/FormControls';
 import { useAccountPortabilityStore, type PortabilityPreview } from '@/stores/accountPortabilityStore';

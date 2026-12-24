@@ -166,6 +166,14 @@ export function Drawer({
     };
   }, [open, effectiveBackdrop]);
 
+  // Prevent stray focus or pointer activation while exit animation plays.
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    if (!open && leaving) el.setAttribute('inert', '');
+    else el.removeAttribute('inert');
+  }, [open, leaving]);
+
   // Unbacked popovers/floating overlays dismiss on outside click.
   useEffect(() => {
     if (!open || isDocked || effectiveBackdrop || !closeOnBackdropClick || typeof document === 'undefined') {
@@ -242,7 +250,7 @@ export function Drawer({
         data-open={open ? 'true' : undefined}
         data-state={open ? 'open' : 'closing'}
         role={open ? 'dialog' : undefined}
-        aria-modal={open && effectiveBackdrop ? 'true' : undefined}
+        aria-modal={open ? 'true' : undefined}
         aria-hidden={!open ? 'true' : undefined}
         aria-label={view.ariaLabel}
         tabIndex={-1}
@@ -282,7 +290,7 @@ export function DrawerEscChip({ label = 'ESC' }: { label?: string }) {
 export function DrawerCloseBtn({ onClick, ariaLabel = 'Close drawer' }: { onClick: () => void; ariaLabel?: string }) {
   return (
     <button type="button" className="drawer-close-btn" onClick={onClick} aria-label={ariaLabel}>
-      <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round">
+      <svg aria-hidden="true" width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round">
         <path d="M3 3 L11 11 M11 3 L3 11" />
       </svg>
     </button>

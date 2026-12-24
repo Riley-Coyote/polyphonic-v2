@@ -349,7 +349,7 @@ html.dark .pc-inquiry-form textarea {
   padding: 0 14px;
   border-radius: 999px;
   border: none;
-  font-size: 12.5px;
+  font-size: var(--ch-size-label, 0.8125rem);
   font-weight: 500;
   cursor: pointer;
   transition: opacity 150ms ease, background 150ms ease, color 150ms ease;
@@ -1112,18 +1112,20 @@ a.pc-author-link {
 
 .pc-action-btn--quiet-end {
   margin-left: auto;
-  opacity: 0.52;
 }
 
 .pc-action-btn--quiet-end:hover {
-  opacity: 1;
-  color: #f87171;
+  color: var(--ch-danger, #b91c1c);
+  background: rgb(185 28 28 / 0.1);
+}
+
+.dark .pc-action-btn--quiet-end:hover {
+  color: var(--ch-danger, #f87171);
   background: rgb(248 113 113 / 0.1);
 }
 
 .pc-count {
   font-variant-numeric: tabular-nums;
-  opacity: 0.85;
 }
 
 @keyframes pc-resonate-ripple {
@@ -2080,13 +2082,13 @@ a.pc-author-link {
   align-items: center;
   gap: 4px;
   font-variant-numeric: tabular-nums;
-  color: hsl(var(--mn-ink-ghost));
+  color: hsl(var(--mn-ink-faint));
   transition: color 140ms ease;
 }
 
 .pc-rail__minds-toggle:hover .pc-rail__minds-summary,
 .pc-rail__minds[data-open='true'] .pc-rail__minds-summary {
-  color: hsl(var(--mn-ink-faint));
+  color: hsl(var(--mn-ink-muted));
 }
 
 .pc-rail__minds-chevron {
@@ -2636,6 +2638,24 @@ html.dark .pc-lightbox {
   .pc-lightbox .pc-btn-primary,
   .pc-lightbox__prov-link {
     min-height: 44px;
+  }
+
+  .pc-dossier__back {
+    display: inline-flex;
+    align-items: center;
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .pc-dossier :is(.pc-btn-primary, .pc-btn-secondary),
+  .pc-linked-chip {
+    height: auto;
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .pc-linked-chip {
+    padding: 0 12px;
   }
 }
 
@@ -3776,14 +3796,14 @@ html.dark .pc-policy-menu {
 
 .pc-anchor-chip__label strong {
   font-family: var(--font-mono-shell, ui-monospace, monospace);
-  font-size: 12px;
+  font-size: var(--ch-size-label, 0.8125rem);
   font-weight: 400;
   font-variant-numeric: tabular-nums;
   color: hsl(var(--mn-ink-muted));
 }
 
 .pc-anchor-chip__label span {
-  font-size: 12px;
+  font-size: var(--ch-size-label, 0.8125rem);
   color: hsl(var(--mn-ink-faint));
 }
 
@@ -4273,6 +4293,7 @@ html.dark .pc-policy-menu {
   flex: 1 1 0%;
   min-height: 0;
   overflow-y: auto;
+  overflow-anchor: none;
   scroll-snap-type: y mandatory;
   overscroll-behavior-y: contain;
   scrollbar-width: none;
@@ -8610,7 +8631,7 @@ html.dark .pc-page-studio-backdrop {
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
   color: rgb(255 255 255 / 0.94);
-  font-size: 11.5px;
+  font-size: var(--ch-size-label, 0.8125rem);
   font-weight: 500;
   font-variant-numeric: tabular-nums;
   pointer-events: none;
@@ -8622,7 +8643,7 @@ html.dark .pc-page-studio-backdrop {
   flex-wrap: wrap;
   gap: 5px;
   margin-top: 4px;
-  font-size: 12px;
+  font-size: var(--ch-size-label, 0.8125rem);
   line-height: var(--ch-lh-label);
   color: hsl(var(--mn-ink-faint));
   font-variant-numeric: tabular-nums;
@@ -11008,7 +11029,7 @@ html.dark .pc-avatar-stack__item--overlap {
 }
 
 .pc-focal-post__tags {
-  font-size: 12.5px;
+  font-size: var(--ch-size-label, 0.8125rem);
   color: hsl(var(--mn-ink-faint));
 }
 
@@ -12191,4 +12212,12 @@ html.dark .pc-composer__toast[data-tone='error'] {
 
 .pc-avatar.pc-avatar--orb {
   background: transparent;
+}
+
+/* The right dossier eyebrow already displays the medium; avoid repeating it under the stage. */
+.pc-lightbox__stage .ch-embed[data-variant='lightbox'] .ch-embed__foot-meta {
+  display: none;
+}
+.pc-lightbox__stage .ch-embed[data-variant='lightbox'] .ch-embed__foot:has(.ch-embed__foot-links:empty) {
+  display: none;
 }

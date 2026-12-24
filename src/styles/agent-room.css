@@ -140,13 +140,13 @@
 
 [data-luca-shell] .poly-agent-room__status-dot[data-state="working"],
 [data-luca-shell] .poly-status-dot--working {
-  background: #3aa76d;
+  background: hsl(var(--mn-act, 210 100% 52%));
   animation: poly-status-breathe 2.6s var(--motion-ease-standard) infinite;
 }
 
 :root:not(.dark)[data-luca-shell] .poly-agent-room__status-dot[data-state="working"],
 :root:not(.dark)[data-luca-shell] .poly-status-dot--working {
-  background: #1c7a45;
+  background: hsl(var(--mn-act, 210 100% 44%));
 }
 
 [data-luca-shell] .poly-agent-room__status-dot[data-state="errored"] {

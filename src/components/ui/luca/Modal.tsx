@@ -7,6 +7,7 @@ interface ModalProps {
   open: boolean;
   onClose: () => void;
   title?: string;
+  ariaLabel?: string;
   width?: number;
   children: React.ReactNode;
   closeOnEsc?: boolean;
@@ -18,6 +19,7 @@ const EXIT_MS = 160;
 
 interface ModalView {
   title?: string;
+  ariaLabel?: string;
   width: number;
   children: React.ReactNode;
 }
@@ -26,6 +28,7 @@ export default function Modal({
   open,
   onClose,
   title,
+  ariaLabel,
   width = 480,
   children,
   closeOnEsc = true,
@@ -71,7 +74,7 @@ export default function Modal({
 
   // Retain the last open snapshot for EXIT_MS while closing so exit motion plays cleanly.
   const lastOpenView = useRef<ModalView | null>(null);
-  if (open) lastOpenView.current = { title, width, children };
+  if (open) lastOpenView.current = { title, ariaLabel, width, children };
 
   const [prevOpen, setPrevOpen] = useState(open);
   const [leaving, setLeaving] = useState(false);
@@ -86,13 +89,21 @@ export default function Modal({
     return () => window.clearTimeout(timer);
   }, [leaving]);
 
+  // Keep a closing modal inert so focus/clicks cannot land inside during exit.
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    if (!open && leaving) el.setAttribute('inert', '');
+    else el.removeAttribute('inert');
+  }, [open, leaving]);
+
   if (!open && !leaving) return null;
   if (typeof document === 'undefined') return null;
 
   const view: ModalView =
     !open && leaving && lastOpenView.current
       ? lastOpenView.current
-      : { title, width, children };
+      : { title, ariaLabel, width, children };
 
   return createPortal(
     <div
@@ -108,6 +119,7 @@ export default function Modal({
         role={open ? 'dialog' : undefined}
         aria-modal={open ? 'true' : undefined}
         aria-labelledby={view.title ? titleId : undefined}
+        aria-label={!view.title ? (view.ariaLabel ?? 'Dialog') : undefined}
         aria-hidden={!open ? 'true' : undefined}
         tabIndex={-1}
         data-state={open ? 'open' : 'closing'}

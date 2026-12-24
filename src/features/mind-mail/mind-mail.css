@@ -12,6 +12,8 @@
  * ========================================================================== */
 
 .mind-mail,
+.mind-mail-settings__head,
+.mind-mail-settings__switcher,
 .mind-mail-connected__list,
 .mind-mail-connected__row,
 .mail-app,
@@ -470,7 +472,21 @@
 }
 
 .mind-mail-settings__pill {
-  background: hsl(var(--mm-ink) / 0.045);
+  background: hsl(var(--mm-ink, var(--mn-ink, 0 0% 93.5%)) / 0.05);
+  border: 1px solid hsl(var(--mm-ink, var(--mn-ink, 0 0% 93.5%)) / 0.09);
+  min-height: 34px;
+  padding: 0 13px;
+}
+
+.mind-mail-settings__pill[aria-pressed="true"] {
+  background: hsl(var(--mm-ink, var(--mn-ink, 0 0% 93.5%)));
+  border-color: transparent;
+  color: hsl(var(--mm-surface, var(--mn-surface, 0 0% 4%)));
+  font-weight: 500;
+}
+
+.mind-mail-settings__pill[aria-pressed="true"] .mind-mail__view-count {
+  color: hsl(var(--mm-surface, var(--mn-surface, 0 0% 4%)) / 0.72);
 }
 
 .mind-mail__rail {

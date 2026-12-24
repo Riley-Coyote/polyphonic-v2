@@ -899,6 +899,7 @@ body[data-canvas-resizing]::after {
 .groups-list h1,
 .groups-room__header h2,
 .groups-room__blank h2,
+.groups-panel__header h2,
 .groups-panel__header h3 {
   margin: 0;
   color: var(--text-primary);
@@ -909,6 +910,7 @@ body[data-canvas-resizing]::after {
 .groups-list h1 { font-size: 18px; }
 .groups-room__header h2 { font-size: 18px; }
 .groups-room__blank h2 { font-size: 18px; }
+.groups-panel__header h2,
 .groups-panel__header h3 { font-size: 13px; }
 
 .groups-create {

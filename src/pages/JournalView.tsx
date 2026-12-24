@@ -93,13 +93,16 @@ function DesktopJournalView() {
   );
 
   return (
-    <MnemosNotebookShell
-      room="journal"
-      onRoomChange={handleRoomChange}
-      agentId={activeAgentId}
-      agentName={activeAgentName}
-      selectedItemId={selectedItemId}
-    />
+    <>
+      <h1 className="sr-only">{activeAgentName}&rsquo;s journal</h1>
+      <MnemosNotebookShell
+        room="journal"
+        onRoomChange={handleRoomChange}
+        agentId={activeAgentId}
+        agentName={activeAgentName}
+        selectedItemId={selectedItemId}
+      />
+    </>
   );
 }
 
@@ -250,10 +253,21 @@ function ClassicJournalView() {
               Loading {surfaceLabel.toLowerCase()}…
             </div>
           ) : visible.length === 0 ? (
-            <div className="s-empty">
-              {notebookItems.length === 0
-                ? `Nothing in the ${surfaceLabel.toLowerCase()} yet. As ${activeAgentName} thinks, journals, dreams, and reflects, those entries gather here.`
-                : 'No entries match this view.'}
+            <div className="s-empty" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 14 }}>
+              <p style={{ margin: 0, maxWidth: 420, lineHeight: 1.55 }}>
+                {notebookItems.length === 0
+                  ? `Nothing in the ${surfaceLabel.toLowerCase()} yet. As ${activeAgentName} thinks, journals, dreams, and reflects, those entries gather here.`
+                  : 'No entries match this view.'}
+              </p>
+              {notebookItems.length === 0 ? (
+                <button
+                  type="button"
+                  className="set-btn"
+                  onClick={() => navigate('/chat')}
+                >
+                  Ask {activeAgentName} to write a page
+                </button>
+              ) : null}
             </div>
           ) : (
             <div style={{ maxWidth: 820, margin: '0 auto', padding: '8px 24px 80px' }}>

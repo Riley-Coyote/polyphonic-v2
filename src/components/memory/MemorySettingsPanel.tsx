@@ -65,6 +65,7 @@ export default function MemorySettingsPanel() {
   const resetModalRef = useRef<HTMLDivElement>(null);
   const resetInputRef = useRef<HTMLInputElement>(null);
   const resetTitleId = useId();
+  const resetDescId = useId();
 
   useDialogFocus({
     active: showResetModal,
@@ -246,16 +247,13 @@ export default function MemorySettingsPanel() {
 
       <SectionTitle>
         Memory system
-        {!loaded && (
-          <span style={{ marginLeft: 12, fontSize: 10, color: 'var(--text-ghost)', textTransform: 'uppercase', letterSpacing: '0.08em' }}>
-            loading…
-          </span>
-        )}
-        {loaded && saving && (
-          <span style={{ marginLeft: 12, fontSize: 10, color: 'var(--text-ghost)', textTransform: 'uppercase', letterSpacing: '0.08em' }}>
-            saving…
-          </span>
-        )}
+        <span
+          role="status"
+          aria-live="polite"
+          style={{ marginLeft: 12, fontSize: 10, color: 'var(--text-ghost)', textTransform: 'uppercase', letterSpacing: '0.08em' }}
+        >
+          {!loaded ? 'loading…' : saving ? 'saving…' : ''}
+        </span>
       </SectionTitle>
 
       <div
@@ -266,7 +264,11 @@ export default function MemorySettingsPanel() {
           label="Enable mnemos memory"
           description="Master switch — when off, decay and consolidation cron jobs skip your account"
         >
-          <Toggle on={settings.mnemos_enabled} onChange={() => update('mnemos_enabled', !settings.mnemos_enabled)} />
+          <Toggle
+            ariaLabel="Enable mnemos memory"
+            on={settings.mnemos_enabled}
+            onChange={() => update('mnemos_enabled', !settings.mnemos_enabled)}
+          />
         </SettingRow>
 
         <SettingRow
@@ -274,6 +276,7 @@ export default function MemorySettingsPanel() {
           description="Background Mnemos cognition: dreaming, rehearsal, digest review, and belief maintenance (on by default; turn off anytime)"
         >
           <Toggle
+            ariaLabel="Full cognition"
             on={settings.full_cognition_enabled}
             onChange={() => update('full_cognition_enabled', !settings.full_cognition_enabled)}
           />
@@ -309,6 +312,7 @@ export default function MemorySettingsPanel() {
 
         <SettingRow label="Dream frequency" description="How often consolidation/dreaming runs">
           <SelectInput
+            ariaLabel="Dream frequency"
             value={settings.dream_frequency}
             onChange={(v) => update('dream_frequency', v as DreamFreq)}
             options={[
@@ -322,6 +326,7 @@ export default function MemorySettingsPanel() {
 
         <SettingRow label="Enable consolidation" description="Merge related memories and update beliefs during dreams">
           <Toggle
+            ariaLabel="Enable consolidation"
             on={settings.consolidation_enabled}
             onChange={() => update('consolidation_enabled', !settings.consolidation_enabled)}
           />
@@ -329,6 +334,7 @@ export default function MemorySettingsPanel() {
 
         <SettingRow label="Enable softening" description="Allow Mnemos to propose compressed forms for old connected memories">
           <Toggle
+            ariaLabel="Enable softening"
             on={settings.softening_enabled}
             onChange={() => update('softening_enabled', !settings.softening_enabled)}
           />
@@ -336,6 +342,7 @@ export default function MemorySettingsPanel() {
 
         <SettingRow label="Softening dry run" description="Store softening proposals for review without changing memory content">
           <Toggle
+            ariaLabel="Softening dry run"
             on={settings.softening_dry_run}
             onChange={() => update('softening_dry_run', !settings.softening_dry_run)}
           />
@@ -400,7 +407,7 @@ export default function MemorySettingsPanel() {
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            zIndex: 100,
+            zIndex: 'var(--z-modal, 150)' as unknown as number,
           }}
         >
           <div
@@ -408,6 +415,7 @@ export default function MemorySettingsPanel() {
             role="alertdialog"
             aria-modal="true"
             aria-labelledby={resetTitleId}
+            aria-describedby={resetDescId}
             tabIndex={-1}
             onClick={(e) => e.stopPropagation()}
             style={{
@@ -422,7 +430,7 @@ export default function MemorySettingsPanel() {
             <div id={resetTitleId} style={{ fontFamily: 'var(--font-grotesque)', fontSize: 18, fontWeight: 500, color: 'var(--ink)', marginBottom: 10 }}>
               Reset {activeAgentName}'s understanding of me
             </div>
-            <div style={{ fontSize: 13, color: 'var(--text-body)', lineHeight: 1.55, marginBottom: 16 }}>
+            <div id={resetDescId} style={{ fontSize: 13, color: 'var(--text-body)', lineHeight: 1.55, marginBottom: 16 }}>
               This permanently deletes this agent's inferred records across memories, beliefs, engrams, handoff notes, mind/emotional state, and curiosity questions. Chat threads, imports, agent configs, and account stay. This cannot be undone.
             </div>
             <label
@@ -444,8 +452,8 @@ export default function MemorySettingsPanel() {
                 width: '100%',
                 padding: '8px 12px',
                 background: 'var(--bg-surface)',
-                border: `1px solid ${resetInputFocused ? 'hsl(var(--mn-ink) / 0.55)' : 'var(--border-subtle)'}`,
-                boxShadow: resetInputFocused ? '0 0 0 2px hsl(var(--mn-ink) / 0.28)' : undefined,
+                border: `1px solid ${resetInputFocused ? 'hsl(var(--mn-ink) / 0.72)' : 'var(--border-subtle)'}`,
+                boxShadow: resetInputFocused ? '0 0 0 2px hsl(var(--mn-ink) / 0.72)' : undefined,
                 borderRadius: 'var(--radius-sm, 6px)',
                 color: 'var(--ink)',
                 fontFamily: 'var(--font-mono)',

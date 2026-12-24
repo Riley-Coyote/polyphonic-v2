@@ -120,8 +120,8 @@
 }
 
 :root[data-luca-shell]:not(.dark) .poly-fd .poly-fd-waterline__cue {
-  color: hsl(var(--mn-ink) / 0.84);
-  background: color-mix(in srgb, hsl(var(--mn-surface)) 68%, transparent);
+  color: hsl(var(--mn-ink) / 0.86);
+  background: color-mix(in srgb, hsl(var(--mn-surface)) 44%, transparent);
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
 }
@@ -131,10 +131,15 @@
 }
 
 :root[data-luca-shell]:not(.dark) .poly-fd .poly-fd-scroll-btn {
-  color: hsl(var(--mn-ink) / 0.82);
-  background: color-mix(in srgb, hsl(var(--mn-surface)) 74%, transparent);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
+  color: hsl(var(--mn-ink) / 0.8);
+  background: transparent;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  text-shadow: 0 1px 12px color-mix(in srgb, hsl(var(--mn-surface)) 92%, transparent);
+}
+
+:root[data-luca-shell]:not(.dark) .poly-fd .poly-fd-scroll-btn:hover {
+  background: color-mix(in srgb, hsl(var(--mn-surface)) 46%, transparent);
 }
 
 /* Light-mode WCAG AA (>= 5.6:1 on #ededed and >= 6.5:1 on #ffffff) for warm amber callouts */
@@ -2131,6 +2136,10 @@
 
   :root[data-luca-shell] .poly-fd-waterline__group {
     gap: 12px;
+  }
+
+  :root[data-luca-shell].dark .poly-fd .poly-fd-subline {
+    text-shadow: 0 1px 14px rgb(0 0 0 / 0.72), 0 0 28px rgb(0 0 0 / 0.56);
   }
 
   :root[data-luca-shell] .poly-fd-brand__dot,

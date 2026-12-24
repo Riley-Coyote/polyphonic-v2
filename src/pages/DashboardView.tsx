@@ -33,7 +33,7 @@ export default function DashboardView() {
       <div className="flex flex-col flex-shrink-0" style={{ width: 180, borderRight: '1px solid var(--border-subtle)', background: 'var(--bg-deep)' }}>
         {/* Header */}
         <div className="flex items-center flex-shrink-0" style={{ height: 44, padding: '0 20px', borderBottom: '1px solid var(--border-subtle)' }}>
-          <span style={{ fontSize: 11, fontWeight: 500, color: 'var(--text-secondary)', letterSpacing: '0.02em' }}>Inner Life</span>
+          <h1 style={{ fontSize: 11, fontWeight: 500, color: 'var(--text-secondary)', letterSpacing: '0.02em', margin: 0 }}>Inner Life</h1>
           <div className="ml-auto flex items-center gap-1.5">
             <div className="rounded-full" style={{ width: 4, height: 4, background: 'var(--text-tertiary)', animation: 'breathe-dot 3s ease-in-out infinite' }} />
           </div>

@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { Monitor, Moon, Sun } from 'lucide-react';
 import { useSettingsStore } from '@/stores/settingsStore';
 import { useInterfaceModeStore } from '@/stores/interfaceModeStore';
@@ -197,6 +198,8 @@ function OrbToneRow() {
   );
 }
 
+let pendingShellFocusId: ShellVersion | null = null;
+
 export default function AppearanceSettings() {
   const {
     font_size,
@@ -232,6 +235,23 @@ export default function AppearanceSettings() {
   const time = useClock();
   const depthOptions = getDepthOptions(shellVersion, portraitUnlocked);
   const isDesktopShell = shellVersion === 'desktop';
+
+  useEffect(() => {
+    if (pendingShellFocusId !== shellVersion) return;
+    const targetId = pendingShellFocusId;
+    pendingShellFocusId = null;
+    const focusTarget = () => {
+      const btn = document.querySelector<HTMLButtonElement>(
+        `[data-testid="appearance-shell-${targetId}"]`,
+      );
+      if (btn && document.activeElement !== btn) {
+        btn.focus({ preventScroll: true });
+      }
+    };
+    focusTarget();
+    const raf = requestAnimationFrame(focusTarget);
+    return () => cancelAnimationFrame(raf);
+  }, [shellVersion]);
 
   const handleDepthChange = (nextMode: InterfaceMode) => {
     void setInterfaceMode(nextMode);
@@ -313,7 +333,10 @@ export default function AppearanceSettings() {
                       className="poly-seg-btn"
                       data-testid={`appearance-shell-${opt.id}`}
                       onClick={() => {
-                        void setShellVersion(opt.id);
+                        if (opt.id !== shellVersion) {
+                          pendingShellFocusId = opt.id;
+                          void setShellVersion(opt.id);
+                        }
                       }}
                     >
                       {opt.label}

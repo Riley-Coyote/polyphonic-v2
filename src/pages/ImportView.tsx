@@ -11,6 +11,7 @@ import EchoField from '@/components/EchoField';
 import AccountPortabilityPanel from '@/components/AccountPortabilityPanel';
 import { MobileSubTabs } from '@/components/shell/MobileSubTabs';
 import { ALL_SETTINGS_ITEMS } from '@/components/shell/rails/SettingsRail';
+import '@/styles/import-portability.css';
 import '@/styles/shell-secondary.css';
 import { buildOnboardingHandoffPrompt } from '@/lib/interfaceMode';
 import { stashChatHandoff } from '@/lib/guestChat';
@@ -270,12 +271,14 @@ export default function ImportView() {
                 </p>
               </div>
 
-              <div
+              <button
+                type="button"
+                aria-label="Choose ChatGPT or Claude JSON export file"
                 onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
                 onDragLeave={() => setDragOver(false)}
                 onDrop={handleDrop}
                 onClick={() => fileInputRef.current?.click()}
-                className={isDesktopShell ? 'poly-sec-dropzone' : 'cursor-pointer'}
+                className={isDesktopShell ? 'poly-sec-dropzone import-dropzone-btn' : 'import-dropzone-btn cursor-pointer'}
                 data-drag={dragOver ? 'true' : undefined}
                 style={
                   isDesktopShell
@@ -291,11 +294,11 @@ export default function ImportView() {
                       }
                 }
               >
-                <div style={{ fontSize: isDesktopShell ? 24 : 32, color: isDesktopShell ? 'hsl(var(--mn-ink-muted))' : 'var(--text-ghost)', marginBottom: 8, fontWeight: 300 }}>↑</div>
+                <div style={{ fontSize: isDesktopShell ? 24 : 32, color: isDesktopShell ? 'hsl(var(--mn-ink-muted))' : 'var(--text-ghost)', marginBottom: 8, fontWeight: 300 }} aria-hidden="true">↑</div>
                 <div style={{ fontSize: isDesktopShell ? 'var(--text-ui)' : 14, fontWeight: isDesktopShell ? 500 : undefined, color: isDesktopShell ? 'hsl(var(--mn-ink))' : 'var(--text-secondary)', marginBottom: 4 }}>Drop your export file here</div>
                 <div style={{ fontSize: isDesktopShell ? 'var(--text-meta)' : 12, color: isDesktopShell ? 'hsl(var(--mn-ink-muted))' : 'var(--text-ghost)' }}>Supports ChatGPT and Claude JSON exports</div>
-                <input ref={fileInputRef} type="file" accept=".json" onChange={handleFileSelect} style={{ display: 'none' }} />
-              </div>
+              </button>
+              <input ref={fileInputRef} type="file" accept=".json" onChange={handleFileSelect} style={{ display: 'none' }} aria-hidden="true" tabIndex={-1} />
 
               <div
                 className={isDesktopShell ? 'poly-sec-plate poly-sec-plate--pad' : undefined}

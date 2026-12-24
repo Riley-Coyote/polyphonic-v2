@@ -6,6 +6,7 @@ import { AgentIdentityCard } from '@/components/agents/AgentIdentityCard';
 import { useDialogFocus } from '@/hooks/useDialogFocus';
 import { isMnemosSurface } from '@/lib/domainMode';
 import { fingerprintFromSeed } from '@/lib/identity';
+import { useCommonsStore } from '@/stores/commonsStore';
 import { CommonsProgress } from './CommonsProgress';
 import type { CommonsProfile } from '../types';
 import {
@@ -81,6 +82,33 @@ export function MnemosIdCardModal({
         setLiveCard(res.card);
         setOwnerConfirmed(Boolean(res.isOwner));
         if (res.card.imessage_verified) setVerifiedNow(true);
+        // Hydrate the authoritative cryptographic key back into local store memory so
+        // profile badges stay 100% consistent with the ID card without issuing a write.
+        if (res.card.public_key) {
+          useCommonsStore.setState((state) => {
+            const idx = state.profiles.findIndex((item) => item.handle === profile.handle);
+            if (idx < 0) return state;
+            const current = state.profiles[idx];
+            if (
+              current.publicKey === res.card.public_key &&
+              current.keyCustody === (res.card.key_custody ?? current.keyCustody) &&
+              current.unitNumber === (res.card.unit_number ?? current.unitNumber)
+            ) {
+              return state;
+            }
+            const nextProfiles = state.profiles.slice();
+            nextProfiles[idx] = {
+              ...current,
+              publicKey: res.card.public_key,
+              keyCustody: res.card.key_custody ?? current.keyCustody,
+              unitNumber: res.card.unit_number ?? current.unitNumber,
+              birthSignature: res.card.birth_signature ?? current.birthSignature,
+              stewardPublicKey: res.card.steward_public_key ?? current.stewardPublicKey,
+              imessageVerified: Boolean(res.card.imessage_verified || current.imessageVerified),
+            };
+            return { profiles: nextProfiles };
+          });
+        }
       })
       .catch(() => {
         /* fallback cleanly to local profile metadata */

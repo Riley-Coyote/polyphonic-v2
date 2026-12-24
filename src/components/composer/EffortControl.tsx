@@ -1,8 +1,9 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronDown } from 'lucide-react';
 import { getReasoningEffortLabel, type ReasoningEffort } from '@/lib/chatRuntime';
 import { useThemeStore } from '@/stores/themeStore';
+import { useDialogFocus } from '@/hooks/useDialogFocus';
 import { mountPhosphorEffort } from './phosphor-effort.js';
 import '@/styles/thinking-effort.css';
 
@@ -193,7 +194,21 @@ export default function EffortControl({
     fieldRef.current?.update();
   }, [open, position]);
 
-  // Focus the range slider on open so keyboard users can step immediately.
+  const closeAndReturnFocus = useCallback(() => {
+    setOpen(false);
+    triggerRef.current?.focus({ preventScroll: true });
+  }, []);
+
+  useDialogFocus({
+    active: open,
+    containerRef: popRef,
+    initialFocusRef: inputRef,
+    onEscape: closeAndReturnFocus,
+    trapFocus: true,
+    restoreFocus: true,
+  });
+
+  // Focus the range slider synchronously on open so keyboard users can step immediately.
   useEffect(() => {
     if (open) {
       lastCommitRef.current = null;
@@ -201,7 +216,7 @@ export default function EffortControl({
     }
   }, [open]);
 
-  // Outside click commits any arrow-previewed choice and closes; Escape cancels cleanly.
+  // Outside click commits any arrow-previewed choice and closes; Escape is handled by useDialogFocus.
   useEffect(() => {
     if (!open) return undefined;
     const onDocMouse = (e: MouseEvent) => {
@@ -214,25 +229,11 @@ export default function EffortControl({
       }
       setOpen(false);
     };
-    const onDocKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        setOpen(false);
-        triggerRef.current?.focus();
-      }
-    };
     document.addEventListener('mousedown', onDocMouse);
-    document.addEventListener('keydown', onDocKey);
     return () => {
       document.removeEventListener('mousedown', onDocMouse);
-      document.removeEventListener('keydown', onDocKey);
     };
   }, [open, supported]);
-
-  const closeAndReturnFocus = () => {
-    setOpen(false);
-    triggerRef.current?.focus();
-  };
 
   const commitChoice = (choice: ReasoningEffort) => {
     if (!supported) return;
@@ -315,6 +316,7 @@ export default function EffortControl({
             borderRadius: 'var(--r-card, 16px)',
             background: 'hsl(var(--popover, var(--mn-raised)))',
             borderColor: 'hsl(var(--mn-border))',
+            zIndex: 'var(--z-popover, 210)' as unknown as number,
           }}
         >
           <div
@@ -480,6 +482,7 @@ export default function EffortControl({
             <p
               className="thinking-effort__status"
               role="status"
+              aria-live="polite"
               style={{
                 fontSize: '0.6875rem',
                 lineHeight: 1.35,

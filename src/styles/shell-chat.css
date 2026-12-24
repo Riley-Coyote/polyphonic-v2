@@ -662,6 +662,11 @@
   -webkit-user-select: none;
 }
 
+/* Offset the companion dock below the calm connection banner so it never slices the orb */
+:root[data-luca-shell] .chat-view:has(.poly-connection-banner) .poly-companion-dock {
+  top: 34px;
+}
+
 :root[data-luca-shell] .poly-companion-dock--compact {
   padding: 0 12px 14px;
 }
@@ -849,7 +854,27 @@
 }
 
 :root[data-luca-shell] .poly-shell[data-mobile="true"] [data-luca-top-edge]:has(> .poly-companion-dock) .poly-companion-dock {
-  padding: 0 14px 14px;
+  padding: 0 14px 22px;
+  background: linear-gradient(
+    to bottom,
+    hsl(var(--mn-surface)) 0%,
+    hsl(var(--mn-surface)) 74%,
+    hsl(var(--mn-surface) / 0.94) 86%,
+    hsl(var(--mn-surface) / 0) 100%
+  );
+}
+
+@media (max-width: 767px) {
+  :root[data-luca-shell] .poly-companion-dock {
+    padding-bottom: 22px;
+    background: linear-gradient(
+      to bottom,
+      hsl(var(--mn-surface)) 0%,
+      hsl(var(--mn-surface)) 74%,
+      hsl(var(--mn-surface) / 0.94) 86%,
+      hsl(var(--mn-surface) / 0) 100%
+    );
+  }
 }
 
 :root[data-luca-shell] .poly-shell[data-mobile="true"] [data-luca-top-edge]:has(> .poly-companion-dock) .chat-message-column {
@@ -1282,17 +1307,17 @@
   pointer-events: none;
 }
 
-/* When Luca's floating companion orb occupies top-center, tuck the stuck date
-   pill cleanly against the reading column's left edge so they never collide. */
+/* When Luca's floating companion orb occupies top-center, dissolve the stuck
+   date pill instead of shifting it onto the left reading edge over prose & inline cards. */
 :root[data-luca-shell] .poly-shell [data-luca-top-edge]:has(> .poly-companion-dock) .poly-day-pill-wrap[data-day-stuck="true"] {
-  justify-content: flex-start;
+  opacity: 0;
+  transform: translateY(-4px);
 }
 
-:root[data-luca-shell] .poly-shell[data-mobile="true"] [data-luca-top-edge]:has(> .poly-companion-dock) .poly-day-pill-wrap[data-day-stuck="true"] .poly-day-pill {
-  max-width: calc(50% - 38px);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+:root[data-luca-shell] .poly-day-pill-wrap {
+  transition:
+    opacity var(--motion-duration-fast) var(--motion-ease-give),
+    transform var(--motion-duration-fast) var(--motion-ease-give);
 }
 
 :root[data-luca-shell] .poly-day-pill,
@@ -3535,11 +3560,11 @@
   height: 6px;
   border-radius: 50%;
   flex: none;
-  background: #3aa76d;
+  background: hsl(var(--mn-act, 210 100% 52%));
 }
 
 :root[data-luca-shell]:not(.dark) .poly-cmp-palette__live-dot {
-  background: #1c7a45;
+  background: hsl(var(--mn-act, 210 100% 44%));
 }
 
 :root[data-luca-shell] .poly-cmp-palette__desc {

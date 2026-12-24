@@ -1882,6 +1882,12 @@
     0 10px 26px -6px hsl(var(--mn-ink) / 0.16) !important;
 }
 
+/* Keep the Guide launcher clear of the desktop Mail bottom reply/draft bar */
+:root[data-luca-shell]:has(.mail-app) .luca-guide-launcher,
+:root[data-luca-shell]:has(.mail-app) .luca-guide-fab {
+  bottom: 84px !important;
+}
+
 /* Mobile shell collapses the desktop L-frame chrome & enforces Apple iOS 44pt HIG */
 @media (max-width: 767px) {
   :root[data-luca-shell] .poly-shell[data-mobile="true"] {
@@ -1898,8 +1904,8 @@
   :root[data-luca-shell] .poly-shell[data-mobile="true"][data-keyboard-open="true"] .poly-mobile-tabbar,
   :root[data-luca-shell] .poly-shell[data-mobile="true"][data-keyboard-open="true"] .luca-guide-launcher,
   :root[data-luca-shell] .poly-shell[data-mobile="true"][data-keyboard-open="true"] .luca-guide-fab,
-  :root[data-luca-shell] .poly-shell[data-mobile="true"]:has(.groups-composer, .chat-view .input-zone) .luca-guide-launcher,
-  :root[data-luca-shell] .poly-shell[data-mobile="true"]:has(.groups-composer, .chat-view .input-zone) .luca-guide-fab {
+  :root[data-luca-shell] .poly-shell[data-mobile="true"]:has(.groups-composer, .chat-view .input-zone, .mail-app, .research-shell, .agents-roster, .agent-room, .poly-agent-room, .poly-sec, .set-page, .account-workspace) .luca-guide-launcher,
+  :root[data-luca-shell] .poly-shell[data-mobile="true"]:has(.groups-composer, .chat-view .input-zone, .mail-app, .research-shell, .agents-roster, .agent-room, .poly-agent-room, .poly-sec, .set-page, .account-workspace) .luca-guide-fab {
     display: none !important;
   }
   :root[data-luca-shell] .poly-shell[data-mobile="true"] .poly-shell-row {
@@ -1970,9 +1976,11 @@
   :root[data-luca-shell] .mobile-bar-title-sub,
   :root[data-luca-shell] .mobile-bar-agent-surface {
     color: hsl(var(--mn-ink-faint));
+    line-height: 1.1;
+    margin-top: -2px;
   }
   :root[data-luca-shell] .mobile-bar-agent-picker .agent-picker-trigger--header {
-    min-height: 44px;
+    min-height: 36px;
     background: hsl(var(--mn-ink) / 0.05);
     border: none;
     color: hsl(var(--mn-ink));

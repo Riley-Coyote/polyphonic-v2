@@ -112,16 +112,18 @@ export function Toggle({
     onChange();
   };
   return (
-    <div
+    <button
+      type="button"
       role="switch"
       aria-checked={on}
       aria-label={ariaLabel}
       aria-disabled={disabled ? 'true' : undefined}
-      tabIndex={disabled ? -1 : 0}
-      className="relative shrink-0"
+      disabled={disabled}
+      className="poly-form-switch relative shrink-0"
       style={{
         width: 36,
         height: isDesktopShell ? 20 : 18,
+        padding: 0,
         cursor: disabled ? 'not-allowed' : 'pointer',
         opacity: disabled ? 0.45 : 1,
         background: isDesktopShell
@@ -131,18 +133,12 @@ export function Toggle({
           ? 'none'
           : `1px solid ${on ? 'hsl(var(--mn-ink) / 0.34)' : 'var(--border)'}`,
         borderRadius: 999,
-        transition: 'all var(--dur-fast) var(--ease-out)',
+        transition: 'background-color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out), opacity var(--dur-fast) var(--ease-out)',
       }}
       onClick={handleToggle}
-      onKeyDown={(e) => {
-        if (disabled) return;
-        if (e.key === ' ' || e.key === 'Enter') {
-          e.preventDefault();
-          handleToggle();
-        }
-      }}
     >
-      <div
+      <span
+        aria-hidden="true"
         className="absolute rounded-full"
         style={{
           width: isDesktopShell ? 14 : 12,
@@ -150,13 +146,13 @@ export function Toggle({
           top: isDesktopShell ? 3 : 2,
           left: isDesktopShell ? (on ? 19 : 3) : (on ? 20 : 2),
           background: isDesktopShell
-            ? (on ? 'hsl(var(--mn-surface))' : 'hsl(var(--mn-surface))')
+            ? 'hsl(var(--mn-surface))'
             : (on ? 'var(--ink)' : 'var(--text-tertiary)'),
           boxShadow: isDesktopShell && !on ? '0 1px 2px rgb(0 0 0 / 0.25)' : undefined,
-          transition: 'all var(--dur-fast) var(--ease-out)',
+          transition: 'left var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out)',
         }}
       />
-    </div>
+    </button>
   );
 }
 
@@ -187,26 +183,54 @@ export function RadioGroup({
   ariaLabel?: string;
 }) {
   const isDesktopShell = useShellVersionStore((s) => s.version) === 'desktop';
+  const optionRefs = useRef<Array<HTMLDivElement | null>>([]);
   // Normalize to RadioOption[]
   const normalized: RadioOption[] = options.map((o) =>
     typeof o === 'string' ? { value: o.toLowerCase(), label: o } : o,
   );
+  const activeIdx = normalized.findIndex((opt) => opt.value === value);
+
+  const moveFocus = (nextIdx: number) => {
+    const target = normalized[nextIdx];
+    if (!target) return;
+    onChange(target.value);
+    optionRefs.current[nextIdx]?.focus({ preventScroll: true });
+  };
 
   return (
     <div role="radiogroup" aria-label={ariaLabel} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-      {normalized.map((opt) => {
+      {normalized.map((opt, idx) => {
         const active = value === opt.value;
+        const isTabStop = active || (activeIdx === -1 && idx === 0);
         return (
           <div
             key={opt.value}
+            ref={(node) => {
+              optionRefs.current[idx] = node;
+            }}
             role="radio"
             aria-checked={active}
-            tabIndex={0}
+            tabIndex={isTabStop ? 0 : -1}
+            className="poly-form-radio-option"
             onClick={() => onChange(opt.value)}
             onKeyDown={(e) => {
               if (e.key === ' ' || e.key === 'Enter') {
                 e.preventDefault();
                 onChange(opt.value);
+                return;
+              }
+              if (e.key === 'ArrowDown' || e.key === 'ArrowRight') {
+                e.preventDefault();
+                moveFocus((idx + 1) % normalized.length);
+              } else if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') {
+                e.preventDefault();
+                moveFocus((idx - 1 + normalized.length) % normalized.length);
+              } else if (e.key === 'Home') {
+                e.preventDefault();
+                moveFocus(0);
+              } else if (e.key === 'End') {
+                e.preventDefault();
+                moveFocus(normalized.length - 1);
               }
             }}
             style={{
@@ -327,6 +351,7 @@ export function TextInput({
       placeholder={placeholder}
       aria-label={ariaLabel}
       inputMode={inputMode}
+      className="poly-form-field"
       onChange={(e) => onChange(e.target.value)}
       style={{
         height: 40,
@@ -345,10 +370,11 @@ export function TextInput({
       onFocus={(e) => {
         if (isDesktopShell) {
           e.currentTarget.style.background = 'hsl(var(--mn-hover))';
-          e.currentTarget.style.boxShadow = '0 0 0 1.5px hsl(var(--mn-ink) / 0.28)';
+          e.currentTarget.style.boxShadow = '0 0 0 2px hsl(var(--mn-ink) / 0.72)';
           return;
         }
         e.currentTarget.style.borderColor = 'var(--border-focus)';
+        e.currentTarget.style.boxShadow = '0 0 0 2px var(--focus-outline-color, rgba(244, 243, 240, 0.78))';
       }}
       onBlur={(e) => {
         if (isDesktopShell) {
@@ -356,6 +382,7 @@ export function TextInput({
           e.currentTarget.style.boxShadow = 'none';
         } else {
           e.currentTarget.style.borderColor = 'var(--border)';
+          e.currentTarget.style.boxShadow = 'none';
         }
         onBlur?.();
       }}
@@ -373,19 +400,23 @@ export function TextArea({
   placeholder,
   rows = 4,
   mono = false,
+  ariaLabel,
 }: {
   value: string;
   onChange: (v: string) => void;
   placeholder?: string;
   rows?: number;
   mono?: boolean;
+  ariaLabel?: string;
 }) {
   const isDesktopShell = useShellVersionStore((s) => s.version) === 'desktop';
   return (
     <textarea
       value={value}
       placeholder={placeholder}
+      aria-label={ariaLabel}
       rows={rows}
+      className="poly-form-field"
       onChange={(e) => onChange(e.target.value)}
       style={{
         width: '100%',
@@ -405,10 +436,11 @@ export function TextArea({
       onFocus={(e) => {
         if (isDesktopShell) {
           e.currentTarget.style.background = 'hsl(var(--mn-hover))';
-          e.currentTarget.style.boxShadow = '0 0 0 1.5px hsl(var(--mn-ink) / 0.28)';
+          e.currentTarget.style.boxShadow = '0 0 0 2px hsl(var(--mn-ink) / 0.72)';
           return;
         }
         e.currentTarget.style.borderColor = 'var(--border-focus)';
+        e.currentTarget.style.boxShadow = '0 0 0 2px var(--focus-outline-color, rgba(244, 243, 240, 0.78))';
       }}
       onBlur={(e) => {
         if (isDesktopShell) {
@@ -417,6 +449,7 @@ export function TextArea({
           return;
         }
         e.currentTarget.style.borderColor = 'var(--border)';
+        e.currentTarget.style.boxShadow = 'none';
       }}
     />
   );
@@ -431,16 +464,20 @@ export function SelectInput({
   onChange,
   options,
   width = 240,
+  ariaLabel,
 }: {
   value: string;
   onChange: (v: string) => void;
   options: { label: string; value: string }[];
   width?: number | string;
+  ariaLabel?: string;
 }) {
   const isDesktopShell = useShellVersionStore((s) => s.version) === 'desktop';
   return (
     <select
       value={value}
+      aria-label={ariaLabel}
+      className="poly-form-field"
       onChange={(e) => onChange(e.target.value)}
       style={{
         height: 40,
@@ -460,10 +497,11 @@ export function SelectInput({
       onFocus={(e) => {
         if (isDesktopShell) {
           e.currentTarget.style.background = 'hsl(var(--mn-hover))';
-          e.currentTarget.style.boxShadow = '0 0 0 1.5px hsl(var(--mn-ink) / 0.28)';
+          e.currentTarget.style.boxShadow = '0 0 0 2px hsl(var(--mn-ink) / 0.72)';
           return;
         }
         e.currentTarget.style.borderColor = 'var(--border-focus)';
+        e.currentTarget.style.boxShadow = '0 0 0 2px var(--focus-outline-color, rgba(244, 243, 240, 0.78))';
       }}
       onBlur={(e) => {
         if (isDesktopShell) {
@@ -472,6 +510,7 @@ export function SelectInput({
           return;
         }
         e.currentTarget.style.borderColor = 'var(--border)';
+        e.currentTarget.style.boxShadow = 'none';
       }}
     >
       {options.map((o) => (
@@ -600,7 +639,7 @@ export function ConfirmDialog({
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
-        zIndex: 100,
+        zIndex: 'var(--z-modal, 150)' as unknown as number,
       }}
       onClick={onCancel}
     >

@@ -1,15 +1,25 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type CSSProperties } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ArrowUpRight, Check, CreditCard, Layers, Plus, RefreshCw, ShieldCheck, Wallet } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { Slider } from '@/components/ui/slider';
 import { topupQuote } from '@/lib/topupQuantity';
+import { navigateDetachedPopup, safeRedirectHttps } from '@/lib/safeUrl';
 import { BILLING_PLANS, BILLING_SHARED_BENEFITS, fetchBillingActivity, formatBillingDate, formatLedgerLabel, formatPlanLabel, formatStatusLabel, openBillingPortal, startBillingCheckout, type BillingAccountSummary, type BillingInterval, type BillingPriceId, type BillingLedgerItem } from '@/lib/billingAccount';
 import '@/styles/shell-billing.css';
 
 export type AccountTab = 'overview' | 'plans' | 'activity' | 'account';
 interface BillingSectionProps { summary: BillingAccountSummary | null; loading: boolean; error: string; onRefresh: () => void; tab: AccountTab; onTabChange: (tab: AccountTab) => void; }
+
+const CRISP_DISABLED_PRIMARY_STYLE: CSSProperties = {
+  opacity: 1,
+  background: 'hsl(var(--mn-hover, 0 0% 13%))',
+  color: 'hsl(var(--mn-ink-faint, 0 0% 56%))',
+  borderColor: 'transparent',
+  boxShadow: 'inset 0 0 0 1px hsl(var(--mn-ink, 0 0% 94%) / 0.12)',
+  cursor: 'default',
+};
 
 export function BillingSection({ summary, loading, error, onRefresh, tab, onTabChange }: BillingSectionProps) {
   const navigate = useNavigate();
@@ -44,8 +54,9 @@ export function BillingSection({ summary, loading, error, onRefresh, tab, onTabC
     setBusy('portal'); setActionError('');
     try {
       const url = await openBillingPortal(`${window.location.origin}/settings/account`);
-      if (popup) popup.location.href = url;
-      else window.location.assign(url);
+      const safeUrl = safeRedirectHttps(url, ['stripe.com']);
+      if (popup) navigateDetachedPopup(popup, safeUrl);
+      else window.location.assign(safeUrl);
     }
     catch (err) { popup?.close(); setActionError(err instanceof Error ? err.message : 'Billing portal could not open.'); }
     finally { setBusy(null); }
@@ -76,7 +87,7 @@ export function BillingSection({ summary, loading, error, onRefresh, tab, onTabC
         <div><span className="account-small">Available balance</span><div className="account-balance-number">{summary ? totalBalance.toLocaleString() : '—'}<small>credits</small></div><p className="account-small">Across all your linked minds.</p>
           <div className="account-meter" role="progressbar" aria-label="Monthly credits remaining" aria-valuemin={0} aria-valuemax={allowance} aria-valuenow={Math.min(allowance, monthlyBalance)}><div className="account-meter-fill" style={{ width: `${monthlyWidth}%` }} /></div>
           <div className="account-breakdown"><span>Monthly credits <strong>{summary ? monthlyBalance.toLocaleString() : '—'}</strong></span><span>Top-up credits <strong>{summary ? topupBalance.toLocaleString() : '—'}</strong></span></div>
-          <div className="account-actions"><Button className="account-button account-button-primary" onClick={() => setTopupOpen(true)} disabled={unavailable || !summary?.can_buy_topups}><Plus size={14} /> Add credits</Button><Button variant="outline" className="account-button account-button-muted" onClick={() => navigate('/chat/credits')} disabled={unavailable || !summary?.credit_chat_available} title={summary?.credit_chat_available ? undefined : 'Credit chat is temporarily unavailable'}><ArrowUpRight size={14} /> Chat with credits</Button></div>
+          <div className="account-actions"><Button className="account-button account-button-primary" onClick={() => setTopupOpen(true)} disabled={unavailable || !summary?.can_buy_topups} style={unavailable || !summary?.can_buy_topups ? CRISP_DISABLED_PRIMARY_STYLE : undefined}><Plus size={14} /> Add credits</Button><Button variant="outline" className="account-button account-button-muted" onClick={() => navigate('/chat/credits')} disabled={unavailable || !summary?.credit_chat_available} title={summary?.credit_chat_available ? undefined : 'Credit chat is temporarily unavailable'}><ArrowUpRight size={14} /> Chat with credits</Button></div>
         </div>
         <div className="account-plan-summary"><div className="account-plan-title"><strong>{label}</strong>{summary && <span className="account-tag">{formatStatusLabel(summary.status, summary.cancel_at_period_end)}</span>}</div>
           <div className="account-definition"><span>Monthly allowance</span><span>{summary?.plan === 'line_pass' ? 'Bring your own key' : summary?.has_active_subscription ? `${allowance.toLocaleString()} credits` : summary?.has_wallet ? 'Starter credits' : 'No subscription'}</span></div>
@@ -99,7 +110,7 @@ export function BillingSection({ summary, loading, error, onRefresh, tab, onTabC
           <div className="account-plan-price">{price.split('/')[0]}<small> / {interval === 'month' ? 'month' : 'year'}</small></div>
           <p>{plan.detail}</p>
           {[plan.creditsLabel, ...BILLING_SHARED_BENEFITS, plan.id === 'line_pass' ? 'Use your own provider account' : 'Frontier AI · no key required'].map(benefit => <div className="account-plan-benefit" key={benefit}><Check size={13} aria-hidden="true" />{benefit}</div>)}
-          <Button variant={plan.id === 'plus' ? 'default' : 'outline'} className={`account-button ${plan.id === 'plus' ? 'account-button-primary' : 'account-button-muted'}`} onClick={() => summary?.has_active_subscription ? portal() : checkout(priceId)} disabled={!!busy || unavailable}>{busy === priceId ? 'Opening…' : current ? 'Manage plan' : summary?.has_active_subscription ? 'Switch plan' : `Choose ${plan.name}`}<ArrowUpRight /></Button>
+          <Button variant={plan.id === 'plus' ? 'default' : 'outline'} className={`account-button ${plan.id === 'plus' ? 'account-button-primary' : 'account-button-muted'}`} onClick={() => summary?.has_active_subscription ? portal() : checkout(priceId)} disabled={!!busy || unavailable} style={plan.id === 'plus' && (!!busy || unavailable) ? CRISP_DISABLED_PRIMARY_STYLE : undefined}>{busy === priceId ? 'Opening…' : current ? 'Manage plan' : summary?.has_active_subscription ? 'Switch plan' : `Choose ${plan.name}`}<ArrowUpRight /></Button>
         </article>;
       })}</div>
       <p className="account-small" style={{ marginTop: 22 }}>Link your iMessage account to share your credit balance across web and iMessage. Bring your own key (BYOK) to pay your AI provider directly; provider charges are separate from your subscription.</p>
@@ -119,7 +130,7 @@ export function BillingSection({ summary, loading, error, onRefresh, tab, onTabC
         <p className="account-small">{pack === 'topup_1000' ? '$25 per 1,000 credits' : '$15 per 500 credits'} · one-time purchase. Taxes calculated at checkout.</p>
       </div>
       {actionError && <p role="alert" className="account-error">{actionError}</p>}
-      <Button className="account-button account-button-primary" onClick={() => checkout(pack, quantity)} disabled={!!busy || !summary?.can_buy_topups}>{busy ? 'Opening checkout…' : `Continue · $${quote.cents / 100}`}<ArrowUpRight /></Button><p className="account-small">Top-up credits do not expire while a plan or Line Pass is active.</p>
+      <Button className="account-button account-button-primary" onClick={() => checkout(pack, quantity)} disabled={!!busy || !summary?.can_buy_topups} style={!!busy || !summary?.can_buy_topups ? CRISP_DISABLED_PRIMARY_STYLE : undefined}>{busy ? 'Opening checkout…' : `Continue · $${quote.cents / 100}`}<ArrowUpRight /></Button><p className="account-small">Top-up credits do not expire while a plan or Line Pass is active.</p>
     </DialogContent></Dialog>
   </>;
 }

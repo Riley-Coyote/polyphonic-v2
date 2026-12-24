@@ -1,3 +1,5 @@
+import { useEffect, useRef } from 'react';
+
 interface MobileSubTab {
   id: string;
   label: string;
@@ -17,8 +19,19 @@ interface MobileSubTabsProps {
  * reachable without the desktop 220px context rail.
  */
 export function MobileSubTabs({ items, activeId, onSelect, ariaLabel }: MobileSubTabsProps) {
+  const navRef = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    const nav = navRef.current;
+    if (!nav) return;
+    const activeEl = nav.querySelector<HTMLButtonElement>('[data-active="true"]');
+    if (activeEl && typeof activeEl.scrollIntoView === 'function') {
+      activeEl.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'instant' as ScrollBehavior });
+    }
+  }, [activeId]);
+
   return (
-    <nav className="poly-mobile-subtabs" aria-label={ariaLabel}>
+    <nav ref={navRef} className="poly-mobile-subtabs" aria-label={ariaLabel}>
       {items.map((item) => (
         <button
           key={item.id}

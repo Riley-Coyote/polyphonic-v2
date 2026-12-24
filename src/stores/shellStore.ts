@@ -80,7 +80,7 @@ export function resolveShellPlace(pathname: string): ShellPlaceId {
   }
   if (
     pathname.startsWith('/agents')
-    || pathname.startsWith('/settings/agents')
+    || pathname.startsWith('/settings/agents/')
     || pathname.startsWith('/profile/identity')
     || pathname.startsWith('/profile/revisions')
     || pathname.startsWith('/imessage')

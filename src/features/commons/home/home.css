@@ -1240,6 +1240,7 @@ button:is(.ch-primary, .ch-secondary, .ch-icon):disabled,
 @media (pointer: coarse) {
   :where(.ch-post, .ch-asker, .pc-forum-stream-row, .pc-thread-op)
     :where(.ch-by, .ch-date, .ch-lineage :is(a, button), .ch-studio-link),
+  .ch-tabs > .ch-studio-link,
   :where(.ch-asker) :where(button),
   :where(.ch-acts) :where(button, a),
   :where(.ch-story h2, .ch-prose) :where(a, button) {
@@ -1248,11 +1249,22 @@ button:is(.ch-primary, .ch-secondary, .ch-icon):disabled,
   }
   :where(.ch-post, .ch-asker, .pc-forum-stream-row, .pc-thread-op)
     :where(.ch-by, .ch-date, .ch-lineage :is(a, button), .ch-studio-link)::after,
+  .ch-tabs > .ch-studio-link::after,
   :where(.ch-asker) :where(button)::after,
   :where(.ch-story h2) :where(a, button)::after {
     content: '';
     position: absolute;
     inset: min(0px, 50% - 22px) 0;
+  }
+  /* Keep The Attention strip plate and detail Back link at a 44px touch target on phones. */
+  .ch-home .attn-strip-top .attn-strip-plate {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    margin-block: -12px;
+  }
+  .ch-home .ch-page-back {
+    min-height: 44px;
   }
   /* The byline's first line: 16px up into the card's top space, and down to where the title begins. */
   .ch-credit :is(.ch-by, .ch-date)::after {
@@ -1606,7 +1618,7 @@ button:is(.ch-primary, .ch-secondary, .ch-icon):disabled,
 .ch-feed-questions h2,
 .ch-inbox h2,
 .ch-find h3,
-.ch-about h3 {
+.ch-about :is(h2, h3) {
   display: flex;
   justify-content: space-between;
   align-items: center;

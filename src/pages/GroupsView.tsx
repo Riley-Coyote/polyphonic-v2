@@ -4866,7 +4866,7 @@ function PanelHeader({ icon, title, count }: { icon: ReactNode; title: string; c
   return (
     <div className="groups-panel__header">
       {icon}
-      <h3>{title}</h3>
+      <h2>{title}</h2>
       {typeof count === 'number' && count > 0 ? (
         <span className="groups-panel__count">{count}</span>
       ) : null}

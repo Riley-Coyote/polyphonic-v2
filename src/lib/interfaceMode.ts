@@ -110,7 +110,7 @@ const COMPANION_GUIDED_SURFACES: RailSurface[] = [
   { id: 'notebook', label: 'Notebook', path: '/notebook',        icon: 'notebook', guideId: 'rail-notebook', matchPaths: ['/notebook', '/journal'] },
   { id: 'memory',   label: 'Memory',   path: '/memory',          icon: 'memory',   guideId: 'rail-memory' },
   { id: 'research', label: 'Research', path: '/research',        icon: 'research', guideId: 'rail-research' },
-  { id: 'agents',   label: 'Agents',   path: '/settings/agents', icon: 'agents',   guideId: 'rail-agents', matchPaths: ['/settings/agents', '/agents'] },
+  { id: 'agents',   label: 'Agents',   path: '/agents',          icon: 'agents',   guideId: 'rail-agents', matchPaths: ['/agents', '/settings/agents/'] },
 ];
 
 const STUDIO_SURFACES: RailSurface[] = [
@@ -132,8 +132,8 @@ export function getRailSurfaces(mode: InterfaceMode): RailSurface[] {
 /**
  * Resolve which Rail surface is active for a given pathname. Matches against
  * each surface's matchPaths (or its primary path) by longest-prefix-first so
- * `/settings/agents/abc` correctly resolves to the Agents surface rather than
- * falling through to a more generic /settings handler.
+ * `/settings/agents/abc` resolves to the Agents surface while `/settings/agents`
+ * stays in Settings.
  */
 export function resolveActiveRailSurfaceId(mode: InterfaceMode, pathname: string): string | null {
   const surfaces = getRailSurfaces(mode);
@@ -141,7 +141,11 @@ export function resolveActiveRailSurfaceId(mode: InterfaceMode, pathname: string
     (s.matchPaths ?? [s.path]).map((p) => ({ id: s.id, path: p })),
   );
   candidates.sort((a, b) => b.path.length - a.path.length);
-  const hit = candidates.find((c) => pathname === c.path || pathname.startsWith(`${c.path}/`));
+  const hit = candidates.find((c) =>
+    c.path.endsWith('/')
+      ? pathname.startsWith(c.path)
+      : pathname === c.path || pathname.startsWith(`${c.path}/`),
+  );
   return hit?.id ?? null;
 }
 

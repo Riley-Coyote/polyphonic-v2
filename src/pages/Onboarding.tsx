@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import '@/styles/onboarding.css';
+import '@/styles/import-portability.css';
 import { useNavigate } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, Bot, Brain, Check, CheckCircle2, KeyRound, MessageCircle, NotebookPen, Sparkles, Upload } from 'lucide-react';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';

@@ -518,7 +518,7 @@ function Chrome({
       : mode === 'signup'
       ? 'Already have an account'
       : mode === 'signin' || mode === 'forgot'
-      ? 'New here'
+      ? 'Sign up'
       : null;
 
   const rightActionMobileLabel =

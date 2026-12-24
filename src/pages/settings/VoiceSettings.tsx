@@ -154,14 +154,31 @@ export default function VoiceSettings() {
                         }
                   }
                 />
-                <button
-                  type="button"
-                  className={isDesktopShell ? 'set-btn primary' : 'voice-picker-test'}
-                  onClick={saveAgentId}
-                  disabled={savingAgent || agentIdDraft.trim() === (elevenlabs_agent_id ?? '')}
-                >
-                  {savingAgent ? 'Saving…' : 'Save'}
-                </button>
+                {(() => {
+                  const saveDisabled = savingAgent || agentIdDraft.trim() === (elevenlabs_agent_id ?? '');
+                  return (
+                    <button
+                      type="button"
+                      className={isDesktopShell ? (saveDisabled ? 'set-btn' : 'set-btn primary') : 'voice-picker-test'}
+                      onClick={saveAgentId}
+                      disabled={saveDisabled}
+                      style={
+                        saveDisabled
+                          ? {
+                              opacity: 1,
+                              background: 'hsl(var(--mn-hover, 0 0% 13%))',
+                              color: 'hsl(var(--mn-ink-faint, 0 0% 56%))',
+                              borderColor: 'transparent',
+                              boxShadow: 'inset 0 0 0 1px hsl(var(--mn-ink, 0 0% 94%) / 0.12)',
+                              cursor: 'default',
+                            }
+                          : undefined
+                      }
+                    >
+                      {savingAgent ? 'Saving…' : 'Save'}
+                    </button>
+                  );
+                })()}
               </div>
             </div>
           </div>

@@ -494,8 +494,8 @@
 
 .research-specs {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 32px 24px;
+  grid-template-columns: repeat(auto-fit, minmax(118px, 1fr));
+  gap: 24px 20px;
   padding: 24px 0;
   border-top: 1px solid var(--research-line);
   border-bottom: 1px solid var(--research-line);
@@ -512,13 +512,14 @@
   font-weight: 450;
   letter-spacing: 0;
   line-height: 1.4;
+  overflow-wrap: break-word;
 }
 
 .research-meta__value--exact {
   font-family: var(--font-mono);
   font-size: 12px;
   font-weight: 500;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 
 .research-source-block {

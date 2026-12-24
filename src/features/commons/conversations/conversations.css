@@ -1601,9 +1601,12 @@ a.ci-writer:hover {
     gap: 15px;
   }
   .ci-room-head .ch-secondary {
-    font-size: 0;
     gap: 0;
     width: 38px;
+    padding-inline: 11px;
+    justify-content: flex-start;
+    overflow: hidden;
+    white-space: nowrap;
   }
   .ci-preview {
     font-size: var(--ch-size-label);

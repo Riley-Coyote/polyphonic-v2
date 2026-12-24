@@ -1,5 +1,6 @@
 import React from 'react';
 import { useShellVersionStore } from '@/stores/shellVersionStore';
+import '@/styles/onboarding.css';
 import '@/styles/shell-public.css';
 
 export interface OnboardingStep {

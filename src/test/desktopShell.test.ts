@@ -71,7 +71,7 @@ describe('Desktop L-frame shell navigation & theme store', () => {
 
     expect(resolveShellPlace('/agents')).toBe('agents');
     expect(resolveShellPlace('/agents/anima')).toBe('agents');
-    expect(resolveShellPlace('/settings/agents')).toBe('agents');
+    expect(resolveShellPlace('/settings/agents')).toBe('settings');
     expect(resolveShellPlace('/settings/agents/luca')).toBe('agents');
     expect(resolveShellPlace('/profile/identity')).toBe('agents');
     expect(resolveShellPlace('/profile/revisions')).toBe('agents');

@@ -28,20 +28,22 @@ export default function CheckpointsView() {
     return unsub;
   }, [user, load, subscribe]);
 
+  const showCompareBar = checkpoints.length >= 2;
+
   useEffect(() => {
     if (!isDesktopShell) return;
     const ownerPath = location.pathname;
     setLip({
       title: 'Checkpoints',
       ownerPath,
-      actionsNode: <CompareBar />,
+      actionsNode: showCompareBar ? <CompareBar /> : null,
     });
     return () => {
       if (useShellStore.getState().lip.ownerPath === ownerPath) {
         clearLip();
       }
     };
-  }, [isDesktopShell, location.pathname, setLip, clearLip]);
+  }, [isDesktopShell, location.pathname, setLip, clearLip, showCompareBar]);
 
   return (
     <div className="flex flex-col flex-1 min-h-0 overflow-hidden" style={{ animation: 'viewFadeIn var(--dur-normal) var(--ease-out) both' }}>
@@ -51,7 +53,7 @@ export default function CheckpointsView() {
         <header className="cp-page-header">
           <h1 className="cp-page-title">Checkpoints</h1>
           <div style={{ flex: 1 }} />
-          <CompareBar />
+          {showCompareBar ? <CompareBar /> : null}
         </header>
       )}
       <div className="cp-page-body">

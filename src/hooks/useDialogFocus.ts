@@ -1,4 +1,4 @@
-import { RefObject, useEffect } from 'react';
+import { RefObject, useEffect, useRef } from 'react';
 
 const FOCUSABLE_SELECTOR = [
   'a[href]',
@@ -14,8 +14,12 @@ const FOCUSABLE_SELECTOR = [
   '[tabindex]:not([tabindex="-1"])',
 ].join(',');
 
+/** LIFO stack of currently active dialog focus traps so stacked Escape/Tab only hits the topmost dialog. */
+const activeDialogStack: symbol[] = [];
+
 function isVisible(el: HTMLElement): boolean {
   if (el.hidden || el.getAttribute('aria-hidden') === 'true') return false;
+  if (el.closest('[inert], [aria-hidden="true"]')) return false;
   const style = window.getComputedStyle(el);
   return style.display !== 'none' && style.visibility !== 'hidden';
 }
@@ -42,32 +46,51 @@ export function useDialogFocus({
   trapFocus = true,
   restoreFocus = true,
 }: Options) {
+  const onEscapeRef = useRef(onEscape);
+  const initialFocusRefHolder = useRef(initialFocusRef);
+  const trapFocusRef = useRef(trapFocus);
+  const restoreFocusRef = useRef(restoreFocus);
+
+  // Keep latest callbacks and flags in refs so unstable inline closures never
+  // tear down the focus trap, yank focus mid-typing, or overwrite previouslyFocused.
+  onEscapeRef.current = onEscape;
+  initialFocusRefHolder.current = initialFocusRef;
+  trapFocusRef.current = trapFocus;
+  restoreFocusRef.current = restoreFocus;
+
   useEffect(() => {
     if (!active || typeof document === 'undefined') return undefined;
+
+    const token = Symbol('dialog-focus');
+    activeDialogStack.push(token);
 
     const previouslyFocused = document.activeElement instanceof HTMLElement
       ? document.activeElement
       : null;
 
     const frame = window.requestAnimationFrame(() => {
+      if (activeDialogStack[activeDialogStack.length - 1] !== token) return;
       const container = containerRef.current;
       if (!container) return;
-      const target = initialFocusRef?.current ?? getFocusable(container)[0] ?? container;
+      if (document.activeElement && container.contains(document.activeElement)) return;
+      const target = initialFocusRefHolder.current?.current ?? getFocusable(container)[0] ?? container;
       target.focus({ preventScroll: true });
     });
 
     const onKeyDown = (e: KeyboardEvent) => {
+      if (activeDialogStack[activeDialogStack.length - 1] !== token) return;
       const container = containerRef.current;
       if (!container) return;
 
-      if (e.key === 'Escape' && onEscape) {
+      if (e.key === 'Escape' && onEscapeRef.current) {
         e.preventDefault();
         e.stopPropagation();
-        onEscape();
+        e.stopImmediatePropagation?.();
+        onEscapeRef.current();
         return;
       }
 
-      if (!trapFocus || e.key !== 'Tab') return;
+      if (!trapFocusRef.current || e.key !== 'Tab') return;
 
       const focusable = getFocusable(container);
       if (focusable.length === 0) {
@@ -99,9 +122,11 @@ export function useDialogFocus({
     return () => {
       window.cancelAnimationFrame(frame);
       document.removeEventListener('keydown', onKeyDown, true);
-      if (restoreFocus && previouslyFocused?.isConnected) {
+      const idx = activeDialogStack.lastIndexOf(token);
+      if (idx !== -1) activeDialogStack.splice(idx, 1);
+      if (restoreFocusRef.current && previouslyFocused?.isConnected) {
         previouslyFocused.focus({ preventScroll: true });
       }
     };
-  }, [active, containerRef, initialFocusRef, onEscape, restoreFocus, trapFocus]);
+  }, [active, containerRef]);
 }

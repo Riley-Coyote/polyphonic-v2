@@ -438,10 +438,17 @@ export default function CraftWorkshopPanel({
             const artifacts = artifactsByProject[project.id] ?? [];
             const pendingDrafts = draftsByProject[project.id] ?? [];
             const isBusy = busyId === project.id;
-            const progressPct = Math.min(
-              100,
-              Math.round((project.steps_completed / Math.max(1, project.max_total_steps)) * 100),
-            );
+            const rawRecord = project as CraftProject & {
+              max_steps?: number;
+              daily_step_cap?: number;
+              steps_today?: number;
+              next_run_at?: string | null;
+            };
+            const maxTotalSteps = Number(project.max_total_steps ?? rawRecord.max_steps ?? 12) || 12;
+            const maxDailySteps = Number(project.max_daily_steps ?? rawRecord.daily_step_cap ?? 2) || 2;
+            const stepsCompleted = Number(project.steps_completed ?? 0) || 0;
+            const rawPct = Math.round((stepsCompleted / Math.max(1, maxTotalSteps)) * 100);
+            const progressPct = Number.isFinite(rawPct) ? Math.max(0, Math.min(100, rawPct)) : 0;
             const selectedArtId = previewArtifact[project.id] ?? null;
             const selectedArt = selectedArtId
               ? artifacts.find((a) => a.id === selectedArtId) ?? null
@@ -449,8 +456,12 @@ export default function CraftWorkshopPanel({
             const logsExpanded = Boolean(openLogs[project.id]);
 
             const todayUtc = new Date().toISOString().slice(0, 10);
-            const dailyUsedToday = project.daily_steps_date === todayUtc ? project.daily_steps_used : 0;
-            const atHardCeiling = project.steps_completed >= 120;
+            const dailyUsedToday =
+              project.daily_steps_date === todayUtc
+                ? (project.daily_steps_used ?? 0)
+                : (rawRecord.steps_today ?? 0);
+            const nextWorkAt = project.next_work_at ?? rawRecord.next_run_at ?? null;
+            const atHardCeiling = stepsCompleted >= 120;
 
             return (
               <article key={project.id} className="craft-ws__card">
@@ -460,15 +471,15 @@ export default function CraftWorkshopPanel({
                     <div className="craft-ws__meta">
                       <span>{KIND_LABELS[project.kind] ?? project.kind}</span>
                       <span>·</span>
-                      <span>{project.steps_completed}/{project.max_total_steps} steps</span>
+                      <span>{stepsCompleted}/{maxTotalSteps} steps</span>
                       <span>·</span>
-                      <span>{dailyUsedToday}/{project.max_daily_steps} today</span>
+                      <span>{dailyUsedToday}/{maxDailySteps} today</span>
                       <span>·</span>
                       <span>{project.target_days}d target</span>
-                      {project.next_work_at ? (
+                      {nextWorkAt ? (
                         <>
                           <span>·</span>
-                          <span>Next {formatShortTime(project.next_work_at)}</span>
+                          <span>Next {formatShortTime(nextWorkAt)}</span>
                         </>
                       ) : null}
                     </div>

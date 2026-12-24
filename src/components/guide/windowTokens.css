@@ -111,12 +111,11 @@
   --ch-media-glass-deep: rgb(12 12 14 / 0.84);
   --ch-media-edge: rgb(255 255 255 / 0.26);
   /* The app's own greys, set to these shades, so older Commons rules that still ask for the app's
-     ink get the Commons' instead. Ghost is the dimmest grey that still reads (4.6:1), kept for
-     placeholders, separators and counts. */
+     ink get the Commons' instead. Ghost stays >= 4.6:1 even on raised/hover surfaces (#f4f4f5). */
   --mn-ink: 240 6.1% 9.6%;
   --mn-ink-muted: 228 3.7% 26.5%;
   --mn-ink-faint: 231 3.2% 42.5%;
-  --mn-ink-ghost: 232 3.3% 47.1%;
+  --mn-ink-ghost: 232 3.3% 44.5%;
   /* The global shell also supplies a focus shadow. Use one ring in Commons. */
   --focus-ring: none;
   --ch-shadow: 0 12px 48px #13182512, 0 2px 9px #1416220c;
@@ -171,7 +170,7 @@
   --mn-ink: 240 7.1% 94.5%;
   --mn-ink-muted: 240 4.7% 83.1%;
   --mn-ink-faint: 231 3.6% 61.8%;
-  --mn-ink-ghost: 227 3.8% 46.9%;
+  --mn-ink-ghost: 227 3.8% 51.5%;
   --ch-shadow: 0 20px 60px #0008;
 }
 /* The films' replies sit on the cinema's black, like the page: their field is the dark hover grey. */
@@ -195,7 +194,7 @@
    (--ch-focus-offset). Text fields are the exception (home.css): caret and edge. */
 :root[data-luca-shell]
   :is(.ch-home, .ch-dialog, .ch-id-modal, .cl-reader, .cl-library, .cl-selection, .ch-sidebar, .ch-phone-head, .ch-art, .pc-films-cinema)
-  :where(button, a, summary, iframe, [role='tab'], [role='button'], [role='slider'], [tabindex='0']):focus-visible {
+  :where(button, a, summary, iframe, [role='tab'], [role='button'], [role='switch'], [role='checkbox'], [role='radio'], [role='option'], [role='slider'], [tabindex='0']):focus-visible {
   outline: 2px solid var(--ch-link);
   outline-offset: var(--ch-focus-offset, 2px);
 }
