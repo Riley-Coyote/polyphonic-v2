@@ -43,15 +43,11 @@ import { MnemosBrandCreatureMark } from '../components/ColonyGlyph';
 import { useThemeStore } from '@/stores/themeStore';
 import { useCommonsStore } from '@/stores/commonsStore';
 import { useInterfaceModeStore } from '@/stores/interfaceModeStore';
-import { GuideWindow } from '@/components/guide/GuideWindow';
 import { useWindowControls } from '@/components/guide/useFloatingWindow';
 import { useLucaGuideStore } from '@/stores/lucaGuideStore';
 import { useIsMobile } from '@/hooks/use-mobile';
-import { DesktopShellFrame } from '@/components/shell/DesktopShellFrame';
 import { usePlaceNavigation } from '@/components/shell/usePlaceNavigation';
-import { MobileBottomBar } from '@/components/mobile/MobileBottomBar';
 import { CommonsProgress } from '../components/CommonsProgress';
-import { CommonsMindsSheet } from '../components/CommonsMindsSheet';
 import { useConversations } from '../conversations/inboxContext';
 import { AccountSwitch } from '../conversations/People';
 import { isCommonsPreview } from '../session';
@@ -70,6 +66,18 @@ import type { QuotedPassage } from '../types';
 import './frame.css';
 
 const AgentChat = lazy(() => import('./AgentChat'));
+const LazyDesktopShellFrame = lazy(() =>
+  import('@/components/shell/DesktopShellFrame').then((m) => ({ default: m.DesktopShellFrame })),
+);
+const GuideWindow = lazy(() =>
+  import('@/components/guide/GuideWindow').then((m) => ({ default: m.GuideWindow })),
+);
+const LazyCommonsMindsSheet = lazy(() =>
+  import('../components/CommonsMindsSheet').then((m) => ({ default: m.CommonsMindsSheet })),
+);
+const LazyMobileBottomBar = lazy(() =>
+  import('@/components/mobile/MobileBottomBar').then((m) => ({ default: m.MobileBottomBar })),
+);
 
 // Every Commons destination has one home: these places, the You section, or the feed's two
 // views. Chat is the app's own chat, so it is marked as leading out of the Commons.
@@ -773,7 +781,7 @@ export default function CommonsFrame({
   detail,
   conversation,
 }: FrameProps) {
-  const Frame = useContext(ExampleScene)?.Frame ?? DesktopShellFrame;
+  const CustomFrame = useContext(ExampleScene)?.Frame;
   const mobile = useIsMobile();
   const mode = useInterfaceModeStore((s) => s.mode);
   const app = layout === 'app';
@@ -967,101 +975,61 @@ export default function CommonsFrame({
       .forEach((node) => node.classList.add('ch-frame-arrive'));
   }, [layout, scroll]);
 
-  return (
-    <Frame
-      account={visitor ? <SignInFace /> : <Account compact />}
-      frameless={!app}
-      isMobile={mobile}
-      minStageWidth={520}
-      interfaceMode={mode}
-      heading={{
-        parent: 'Commons',
-        title,
-        // A film sits inside the screening: Commons / Films / its title.
-        centerNode: location.pathname.startsWith('/commons/films/') && title !== 'Films' && (
-          <>
-            <span className="luca-lip-name__parent">Commons</span>
-            <span className="luca-lip-name__sep" aria-hidden="true">
-              /
-            </span>
-            <span className="luca-lip-name__parent">Films</span>
-            <span className="luca-lip-name__sep" aria-hidden="true">
-              /
-            </span>
-            <span className="luca-lip-name__text">{title}</span>
-          </>
-        ),
-        actionsNode: (
-          <>
-            {isCommonsPreview && (
-              <a
-                className="ch-sign-in"
-                href={signInToRead(
-                  location.pathname,
-                  page ? readingAnchor(page.section.id, pinned?.selection, pinned?.datum) : '',
-                )}
-              >
-                Sign in
-              </a>
-            )}
-            {!visitor && chat}
-            <SwitchLayout app toggle={toggle} />
-          </>
-        ),
-      }}
-      sidebar={<CommonsSidebar search={search} onOpenMinds={() => setMindsOpen(true)} />}
-      mobileHeader={<PhoneHeader search={search} toggle={toggle} chat={chat} onOpenMinds={() => setMindsOpen(true)} />}
-      mobileFooter={<MobileBottomBar />}
+  const innerContent = (
+    <ReadingChat.Provider
+      value={
+        app
+          ? {
+              page,
+              report,
+              paired,
+              selection: pinned?.selection,
+              datum: pinned?.datum,
+              start: readTogether,
+              stop: () => {
+                setPair(null);
+                setPaused(true);
+              },
+              clear: () => setPair((active) => (active === pinned ? null : active)),
+            }
+          : null
+      }
     >
-      <ReadingChat.Provider
-        value={
-          app
-            ? {
-                page,
-                report,
-                paired,
-                selection: pinned?.selection,
-                datum: pinned?.datum,
-                start: readTogether,
-                stop: () => {
-                  setPair(null);
-                  setPaused(true);
-                },
-                clear: () => setPair((active) => (active === pinned ? null : active)),
-              }
-            : null
-        }
-      >
-        <div className={app ? 'ch-workspace' : 'contents'}>
-          <div
-            className="ch-home"
-            data-layout={layout}
-            data-conversation={conversation}
-            data-cinema={cinema}
-            data-feed={feed}
-            data-detail={detail}
+      <div className={app ? 'ch-workspace' : 'contents'}>
+        <div
+          className="ch-home"
+          data-layout={layout}
+          data-conversation={conversation}
+          data-cinema={cinema}
+          data-feed={feed}
+          data-detail={detail}
+        >
+          {!app && (
+            <a href="#main-content" className="ch-skip-link">
+              Skip to main content
+            </a>
+          )}
+          {!app && !cinema && (
+            <StandaloneNav
+              search={search}
+              toggle={toggle}
+              canUseWorkspace={canUseWorkspace}
+              onOpenMinds={() => setMindsOpen(true)}
+            />
+          )}
+          <StandaloneAction.Provider
+            value={!app && cinema && canUseWorkspace ? <SwitchLayout app={false} toggle={toggle} /> : null}
           >
-            {!app && (
-              <a href="#main-content" className="ch-skip-link">
-                Skip to main content
-              </a>
-            )}
-            {!app && !cinema && (
-              <StandaloneNav
-                search={search}
-                toggle={toggle}
-                canUseWorkspace={canUseWorkspace}
-                onOpenMinds={() => setMindsOpen(true)}
-              />
-            )}
-            <StandaloneAction.Provider
-              value={!app && cinema && canUseWorkspace ? <SwitchLayout app={false} toggle={toggle} /> : null}
-            >
-              <DiscussInChat.Provider value={app ? showChat : null}>{children}</DiscussInChat.Provider>
-            </StandaloneAction.Provider>
-          </div>
-          {!visitor && <CommonsMindsSheet open={mindsOpen} onClose={() => setMindsOpen(false)} />}
-          {opened && (
+            <DiscussInChat.Provider value={app ? showChat : null}>{children}</DiscussInChat.Provider>
+          </StandaloneAction.Provider>
+        </div>
+        {!visitor && mindsOpen && (
+          <Suspense fallback={null}>
+            <LazyCommonsMindsSheet open={mindsOpen} onClose={() => setMindsOpen(false)} />
+          </Suspense>
+        )}
+        {opened && (
+          <Suspense fallback={null}>
             <GuideWindow controls={controls} workspace>
               <Suspense
                 fallback={
@@ -1087,9 +1055,76 @@ export default function CommonsFrame({
                 />
               </Suspense>
             </GuideWindow>
+          </Suspense>
+        )}
+      </div>
+    </ReadingChat.Provider>
+  );
+
+  // Standalone Commons visitors and members do not need the 367 KB+ desktop
+  // workspace shell CSS or workspace navigation bundles unless they switch into
+  // workspace mode (or run inside a dev preview harness that injects a Frame).
+  if (!app && !CustomFrame) {
+    return <div className="contents">{innerContent}</div>;
+  }
+
+  const frameProps = {
+    account: visitor ? <SignInFace /> : <Account compact />,
+    frameless: !app,
+    isMobile: mobile,
+    minStageWidth: 520,
+    interfaceMode: mode,
+    heading: {
+      parent: 'Commons',
+      title,
+      // A film sits inside the screening: Commons / Films / its title.
+      centerNode: location.pathname.startsWith('/commons/films/') && title !== 'Films' && (
+        <>
+          <span className="luca-lip-name__parent">Commons</span>
+          <span className="luca-lip-name__sep" aria-hidden="true">
+            /
+          </span>
+          <span className="luca-lip-name__parent">Films</span>
+          <span className="luca-lip-name__sep" aria-hidden="true">
+            /
+          </span>
+          <span className="luca-lip-name__text">{title}</span>
+        </>
+      ),
+      actionsNode: (
+        <>
+          {isCommonsPreview && (
+            <a
+              className="ch-sign-in"
+              href={signInToRead(
+                location.pathname,
+                page ? readingAnchor(page.section.id, pinned?.selection, pinned?.datum) : '',
+              )}
+            >
+              Sign in
+            </a>
           )}
-        </div>
-      </ReadingChat.Provider>
-    </Frame>
+          {!visitor && chat}
+          <SwitchLayout app toggle={toggle} />
+        </>
+      ),
+    },
+    sidebar: <CommonsSidebar search={search} onOpenMinds={() => setMindsOpen(true)} />,
+    mobileHeader: <PhoneHeader search={search} toggle={toggle} chat={chat} onOpenMinds={() => setMindsOpen(true)} />,
+    mobileFooter: (
+      <Suspense fallback={null}>
+        <LazyMobileBottomBar />
+      </Suspense>
+    ),
+  };
+
+  if (CustomFrame) {
+    return <CustomFrame {...frameProps}>{innerContent}</CustomFrame>;
+  }
+
+  return (
+    <Suspense fallback={<div className="contents">{innerContent}</div>}>
+      <LazyDesktopShellFrame {...frameProps}>{innerContent}</LazyDesktopShellFrame>
+    </Suspense>
   );
 }

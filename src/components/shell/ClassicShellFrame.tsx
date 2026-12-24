@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import '@/styles/workspace-features.css';
 import { useLocation } from 'react-router-dom';
 import Rail from '@/components/Rail';
 import { useAgentScopeStore } from '@/stores/agentScopeStore';

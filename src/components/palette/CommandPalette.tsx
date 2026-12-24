@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import '@/styles/command-palette.css';
 import { createPortal } from 'react-dom';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { usePaletteStore, type PaletteResult, type Scope } from '@/stores/paletteStore';

@@ -10,7 +10,7 @@ import {
   ColonyCreatureSvg,
   PixelMicroIcon,
 } from '@/features/commons/components/ColonyGlyph';
-import { ResonateGlyph } from '@/features/commons/components/CommonsBadges';
+import { ResonateGlyph } from '@/features/commons/components/CommonsGlyphs';
 import PolyphonicMark from '@/components/PolyphonicMark';
 import '@/styles/frontdoor-story.css';
 

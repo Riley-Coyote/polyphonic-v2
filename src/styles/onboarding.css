@@ -1,0 +1,947 @@
+/* ======================================================================
+   PHASE 13 — ONBOARDING
+   ====================================================================== */
+
+.onb-shell {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--floor);
+  position: relative;
+  overflow: hidden;
+}
+.onb-shell::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse 50% 50% at center, rgba(20, 20, 22, 0.6) 0%, transparent 70%);
+  pointer-events: none;
+}
+
+.onb-content {
+  max-width: 520px;
+  padding: 48px;
+  position: relative;
+  z-index: 1;
+  text-align: center;
+}
+
+.onb-names {
+  display: flex;
+  gap: 40px;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 48px;
+}
+.onb-name {
+  font-size: 15px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  opacity: 0;
+  animation: onb-name-in 0.6s var(--ease-premium) forwards;
+  font-family: var(--font-mono);
+}
+.onb-name.luca   { color: var(--luca-full);   animation-delay: 0.2s; }
+.onb-name.vektor { color: var(--vektor-full); animation-delay: 0.6s; }
+.onb-name.anima  { color: var(--anima-full);  animation-delay: 1.0s; }
+
+@keyframes onb-name-in {
+  from { opacity: 0; transform: translateY(8px); letter-spacing: 0.04em; }
+  to { opacity: 1; transform: translateY(0); letter-spacing: 0.12em; }
+}
+
+.onb-greeting {
+  font-size: 24px;
+  font-weight: 400;
+  color: var(--text-primary);
+  text-align: center;
+  line-height: 1.4;
+  margin-bottom: 12px;
+  letter-spacing: var(--track-display);
+  opacity: 0;
+  animation: onb-fade-in 0.5s ease-out 1.4s forwards;
+}
+.onb-subtitle {
+  font-size: 13px;
+  color: var(--text-soft);
+  text-align: center;
+  margin-bottom: 48px;
+  line-height: 1.5;
+  opacity: 0;
+  animation: onb-fade-in 0.5s ease-out 1.8s forwards;
+}
+@keyframes onb-fade-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.onb-checklist {
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 20px 24px;
+  text-align: left;
+  opacity: 0;
+  animation: onb-fade-in 0.5s ease-out 2s forwards;
+  box-shadow: var(--shadow-inset-highlight);
+}
+.onb-step {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 0;
+  font-size: 13px;
+  color: var(--text-body);
+}
+.onb-step + .onb-step {
+  border-top: 1px solid var(--border-faint);
+}
+.onb-step-icon {
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 1px solid var(--border-strong);
+  color: var(--text-tertiary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  position: relative;
+}
+.onb-step.done .onb-step-icon {
+  border-color: var(--green-accent);
+  background: var(--green-bg);
+  color: var(--green-accent);
+}
+.onb-step.active .onb-step-icon {
+  border-color: var(--text-primary);
+}
+.onb-step.active .onb-step-icon::after {
+  content: '';
+  position: absolute;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--text-primary);
+  animation: onb-pulse 1.4s ease-in-out infinite;
+}
+@keyframes onb-pulse {
+  0%, 100% { opacity: 0.6; transform: scale(1); }
+  50% { opacity: 1; transform: scale(1.15); }
+}
+.onb-step-label { flex: 1; }
+.onb-step-status {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--text-tertiary);
+  letter-spacing: var(--track-folio);
+}
+
+.onb-actions {
+  margin-top: 32px;
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+  opacity: 0;
+  animation: onb-fade-in 0.5s ease-out 2.4s forwards;
+}
+
+.onb-shell-v2 {
+  min-height: 100dvh;
+  align-items: stretch;
+  justify-content: stretch;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+.onb-shell-v2::before {
+  background:
+    radial-gradient(ellipse 42% 36% at 50% 28%, rgba(244, 243, 240, 0.035), transparent 68%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.018), transparent 42%);
+}
+
+.onb-field {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0.32;
+  filter: saturate(0.78);
+  transform: translateY(-14vh);
+  pointer-events: none;
+}
+
+.onb-vessel {
+  position: relative;
+  z-index: 1;
+  width: min(1120px, calc(100vw - 48px));
+  margin: auto;
+  display: grid;
+  grid-template-columns: minmax(320px, 0.86fr) minmax(440px, 1fr);
+  gap: clamp(28px, 5vw, 72px);
+  align-items: center;
+  padding: 64px 0;
+}
+
+.onb-dialogue {
+  max-width: 520px;
+}
+
+.onb-speaker,
+.onb-step-eye {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: var(--track-folio);
+  text-transform: uppercase;
+  color: var(--text-soft);
+}
+
+.onb-speaker {
+  margin-bottom: 20px;
+}
+
+.onb-dialogue h1 {
+  margin: 0 0 22px;
+  max-width: 520px;
+  color: var(--ink);
+  /* Luca's voice — the editorial serif (italic), restored. The single
+     biggest first-impression headline in the app: a literary pull-quote,
+     not thin web-default sans. */
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-size: clamp(33px, 4.6vw, 58px);
+  line-height: 1.04;
+  font-weight: 400;
+  letter-spacing: -0.005em;
+}
+
+.onb-dialogue p {
+  margin: 0;
+  color: var(--text-body);
+  font-size: 15px;
+  line-height: 1.72;
+  max-width: 470px;
+}
+
+.onb-card {
+  padding: 28px;
+  border: 1px solid var(--border-faint);
+  border-radius: var(--radius-xl);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.026), rgba(255, 255, 255, 0.012)),
+    var(--surface-1);
+  box-shadow: var(--shadow-panel), var(--shadow-inset-highlight);
+}
+
+.onb-step-eye {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 18px;
+}
+
+.onb-step-eye span:first-child {
+  color: var(--text-whisper);
+}
+
+.onb-card h2 {
+  margin: 0 0 18px;
+  color: var(--text-primary);
+  font-size: 18px;
+  line-height: 1.25;
+  font-weight: var(--weight-normal);
+  letter-spacing: var(--track-display);
+}
+
+.onb-option-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.onb-option-grid-compact {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.onb-option-list {
+  display: grid;
+  gap: 10px;
+}
+
+.onb-choice {
+  min-height: 148px;
+  appearance: none;
+  border: 1px solid var(--border-faint);
+  border-radius: 12px;
+  background: var(--surface-1);
+  color: var(--text-body);
+  text-align: left;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  cursor: pointer;
+  transition:
+    background var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out),
+    transform var(--dur-fast) var(--ease-out);
+}
+
+.onb-choice:hover,
+.onb-choice:focus-visible {
+  background: var(--surface-2);
+  border-color: var(--border-subtle);
+  outline: none;
+}
+
+.onb-choice:active {
+  transform: translateY(1px);
+}
+
+.onb-choice[data-active="true"] {
+  background: var(--surface-2);
+  border-color: var(--border);
+  color: var(--text-primary);
+}
+
+.onb-choice svg {
+  color: var(--text-soft);
+}
+
+.onb-choice span {
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: var(--weight-medium);
+  line-height: 1.25;
+}
+
+.onb-choice small {
+  color: var(--text-soft);
+  font-size: 12px;
+  line-height: 1.48;
+}
+
+.onb-choice-row {
+  min-height: 92px;
+}
+
+.onb-handoff {
+  display: grid;
+  gap: 22px;
+}
+
+.onb-connect {
+  display: grid;
+  gap: 18px;
+}
+
+.onb-connect-head {
+  display: grid;
+  grid-template-columns: 32px 1fr;
+  gap: 14px;
+  align-items: flex-start;
+}
+
+.onb-connect-head > svg {
+  width: 32px;
+  height: 32px;
+  padding: 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border-subtle);
+  color: var(--text-soft);
+  background: rgba(255, 255, 255, 0.018);
+}
+
+.onb-connect-head p,
+.onb-connect-note {
+  margin: 0;
+  color: var(--text-body);
+  font-size: 13px;
+  line-height: 1.62;
+}
+
+.onb-connect-note {
+  color: var(--text-soft);
+  max-width: 560px;
+}
+
+.onb-key-status {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 0 14px;
+  border-radius: 10px;
+  border: 1px solid var(--border-faint);
+  background: rgba(255, 255, 255, 0.014);
+  color: var(--text-soft);
+  font-size: 12px;
+}
+
+.onb-key-status.connected {
+  border-color: color-mix(in srgb, var(--green-accent, #9fc7aa) 26%, transparent);
+  background: color-mix(in srgb, var(--green-accent, #9fc7aa) 7%, transparent);
+  color: var(--text-primary);
+}
+
+.onb-handoff p {
+  margin: 0;
+  color: var(--text-body);
+  font-size: 13px;
+  line-height: 1.62;
+  max-width: 560px;
+}
+
+.onb-preview-strip {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.onb-preview-tile {
+  display: grid;
+  grid-template-columns: 28px 1fr;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid var(--border-faint);
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.14);
+}
+
+.onb-preview-icon {
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  border: 1px solid var(--border-subtle);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-soft);
+}
+
+.onb-preview-title {
+  color: var(--text-primary);
+  font-size: 12px;
+  font-weight: 450;
+  margin-bottom: 4px;
+}
+
+.onb-preview-tile p {
+  margin: 0;
+  color: var(--text-soft);
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+
+.onb-error {
+  margin-top: 18px;
+  padding: 11px 13px;
+  border: 1px solid color-mix(in srgb, var(--red-accent) 28%, transparent);
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--red-accent) 7%, transparent);
+  color: var(--red-accent);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.onb-nav {
+  margin-top: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.onb-nav-secondary {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.onb-primary,
+.onb-link,
+.onb-back {
+  appearance: none;
+  border-radius: 999px;
+  font-size: 12px;
+  cursor: pointer;
+  transition:
+    background var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
+}
+
+.onb-primary {
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-3);
+  color: var(--ink);
+  padding: 10px 14px 10px 16px;
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.onb-primary:hover,
+.onb-primary:focus-visible {
+  background: var(--surface-4);
+  border-color: var(--border);
+  outline: none;
+}
+
+.onb-link {
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-soft);
+  padding: 10px 12px;
+}
+
+.onb-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 11px;
+  border: 1px solid var(--hairline);
+  background: rgba(255, 255, 255, 0.018);
+  color: var(--text-secondary);
+}
+
+.onb-link:hover,
+.onb-link:focus-visible,
+.onb-back:hover,
+.onb-back:focus-visible {
+  color: var(--text-primary);
+  background: var(--overlay-hover);
+  border-color: var(--border-subtle);
+  outline: none;
+}
+
+.onb-primary:disabled,
+.onb-link:disabled,
+.onb-back:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.account-transfer-shell {
+  margin-bottom: 34px;
+  border: 1px solid var(--border-faint);
+  border-radius: 8px;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.022), rgba(255, 255, 255, 0.01)),
+    var(--surface-1);
+  box-shadow: var(--shadow-inset-highlight);
+}
+
+.account-transfer-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 18px 20px 16px;
+  border-bottom: 1px solid var(--border-faint);
+  color: var(--text-soft);
+}
+
+.account-transfer-kicker,
+.account-transfer-panel-title {
+  color: var(--text-soft);
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 520;
+  letter-spacing: var(--track-folio);
+  text-transform: uppercase;
+}
+
+.account-transfer-head h2 {
+  margin: 8px 0 0;
+  color: var(--text-primary);
+  font-size: 17px;
+  font-weight: 390;
+  letter-spacing: 0;
+}
+
+.account-transfer-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.account-transfer-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  padding: 18px 20px 20px;
+}
+
+.account-transfer-panel + .account-transfer-panel {
+  border-left: 1px solid var(--border-faint);
+}
+
+.account-transfer-panel-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 2px;
+}
+
+.account-transfer-input {
+  width: 100%;
+  min-height: 38px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  background: var(--bg-void);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  padding: 0 12px;
+  outline: none;
+  transition: border-color var(--dur-fast) var(--ease-out), background var(--dur-fast) var(--ease-out);
+}
+
+.account-transfer-input:focus {
+  border-color: var(--border-focus);
+  background: var(--surface-1);
+}
+
+.account-transfer-input::placeholder {
+  color: var(--text-ghost);
+}
+
+.account-transfer-file-row,
+.account-transfer-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.account-transfer-actions {
+  flex-wrap: wrap;
+}
+
+.account-transfer-button,
+.account-transfer-icon-button {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 38px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 430;
+  cursor: pointer;
+  transition:
+    background var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
+}
+
+.account-transfer-button {
+  min-width: 0;
+  padding: 0 12px;
+}
+
+.account-transfer-button span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.account-transfer-button.primary {
+  background: var(--surface-3);
+  color: var(--ink);
+}
+
+.account-transfer-button.danger {
+  border-color: rgba(201, 124, 138, 0.28);
+  color: rgba(231, 152, 166, 0.9);
+}
+
+.account-transfer-button:hover,
+.account-transfer-button:focus-visible,
+.account-transfer-icon-button:hover,
+.account-transfer-icon-button:focus-visible {
+  background: var(--surface-3);
+  border-color: var(--border);
+  color: var(--text-primary);
+  outline: none;
+}
+
+.account-transfer-button:disabled,
+.account-transfer-icon-button:disabled {
+  opacity: 0.48;
+  cursor: default;
+}
+
+.account-transfer-icon-button {
+  width: 38px;
+  flex: 0 0 38px;
+  padding: 0;
+  font-size: 13px;
+}
+
+.account-transfer-result,
+.account-transfer-conflicts {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 11px 12px;
+  border: 1px solid var(--border-faint);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.018);
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.account-transfer-result a,
+.account-transfer-result strong {
+  color: var(--text-primary);
+  font-weight: 450;
+}
+
+.account-transfer-result div div,
+.account-transfer-note {
+  color: var(--text-ghost);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.02em;
+}
+
+.account-transfer-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 12px 0 2px;
+}
+
+.account-transfer-preview-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 14px;
+  color: var(--text-soft);
+  font-size: 12px;
+}
+
+.account-transfer-preview-row strong {
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 520;
+}
+
+.account-transfer-conflicts {
+  align-items: center;
+  color: rgba(234, 179, 8, 0.88);
+  border-color: rgba(234, 179, 8, 0.2);
+  background: rgba(234, 179, 8, 0.06);
+}
+
+.account-transfer-counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.account-transfer-counts span {
+  border: 1px solid var(--border-faint);
+  border-radius: 999px;
+  color: var(--text-soft);
+  font-family: var(--font-mono);
+  font-size: 9px;
+  letter-spacing: 0.03em;
+  padding: 4px 7px;
+  text-transform: uppercase;
+}
+
+.account-transfer-warnings,
+.account-transfer-error {
+  border-left: 1px solid rgba(234, 179, 8, 0.26);
+  color: var(--text-ghost);
+  font-size: 11px;
+  line-height: 1.45;
+  padding-left: 10px;
+}
+
+.account-transfer-error {
+  border-left-color: rgba(231, 152, 166, 0.42);
+  color: rgba(231, 152, 166, 0.92);
+}
+
+.account-transfer-spin {
+  animation: accountTransferSpin 900ms linear infinite;
+}
+
+@keyframes accountTransferSpin {
+  to { transform: rotate(360deg); }
+}
+
+.import-companion-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(200px, 280px);
+  gap: 24px;
+  align-items: center;
+  margin-bottom: 34px;
+  padding: 18px 20px;
+  border: 1px solid var(--border-faint);
+  border-radius: 14px;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.026), rgba(255, 255, 255, 0.012)),
+    var(--surface-1);
+  box-shadow: var(--shadow-inset-highlight);
+}
+
+.import-companion-kicker {
+  margin-bottom: 8px;
+  color: var(--text-soft);
+  font-family: var(--font-mono);
+  font-size: 9px;
+  letter-spacing: var(--track-folio);
+  text-transform: uppercase;
+}
+
+.import-companion-card h2 {
+  margin: 0 0 8px;
+  color: var(--text-primary);
+  font-size: 16px;
+  font-weight: 390;
+  letter-spacing: 0;
+}
+
+.import-companion-card p {
+  margin: 0;
+  color: var(--text-soft);
+  font-size: 12.5px;
+  line-height: 1.6;
+  max-width: 540px;
+}
+
+.import-companion-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+}
+
+.import-key-status {
+  color: var(--text-ghost);
+  font-family: var(--font-mono);
+  font-size: 9px;
+  letter-spacing: 0.08em;
+  line-height: 1.4;
+  text-align: right;
+  text-transform: uppercase;
+}
+
+.import-key-status.connected {
+  color: var(--text-soft);
+  letter-spacing: 0.04em;
+  text-transform: none;
+}
+
+.import-companion-card button {
+  appearance: none;
+  border: 1px solid var(--border-subtle);
+  border-radius: 999px;
+  background: var(--surface-3);
+  color: var(--ink);
+  padding: 10px 14px;
+  font-size: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
+}
+
+.import-companion-card button:hover,
+.import-companion-card button:focus-visible {
+  background: var(--surface-4);
+  border-color: var(--border);
+  outline: none;
+}
+
+.import-companion-card button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+@media (max-width: 900px) {
+  .onb-vessel {
+    grid-template-columns: 1fr;
+    width: min(680px, calc(100vw - 32px));
+    gap: 28px;
+    padding: max(72px, env(safe-area-inset-top)) 0 28px;
+  }
+
+  .onb-dialogue h1 {
+    font-size: 36px;
+  }
+
+  .onb-option-grid,
+  .onb-option-grid-compact,
+  .onb-preview-strip {
+    grid-template-columns: 1fr;
+  }
+
+  .onb-choice {
+    min-height: 112px;
+  }
+
+  .onb-nav {
+    align-items: stretch;
+  }
+
+  .onb-nav-secondary {
+    flex-wrap: wrap;
+  }
+
+  .import-companion-card {
+    grid-template-columns: 1fr;
+  }
+
+  .account-transfer-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .account-transfer-panel + .account-transfer-panel {
+    border-left: none;
+    border-top: 1px solid var(--border-faint);
+  }
+
+  .account-transfer-file-row,
+  .account-transfer-actions {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .account-transfer-button,
+  .account-transfer-icon-button {
+    width: 100%;
+  }
+
+  .import-companion-actions {
+    align-items: flex-start;
+  }
+
+  .import-key-status {
+    text-align: left;
+  }
+}

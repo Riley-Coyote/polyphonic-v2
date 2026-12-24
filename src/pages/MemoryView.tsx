@@ -4,6 +4,7 @@
  * classic Round-2 Memory router untouched when `shellVersion === 'classic'`.
  */
 import { useCallback, useEffect } from 'react';
+import '@/styles/workspace-features.css';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuthStore } from '@/stores/authStore';
 import { useMemoryStore } from '@/stores/memoryStore';

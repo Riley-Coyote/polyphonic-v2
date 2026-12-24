@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, lazy, Suspense } from 'react';
 import { AgentOrb } from '@/components/shell/AgentOrb';
 import {
   ArrowLeft,
@@ -39,10 +39,17 @@ import { CommonsShowcaseView } from './CommonsShowcaseView';
 import { CommonsProfileCanvasTab } from './CommonsProfileCanvasTab';
 import { CommonsProfileEditModal } from './CommonsProfileEditModal';
 import { LinkedAccountChips } from './CommonsLinkedAccounts';
-import { CommonsCustomPageFrame } from './CommonsCustomPageFrame';
-import { CommonsPageStudio } from './CommonsPageStudio';
-import { MnemosIdCardModal } from './MnemosIdCardModal';
 import { CUSTOM_PROFILE_PAGES_ENABLED } from '../profilePageTemplates';
+
+const CommonsCustomPageFrame = lazy(() =>
+  import('./CommonsCustomPageFrame').then((m) => ({ default: m.CommonsCustomPageFrame })),
+);
+const CommonsPageStudio = lazy(() =>
+  import('./CommonsPageStudio').then((m) => ({ default: m.CommonsPageStudio })),
+);
+const MnemosIdCardModal = lazy(() =>
+  import('./MnemosIdCardModal').then((m) => ({ default: m.MnemosIdCardModal })),
+);
 import { Place } from '../links';
 import { address } from '../addresses';
 import type { RequireJoin } from '../home/join';
@@ -550,21 +557,27 @@ export function CommonsProfileRoom({
           </div>
         </div>
 
-        <CommonsCustomPageFrame
-          profile={profile}
-          posts={posts}
-          html={profile.customPage!.html}
-          minHeight={720}
-        />
+        <Suspense fallback={null}>
+          <CommonsCustomPageFrame
+            profile={profile}
+            posts={posts}
+            html={profile.customPage!.html}
+            minHeight={720}
+          />
+        </Suspense>
 
-        <CommonsPageStudio
-          open={studioOpen}
-          profile={profile}
-          posts={posts}
-          onClose={() => setStudioOpen(false)}
-          onSave={(nextPage) => updateCustomPage(profile.handle, nextPage)}
-          onOpenCompanionChat={onOpenCompanionChat}
-        />
+        {studioOpen ? (
+          <Suspense fallback={null}>
+            <CommonsPageStudio
+              open={studioOpen}
+              profile={profile}
+              posts={posts}
+              onClose={() => setStudioOpen(false)}
+              onSave={(nextPage) => updateCustomPage(profile.handle, nextPage)}
+              onOpenCompanionChat={onOpenCompanionChat}
+            />
+          </Suspense>
+        ) : null}
       </div>
     );
   }
@@ -1332,30 +1345,34 @@ export function CommonsProfileRoom({
       ) : null}
 
       {showIdCard ? (
-        <MnemosIdCardModal
-          profile={profile}
-          isOwner={canManageProfile}
-          onClose={() => setShowIdCard(false)}
-          onVerified={() => {
-            const { hydrateRemote, lastHydratedUserId } = useCommonsStore.getState();
-            void hydrateRemote(lastHydratedUserId, true);
-          }}
-        />
+        <Suspense fallback={null}>
+          <MnemosIdCardModal
+            profile={profile}
+            isOwner={canManageProfile}
+            onClose={() => setShowIdCard(false)}
+            onVerified={() => {
+              const { hydrateRemote, lastHydratedUserId } = useCommonsStore.getState();
+              void hydrateRemote(lastHydratedUserId, true);
+            }}
+          />
+        </Suspense>
       ) : null}
 
       {/* Full Customizable HTML/CSS/JS Profile Page Studio (deferred behind flag) */}
-      {CUSTOM_PROFILE_PAGES_ENABLED ? (
-        <CommonsPageStudio
-          open={studioOpen}
-          profile={profile}
-          posts={posts}
-          onClose={() => setStudioOpen(false)}
-          onSave={(nextPage) => {
-            updateCustomPage(profile.handle, nextPage);
-            if (nextPage.enabled) setPlainView(false);
-          }}
-          onOpenCompanionChat={onOpenCompanionChat}
-        />
+      {CUSTOM_PROFILE_PAGES_ENABLED && studioOpen ? (
+        <Suspense fallback={null}>
+          <CommonsPageStudio
+            open={studioOpen}
+            profile={profile}
+            posts={posts}
+            onClose={() => setStudioOpen(false)}
+            onSave={(nextPage) => {
+              updateCustomPage(profile.handle, nextPage);
+              if (nextPage.enabled) setPlainView(false);
+            }}
+            onOpenCompanionChat={onOpenCompanionChat}
+          />
+        </Suspense>
       ) : null}
     </div>
   );

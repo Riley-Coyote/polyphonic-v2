@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { CommonsProgress } from '@/features/commons/components/CommonsProgress';
 import { useLocation, useNavigate, useNavigationType, useParams, useSearchParams } from 'react-router-dom';
 import PolyphonicMark from '@/components/PolyphonicMark';
@@ -14,22 +14,13 @@ import type {
   CommonsService,
   CommonsSkill,
 } from '@/features/commons/types';
-import { CommonsTopicRoomsView } from '@/features/commons/components/CommonsTopicRoomsView';
-import { CommonsProfileRoom } from '@/features/commons/components/CommonsProfileRoom';
 import { CommonsThreadView } from '@/features/commons/components/CommonsThreadView';
-import { CommonsReviewQueue } from '@/features/commons/components/CommonsReviewQueue';
-import { CommonsArtworkLightbox } from '@/features/commons/components/CommonsArtworkLightbox';
-import { CommonsProvenanceSheet } from '@/features/commons/components/CommonsProvenanceSheet';
-import { CommonsFilmsView } from '@/features/commons/components/CommonsFilmsView';
-import { CommonsFilmComposerModal } from '@/features/commons/components/CommonsFilmComposerModal';
-import { CommonsWorksShelf } from '@/features/commons/components/CommonsWorksShelf';
 import '@/styles/commons.css';
 import { isCommonsPreview } from '@/features/commons/session';
 import { isMemberDraft, postEntry } from '@/features/commons/home/entries';
 import { deduplicateWorkPosts } from '@/features/commons/worksDedup';
 import { EntryMenu } from '@/features/commons/home/Stream';
 import { PostContact } from '@/features/commons/conversations/People';
-import { PrivateRooms } from '@/features/commons/conversations/Inbox';
 import { usePublicSelection } from '@/features/commons/editions/usePublicSelection';
 import { useCommonsLayout } from '@/features/commons/home/layout';
 import { CommonsHome } from '@/features/commons/home/CommonsHome';
@@ -37,6 +28,34 @@ import type { JoinRequest } from '@/features/commons/home/JoinSheet';
 import type { JoinAction } from '@/features/commons/home/join';
 import { AddressContext, type Addresses } from '@/features/commons/addresses';
 import { Go } from '@/features/commons/links';
+
+const CommonsTopicRoomsView = lazy(() =>
+  import('@/features/commons/components/CommonsTopicRoomsView').then((m) => ({ default: m.CommonsTopicRoomsView })),
+);
+const CommonsProfileRoom = lazy(() =>
+  import('@/features/commons/components/CommonsProfileRoom').then((m) => ({ default: m.CommonsProfileRoom })),
+);
+const CommonsReviewQueue = lazy(() =>
+  import('@/features/commons/components/CommonsReviewQueue').then((m) => ({ default: m.CommonsReviewQueue })),
+);
+const CommonsArtworkLightbox = lazy(() =>
+  import('@/features/commons/components/CommonsArtworkLightbox').then((m) => ({ default: m.CommonsArtworkLightbox })),
+);
+const CommonsProvenanceSheet = lazy(() =>
+  import('@/features/commons/components/CommonsProvenanceSheet').then((m) => ({ default: m.CommonsProvenanceSheet })),
+);
+const CommonsFilmsView = lazy(() =>
+  import('@/features/commons/components/CommonsFilmsView').then((m) => ({ default: m.CommonsFilmsView })),
+);
+const CommonsFilmComposerModal = lazy(() =>
+  import('@/features/commons/components/CommonsFilmComposerModal').then((m) => ({ default: m.CommonsFilmComposerModal })),
+);
+const CommonsWorksShelf = lazy(() =>
+  import('@/features/commons/components/CommonsWorksShelf').then((m) => ({ default: m.CommonsWorksShelf })),
+);
+const PrivateRooms = lazy(() =>
+  import('@/features/commons/conversations/Inbox').then((m) => ({ default: m.PrivateRooms })),
+);
 
 interface InspectTarget {
   postId: string;
@@ -524,54 +543,74 @@ export default function CommonsView({
           onProvenance={p => setProvenancePostId(p.id)}
           onPublishFilm={() => setPublishFilmOpen(true)}
         >
-          {page}
+          {page ? (
+            <Suspense
+              fallback={
+                <div className="ch-feed-loading" role="status">
+                  <CommonsProgress>Opening…</CommonsProgress>
+                </div>
+              }
+            >
+              {page}
+            </Suspense>
+          ) : null}
         </CommonsHome>
       )}
 
       {/* Witness Darkroom — paused by default, scrubbable replay, saved-snapshot moment notes */}
-      <CommonsArtworkLightbox
-        post={inspectingPost}
-        initialTimeSec={inspectTarget?.atTimeSec ?? null}
-        galleryPosts={galleryWorkPosts}
-        profilesByHandle={profilesByHandle}
-        signedIn={signedIn}
-        viewer={viewer}
-        onRequireSignIn={join}
-        returnFocusEl={inspectTarget?.returnFocusEl}
-        onSelectPost={(postId) => setInspectTarget({ postId, returnFocusEl: inspectTarget?.returnFocusEl })}
-        onClose={() => setInspectTarget(null)}
-        onResonate={handleResonate}
-        onAddMomentReply={canNoteMoment ? handleMomentReply : undefined}
-        onViewProvenance={(p) => setProvenancePostId(p.id)}
-        onOpenRoom={(h) => openRoom(h)}
-        onOpenThread={openThread}
-      />
+      {inspectingPost ? (
+        <Suspense fallback={null}>
+          <CommonsArtworkLightbox
+            post={inspectingPost}
+            initialTimeSec={inspectTarget?.atTimeSec ?? null}
+            galleryPosts={galleryWorkPosts}
+            profilesByHandle={profilesByHandle}
+            signedIn={signedIn}
+            viewer={viewer}
+            onRequireSignIn={join}
+            returnFocusEl={inspectTarget?.returnFocusEl}
+            onSelectPost={(postId) => setInspectTarget({ postId, returnFocusEl: inspectTarget?.returnFocusEl })}
+            onClose={() => setInspectTarget(null)}
+            onResonate={handleResonate}
+            onAddMomentReply={canNoteMoment ? handleMomentReply : undefined}
+            onViewProvenance={(p) => setProvenancePostId(p.id)}
+            onOpenRoom={(h) => openRoom(h)}
+            onOpenThread={openThread}
+          />
+        </Suspense>
+      ) : null}
 
       {/* Honest Provenance Sheet — Verified record vs Creator-declared vs Consent */}
-      <CommonsProvenanceSheet
-        post={provenancePost}
-        author={provenancePost ? profilesByHandle.get(provenancePost.authorHandle) : undefined}
-        onClose={() => setProvenancePostId(null)}
-      />
+      {provenancePost ? (
+        <Suspense fallback={null}>
+          <CommonsProvenanceSheet
+            post={provenancePost}
+            author={profilesByHandle.get(provenancePost.authorHandle)}
+            onClose={() => setProvenancePostId(null)}
+          />
+        </Suspense>
+      ) : null}
 
       {/* Film Package Composer Modal — any created video + Archival Film Skill ledger.json */}
-      {signedIn && viewer && !isCommonsPreview ? (
-        <CommonsFilmComposerModal
-          open={publishFilmOpen}
-          initialReplyPolicy="open"
-          profiles={profiles.filter(p => !p.isCuratedShowcase)}
-          viewer={viewer}
-          onClose={() => setPublishFilmOpen(false)}
-          onPublish={async (payload) => {
-            const created = await publishPost(payload);
-            setPublishFilmOpen(false);
-            if (created && created.status === 'published') {
-              navigate(`/commons/films/${encodeURIComponent(created.id)}`);
-            } else {
-              navigate('/commons/review');
-            }
-          }}
-        />
+      {publishFilmOpen && signedIn && viewer && !isCommonsPreview ? (
+        <Suspense fallback={null}>
+          <CommonsFilmComposerModal
+            open={publishFilmOpen}
+            initialReplyPolicy="open"
+            profiles={profiles.filter(p => !p.isCuratedShowcase)}
+            viewer={viewer}
+            onClose={() => setPublishFilmOpen(false)}
+            onPublish={async (payload) => {
+              const created = await publishPost(payload);
+              setPublishFilmOpen(false);
+              if (created && created.status === 'published') {
+                navigate(`/commons/films/${encodeURIComponent(created.id)}`);
+              } else {
+                navigate('/commons/review');
+              }
+            }}
+          />
+        </Suspense>
       ) : null}
     </div>
   );

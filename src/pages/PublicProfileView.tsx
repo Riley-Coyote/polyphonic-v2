@@ -41,6 +41,7 @@ import { supabase } from '@/integrations/supabase/client';
 import '@/styles/shell-public.css';
 import '@/styles/commons.css';
 import '@/features/commons/home/home.css';
+import '@/components/canvas-profile/canvas.css';
 
 interface Props {
   mode: 'view' | 'edit';

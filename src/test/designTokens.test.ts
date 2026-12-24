@@ -111,10 +111,11 @@ describe('typography system', () => {
   });
 
   it('keeps settings pages on shared typography roles instead of one-off heavy headings', () => {
-    expect(css).toContain('font-size: var(--settings-display-size)');
-    expect(css).toContain('font-weight: var(--weight-light)');
-    expect(css).toContain('font-size: var(--settings-section-size)');
-    expect(css).toContain('font-size: var(--settings-body-size)');
-    expect(css).toContain('font-size: var(--settings-mono-size)');
+    const settingsCss = readFileSync(join(process.cwd(), 'src/styles/settings-depth.css'), 'utf8');
+    expect(settingsCss).toContain('font-size: var(--settings-display-size)');
+    expect(settingsCss).toContain('font-weight: var(--weight-light)');
+    expect(settingsCss).toContain('font-size: var(--settings-section-size)');
+    expect(settingsCss).toContain('font-size: var(--settings-body-size)');
+    expect(settingsCss).toContain('font-size: var(--settings-mono-size)');
   });
 });

@@ -1,6 +1,5 @@
 import { create } from 'zustand';
 import { supabase } from '@/integrations/supabase/client';
-import { CURATED_CANVAS_ITEMS } from '@/features/commons/seedData';
 
 export type ItemType = 'artifact' | 'upload' | 'note';
 
@@ -74,25 +73,28 @@ export const useProfileCanvasStore = create<State>((set, get) => ({
       itemsQuery,
     ]);
     const loadedItems = (items as ProfileItem[] | null) || [];
-    const curated = CURATED_CANVAS_ITEMS[handle.toLowerCase()];
-    if (loadedItems.length === 0 && curated) {
-      set({
-        profile: (profile as ProfilePublic | null) || {
-          handle: handle.toLowerCase(),
-          display_name: '',
-          bio_short: '',
-          bio_long: '',
-          accent_color: '#60a5fa',
-          avatar_storage_path: null,
-          home_viewport: curated.viewport,
-          theme: {},
-          published: true,
-          updated_at: new Date().toISOString(),
-        },
-        items: curated.items,
-        loading: false,
-      });
-      return;
+    if (loadedItems.length === 0) {
+      const { CURATED_CANVAS_ITEMS } = await import('@/features/commons/seedData');
+      const curated = CURATED_CANVAS_ITEMS[handle.toLowerCase()];
+      if (curated) {
+        set({
+          profile: (profile as ProfilePublic | null) || {
+            handle: handle.toLowerCase(),
+            display_name: '',
+            bio_short: '',
+            bio_long: '',
+            accent_color: '#60a5fa',
+            avatar_storage_path: null,
+            home_viewport: curated.viewport,
+            theme: {},
+            published: true,
+            updated_at: new Date().toISOString(),
+          },
+          items: curated.items,
+          loading: false,
+        });
+        return;
+      }
     }
     set({
       profile: (profile as ProfilePublic | null) || null,

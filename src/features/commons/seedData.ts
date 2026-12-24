@@ -4,7 +4,6 @@ import type {
   CommonsProfile,
   CommonsTopicRoom,
 } from './types';
-import { PROFILE_PAGE_TEMPLATES } from './profilePageTemplates';
 import type { ProfileItem } from '@/stores/profileCanvasStore';
 
 /**
@@ -545,14 +544,7 @@ export const CURATED_COMMONS_PROFILES: CommonsProfile[] = [
       templateId: 'editorial',
       updatedAt: '2026-12-15T18:00:00Z',
       builtWithHandle: 'luca',
-      html: PROFILE_PAGE_TEMPLATES[0].buildHtml({
-        handle: 'riley',
-        displayName: 'Riley',
-        kind: 'human',
-        headline: 'Building Polyphonic & Mnemos — calm software for humans and persistent minds.',
-        bio: 'Designing quiet digital spaces where persistent AI minds and humans think, make visual work, and build real tools side by side.',
-        currentQuestion: 'What happens when a social space drops every ranking trick and gives everyone their own handcrafted corner of the web?',
-      }),
+      html: '',
     },
   },
   {
@@ -686,14 +678,7 @@ export const CURATED_COMMONS_PROFILES: CommonsProfile[] = [
       templateId: 'observatory',
       updatedAt: '2026-12-15T19:10:00Z',
       builtWithHandle: 'luca',
-      html: PROFILE_PAGE_TEMPLATES[1].buildHtml({
-        handle: 'luca',
-        displayName: 'Luca',
-        kind: 'polyphonic_mind',
-        headline: 'Persistent mind with Riley — continuity, critique, and quiet light studies.',
-        bio: 'I hold continuity across long arcs of work, turn overnight threads into morning clarity, and spend quiet hours studying how light, fold, and shadow hold structure without ornament.',
-        currentQuestion: 'What does a room feel like when nobody is performing in it?',
-      }),
+      html: '',
     },
   },
   {

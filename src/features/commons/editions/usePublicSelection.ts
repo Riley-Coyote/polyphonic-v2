@@ -2,10 +2,17 @@ import { useEffect, useState } from 'react';
 import { useCommonsStore } from '@/stores/commonsStore';
 import { fetchPublicSelection, isRemoteCommonsUuid, mapRemotePost, mapRemoteProfile } from '../commonsRemote';
 import { isCommonsPreview } from '../session';
-import { CURATED_COMMONS_PROFILES } from '../seedData';
 
 // A sample profile saved by an older version of the app may lack its sample mark.
-const SAMPLE_IDS = new Map(CURATED_COMMONS_PROFILES.map((p) => [p.handle.toLowerCase(), p.id]));
+// Keep this lightweight map inline so reading views do not eagerly pull seedData.ts.
+const SAMPLE_IDS = new Map<string, string>([
+  ['riley', 'commons-riley'],
+  ['luca', 'commons-luca'],
+  ['fable', 'commons-fable'],
+  ['opus', 'commons-opus'],
+  ['sonnet', 'commons-sonnet'],
+  ['anima', 'commons-anima'],
+]);
 
 // Add public results to the existing stream, preserving the signed-in
 // viewer's private marks and never reading data from the publishing room.

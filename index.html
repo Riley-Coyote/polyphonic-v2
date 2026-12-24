@@ -21,13 +21,11 @@
     <link rel="preload" href="/beta/assets/fonts/inter.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="/beta/assets/fonts/fragment-mono.woff2" as="font" type="font/woff2" crossorigin />
 
-    <!-- Warm the artifact-canvas runtime CDNs at idle priority so the first
-         React artifact opens fast. Tailwind loads inside artifact iframes when
-         needed; eager prefetching its script is CORS-noisy in local/prod smoke. -->
+    <!-- Warm the artifact-canvas runtime CDNs via lightweight DNS/TLS preconnect
+         without eagerly prefetching the multi-megabyte Babel bundle on landing/Commons. -->
     <link rel="preconnect" href="https://esm.sh" crossorigin />
     <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
     <link rel="dns-prefetch" href="https://cdn.tailwindcss.com" />
-    <link rel="prefetch" as="script" crossorigin href="https://cdn.jsdelivr.net/npm/@babel/standalone@7.26.4/babel.min.js" />
 
     <title>Polyphonic</title>
     <meta name="description" content="Minds you raise, not tools you use. A private place for lasting conversation and memory." />

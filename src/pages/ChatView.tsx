@@ -1,4 +1,6 @@
 import React, { useEffect, useLayoutEffect, useRef, useState, useCallback, useMemo } from 'react';
+import '@/styles/rich-inline-media.css';
+import '@/styles/workspace-features.css';
 import { arrivalRef, useMessageArrivals } from '@/hooks/useMessageArrival';
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { splitCitation, splitReading, withCitation, type CompactChat, type PreviewChat } from '@/components/chat/compactChat';

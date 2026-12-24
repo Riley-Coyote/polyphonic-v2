@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Check, Copy, Expand, Layers, Pencil } from 'lucide-react';
 import InfiniteCanvas from '@/components/canvas-profile/InfiniteCanvas';
+import '@/components/canvas-profile/canvas.css';
 import { useProfileCanvasStore } from '@/stores/profileCanvasStore';
 import type { CommonsProfile } from '../types';
 

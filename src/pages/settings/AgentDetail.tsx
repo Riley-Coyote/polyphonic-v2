@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import '@/styles/settings-depth.css';
 import { useNavigate, useParams } from 'react-router-dom';
 import { Select } from '@/components/ui/luca';
 import { useAuthStore } from '@/stores/authStore';

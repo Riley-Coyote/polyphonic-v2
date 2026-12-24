@@ -1,4 +1,6 @@
 import { Fragment, forwardRef, lazy, memo, Suspense, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ComponentPropsWithoutRef, type ReactNode, type RefObject } from 'react';
+import '@/styles/rich-inline-media.css';
+import '@/styles/workspace-features.css';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { arrivalRef, useGroupMessageArrivals, type ArrivalKind } from '@/hooks/useMessageArrival';
 import { useSlidingMark } from '@/hooks/useSlidingMark';

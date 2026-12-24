@@ -1,4 +1,5 @@
 import { useState, type KeyboardEvent } from 'react';
+import '@/styles/connector.css';
 import { Link } from 'react-router-dom';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 import { useAuthStore } from '@/stores/authStore';

@@ -181,7 +181,6 @@ function Media({ entry }: { entry: Entry }) {
   const [failed, setFailed] = useState(false);
   const [motionPlaying, setMotionPlaying] = useState(false);
   const [motionFailed, setMotionFailed] = useState(false);
-  const [naturalAspect, setNaturalAspect] = useState<{ src: string; ratio: number } | null>(null);
   const replay = Boolean(post?.work?.replayVideoUrl);
 
   if (scene && work?.htmlSource === scene.source) {
@@ -227,14 +226,12 @@ function Media({ entry }: { entry: Entry }) {
       </button>
     ) : null;
 
-  const detectedAspect =
-    !film && !replay && !post?.work?.aspectRatio && safeThumbnail && naturalAspect?.src === safeThumbnail
-      ? naturalAspect.ratio
-      : null;
+  // Keep the media frame ratio stable before and after image decode so loading
+  // thumbnails never resize and shove posts downward while reading (CLS).
   const ratio = String(film?.aspectRatio || post?.work?.aspectRatio || '16 / 10')
     .split('/')
     .map(Number);
-  const width = detectedAspect ?? ratio[0] / (ratio[1] || 1);
+  const width = ratio[0] / (ratio[1] || 1);
   const aspect = Math.min(2.5, Math.max(0.62, width || 1.6));
   const plateNote = post?.work
     ? [
@@ -312,20 +309,6 @@ function Media({ entry }: { entry: Entry }) {
               alt={title || entry.label}
               onLoad={(event) => {
                 event.currentTarget.dataset.ready = 'true';
-                const img = event.currentTarget;
-                if (
-                  !film &&
-                  !replay &&
-                  !post?.work?.aspectRatio &&
-                  safeThumbnail &&
-                  img.naturalWidth > 0 &&
-                  img.naturalHeight > 0
-                ) {
-                  setNaturalAspect({
-                    src: safeThumbnail,
-                    ratio: img.naturalWidth / img.naturalHeight,
-                  });
-                }
               }}
               onError={() => setFailed(true)}
             />

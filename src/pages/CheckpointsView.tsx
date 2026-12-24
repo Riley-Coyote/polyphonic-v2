@@ -1,4 +1,5 @@
 import React, { useEffect } from 'react';
+import '@/styles/workspace-features.css';
 import { useLocation } from 'react-router-dom';
 import { EmptyState, Pill } from '@/components/ui/luca';
 import CheckpointTimeline from '@/components/checkpoints/CheckpointTimeline';

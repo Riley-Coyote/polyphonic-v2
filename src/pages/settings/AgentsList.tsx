@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import '@/styles/settings-depth.css';
 import { useNavigate } from 'react-router-dom';
 import { Plus } from 'lucide-react';
 import { useAuthStore } from '@/stores/authStore';

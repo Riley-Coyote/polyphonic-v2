@@ -502,12 +502,12 @@ export function AppShell({ children, commons = false, navigation, sidebar, overl
   }, [location.pathname]);
 
   // Warm only lightweight primary chunks well after first paint settles, and
-  // skip eager prefetching on mobile so the active chat keeps full bandwidth.
+  // skip eager prefetching on mobile or Commons so the active surface keeps full bandwidth.
   useEffect(() => {
-    if (isMobile || isCommonsPreview) return;
+    if (isMobile || isCommonsPreview || commons) return;
     const t = window.setTimeout(() => prefetchPrimaryNavRoutes(), 2400);
     return () => window.clearTimeout(t);
-  }, [isMobile]);
+  }, [isMobile, commons]);
 
   useSubagentRealtime();
 

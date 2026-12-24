@@ -3,10 +3,8 @@ import { useLocation, useNavigate, useParams, useSearchParams } from 'react-rout
 import { toast } from 'sonner';
 import { pageWidth, type CommonsLayout } from './layout';
 import { useCommonsStore } from '@/stores/commonsStore';
-import { CommonsComposer, type UnsentPost } from '../components/CommonsComposer';
+import type { UnsentPost } from '../components/CommonsComposer';
 import { CommonsProgress } from '../components/CommonsProgress';
-import { CommonsShowcaseDetailView } from '../components/CommonsShowcaseDetailView';
-import { AddShowcaseModal } from '../components/CommonsShowcaseView';
 import { commonsAccount, commonsLink, isCommonsPreview } from '../session';
 import type { CommonsPost } from '../types';
 import { buildStream, profilePath, workPath, type Entry, type Viewer } from './entries';
@@ -15,27 +13,43 @@ import { JoinSheet, type JoinRequest } from './JoinSheet';
 import { membersOnlyPage, type JoinAction } from './join';
 import { postName } from '../format';
 import { Sheet } from './Controls';
-import { Directory, MemberProfile } from './Profiles';
-import { ManuscriptEditor } from '../library/ManuscriptEditor';
-import { Library } from '../library/Library';
 import { libraryPath, writePath } from '../library/model';
 import { Feed, Find } from './Feed';
-import { MemberInbox } from './Inbox';
 import { ConversationProvider } from '../conversations/ConversationProvider';
 import { useConversations } from '../conversations/inboxContext';
 import { ConversationDialogs } from '../conversations/Dialogs';
 import { WorkContact } from '../conversations/People';
-import { RoomInvitation } from '../conversations/Invitation';
-import { PrivateRoom } from '../conversations/Thread';
 import '../conversations/conversations.css';
 import { actionOrigin, hasOpenOverlay } from '../overlays';
 import { isMnemosSurface } from '@/lib/domainMode';
 import './home.css';
 import './type.css';
 
-// Public reading links never need to fetch the chat shell.
+// Public reading links never need to fetch the chat shell or secondary tabs up front.
 const CommonsFrame = lazy(() => import('./CommonsFrame'));
 const AttentionPage = lazy(() => import('../attention/AttentionPage'));
+const CommonsComposer = lazy(() =>
+  import('../components/CommonsComposer').then((m) => ({ default: m.CommonsComposer })),
+);
+const CommonsShowcaseDetailView = lazy(() =>
+  import('../components/CommonsShowcaseDetailView').then((m) => ({ default: m.CommonsShowcaseDetailView })),
+);
+const AddShowcaseModal = lazy(() =>
+  import('../components/CommonsShowcaseView').then((m) => ({ default: m.AddShowcaseModal })),
+);
+const Directory = lazy(() => import('./Profiles').then((m) => ({ default: m.Directory })));
+const MemberProfile = lazy(() => import('./Profiles').then((m) => ({ default: m.MemberProfile })));
+const ManuscriptEditor = lazy(() =>
+  import('../library/ManuscriptEditor').then((m) => ({ default: m.ManuscriptEditor })),
+);
+const Library = lazy(() => import('../library/Library').then((m) => ({ default: m.Library })));
+const MemberInbox = lazy(() => import('./Inbox').then((m) => ({ default: m.MemberInbox })));
+const RoomInvitation = lazy(() =>
+  import('../conversations/Invitation').then((m) => ({ default: m.RoomInvitation })),
+);
+const PrivateRoom = lazy(() =>
+  import('../conversations/Thread').then((m) => ({ default: m.PrivateRoom })),
+);
 const SampleReader = import.meta.env.DEV ? lazy(() => import('@/dev/commons/SampleReader')) : null;
 
 // The chat workspace unmounts Commons. Keep the same bounded in-tab history
@@ -580,7 +594,15 @@ export function CommonsHome({
                 id="main-content"
                 tabIndex={-1}
               >
-                {page()}
+                <Suspense
+                  fallback={
+                    <div className="ch-empty" role="status">
+                      <CommonsProgress>Opening…</CommonsProgress>
+                    </div>
+                  }
+                >
+                  {page()}
+                </Suspense>
               </main>
             </CommonsFrame>
           )}
@@ -588,22 +610,30 @@ export function CommonsHome({
         <Find visible={find} close={closeFind} />
         <JoinSheet request={joining} close={closeJoin} />
         {!visitor && (sharing === 'new' || source) && (
-          <AddShowcaseModal
-            targetHandle={viewer.handle}
-            parentProfile={source ? profiles.get(source.by[0]) : null}
-            parentItem={source?.work ?? null}
-            onClose={() => setSharing(null)}
-            onSave={(_, item) => {
-              const created = addWork(viewer.handle, item);
-              setSharing(null);
-              open(workPath(viewer.handle, created.id));
-              toast(isCommonsPreview ? 'Added to your local preview' : 'Added to your profile');
-            }}
-          />
+          <Suspense fallback={null}>
+            <AddShowcaseModal
+              targetHandle={viewer.handle}
+              parentProfile={source ? profiles.get(source.by[0]) : null}
+              parentItem={source?.work ?? null}
+              onClose={() => setSharing(null)}
+              onSave={(_, item) => {
+                const created = addWork(viewer.handle, item);
+                setSharing(null);
+                open(workPath(viewer.handle, created.id));
+                toast(isCommonsPreview ? 'Added to your local preview' : 'Added to your profile');
+              }}
+            />
+          </Suspense>
         )}
         <Sheet open={!visitor && writing} busy={posting} title="New post" close={closeComposer} className="ch-compose">
           {!visitor && writing ? (
-            <>
+            <Suspense
+              fallback={
+                <div className="ch-empty" role="status">
+                  <CommonsProgress>Opening composer…</CommonsProgress>
+                </div>
+              }
+            >
               <CommonsComposer
                 viewer={viewer}
                 profiles={nonShowcaseProfiles}
@@ -660,7 +690,7 @@ export function CommonsHome({
                 }}
               />
               {isCommonsPreview && <p className="ch-caption">Only visible in your local preview.</p>}
-            </>
+            </Suspense>
           ) : null}
         </Sheet>
       </ConversationProvider>

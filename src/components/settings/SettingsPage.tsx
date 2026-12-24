@@ -1,4 +1,5 @@
 import React from 'react';
+import '@/styles/settings-depth.css';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { MobileSubTabs } from '@/components/shell/MobileSubTabs';
 import { ALL_SETTINGS_ITEMS } from '@/components/shell/rails/SettingsRail';

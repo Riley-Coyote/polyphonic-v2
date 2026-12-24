@@ -1,4 +1,5 @@
 import React from 'react';
+import '@/styles/rich-inline-media.css';
 import { Link } from 'react-router-dom';
 import ReactMarkdown, { defaultUrlTransform, type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';

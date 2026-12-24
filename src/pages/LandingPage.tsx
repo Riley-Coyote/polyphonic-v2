@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Navigate, useLocation, useNavigate, useSearchParams, Link } from 'react-router-dom';
 import PolyphonicMark from '@/components/PolyphonicMark';
 import { AuthCard, AuthCardEyebrow, AuthCardSubtitle, AuthCardTitle } from '@/components/auth/AuthCard';
@@ -30,13 +30,15 @@ import AlpinePaintingCanvas, {
   type PaintingStageState,
 } from '@/components/frontdoor/AlpinePaintingCanvas';
 import FrontdoorWaterline from '@/components/frontdoor/FrontdoorWaterline';
-import FrontdoorStory from '@/components/frontdoor/FrontdoorStory';
 import LandingParticleField, {
   type LandingFieldHandle,
   type LandingFieldState,
 } from '@/components/LandingParticleField';
 import { ArrowDownToLine, ArrowRight, ArrowUp, ChevronDown, Plus } from 'lucide-react';
 import '@/styles/shell-frontdoor.css';
+
+// Below-the-fold interactive story stays out of the initial hero download.
+const FrontdoorStory = lazy(() => import('@/components/frontdoor/FrontdoorStory'));
 
 /**
  * LandingPage — public, unauthenticated entry surface.
@@ -415,11 +417,13 @@ export default function LandingPage({ initialMode = 'idle' }: LandingPageProps) 
 
         {isComposerMode && (
           <>
-            <FrontdoorStory
-              onOpenSignup={() => {
-                goTo('signup', { scrollTop: true });
-              }}
-            />
+            <Suspense fallback={null}>
+              <FrontdoorStory
+                onOpenSignup={() => {
+                  goTo('signup', { scrollTop: true });
+                }}
+              />
+            </Suspense>
             <FootnoteLinks desktop />
           </>
         )}

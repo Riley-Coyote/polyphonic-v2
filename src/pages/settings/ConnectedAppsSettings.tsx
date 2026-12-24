@@ -1,4 +1,5 @@
 import { Component, Suspense, useCallback, useEffect, useState, type ReactNode } from 'react';
+import '@/styles/connector.css';
 import { Link } from 'react-router-dom';
 import { Check } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
