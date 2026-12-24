@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { LOOKBOOK_FIVE_COLORS } from '@/lib/identity';
 import { sanitizeSvg, svgToSafeDataUrl } from '@/lib/sanitizeSvg';
+import { safeOpenAttachmentUrl } from '@/lib/safeUrl';
 import { useDialogFocus } from '@/hooks/useDialogFocus';
 import { useShellVersionStore } from '@/stores/shellVersionStore';
 import { useThemeStore } from '@/stores/themeStore';
@@ -1069,7 +1070,7 @@ export const SketchbookLightbox: React.FC<SketchbookLightboxProps> = ({
           window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
         })
         .catch(() => {
-          window.open(src, '_blank', 'noopener,noreferrer');
+          safeOpenAttachmentUrl(src);
         });
     }
   }, [item]);

@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown, Download, ImageOff, Maximize2, Play } from 'lucide-react';
 import { refreshAttachment } from '@/lib/attachmentApi';
-import { svgToSafeDataUrl } from '@/lib/sanitizeSvg';
+import { sanitizeSvg, svgToSafeDataUrl } from '@/lib/sanitizeSvg';
+import { safeOpenAttachmentUrl } from '@/lib/safeUrl';
 import MediaLightbox, { type MediaLightboxItem } from './MediaLightbox';
 import VideoPlayer, { formatMediaTime } from './VideoPlayer';
 
@@ -21,7 +22,8 @@ async function quickDownloadItem(item: MediaLightboxItem): Promise<void> {
   const hasExt = /\.[a-z0-9]{2,5}$/i.test(base);
   try {
     if (item.kind === 'svg' && item.svgSource) {
-      const blob = new Blob([item.svgSource], { type: 'image/svg+xml' });
+      const safeSvg = sanitizeSvg(item.svgSource);
+      const blob = new Blob([safeSvg], { type: 'image/svg+xml;charset=utf-8' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
@@ -46,7 +48,7 @@ async function quickDownloadItem(item: MediaLightboxItem): Promise<void> {
     a.click();
     URL.revokeObjectURL(url);
   } catch {
-    if (item.src) window.open(item.src, '_blank', 'noopener,noreferrer');
+    if (item.src) safeOpenAttachmentUrl(item.src);
   }
 }
 

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Maximize2, Download, ImageOff } from 'lucide-react';
 import { useShellVersionStore } from '@/stores/shellVersionStore';
+import { safeOpenExternalUrl } from '@/lib/safeUrl';
 import MediaLightbox, { type MediaLightboxItem } from './MediaLightbox';
 
 interface Props {
@@ -86,7 +87,7 @@ export default function ImageCard({ src, alt, agent, storagePath, revisedPrompt,
       a.href = url; a.download = `${base}.${ext}`; a.click();
       URL.revokeObjectURL(url);
     } catch {
-      window.open(src, '_blank', 'noopener');
+      safeOpenExternalUrl(src);
     }
   };
 
@@ -121,6 +122,7 @@ export default function ImageCard({ src, alt, agent, storagePath, revisedPrompt,
               className="poly-img-card__img"
               loading="lazy"
               decoding="async"
+              referrerPolicy="no-referrer"
               onLoad={() => setLoaded(true)}
               onError={() => setErrored(true)}
             />
@@ -187,6 +189,7 @@ export default function ImageCard({ src, alt, agent, storagePath, revisedPrompt,
             alt={alt || ''}
             loading="lazy"
             decoding="async"
+            referrerPolicy="no-referrer"
             onLoad={() => setLoaded(true)}
             onError={() => setErrored(true)}
             style={{ opacity: loaded ? 1 : 0 }}

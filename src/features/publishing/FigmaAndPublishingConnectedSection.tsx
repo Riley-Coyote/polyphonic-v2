@@ -10,6 +10,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { Section } from '@/components/settings/Section';
+import { safeRedirectHttps } from '@/lib/safeUrl';
 import { useAuthStore } from '@/stores/authStore';
 import { toast } from '@/hooks/use-toast';
 import { publishingApi } from './api';
@@ -131,7 +132,7 @@ export default function FigmaAndPublishingConnectedSection() {
         provider,
         provider === 'figma' ? FIGMA_SCOPES : undefined,
       );
-      window.location.assign(started.bind_url);
+      window.location.assign(safeRedirectHttps(started.bind_url));
     } catch (err) {
       setError(err instanceof Error ? err.message : `Could not start ${provider} sign-in.`);
       setBusyKey(null);

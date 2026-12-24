@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { refreshAttachment } from '@/lib/attachmentApi';
 import { inferAttachmentLanguage } from '@/lib/chatAttachments';
+import { safeAttachmentUrl } from '@/lib/safeUrl';
 import type { AttachmentDescriptor } from '@/types/attachments';
 import { useShellVersionStore } from '@/stores/shellVersionStore';
 import MediaLightbox, { type MediaLightboxItem } from '@/components/messages/MediaLightbox';
@@ -168,8 +169,8 @@ export default function DurableAttachment({
     return () => window.clearTimeout(timer);
   }, [attachment.preview?.expiresAt, refresh]);
 
-  const url = attachment.preview?.url;
-  const downloadUrl = attachment.preview?.downloadUrl || url;
+  const url = safeAttachmentUrl(attachment.preview?.url);
+  const downloadUrl = safeAttachmentUrl(attachment.preview?.downloadUrl) || url;
   const durationHint = readDurationHint(attachment.metadata);
   const transcript = attachment.derivatives?.find((item) => item.kind === 'transcript');
   const summary = attachment.derivatives?.find((item) => item.kind === 'summary');
@@ -206,6 +207,7 @@ export default function DurableAttachment({
               alt={attachment.name}
               loading="lazy"
               decoding="async"
+              referrerPolicy="no-referrer"
               onLoad={() => {
                 autoRetryCountRef.current = 0;
                 setImageLoaded(true);
@@ -236,6 +238,7 @@ export default function DurableAttachment({
             className="durable-attachment-image"
             src={url}
             alt={attachment.name}
+            referrerPolicy="no-referrer"
             onLoad={() => { autoRetryCountRef.current = 0; }}
             onError={() => void refresh({ reason: 'error' })}
           />
@@ -345,7 +348,12 @@ export default function DurableAttachment({
       {url && attachment.kind === 'document' && attachment.mimeType === 'application/pdf' && (
         <details className="durable-attachment-details">
           <summary>Preview PDF <ChevronDown aria-hidden="true" /></summary>
-          <iframe className="durable-pdf-preview" src={`${url}#view=FitH`} title={`Preview of ${attachment.name}`} />
+          <iframe
+            className="durable-pdf-preview"
+            src={`${url}#view=FitH`}
+            title={`Preview of ${attachment.name}`}
+            referrerPolicy="no-referrer"
+          />
         </details>
       )}
       {url && attachment.kind === 'audio' && <audio controls preload="metadata" src={url} onLoadedMetadata={() => { autoRetryCountRef.current = 0; }} onError={() => void refresh({ reason: 'error' })} />}

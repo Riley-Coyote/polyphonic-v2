@@ -22,6 +22,7 @@ import {
 import { useToast } from '@/hooks/use-toast';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { useShellVersionStore } from '@/stores/shellVersionStore';
+import { safeRedirectHttps } from '@/lib/safeUrl';
 
 interface Props {
   agentId: string;
@@ -197,7 +198,9 @@ export default function AgentXChannel({ agentId, agentName }: Props) {
   const connected = channel?.status === 'connected';
   const canEnable = connected && complete;
   const autonomyReady = connected && complete && channel?.posting_enabled === true;
-  const accountUrl = channel?.x_username ? `https://x.com/${channel.x_username}` : 'https://x.com';
+  const accountUrl = channel?.x_username
+    ? `https://x.com/${encodeURIComponent(channel.x_username)}`
+    : 'https://x.com';
   const balance = Number(summary?.balance_credits ?? 0);
   const posts = summary?.posts ?? [];
 
@@ -285,7 +288,11 @@ export default function AgentXChannel({ agentId, agentName }: Props) {
       toast({ title: 'Could not start X connection', description: res.error, variant: 'destructive' });
       return;
     }
-    window.location.assign(res.authUrl);
+    try {
+      window.location.assign(safeRedirectHttps(res.authUrl));
+    } catch {
+      toast({ title: 'Could not start X connection', description: 'Blocked untrusted redirect URL.', variant: 'destructive' });
+    }
   };
 
   const disconnect = async () => {
@@ -528,7 +535,7 @@ export default function AgentXChannel({ agentId, agentName }: Props) {
           <div style={{ display: 'grid', gap: 8 }}>
             <div style={fieldLabel}>Human-managed account</div>
             <TextInput
-              value={policyDraft.human_account_handle}
+              value={policyDraft.human_account_handle ?? ''}
               onChange={(v) => setPolicyDraft({ ...policyDraft, human_account_handle: v })}
               placeholder="@youraccount"
               mono
@@ -550,7 +557,7 @@ export default function AgentXChannel({ agentId, agentName }: Props) {
             <div style={{ display: 'grid', gap: 8 }}>
               <div style={fieldLabel}>Posting mode</div>
               <SelectInput
-                value={policyDraft.approval_mode}
+                value={policyDraft.approval_mode ?? 'approval_required'}
                 onChange={(v) => setPolicyDraft({ ...policyDraft, approval_mode: v as AgentXPolicy['approval_mode'] })}
                 options={[
                   { value: 'approval_required', label: 'Draft + approve' },
@@ -592,7 +599,7 @@ export default function AgentXChannel({ agentId, agentName }: Props) {
             <div style={{ display: 'grid', gap: 8 }}>
               <div style={fieldLabel}>Funding source</div>
               <SelectInput
-                value={billingDraft.mode}
+                value={billingDraft.mode ?? 'subscription_credits'}
                 onChange={(v) => setBillingDraft({ ...billingDraft, mode: v as AgentXBilling['mode'] })}
                 options={[
                   { value: 'subscription_credits', label: 'Subscription credits' },
@@ -727,7 +734,7 @@ export default function AgentXChannel({ agentId, agentName }: Props) {
                       variant="ghost"
                       size="xs"
                       icon={<ExternalLink size={12} />}
-                      onClick={() => window.open(`https://x.com/${channel?.x_username ?? 'i'}/status/${post.external_post_id}`, '_blank', 'noopener,noreferrer')}
+                      onClick={() => window.open(`https://x.com/${encodeURIComponent(channel?.x_username ?? 'i')}/status/${encodeURIComponent(post.external_post_id)}`, '_blank', 'noopener,noreferrer')}
                     >
                       View
                     </Pill>

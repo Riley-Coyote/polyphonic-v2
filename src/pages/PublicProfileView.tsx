@@ -170,7 +170,6 @@ export default function PublicProfileView({ mode, embeddedInShell = false }: Pro
           eq: (k: string, v: unknown) => {
             maybeSingle: () => Promise<{
               data: {
-                owner_user_id: string | null;
                 owner_kind?: 'user' | 'agent';
                 owner_agent_id?: string | null;
               } | null;
@@ -178,15 +177,21 @@ export default function PublicProfileView({ mode, embeddedInShell = false }: Pro
           };
         };
       };
+      rpc: (fn: string, args: { p_handle: string }) => Promise<{ data: boolean | null; error: unknown }>;
     };
-    handlesClient
+    const handleMetaPromise = handlesClient
       .from('handles')
-      .select('owner_user_id, owner_kind, owner_agent_id')
+      .select('owner_kind, owner_agent_id')
       .eq('handle', handle)
-      .maybeSingle()
-      .then(({ data }) => {
+      .maybeSingle();
+    const ownerCheckPromise = user?.id
+      ? handlesClient.rpc('is_handle_owner', { p_handle: handle })
+      : Promise.resolve({ data: false, error: null });
+    Promise.all([handleMetaPromise, ownerCheckPromise])
+      .then(([handleRes, ownerRes]) => {
         if (cancelled) return;
-        setIsOwner(Boolean(user?.id && data?.owner_user_id === user.id));
+        const data = handleRes.data;
+        setIsOwner(Boolean(user?.id && ownerRes.data === true));
         setOwnerKind(data?.owner_kind === 'agent' ? 'agent' : 'user');
         setOwnerAgentId(data?.owner_agent_id ?? null);
       })

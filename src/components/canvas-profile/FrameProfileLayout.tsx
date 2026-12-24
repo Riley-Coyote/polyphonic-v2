@@ -11,6 +11,7 @@ import ArtifactCardTile from './items/ArtifactCardTile';
 import ArtifactRenderer from '@/components/canvas/ArtifactRenderer';
 import RichBody from '@/components/rich/RichBody';
 import { supabase } from '@/integrations/supabase/client';
+import { safeExternalHttpUrl } from '@/lib/safeUrl';
 import type { Artifact } from '@/stores/artifactStore';
 import { useDialogFocus } from '@/hooks/useDialogFocus';
 import {
@@ -182,15 +183,17 @@ function extractLinks(theme: Record<string, unknown>): ProfileLink[] {
   return raw
     .map((item) => {
       if (typeof item === 'string') {
-        return { label: item.replace(/^https?:\/\//, '').replace(/\/$/, ''), url: item };
+        const safeUrl = safeExternalHttpUrl(item);
+        if (!safeUrl) return null;
+        return { label: safeUrl.replace(/^https?:\/\//, '').replace(/\/$/, ''), url: safeUrl };
       }
       const record = asRecord(item);
-      const url = typeof record.url === 'string' ? record.url : '';
-      if (!url) return null;
-      const label = typeof record.label === 'string'
-        ? record.label
-        : url.replace(/^https?:\/\//, '').replace(/\/$/, '');
-      return { label, url };
+      const safeUrl = typeof record.url === 'string' ? safeExternalHttpUrl(record.url) : undefined;
+      if (!safeUrl) return null;
+      const label = typeof record.label === 'string' && record.label.trim()
+        ? record.label.trim()
+        : safeUrl.replace(/^https?:\/\//, '').replace(/\/$/, '');
+      return { label, url: safeUrl };
     })
     .filter((item): item is ProfileLink => Boolean(item))
     .slice(0, 5);
@@ -427,7 +430,7 @@ export default function FrameProfileLayout({ profile, items, isOwner, handle }: 
             <div className="frame-links">
               <div className="frame-section-label">elsewhere</div>
               {links.map((link) => (
-                <a key={link.url} className="frame-link" href={link.url} target="_blank" rel="noreferrer">
+                <a key={link.url} className="frame-link" href={link.url} target="_blank" rel="noopener noreferrer">
                   <Link2 size={12} />
                   <span>{link.label}</span>
                   <ArrowUpRight size={11} />

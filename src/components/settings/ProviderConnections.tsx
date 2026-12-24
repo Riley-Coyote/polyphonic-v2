@@ -1,11 +1,12 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import type { ConnectedModel, ConnectionSnapshot, ProviderConnectionClient } from '@/lib/providerConnections';
+import { safeRedirectHttps } from '@/lib/safeUrl';
 import './provider-connections.css';
 
 type Props = { client: ProviderConnectionClient; onConversation: (id: string) => void; onAuthorization?: (url: string) => void; agentId?: string; title?: string; description?: string };
 const statusLabels = { connected: 'Connected', identity_only: 'Signed in · chat permission needed', needs_reconnect: 'Reconnect to continue', disabled: 'Disconnected' };
 const errorText = (error: unknown) => error instanceof Error ? error.message : 'Could not update the connection. Please try again.';
-export function ProviderConnections({ client, onConversation, onAuthorization = url => window.location.assign(url), agentId = 'luca', title = 'Your model accounts', description = 'Keep chatting in the cloud when your desktop is away.' }: Props) {
+export function ProviderConnections({ client, onConversation, onAuthorization = url => window.location.assign(safeRedirectHttps(url)), agentId = 'luca', title = 'Your model accounts', description = 'Keep chatting in the cloud when your desktop is away.' }: Props) {
   const formId = useId();
   const genRef = useRef(0);
   const [snapshot, setSnapshot] = useState<ConnectionSnapshot>();
@@ -46,7 +47,7 @@ export function ProviderConnections({ client, onConversation, onAuthorization = 
     finally { if (gen === genRef.current) setBusy(null); }
   }
   async function connectChatGPT(id: string = crypto.randomUUID()) {
-    await run(id, async () => onAuthorization(await client.startChatGPT(id)));
+    await run(id, async () => onAuthorization(safeRedirectHttps(await client.startChatGPT(id))));
   }
   const editingConnection = editing ? snapshot?.connections.find(c => c.id === editing) ?? null : null;
   const anthropicAvailable = Boolean(snapshot?.capabilities.anthropic.available);

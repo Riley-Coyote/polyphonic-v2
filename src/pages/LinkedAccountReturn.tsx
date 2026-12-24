@@ -2,9 +2,28 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { supabase } from '@/integrations/supabase/client';
 import { isLinkedConnector } from '@/lib/linkedAccountRules';
-import { linkedAccountChannelName } from '@/stores/linkedAccountsStore';
+import {
+  LINKED_ACCOUNT_STATE_RE,
+  consumePendingLinkedAccountState,
+  linkedAccountChannelName,
+} from '@/stores/linkedAccountsStore';
 
-/** Landing page of the link-account window. Hands the one-time code to the server, then closes. */
+const ALLOWED_OAUTH_ERROR_MESSAGES: Record<string, string> = {
+  access_denied: 'You declined access on the external service. Nothing was linked.',
+  consent_required: 'Authorization is required before linking this account.',
+  temporarily_unavailable: 'The external service is temporarily unavailable. Try again shortly.',
+  server_error: 'The external service returned an error. Please try again.',
+  invalid_request: 'The link request could not be completed. Start again from Polyphonic.',
+  unauthorized_client: 'This connection is not available right now.',
+};
+
+function mapLinkedAccountError(rawError: string | null): string {
+  if (!rawError) return 'The account was not linked.';
+  const normalized = rawError.trim().toLowerCase();
+  return ALLOWED_OAUTH_ERROR_MESSAGES[normalized] ?? 'The account was not linked.';
+}
+
+/** Landing page of the link-account window. Verifies CSRF state, hands the one-time code to the server, then closes. */
 export default function LinkedAccountReturn() {
   const { connector } = useParams();
   const [message, setMessage] = useState('Finishing the link…');
@@ -26,15 +45,22 @@ export default function LinkedAccountReturn() {
       return;
     }
 
+    const state = params.get('state')?.trim() ?? '';
+    const hasValidStateFormat = LINKED_ACCOUNT_STATE_RE.test(state);
+
+    let closeTimer: number | null = null;
+    let cancelled = false;
     const broadcast = (payload: Record<string, unknown>) => {
+      if (!hasValidStateFormat) return;
+      const stamped = { ...payload, state };
       try {
-        window.opener?.postMessage(payload, window.location.origin);
+        window.opener?.postMessage(stamped, window.location.origin);
       } catch {
         /* Opener may be severed by COOP; fall back to same-origin BroadcastChannel. */
       }
       try {
-        const channel = new BroadcastChannel(linkedAccountChannelName(connector));
-        channel.postMessage(payload);
+        const channel = new BroadcastChannel(linkedAccountChannelName(connector, state));
+        channel.postMessage(stamped);
         window.setTimeout(() => channel.close(), 150);
       } catch {
         /* BroadcastChannel may be unavailable in some environments. */
@@ -64,11 +90,16 @@ export default function LinkedAccountReturn() {
       }
     };
 
-    if (params.get('success') !== 'true') {
-      fail(params.get('error') ?? 'The account was not linked.');
+    if (!hasValidStateFormat) {
+      fail('This link request could not be verified. Return to Polyphonic and start again.', true);
       return;
     }
-    const code = params.get('code');
+
+    if (params.get('success') !== 'true') {
+      fail(mapLinkedAccountError(params.get('error')));
+      return;
+    }
+    const code = params.get('code')?.trim() ?? '';
     if (!code) {
       if (params.get('offline_access_allowed') === 'false') {
         fail(
@@ -83,18 +114,19 @@ export default function LinkedAccountReturn() {
 
     const finishHere = () =>
       supabase.functions
-        .invoke('app-user-oauth-complete', { body: { connector, code } })
+        .invoke('app-user-oauth-complete', { body: { connector, code, state } })
         .then(({ error }) => {
           if (error) throw error;
           setIsError(false);
           setMessage('Account linked.');
+          if (cancelled) return;
           setShowReturnLink(true);
           notify('appUserConnectorOAuthComplete');
-          window.setTimeout(() => {
+          closeTimer = window.setTimeout(() => {
             try {
               window.close();
             } catch {
-              /* Standalone tab cannot self-close; the return link remains visible. */
+              /* Standalone tab cannot always self-close; the return link remains visible. */
             }
           }, 200);
         })
@@ -104,14 +136,28 @@ export default function LinkedAccountReturn() {
 
     // This window can open without the sign-in the page that launched it has (the
     // editor preview keeps its session apart), so the launching page finishes the
-    // link. The code is single-use and only the server can exchange it.
+    // link after verifying the per-flow CSRF state.
     if (window.opener) {
       broadcast({ type: 'appUserConnectorOAuthCode', connectorId: connector, code });
       setMessage('Account linked.');
       setShowReturnLink(true);
       return;
     }
+
+    // Standalone or COOP-severed popup: require matching per-flow CSRF state in sessionStorage
+    // before exchanging any OAuth code against the signed-in user's session.
+    if (!consumePendingLinkedAccountState(connector, state)) {
+      fail(
+        'This link request expired or did not match your session. Return to Polyphonic and start again.',
+        true,
+      );
+      return;
+    }
     void finishHere();
+    return () => {
+      cancelled = true;
+      if (closeTimer !== null) window.clearTimeout(closeTimer);
+    };
   }, [connector]);
 
   return (

@@ -59,6 +59,7 @@ export type ConsentState =
   | { kind: 'error'; message: string }
   | { kind: 'guest' }
   | { kind: 'returning'; appName: string | null }
+  | { kind: 'declined'; appName: string | null }
   | { kind: 'unsupported'; details: ConsentUnsupported }
   | { kind: 'ask'; details: ConsentAsk };
 
@@ -180,6 +181,9 @@ export default function OAuthConsentPage() {
         { skipBrowserRedirect: true },
       );
       if (approveError || !data?.redirect_url) throw new Error('approve');
+      if (!isKnownApp(data.redirect_url)) {
+        throw new Error('This redirect address is not an approved Polyphonic app.');
+      }
       setState({ kind: 'returning', appName: details.appName });
       window.location.assign(data.redirect_url);
     } catch (e) {
@@ -203,9 +207,19 @@ export default function OAuthConsentPage() {
         authorizationId,
         { skipBrowserRedirect: true },
       );
-      if (denyError || !data?.redirect_url) {
+      if (denyError) {
         setBusy(null);
         setError('The request could not be declined. You can close this page; nothing was connected.');
+        return;
+      }
+      // Never redirect the browser to an unsupported/untrusted client's redirect_uri.
+      if (
+        state.kind === 'unsupported'
+        || !data?.redirect_url
+        || !isKnownApp(data.redirect_url)
+      ) {
+        setBusy(null);
+        setState({ kind: 'declined', appName: state.details.appName });
         return;
       }
       setState({ kind: 'returning', appName: state.details.appName });
@@ -463,6 +477,16 @@ export function ConsentView({
                 <AuthCardEyebrow>Connect an app</AuthCardEyebrow>
                 <AuthCardTitle>Taking you back{state.appName ? ` to ${state.appName}` : ''}…</AuthCardTitle>
                 <AuthCardSubtitle>If nothing happens, you can close this page and return to the app.</AuthCardSubtitle>
+              </>
+            )}
+
+            {state.kind === 'declined' && (
+              <>
+                <AuthCardEyebrow>Connect an app</AuthCardEyebrow>
+                <AuthCardTitle>Request declined.</AuthCardTitle>
+                <AuthCardSubtitle>
+                  Nothing was shared{state.appName ? ` with ${state.appName}` : ''}. You can safely close this page.
+                </AuthCardSubtitle>
               </>
             )}
 

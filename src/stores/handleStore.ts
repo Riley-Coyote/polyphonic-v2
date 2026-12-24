@@ -35,12 +35,31 @@ export const useHandleStore = create<HandleState>((set, get) => ({
   loading: false,
 
   load: async (userId) => {
+    if (!userId) {
+      set({ myHandle: null, myAgentHandles: [], loading: false });
+      return;
+    }
     set({ loading: true });
-    const { data } = await (supabase as any)
-      .from('handles')
-      .select('*')
-      .eq('owner_user_id', userId);
-    const all = (data || []) as Handle[];
+    const rpcClient = supabase as unknown as {
+      rpc: (fn: string) => Promise<{ data: Partial<Handle>[] | null; error: unknown }>;
+    };
+    const { data, error } = await rpcClient.rpc('get_my_handles');
+    if (error) {
+      set({ myHandle: null, myAgentHandles: [], loading: false });
+      return;
+    }
+    const all: Handle[] = (Array.isArray(data) ? data : [])
+      .filter((h): h is Partial<Handle> & { handle: string; owner_kind: 'user' | 'agent' } =>
+        typeof h?.handle === 'string' && (h.owner_kind === 'user' || h.owner_kind === 'agent'),
+      )
+      .map((h) => ({
+        handle: h.handle,
+        owner_kind: h.owner_kind,
+        owner_user_id: h.owner_user_id ?? userId,
+        owner_agent_id: h.owner_agent_id ?? null,
+        reserved: Boolean(h.reserved),
+        created_at: typeof h.created_at === 'string' ? h.created_at : '',
+      }));
     set({
       myHandle: all.find((h) => h.owner_kind === 'user') || null,
       myAgentHandles: all.filter((h) => h.owner_kind === 'agent'),

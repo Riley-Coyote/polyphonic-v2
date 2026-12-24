@@ -70,7 +70,7 @@ function ReplyImageLightbox({
         >
           <X size={18} aria-hidden="true" />
         </button>
-        <img src={src} alt={alt} className="ch-rc-lightbox__img" />
+        <img src={src} alt={alt} referrerPolicy="no-referrer" className="ch-rc-lightbox__img" />
       </div>
     </div>,
     document.body,
@@ -102,6 +102,7 @@ export function CommonsReplyMedia({ attachment, compact = false }: CommonsReplyM
             alt={alt}
             loading="lazy"
             decoding="async"
+            referrerPolicy="no-referrer"
             onError={() => setMediaFailed(true)}
           />
         </button>

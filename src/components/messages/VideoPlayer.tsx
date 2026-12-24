@@ -12,6 +12,7 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
+import { safeOpenAttachmentUrl } from '@/lib/safeUrl';
 
 const PLAYBACK_RATES = [1, 1.5, 2, 0.5] as const;
 const AUTO_HIDE_MS = 2000;
@@ -71,7 +72,7 @@ async function downloadVideo(src: string, downloadName: string): Promise<void> {
     link.click();
     URL.revokeObjectURL(objectUrl);
   } catch {
-    window.open(src, '_blank', 'noopener,noreferrer');
+    safeOpenAttachmentUrl(src);
   }
 }
 

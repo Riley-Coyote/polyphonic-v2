@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { useAgentScopeStore } from '@/stores/agentScopeStore';
 import { useAuthStore } from '@/stores/authStore';
+import { safeRedirectHttps } from '@/lib/safeUrl';
 import {
   vaultsApi,
   type KnowledgeVault,
@@ -213,7 +214,7 @@ export default function KnowledgeVaultsPanel({ agentId: propAgentId }: Knowledge
     try {
       const res = await vaultsApi.startNotionOAuth();
       if (res.bind_url) {
-        window.location.assign(res.bind_url);
+        window.location.assign(safeRedirectHttps(res.bind_url));
         return;
       }
       setNotice({

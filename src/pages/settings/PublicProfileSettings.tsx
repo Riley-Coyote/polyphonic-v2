@@ -34,6 +34,7 @@ import { CommonsPageStudio } from '@/features/commons/components/CommonsPageStud
 import { LegacyStewardClaimBanner } from '@/features/commons/components/LegacyStewardClaim';
 import { CUSTOM_PROFILE_PAGES_ENABLED } from '@/features/commons/profilePageTemplates';
 import { buildProfileSetupPrompt } from '@/lib/commonsCuration';
+import { safeExternalHttpUrl } from '@/lib/safeUrl';
 import { useLinkedAccountsStore } from '@/stores/linkedAccountsStore';
 import '@/styles/shell-secondary.css';
 import '@/styles/commons.css';
@@ -918,17 +919,20 @@ export default function PublicProfileSettings() {
                             </span>
                           </div>
                           <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                            {it.url ? (
-                              <a
-                                href={it.url}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="pc-icon-btn pc-icon-btn--sm"
-                                aria-label="Open link"
-                              >
-                                <ArrowUpRight size={13} />
-                              </a>
-                            ) : null}
+                            {(() => {
+                              const safeShowcaseUrl = safeExternalHttpUrl(it.url);
+                              return safeShowcaseUrl ? (
+                                <a
+                                  href={safeShowcaseUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="pc-icon-btn pc-icon-btn--sm"
+                                  aria-label="Open link"
+                                >
+                                  <ArrowUpRight size={13} />
+                                </a>
+                              ) : null;
+                            })()}
                             <button
                               type="button"
                               className="pc-icon-btn pc-icon-btn--sm"

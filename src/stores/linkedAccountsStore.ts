@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { FunctionsHttpError } from '@supabase/supabase-js';
 import { supabase } from '@/integrations/supabase/client';
 import type { LinkedConnector, LinkedRepo } from '@/lib/linkedAccountRules';
+import { safeRedirectHttps } from '@/lib/safeUrl';
 
 export interface LinkedAccount {
   connector: LinkedConnector;
@@ -15,11 +16,96 @@ export interface LinkedAccount {
 
 export const LINKED_SERVICE_NAMES: Record<LinkedConnector, string> = { github: 'GitHub', x: 'X' };
 
-export function linkedAccountChannelName(connector: LinkedConnector): string {
-  return `polyphonic.linked-account.${connector}`;
-}
+/** Valid OAuth state token characters (matches server `min(24).max(512)` base64url / HMAC `payload.sig`). */
+export const LINKED_ACCOUNT_STATE_RE = /^[A-Za-z0-9_.-]{24,512}$/;
 
 const LINK_POPUP_TIMEOUT_MS = 5 * 60 * 1000;
+const LINK_STATE_TTL_MS = 10 * 60 * 1000;
+
+export function linkedAccountStateStorageKey(connector: LinkedConnector): string {
+  return `polyphonic:linked-account:state:${connector}`;
+}
+
+export function linkedAccountChannelName(connector: LinkedConnector, state: string): string {
+  return `polyphonic.linked-account.${connector}.${state}`;
+}
+
+export function generateLinkedAccountState(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(32));
+  return btoa(String.fromCharCode(...bytes))
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+    .replace(/=+$/, '');
+}
+
+export function savePendingLinkedAccountState(
+  connector: LinkedConnector,
+  state: string,
+  storage?: Storage,
+): void {
+  const target = storage ?? (typeof window !== 'undefined' ? window.sessionStorage : undefined);
+  if (!target) return;
+  try {
+    target.setItem(
+      linkedAccountStateStorageKey(connector),
+      JSON.stringify({ state, expiresAt: Date.now() + LINK_STATE_TTL_MS }),
+    );
+  } catch {
+    /* sessionStorage may be unavailable */
+  }
+}
+
+export function clearPendingLinkedAccountState(
+  connector: LinkedConnector,
+  storage?: Storage,
+): void {
+  const target = storage ?? (typeof window !== 'undefined' ? window.sessionStorage : undefined);
+  if (!target) return;
+  try {
+    target.removeItem(linkedAccountStateStorageKey(connector));
+  } catch {
+    /* ignore */
+  }
+}
+
+/**
+ * Verifies an incoming OAuth callback `state` against the per-flow CSPRNG nonce
+ * persisted in `sessionStorage`, consuming it on match or expiry.
+ */
+export function consumePendingLinkedAccountState(
+  connector: LinkedConnector,
+  incomingState: string,
+  storage?: Storage,
+): boolean {
+  if (!LINKED_ACCOUNT_STATE_RE.test(incomingState)) return false;
+  const target = storage ?? (typeof window !== 'undefined' ? window.sessionStorage : undefined);
+  if (!target) return false;
+  const key = linkedAccountStateStorageKey(connector);
+  try {
+    const raw = target.getItem(key);
+    if (!raw) return false;
+    const parsed = JSON.parse(raw) as { state?: unknown; expiresAt?: unknown } | null;
+    if (
+      !parsed
+      || typeof parsed.state !== 'string'
+      || typeof parsed.expiresAt !== 'number'
+      || parsed.expiresAt < Date.now()
+    ) {
+      target.removeItem(key);
+      return false;
+    }
+    if (parsed.state !== incomingState) return false;
+    target.removeItem(key);
+    return true;
+  } catch {
+    try {
+      target.removeItem(key);
+    } catch {
+      /* ignore */
+    }
+    return false;
+  }
+}
 
 async function call<T>(name: string, body: Record<string, unknown>): Promise<T> {
   const { data, error } = await supabase.functions.invoke(name, { body });
@@ -35,7 +121,7 @@ async function call<T>(name: string, body: Record<string, unknown>): Promise<T> 
   return data as T;
 }
 
-function waitForLinkPopup(popup: Window, connector: LinkedConnector) {
+function waitForLinkPopup(popup: Window, connector: LinkedConnector, expectedState: string) {
   return new Promise<void>((resolve, reject) => {
     let channel: BroadcastChannel | undefined;
     let settled = false;
@@ -47,21 +133,26 @@ function waitForLinkPopup(popup: Window, connector: LinkedConnector) {
       channel?.close();
     };
 
-    const handlePayload = (data: { type?: unknown; connectorId?: unknown; code?: unknown; reason?: unknown } | null) => {
+    const handlePayload = (
+      data: { type?: unknown; connectorId?: unknown; state?: unknown; code?: unknown; reason?: unknown } | null,
+    ) => {
       if (settled || !data) return;
       const type = data.type;
       if (
         data.connectorId !== connector
+        || typeof data.state !== 'string'
+        || data.state !== expectedState
         || (type !== 'appUserConnectorOAuthComplete'
           && type !== 'appUserConnectorOAuthFailed'
           && type !== 'appUserConnectorOAuthCode')
       ) return;
       settled = true;
       cleanup();
+      clearPendingLinkedAccountState(connector);
       if (type === 'appUserConnectorOAuthCode') {
-        // The window hands back a single-use code; this page is the signed-in one, so it finishes the link.
+        // The window hands back a single-use code + verified state; this page is the signed-in one, so it finishes the link.
         const code = typeof data.code === 'string' ? data.code : '';
-        call('app-user-oauth-complete', { connector, code })
+        call('app-user-oauth-complete', { connector, code, state: expectedState })
           .then(() => resolve(), (error) => reject(error))
           .finally(() => {
             try { popup.close(); } catch { /* already closed */ }
@@ -83,10 +174,10 @@ function waitForLinkPopup(popup: Window, connector: LinkedConnector) {
 
     window.addEventListener('message', onMessage);
 
-    // Some identity providers (GitHub, X) sever window.opener via COOP. A same-origin
-    // BroadcastChannel receives completion from LinkedAccountReturn even when opener is null.
+    // Some identity providers (GitHub, X) sever window.opener via COOP. A per-flow same-origin
+    // BroadcastChannel scoped to the CSPRNG state receives completion even when opener is null.
     try {
-      channel = new BroadcastChannel(linkedAccountChannelName(connector));
+      channel = new BroadcastChannel(linkedAccountChannelName(connector, expectedState));
       channel.onmessage = (event) => handlePayload(event.data);
     } catch {
       /* postMessage remains available */
@@ -160,16 +251,35 @@ export const useLinkedAccountsStore = create<LinkedAccountsState>((set, get) => 
     if (get().busy) {
       throw new Error('Another account link is already in progress.');
     }
+    const clientState = generateLinkedAccountState();
+    savePendingLinkedAccountState(connector, clientState);
     const popup = window.open('', 'polyphonic-link-account', 'width=600,height=720');
-    if (!popup) throw new Error('Your browser blocked the window. Allow pop-ups and try again.');
+    if (!popup) {
+      clearPendingLinkedAccountState(connector);
+      throw new Error('Your browser blocked the window. Allow pop-ups and try again.');
+    }
     set({ busy: connector });
     try {
-      const data = await call<{ authorizationUrl: string }>('app-user-oauth-start', {
+      const data = await call<{ authorizationUrl: string; state?: string }>('app-user-oauth-start', {
         connector,
         origin: window.location.origin,
+        state: clientState,
       });
-      const completion = waitForLinkPopup(popup, connector);
-      popup.location.href = data.authorizationUrl;
+      const effectiveState =
+        typeof data.state === 'string' && LINKED_ACCOUNT_STATE_RE.test(data.state)
+          ? data.state
+          : clientState;
+      const safeAuthUrl = safeRedirectHttps(data.authorizationUrl);
+      savePendingLinkedAccountState(connector, effectiveState);
+      try {
+        // Seed the popup's own sessionStorage while still same-origin about:blank so
+        // standalone/COOP-severed returns can verify the CSRF state locally.
+        savePendingLinkedAccountState(connector, effectiveState, popup.sessionStorage);
+      } catch {
+        /* ignore cross-context storage error */
+      }
+      const completion = waitForLinkPopup(popup, connector, effectiveState);
+      popup.location.href = safeAuthUrl;
       await completion;
       publicCache.clear();
       await get().load(true);
@@ -189,6 +299,7 @@ export const useLinkedAccountsStore = create<LinkedAccountsState>((set, get) => 
       }
       return linked;
     } catch (error) {
+      clearPendingLinkedAccountState(connector);
       popup.close();
       throw error;
     } finally {

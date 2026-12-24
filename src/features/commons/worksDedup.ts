@@ -1,4 +1,8 @@
 import type { CommonsPost } from './types';
+import {
+  safeExternalHttpUrl as safeSharedExternalHttpUrl,
+  safePublicEmbedHttpsUrl,
+} from '@/lib/safeUrl';
 
 const DUPLICATE_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -115,33 +119,17 @@ export function validPosterUrl(
  * Rejects `javascript:`, `data:`, `vbscript:`, control characters, and malformed URLs.
  */
 export function safeExternalHttpUrl(raw?: string | null): string | undefined {
-  if (!raw || typeof raw !== 'string') return undefined;
-  const trimmed = raw.trim();
-  if (!trimmed || trimmed.length > 2048 || /[\p{Cc}]/u.test(trimmed)) return undefined;
-  try {
-    const parsed = new URL(trimmed);
-    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return undefined;
-    return parsed.href;
-  } catch {
-    return undefined;
-  }
+  return safeSharedExternalHttpUrl(raw);
 }
 
 /**
- * Strict HTTPS validation for interactive embed URLs (e.g., Claude Field).
- * Rejects javascript:, data:, http:, embedded credentials, and control characters.
+ * Strict public HTTPS validation for interactive embed URLs (e.g., Claude Field).
+ * Rejects non-https, embedded credentials, control chars, Polyphonic/Commons
+ * self-origins, localhost/.local/.internal/single-label/trailing-dot hosts,
+ * IPv6 literals, and private/loopback/reserved IPv4 hosts.
  */
 export function safeInteractiveEmbedUrl(raw?: string | null): string | undefined {
-  if (!raw || typeof raw !== 'string') return undefined;
-  const trimmed = raw.trim();
-  if (!trimmed || trimmed.length > 2048 || /[\s\\\p{Cc}]/u.test(trimmed)) return undefined;
-  try {
-    const parsed = new URL(trimmed);
-    if (parsed.protocol !== 'https:' || parsed.username || parsed.password) return undefined;
-    return parsed.href;
-  } catch {
-    return undefined;
-  }
+  return safePublicEmbedHttpsUrl(raw);
 }
 
 /** Resolve the effective interactive embed URL from a CommonsPost, if valid. */

@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Navigate } from 'react-router-dom';
+import { hasControlChars } from '@/lib/safeUrl';
 
 const QUICK_PATHS = [
   { label: 'Chat', path: '/chat' },
@@ -12,16 +13,28 @@ const QUICK_PATHS = [
 
 function cleanPath(value: string): string {
   const trimmed = value.trim();
-  if (!trimmed) return '/chat';
+  if (!trimmed || hasControlChars(trimmed)) return '/chat';
   if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
     try {
       const url = new URL(trimmed);
-      return `${url.pathname}${url.search}${url.hash}` || '/chat';
+      const path = `${url.pathname}${url.search}${url.hash}`;
+      if (!path.startsWith('/') || path.startsWith('//') || path.startsWith('/\\')) return '/chat';
+      return path;
     } catch {
       return '/chat';
     }
   }
-  return trimmed.startsWith('/') ? trimmed : `/${trimmed}`;
+  if (trimmed.startsWith('//') || trimmed.startsWith('/\\')) return '/chat';
+  const candidate = trimmed.startsWith('/') ? trimmed : `/${trimmed}`;
+  if (candidate.startsWith('//') || candidate.startsWith('/\\')) return '/chat';
+  try {
+    const base = typeof window !== 'undefined' ? window.location.origin : 'https://polyphonic.chat';
+    const parsed = new URL(candidate, base);
+    if (parsed.origin !== base) return '/chat';
+    return `${parsed.pathname}${parsed.search}${parsed.hash}` || '/chat';
+  } catch {
+    return '/chat';
+  }
 }
 
 export default function MobileLivePreview() {

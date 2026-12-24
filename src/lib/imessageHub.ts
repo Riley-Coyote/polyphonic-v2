@@ -1,5 +1,13 @@
 import { supabase } from '@/integrations/supabase/client';
 import { IMESSAGE_API_ORIGIN, type IMessageWebTab } from '@/lib/imessageBilling';
+import { isSafeRasterImageMime, normalizeMimeType } from '@/lib/safeUrl';
+
+const SAFE_INLINE_VIDEO_MIMES: ReadonlySet<string> = new Set([
+  'video/mp4',
+  'video/webm',
+  'video/quicktime',
+  'video/ogg',
+]);
 
 export const PENDING_COMPOSER_PREFILL_KEY = 'poly:pending-composer-prefill';
 
@@ -839,12 +847,18 @@ interface MediaCacheEntry {
 const mediaUrlCache = new Map<string, MediaCacheEntry>();
 const mediaInflight = new Map<string, Promise<string>>();
 
+function safeRevokeObjectUrl(url: string): void {
+  if (typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
+    URL.revokeObjectURL(url);
+  }
+}
+
 function evictUnusedMediaEntries(): void {
   if (mediaUrlCache.size <= MAX_MEDIA_CACHE_ENTRIES) return;
   for (const [key, entry] of mediaUrlCache.entries()) {
     if (mediaUrlCache.size <= MAX_MEDIA_CACHE_ENTRIES) break;
     if (entry.refs <= 0) {
-      URL.revokeObjectURL(entry.url);
+      safeRevokeObjectUrl(entry.url);
       mediaUrlCache.delete(key);
     }
   }
@@ -918,7 +932,16 @@ export async function acquireIMessageMediaUrl(
   if (!pending) {
     pending = fetchIMessageMediaBlob(trimmed)
       .then((blob) => {
-        const objectUrl = URL.createObjectURL(blob);
+        const normalizedMime = normalizeMimeType(blob.type);
+        if (!isSafeRasterImageMime(normalizedMime) && !SAFE_INLINE_VIDEO_MIMES.has(normalizedMime)) {
+          throw new IMessageHubError(
+            'Media preview type is not supported.',
+            415,
+            'UNSUPPORTED_MEDIA_TYPE',
+          );
+        }
+        const safeBlob = new Blob([blob], { type: normalizedMime });
+        const objectUrl = URL.createObjectURL(safeBlob);
         mediaUrlCache.set(key, { url: objectUrl, refs: 0 });
         return objectUrl;
       })
@@ -972,18 +995,34 @@ export async function openIMessageMediaFile(
   fallbackFilename = 'attachment',
 ): Promise<void> {
   const blob = await fetchIMessageMediaBlob(relativePath);
-  const objectUrl = URL.createObjectURL(blob);
-  const opened = window.open(objectUrl, '_blank', 'noopener,noreferrer');
-  if (!opened) {
+  const triggerSafeDownload = () => {
+    // Never mint an active same-origin Blob (e.g. image/svg+xml, text/html) for downloads.
+    const downloadBlob = new Blob([blob], { type: 'application/octet-stream' });
+    const downloadUrl = URL.createObjectURL(downloadBlob);
     const link = document.createElement('a');
-    link.href = objectUrl;
+    link.href = downloadUrl;
     link.download = fallbackFilename;
     link.rel = 'noopener noreferrer';
     document.body.appendChild(link);
     link.click();
     link.remove();
+    window.setTimeout(() => safeRevokeObjectUrl(downloadUrl), 1_500);
+  };
+
+  if (isSafeRasterImageMime(blob.type)) {
+    const safeRasterBlob = new Blob([blob], { type: normalizeMimeType(blob.type) });
+    const objectUrl = URL.createObjectURL(safeRasterBlob);
+    const opened = window.open(objectUrl, '_blank', 'noopener,noreferrer');
+    if (!opened) {
+      safeRevokeObjectUrl(objectUrl);
+      triggerSafeDownload();
+      return;
+    }
+    window.setTimeout(() => safeRevokeObjectUrl(objectUrl), 60_000);
+    return;
   }
-  window.setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000);
+
+  triggerSafeDownload();
 }
 
 /* ── Endpoint methods ─────────────────────────────────────────────────── */
@@ -1356,5 +1395,5 @@ export async function downloadIMessageMemoryBackup(fallbackStem = 'polyphonic-me
   document.body.appendChild(link);
   link.click();
   link.remove();
-  window.setTimeout(() => URL.revokeObjectURL(objectUrl), 15_000);
+  window.setTimeout(() => safeRevokeObjectUrl(objectUrl), 15_000);
 }

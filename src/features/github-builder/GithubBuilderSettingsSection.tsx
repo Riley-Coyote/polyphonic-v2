@@ -3,6 +3,7 @@ import { Section } from '@/components/settings/Section';
 import { ConfirmDialog } from '@/components/settings/FormControls';
 import { toast } from '@/hooks/use-toast';
 import { relativeTime } from '@/lib/connector';
+import { safeRedirectHttps } from '@/lib/safeUrl';
 import {
   connectGithubBuilderPat,
   disconnectGithubBuilder,
@@ -65,7 +66,7 @@ export default function GithubBuilderSettingsSection() {
     setError(null);
     try {
       const started = await startGithubBuilderOAuth(scopeTier, connection?.id ?? null);
-      window.location.assign(started.bindUrl);
+      window.location.assign(safeRedirectHttps(started.bindUrl));
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Could not start GitHub Builder OAuth.';
       setError(msg);

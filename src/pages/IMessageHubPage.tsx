@@ -21,6 +21,7 @@ import { useAuthStore } from '@/stores/authStore';
 import { useDialogFocus } from '@/hooks/useDialogFocus';
 import { toast } from '@/hooks/use-toast';
 import { isAnonymousUser } from '@/lib/accessTier';
+import { safeRedirectHttps } from '@/lib/safeUrl';
 import {
   BILLING_MESSAGES_NUMBER,
   IMESSAGE_HOME_URL,
@@ -1334,7 +1335,7 @@ export default function IMessageHubPage() {
         ? activeChatConnection.model || undefined
         : orMeta?.defaultModel;
       const { authorizeUrl } = await startIMessageOpenRouterConnect(model);
-      window.location.assign(authorizeUrl);
+      window.location.assign(safeRedirectHttps(authorizeUrl, ['openrouter.ai']));
     } catch (err) {
       toast({
         title: 'Could not open OpenRouter',

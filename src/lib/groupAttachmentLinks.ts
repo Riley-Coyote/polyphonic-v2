@@ -1,4 +1,5 @@
 import { supabase } from '@/integrations/supabase/client';
+import { navigateDetachedPopup, safeAttachmentUrl } from '@/lib/safeUrl';
 
 // Long enough to start the download, short enough that the link is useless
 // once someone has been removed from the room.
@@ -15,15 +16,15 @@ export async function openLegacyGroupAttachment(path: string | null | undefined)
   const { data, error } = await supabase.storage
     .from('group-attachments')
     .createSignedUrl(path, LEGACY_GROUP_LINK_SECONDS);
-  if (error || !data?.signedUrl) {
+  const safeUrl = !error ? safeAttachmentUrl(data?.signedUrl) : undefined;
+  if (!safeUrl) {
     tab?.close();
     return false;
   }
   if (tab) {
-    tab.opener = null;
-    tab.location.href = data.signedUrl;
+    navigateDetachedPopup(tab, safeUrl);
   } else {
-    window.location.assign(data.signedUrl);
+    window.location.assign(safeUrl);
   }
   return true;
 }

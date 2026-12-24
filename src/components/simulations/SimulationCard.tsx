@@ -12,6 +12,7 @@ import {
   type SimulationArtifactPayload,
   type SimulationPreset,
 } from '@/lib/simulationArtifacts';
+import { safeExternalHttpUrl } from '@/lib/safeUrl';
 
 interface SimulationCardProps {
   artifact: Artifact;
@@ -300,16 +301,29 @@ function SimulationInstrument({
           <h3 style={titleStyle}>{payload.title}</h3>
           <p style={questionStyle}>{payload.question}</p>
         </div>
-        <a
-          href={payload.dataset.docs_url}
-          target="_blank"
-          rel="noopener noreferrer"
-          className={datasetPillClass}
-          title={`${payload.dataset.label} · ${payload.dataset.access_name}`}
-        >
-          <Database size={13} className="shrink-0" />
-          <span className="truncate">{datasetName}</span>
-        </a>
+        {(() => {
+          const safeDocsUrl = safeExternalHttpUrl(payload.dataset.docs_url);
+          return safeDocsUrl ? (
+            <a
+              href={safeDocsUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={datasetPillClass}
+              title={`${payload.dataset.label} · ${payload.dataset.access_name}`}
+            >
+              <Database size={13} className="shrink-0" />
+              <span className="truncate">{datasetName}</span>
+            </a>
+          ) : (
+            <span
+              className={datasetPillClass}
+              title={`${payload.dataset.label} · ${payload.dataset.access_name}`}
+            >
+              <Database size={13} className="shrink-0" />
+              <span className="truncate">{datasetName}</span>
+            </span>
+          );
+        })()}
       </div>
 
       <div style={fill ? viewportFillStyle : viewportStyle}>

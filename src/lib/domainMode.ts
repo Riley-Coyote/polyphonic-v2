@@ -11,6 +11,8 @@
  * inspected and verified without DNS changes.
  */
 
+import { hasControlChars } from './safeUrl';
+
 export type SurfaceMode = 'polyphonic' | 'mnemos';
 
 export const POLYPHONIC_ORIGIN = 'https://polyphonic.chat';
@@ -115,8 +117,23 @@ export function buildAuthDestination(
   if (surface === 'mnemos') {
     params.set('from', 'mnemos');
   }
-  if (nextPath && nextPath.startsWith('/') && !nextPath.startsWith('//')) {
-    params.set('next', nextPath);
+  if (nextPath) {
+    const trimmed = nextPath.trim();
+    if (
+      trimmed.startsWith('/')
+      && !trimmed.startsWith('//')
+      && !trimmed.startsWith('/\\')
+      && !hasControlChars(trimmed)
+    ) {
+      try {
+        const parsed = new URL(trimmed, POLYPHONIC_ORIGIN);
+        if (parsed.origin === POLYPHONIC_ORIGIN && !parsed.pathname.startsWith('/auth/')) {
+          params.set('next', `${parsed.pathname}${parsed.search}${parsed.hash}`);
+        }
+      } catch {
+        // Drop malformed next paths.
+      }
+    }
   }
 
   const query = params.toString();

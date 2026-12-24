@@ -31,6 +31,7 @@ import { useAuthStore } from '@/stores/authStore';
 import { useAgentScopeStore } from '@/stores/agentScopeStore';
 import { useMailClientStore } from '@/stores/mailClientStore';
 import { queueChatPrefill } from '@/lib/imessageHub';
+import { isSafeRasterImageMime, normalizeMimeType } from '@/lib/safeUrl';
 import { useDialogFocus } from '@/hooks/useDialogFocus';
 import { toast } from '@/hooks/use-toast';
 import { mindMailApi } from './api';
@@ -153,6 +154,7 @@ export default function MailWorkspacePage() {
     filename: string;
     mimeType: string;
     objectUrl: string;
+    downloadUrl: string;
   } | null>(null);
   const [loadingAttKey, setLoadingAttKey] = useState<string | null>(null);
 
@@ -182,11 +184,15 @@ export default function MailWorkspacePage() {
     onEscape: () => setPreviewAttachment(null),
   });
 
-  // Revoke object URL when closing image preview
+  // Revoke object URLs when closing image preview
   useEffect(() => {
     return () => {
+      if (typeof URL.revokeObjectURL !== 'function') return;
       if (previewAttachment?.objectUrl) {
         URL.revokeObjectURL(previewAttachment.objectUrl);
+      }
+      if (previewAttachment?.downloadUrl) {
+        URL.revokeObjectURL(previewAttachment.downloadUrl);
       }
     };
   }, [previewAttachment]);
@@ -760,18 +766,34 @@ export default function MailWorkspacePage() {
     setLoadingAttKey(r2Key);
     try {
       const res = await mindMailApi.getAttachment(messageId, r2Key);
-      const blob = base64ToBlob(res.base64, res.mime_type);
-      const objectUrl = URL.createObjectURL(blob);
-      if (res.mime_type.startsWith('image/')) {
-        setPreviewAttachment({ filename: res.filename || filename, mimeType: res.mime_type, objectUrl });
+      const safeFilename = res.filename || filename;
+      if (isSafeRasterImageMime(res.mime_type)) {
+        const normalizedMime = normalizeMimeType(res.mime_type);
+        const previewBlob = base64ToBlob(res.base64, normalizedMime);
+        const downloadBlob = base64ToBlob(res.base64, 'application/octet-stream');
+        const objectUrl = URL.createObjectURL(previewBlob);
+        const downloadUrl = URL.createObjectURL(downloadBlob);
+        setPreviewAttachment({
+          filename: safeFilename,
+          mimeType: normalizedMime,
+          objectUrl,
+          downloadUrl,
+        });
       } else {
+        // Never mint an active same-origin Blob (e.g. image/svg+xml or text/html) for downloads.
+        const blob = base64ToBlob(res.base64, 'application/octet-stream');
+        const objectUrl = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = objectUrl;
-        a.download = res.filename || filename;
+        a.download = safeFilename;
         document.body.appendChild(a);
         a.click();
         a.remove();
-        window.setTimeout(() => URL.revokeObjectURL(objectUrl), 10_000);
+        window.setTimeout(() => {
+          if (typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
+            URL.revokeObjectURL(objectUrl);
+          }
+        }, 1_500);
       }
     } catch (err) {
       toast({
@@ -1636,7 +1658,7 @@ export default function MailWorkspacePage() {
               <span id="mail-att-modal-title">{previewAttachment.filename}</span>
               <div className="mind-mail__actions">
                 <a
-                  href={previewAttachment.objectUrl}
+                  href={previewAttachment.downloadUrl}
                   download={previewAttachment.filename}
                   className="mind-mail__btn mind-mail__btn--sm"
                 >

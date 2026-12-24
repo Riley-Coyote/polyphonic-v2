@@ -110,7 +110,38 @@ const DROP_CONTENT_TAGS = new Set([
   'applet',
   'frame',
   'frameset',
+  'xmp',
+  'noembed',
+  'noframes',
+  'plaintext',
 ]);
+
+const MAX_EMAIL_WALK_DEPTH = 64;
+const MAX_TABLE_SPAN = 50;
+const MAX_IMG_DIMENSION_PX = 2000;
+
+function hasControlChars(str: string): boolean {
+  for (let i = 0; i < str.length; i += 1) {
+    const code = str.charCodeAt(i);
+    if (code <= 0x1f || code === 0x7f) return true;
+  }
+  return false;
+}
+
+function clampImgDimension(raw: string): string | null {
+  const pctMatch = /^(\d{1,3})%$/.exec(raw);
+  if (pctMatch) {
+    const pct = Number(pctMatch[1]);
+    if (pct >= 1 && pct <= 100) return `${pct}%`;
+    return null;
+  }
+  const pxMatch = /^(\d{1,5})(?:px)?$/i.exec(raw);
+  if (pxMatch) {
+    const px = Number(pxMatch[1]);
+    if (px >= 1) return String(Math.min(px, MAX_IMG_DIMENSION_PX));
+  }
+  return null;
+}
 
 /**
  * Strictly sanitizes inbound HTML email into a safe, clean DOM fragment using
@@ -130,7 +161,12 @@ export function sanitizeEmailHtml(
   const doc = new DOMParser().parseFromString(rawHtml, 'text/html');
   let blockedImages = 0;
 
-  const walk = (root: Element) => {
+  const walk = (root: Element, depth = 0) => {
+    if (depth >= MAX_EMAIL_WALK_DEPTH) {
+      const text = root.textContent ?? '';
+      root.replaceChildren(doc.createTextNode(text));
+      return;
+    }
     const children = Array.from(root.children);
     for (const el of children) {
       const tag = el.tagName.toLowerCase();
@@ -141,7 +177,7 @@ export function sanitizeEmailHtml(
       }
 
       if (!ALLOWED_EMAIL_TAGS.has(tag)) {
-        walk(el);
+        walk(el, depth + 1);
         const parent = el.parentNode;
         if (parent) {
           while (el.firstChild) {
@@ -161,7 +197,7 @@ export function sanitizeEmailHtml(
         const val = attr.value.trim();
 
         if (tag === 'a' && name === 'href') {
-          if (/^(?:https?:|mailto:)/i.test(val)) {
+          if (/^(?:https?:|mailto:)/i.test(val) && !hasControlChars(val)) {
             validHref = val;
           } else {
             el.removeAttribute(attr.name);
@@ -171,7 +207,7 @@ export function sanitizeEmailHtml(
 
         if (tag === 'img') {
           if (name === 'src') {
-            if (!/^https?:\/\//i.test(val)) {
+            if (!/^https?:\/\//i.test(val) || hasControlChars(val)) {
               el.removeAttribute(attr.name);
               continue;
             }
@@ -187,7 +223,13 @@ export function sanitizeEmailHtml(
           if (name === 'alt') {
             continue;
           }
-          if ((name === 'width' || name === 'height') && /^\d+(?:px|%)?$/i.test(val)) {
+          if (name === 'width' || name === 'height') {
+            const clamped = clampImgDimension(val);
+            if (clamped) {
+              el.setAttribute(name, clamped);
+            } else {
+              el.removeAttribute(attr.name);
+            }
             continue;
           }
           el.removeAttribute(attr.name);
@@ -195,7 +237,10 @@ export function sanitizeEmailHtml(
         }
 
         if ((tag === 'td' || tag === 'th') && (name === 'colspan' || name === 'rowspan')) {
-          if (!/^\d+$/.test(val)) {
+          if (/^\d+$/.test(val)) {
+            const clamped = Math.max(1, Math.min(Number(val), MAX_TABLE_SPAN));
+            el.setAttribute(name, String(clamped));
+          } else {
             el.removeAttribute(attr.name);
           }
           continue;
@@ -219,7 +264,7 @@ export function sanitizeEmailHtml(
       }
 
       if (el.parentElement) {
-        walk(el);
+        walk(el, depth + 1);
       }
     }
   };

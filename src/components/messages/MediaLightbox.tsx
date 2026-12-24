@@ -16,7 +16,8 @@ import {
   Wand2,
   X,
 } from 'lucide-react';
-import { svgToSafeDataUrl } from '@/lib/sanitizeSvg';
+import { sanitizeSvg, svgToSafeDataUrl } from '@/lib/sanitizeSvg';
+import { safeOpenExternalUrl } from '@/lib/safeUrl';
 import { useShellVersionStore } from '@/stores/shellVersionStore';
 import { useDialogFocus } from '@/hooks/useDialogFocus';
 import VideoPlayer from './VideoPlayer';
@@ -135,7 +136,8 @@ async function downloadLightboxItem(item: MediaLightboxItem, baseName: string): 
   const hasExt = /\.[a-z0-9]{2,5}$/i.test(baseName);
   try {
     if (item.kind === 'svg' && item.svgSource) {
-      const blob = new Blob([item.svgSource], { type: 'image/svg+xml' });
+      const safeSvg = sanitizeSvg(item.svgSource);
+      const blob = new Blob([safeSvg], { type: 'image/svg+xml;charset=utf-8' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
@@ -154,7 +156,7 @@ async function downloadLightboxItem(item: MediaLightboxItem, baseName: string): 
     a.click();
     URL.revokeObjectURL(url);
   } catch {
-    if (item.src) window.open(item.src, '_blank', 'noopener,noreferrer');
+    if (item.src) safeOpenExternalUrl(item.src);
   }
 }
 
@@ -213,7 +215,8 @@ function ClassicMediaLightbox({
   const handleDownload = async () => {
     try {
       if (isSvg && svgSource) {
-        const blob = new Blob([svgSource], { type: 'image/svg+xml' });
+        const safeSvg = sanitizeSvg(svgSource);
+        const blob = new Blob([safeSvg], { type: 'image/svg+xml;charset=utf-8' });
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url; a.download = `${baseName}.svg`; a.click();
@@ -228,7 +231,7 @@ function ClassicMediaLightbox({
       a.href = url; a.download = `${baseName}.${ext}`; a.click();
       URL.revokeObjectURL(url);
     } catch {
-      window.open(src, '_blank', 'noopener');
+      safeOpenExternalUrl(src);
     }
   };
 
@@ -293,7 +296,7 @@ function ClassicMediaLightbox({
               />
             </div>
           ) : (
-            <img src={src} alt={alt || ''} className="media-lightbox-img" />
+            <img src={src} alt={alt || ''} className="media-lightbox-img" referrerPolicy="no-referrer" />
           )}
         </div>
       </div>
@@ -944,6 +947,7 @@ function DesktopMediaLightbox({
                   alt={item.alt || ''}
                   className="poly-lightbox__img"
                   draggable={false}
+                  referrerPolicy="no-referrer"
                   onLoad={(e) => {
                     const { naturalWidth, naturalHeight } = e.currentTarget;
                     if (naturalWidth > 0 && naturalHeight > 0) {

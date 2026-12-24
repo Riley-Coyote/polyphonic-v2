@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Download, Pause, Play, VolumeX } from 'lucide-react';
+import { safeOpenAttachmentUrl } from '@/lib/safeUrl';
 import { formatMediaTime } from './VideoPlayer';
 
 const AUDIO_RATES = [1, 1.5, 2, 0.75] as const;
@@ -67,7 +68,7 @@ async function downloadAudio(src: string, downloadName: string): Promise<void> {
     link.click();
     URL.revokeObjectURL(objectUrl);
   } catch {
-    window.open(src, '_blank', 'noopener,noreferrer');
+    safeOpenAttachmentUrl(src);
   }
 }
 

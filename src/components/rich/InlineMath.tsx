@@ -4,9 +4,25 @@ import '@/styles/shell-messaging-wave2.css';
 type KatexModule = {
   renderToString: (
     tex: string,
-    options?: { displayMode?: boolean; throwOnError?: boolean; strict?: string },
+    options?: {
+      displayMode?: boolean;
+      throwOnError?: boolean;
+      strict?: string;
+      trust?: boolean;
+      maxSize?: number;
+      maxExpand?: number;
+    },
   ) => string;
 };
+
+const MAX_INLINE_MATH_LENGTH = 2000;
+const KATEX_SAFE_OPTIONS = {
+  throwOnError: false,
+  strict: 'ignore',
+  trust: false,
+  maxSize: 10,
+  maxExpand: 150,
+} as const;
 
 let katexLoader: Promise<KatexModule> | null = null;
 let cachedKatex: KatexModule | null = null;
@@ -36,13 +52,13 @@ export default function InlineMath({
   source: string;
   display?: boolean;
 }) {
+  const withinLimit = source.length <= MAX_INLINE_MATH_LENGTH;
   const [html, setHtml] = useState<string | null>(() => {
-    if (!cachedKatex) return null;
+    if (!withinLimit || !cachedKatex) return null;
     try {
       return cachedKatex.renderToString(source, {
         displayMode: display,
-        throwOnError: false,
-        strict: 'ignore',
+        ...KATEX_SAFE_OPTIONS,
       });
     } catch {
       return null;
@@ -50,14 +66,17 @@ export default function InlineMath({
   });
 
   useEffect(() => {
+    if (!withinLimit) {
+      setHtml(null);
+      return undefined;
+    }
     let cancelled = false;
     void loadKatex()
       .then((api) => {
         if (cancelled) return;
         const rendered = api.renderToString(source, {
           displayMode: display,
-          throwOnError: false,
-          strict: 'ignore',
+          ...KATEX_SAFE_OPTIONS,
         });
         setHtml(rendered);
       })
@@ -67,7 +86,7 @@ export default function InlineMath({
     return () => {
       cancelled = true;
     };
-  }, [display, source]);
+  }, [display, source, withinLimit]);
 
   if (!html) {
     return display ? (

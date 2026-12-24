@@ -17,6 +17,7 @@ import ExternalDraftCard, {
 } from '@/components/drafts/ExternalDraftCard';
 import { useAgentScopeStore } from '@/stores/agentScopeStore';
 import { useAuthStore } from '@/stores/authStore';
+import { safeRedirectHttps } from '@/lib/safeUrl';
 import {
   rhythmApi,
   type RhythmConnection,
@@ -77,6 +78,39 @@ function formatHour(hour: number): string {
   return `${padded}:00`;
 }
 
+function normalizeRhythmPreferences(
+  loaded: Partial<RhythmPreferences> | null | undefined,
+  agentId: string,
+): RhythmPreferences {
+  const rawTz = typeof loaded?.timezone === 'string' ? loaded.timezone : '';
+  const resolvedTimezone = loaded?.updated_at
+    ? (rawTz || 'UTC')
+    : (rawTz && rawTz !== 'UTC' ? rawTz : browserTimezone());
+  const morningHour =
+    typeof loaded?.morning_hour === 'number' && Number.isFinite(loaded.morning_hour)
+      ? Math.max(0, Math.min(23, Math.floor(loaded.morning_hour)))
+      : 8;
+  const eveningHour =
+    typeof loaded?.evening_hour === 'number' && Number.isFinite(loaded.evening_hour)
+      ? Math.max(0, Math.min(23, Math.floor(loaded.evening_hour)))
+      : 18;
+  return {
+    ...loaded,
+    agent_id: agentId,
+    morning_enabled: Boolean(loaded?.morning_enabled),
+    morning_hour: morningHour,
+    evening_enabled: Boolean(loaded?.evening_enabled),
+    evening_hour: eveningHour,
+    timezone: resolvedTimezone,
+    ics_feed_urls: Array.isArray(loaded?.ics_feed_urls)
+      ? loaded.ics_feed_urls.filter((u): u is string => typeof u === 'string')
+      : [],
+    include_calendar: loaded?.include_calendar ?? true,
+    include_mail: loaded?.include_mail ?? true,
+    include_tasks: loaded?.include_tasks ?? true,
+  };
+}
+
 function browserTimezone(): string {
   try {
     return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
@@ -133,18 +167,7 @@ export default function DailyRhythmPanel({
         rhythmApi.listDrafts(agentId),
       ]);
       if (prefRes.status === 'fulfilled' && prefRes.value.ok && prefRes.value.preferences) {
-        const loaded = prefRes.value.preferences;
-        // Respect explicitly saved "UTC" preferences; only fall back to the
-        // browser timezone when no saved row exists yet (`updated_at` absent).
-        const resolvedTimezone = loaded.updated_at
-          ? (loaded.timezone || 'UTC')
-          : (loaded.timezone && loaded.timezone !== 'UTC' ? loaded.timezone : browserTimezone());
-        setPrefs({
-          ...loaded,
-          agent_id: agentId,
-          timezone: resolvedTimezone,
-          ics_feed_urls: Array.isArray(loaded.ics_feed_urls) ? loaded.ics_feed_urls : [],
-        });
+        setPrefs(normalizeRhythmPreferences(prefRes.value.preferences, agentId));
         setConnections(Array.isArray(prefRes.value.connections) ? prefRes.value.connections : []);
         setOAuthConfigured(prefRes.value.oauth_configured ?? {});
         setDevices(Array.isArray(prefRes.value.paired_mac_devices) ? prefRes.value.paired_mac_devices : []);
@@ -185,7 +208,7 @@ export default function DailyRhythmPanel({
     try {
       const res = await rhythmApi.startOAuth(provider);
       if (res.bind_url) {
-        window.location.assign(res.bind_url);
+        window.location.assign(safeRedirectHttps(res.bind_url));
         return;
       }
       setNotice({
@@ -252,7 +275,7 @@ export default function DailyRhythmPanel({
     try {
       const res = await rhythmApi.savePreferences({ ...prefs, agent_id: agentId });
       if (res.ok) {
-        setPrefs(res.preferences);
+        setPrefs(normalizeRhythmPreferences(res.preferences, agentId));
         setNotice({ kind: 'info', text: 'Daily Rhythm schedule saved.' });
       }
     } catch (err) {
@@ -492,7 +515,7 @@ export default function DailyRhythmPanel({
             <label className="rhythm-panel__toggle">
               <input
                 type="checkbox"
-                checked={prefs.morning_enabled}
+                checked={Boolean(prefs.morning_enabled)}
                 onChange={(e) => setPrefs((p) => ({ ...p, morning_enabled: e.target.checked }))}
               />
               <span>Morning brief</span>
@@ -500,7 +523,7 @@ export default function DailyRhythmPanel({
             <select
               aria-label="Morning brief hour"
               className="rhythm-panel__select"
-              value={prefs.morning_hour}
+              value={prefs.morning_hour ?? 8}
               onChange={(e) => setPrefs((p) => ({ ...p, morning_hour: Number(e.target.value) }))}
             >
               {HOURS.map((h) => (
@@ -513,7 +536,7 @@ export default function DailyRhythmPanel({
             <label className="rhythm-panel__toggle">
               <input
                 type="checkbox"
-                checked={prefs.evening_enabled}
+                checked={Boolean(prefs.evening_enabled)}
                 onChange={(e) => setPrefs((p) => ({ ...p, evening_enabled: e.target.checked }))}
               />
               <span>Evening brief</span>
@@ -521,7 +544,7 @@ export default function DailyRhythmPanel({
             <select
               aria-label="Evening brief hour"
               className="rhythm-panel__select"
-              value={prefs.evening_hour}
+              value={prefs.evening_hour ?? 18}
               onChange={(e) => setPrefs((p) => ({ ...p, evening_hour: Number(e.target.value) }))}
             >
               {HOURS.map((h) => (
@@ -538,7 +561,7 @@ export default function DailyRhythmPanel({
               id="rhythm-tz-input"
               type="text"
               className="rhythm-panel__input rhythm-panel__input--mono"
-              value={prefs.timezone}
+              value={prefs.timezone ?? ''}
               onChange={(e) => setPrefs((p) => ({ ...p, timezone: e.target.value }))}
               placeholder="America/Los_Angeles"
             />
@@ -548,7 +571,7 @@ export default function DailyRhythmPanel({
             <label className="rhythm-panel__toggle">
               <input
                 type="checkbox"
-                checked={prefs.include_calendar}
+                checked={Boolean(prefs.include_calendar)}
                 onChange={(e) => setPrefs((p) => ({ ...p, include_calendar: e.target.checked }))}
               />
               <span>Calendar</span>
@@ -556,7 +579,7 @@ export default function DailyRhythmPanel({
             <label className="rhythm-panel__toggle">
               <input
                 type="checkbox"
-                checked={prefs.include_mail}
+                checked={Boolean(prefs.include_mail)}
                 onChange={(e) => setPrefs((p) => ({ ...p, include_mail: e.target.checked }))}
               />
               <span>Inbox summary</span>
@@ -564,7 +587,7 @@ export default function DailyRhythmPanel({
             <label className="rhythm-panel__toggle">
               <input
                 type="checkbox"
-                checked={prefs.include_tasks}
+                checked={Boolean(prefs.include_tasks)}
                 onChange={(e) => setPrefs((p) => ({ ...p, include_tasks: e.target.checked }))}
               />
               <span>Tasks &amp; issues</span>
