@@ -27,11 +27,13 @@ function json(body: Record<string, unknown>, status: number, cors: Record<string
 }
 
 async function hashIp(req: Request): Promise<string> {
-  const ip =
-    req.headers.get('cf-connecting-ip') ||
-    req.headers.get('x-forwarded-for')?.split(',')[0].trim() ||
-    req.headers.get('x-real-ip') ||
-    'unknown'
+  const cfIp = req.headers.get('cf-connecting-ip')?.trim()
+  const realIp = req.headers.get('x-real-ip')?.trim()
+  const xffParts = (req.headers.get('x-forwarded-for') || '')
+    .split(',')
+    .map((part) => part.trim())
+    .filter(Boolean)
+  const ip = cfIp || realIp || xffParts[xffParts.length - 1] || 'unknown'
   const salt = Deno.env.get('BETA_IP_SALT') || Deno.env.get('SUPABASE_URL') || 'polyphonic'
   const bytes = new TextEncoder().encode(`${salt}:${ip}`)
   const digest = await crypto.subtle.digest('SHA-256', bytes)
@@ -66,19 +68,21 @@ Deno.serve(async (req) => {
   }
 
   const since = (ms: number) => new Date(Date.now() - ms).toISOString()
-  const [{ count: hourly }, { count: daily }] = await Promise.all([
+  const [{ data: hourlyRows }, { data: dailyRows }] = await Promise.all([
     supabase
       .from('beta_signup_attempts')
-      .select('id', { count: 'exact', head: true })
+      .select('id')
       .eq('ip_hash', ipHash)
-      .gte('attempted_at', since(60 * 60 * 1000)),
+      .gte('attempted_at', since(60 * 60 * 1000))
+      .limit(HOURLY_LIMIT),
     supabase
       .from('beta_signup_attempts')
-      .select('id', { count: 'exact', head: true })
+      .select('id')
       .eq('ip_hash', ipHash)
-      .gte('attempted_at', since(24 * 60 * 60 * 1000)),
+      .gte('attempted_at', since(24 * 60 * 60 * 1000))
+      .limit(DAILY_LIMIT),
   ])
-  if ((hourly ?? 0) >= HOURLY_LIMIT || (daily ?? 0) >= DAILY_LIMIT) {
+  if ((hourlyRows?.length ?? 0) >= HOURLY_LIMIT || (dailyRows?.length ?? 0) >= DAILY_LIMIT) {
     await record('rate_limited')
     return json({ error: 'rate_limited' }, 429, cors)
   }

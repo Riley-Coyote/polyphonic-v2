@@ -15,7 +15,7 @@ import { createClient, type SupabaseClient } from "https://esm.sh/@supabase/supa
 import { getCorsHeaders, handleCorsPreflightIfNeeded } from "../_shared/cors.ts";
 import { buildAnimaConsultPrompt } from "../_shared/agents/anima-soul.ts";
 import { buildVektorSystemPrompt } from "../_shared/agents/vektor-soul.ts";
-import { SYSTEM_PROMPT as LUCA_SYSTEM_PROMPT } from "../_shared/agents/luca-soul.ts";
+import { LUCA_SOUL as LUCA_SYSTEM_PROMPT } from "../_shared/agents/luca-soul.ts";
 import { loadHypomnema } from "../_shared/hypomnema/index.ts";
 import { buildModelAttachmentContent, persistPdfAnnotations } from "../_shared/attachments.ts";
 import {
@@ -23,6 +23,7 @@ import {
   makeModelParticipantId,
   resolveModelReference,
 } from "../_shared/consult-targets.ts";
+import { isValidServiceRoleBearer } from "../_shared/secret-compare.ts";
 import { ensureModelMindConfig } from "../_shared/model-minds.ts";
 
 // Anima answers in their own deliberate voice — picking a contrasting frontier
@@ -163,8 +164,7 @@ serve(async (req) => {
   try {
     const url = Deno.env.get("SUPABASE_URL")!;
     const serviceRole = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-    const auth = req.headers.get("Authorization");
-    if (auth !== `Bearer ${serviceRole}`) {
+    if (!(await isValidServiceRoleBearer(req.headers.get("Authorization")))) {
       return json({ error: "service_role only" }, 401, corsHeaders);
     }
 

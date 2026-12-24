@@ -7,6 +7,8 @@ import {
 } from "../_shared/cors.ts";
 import { isSubstrateAgentId, normalizeAgentId, nonSubstrateResponse } from "../_shared/agent-scope.ts";
 import { assertCompleteAutonomousContent, AutonomousGenerationError } from "../_shared/autonomous-generation.ts";
+import { checkAndIncrement } from "../_shared/dailyQuota.ts";
+import { QuotaExceededError } from "../_shared/errors.ts";
 
 // EXEMPT from the agent-family model rule: this runs on the Lovable free gateway
 // (ai.gateway.lovable.dev), not the user's OpenRouter BYOK key, so per-agent family
@@ -545,13 +547,13 @@ serve(async (req) => {
     if (import_id) {
       const { data: importRow, error: importErr } = await supabase
         .from("chat_imports")
-        .select("id, agent_id")
+        .select("id, agent_id, pipeline_stage")
         .eq("id", import_id)
         .eq("user_id", user_id)
         .maybeSingle();
 
       if (importErr) {
-        return new Response(JSON.stringify({ error: importErr.message }), {
+        return new Response(JSON.stringify({ error: "Import lookup failed" }), {
           status: 500,
           headers: { ...getCorsHeaders(req), "Content-Type": "application/json" },
         });
@@ -562,12 +564,43 @@ serve(async (req) => {
           headers: { ...getCorsHeaders(req), "Content-Type": "application/json" },
         });
       }
+      if (typeof importRow.pipeline_stage === "string" && importRow.pipeline_stage.startsWith("profiling:")) {
+        return new Response(JSON.stringify({ error: "Profile analysis is already in progress for this import." }), {
+          status: 409,
+          headers: { ...getCorsHeaders(req), "Content-Type": "application/json" },
+        });
+      }
 
       agent_id = normalizeAgentId(body?.agent_id || importRow.agent_id);
     }
 
     if (!isSubstrateAgentId(agent_id)) {
       return nonSubstrateResponse(agent_id, "profile-deep-analysis", getCorsHeaders(req));
+    }
+
+    // Cooldown guard: prevent rapid repeated multi-pass Gemini Pro runs
+    const { data: recentProfile } = await supabase
+      .from("psychological_profile")
+      .select("updated_at")
+      .eq("user_id", user_id)
+      .maybeSingle();
+    if (recentProfile?.updated_at && Date.now() - Date.parse(recentProfile.updated_at) < 10 * 60_000) {
+      return new Response(JSON.stringify({ error: "Profile analysis ran recently. Please wait 10 minutes before running again." }), {
+        status: 429,
+        headers: { ...getCorsHeaders(req), "Content-Type": "application/json" },
+      });
+    }
+
+    try {
+      await checkAndIncrement(user_id, "profile-analysis", 3, { failClosed: true });
+    } catch (quotaErr) {
+      if (quotaErr instanceof QuotaExceededError) {
+        return new Response(JSON.stringify({ error: "Daily profile analysis limit reached." }), {
+          status: 429,
+          headers: { ...getCorsHeaders(req), "Content-Type": "application/json" },
+        });
+      }
+      throw quotaErr;
     }
 
     const updateImport = async (patch: Record<string, unknown>) => {
@@ -596,14 +629,16 @@ serve(async (req) => {
     }
 
     // Quick pre-check: ensure we have enough memories before kicking off bg work
-    const { count: memCount } = await supabase
+    const { data: memRows } = await supabase
       .from("memories")
-      .select("id", { count: "exact", head: true })
+      .select("id")
       .eq("user_id", user_id)
       .eq("agent_id", agent_id)
-      .eq("is_deleted", false);
+      .eq("is_deleted", false)
+      .limit(3);
+    const memCount = memRows?.length ?? 0;
 
-    if (!memCount || memCount < 3) {
+    if (memCount < 3) {
       return new Response(
         JSON.stringify({
           error: "Insufficient data for deep analysis",

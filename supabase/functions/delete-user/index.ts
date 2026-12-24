@@ -9,25 +9,19 @@
 // intent before calling this endpoint.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import { getCorsHeaders } from "../_shared/cors.ts";
+import { isAnonymousUser } from "../_shared/secret-compare.ts";
 import { createStripeClient } from "../_shared/stripe.ts";
 
-let corsHeaders: Record<string, string> = {
-  ...getCorsHeaders(),
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-};
-
-function jsonResponse(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { ...corsHeaders, "Content-Type": "application/json" },
-  });
-}
-
 Deno.serve(async (req) => {
-  corsHeaders = {
+  const corsHeaders: Record<string, string> = {
     ...getCorsHeaders(req),
     "Access-Control-Allow-Methods": "POST, OPTIONS",
   };
+  const jsonResponse = (body: unknown, status = 200): Response =>
+    new Response(JSON.stringify(body), {
+      status,
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
 
   if (req.method === "OPTIONS") {
     return new Response(null, { headers: corsHeaders });
@@ -62,6 +56,9 @@ Deno.serve(async (req) => {
     if (userErr || !userData?.user) {
       return jsonResponse({ error: "Unauthorized" }, 401);
     }
+    if (isAnonymousUser(userData.user)) {
+      return jsonResponse({ error: "Sign in with an account to delete an account." }, 403);
+    }
     const userId = userData.user.id;
 
     // Service-role client for the actual delete.
@@ -86,23 +83,25 @@ Deno.serve(async (req) => {
       p_user_id: userId,
     });
     if (groupCleanupErr) {
+      console.error("[delete-user] group cleanup failed:", groupCleanupErr);
       return jsonResponse(
-        { error: groupCleanupErr.message || "Could not prepare group room data for account deletion." },
+        { error: "Could not prepare group room data for account deletion." },
         500,
       );
     }
 
     const { error: deleteErr } = await admin.auth.admin.deleteUser(userId);
     if (deleteErr) {
+      console.error("[delete-user] delete failed:", deleteErr);
       return jsonResponse(
-        { error: deleteErr.message || "Could not delete account." },
+        { error: "Could not delete account." },
         500,
       );
     }
 
     return jsonResponse({ ok: true, user_id: userId }, 200);
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Unknown error";
-    return jsonResponse({ error: message }, 500);
+    console.error("[delete-user] unexpected error:", err);
+    return jsonResponse({ error: "Internal server error" }, 500);
   }
 });

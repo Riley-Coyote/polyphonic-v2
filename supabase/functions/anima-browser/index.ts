@@ -2,6 +2,10 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { getCorsHeaders, handleCorsPreflightIfNeeded } from "../_shared/cors.ts";
 import { isSafePublicUrl } from "../_shared/direct-url-read.ts";
+import { assertSafePublicUrl } from "../_shared/url-guard.ts";
+import { checkAndIncrement } from "../_shared/dailyQuota.ts";
+import { QuotaExceededError } from "../_shared/errors.ts";
+import { isValidServiceRoleBearer } from "../_shared/secret-compare.ts";
 
 const MAX_SESSION_SECONDS = 600;
 const MAX_ACTIONS = 50;
@@ -32,6 +36,20 @@ serve(async (req) => {
     if (!goal || !isSafePublicUrl(startingUrl)) {
       return json({ error: "goal and a valid public http(s) starting_url are required" }, 400, corsHeaders);
     }
+    try {
+      await assertSafePublicUrl(startingUrl);
+    } catch {
+      return json({ error: "starting_url resolves to a blocked or private address" }, 400, corsHeaders);
+    }
+
+    try {
+      await checkAndIncrement(userId, "web-browser", 30, { failClosed: true });
+    } catch (quotaErr) {
+      if (quotaErr instanceof QuotaExceededError) {
+        return json({ error: "Daily browser session limit reached." }, 429, corsHeaders);
+      }
+      return json({ error: "Usage quota check temporarily unavailable." }, 503, corsHeaders);
+    }
 
     const projectId = Deno.env.get("BROWSERBASE_PROJECT_ID") || undefined;
     const sessionResponse = await fetch("https://api.browserbase.com/v1/sessions", {
@@ -50,7 +68,9 @@ serve(async (req) => {
     });
 
     if (!sessionResponse.ok) {
-      return json({ error: "Browser session could not start", detail: await sessionResponse.text() }, 200, corsHeaders);
+      await sessionResponse.text().catch(() => "");
+      console.error("[anima-browser] Browserbase session start failed:", sessionResponse.status);
+      return json({ error: "Browser session could not start" }, 200, corsHeaders);
     }
 
     const session = await sessionResponse.json();
@@ -61,7 +81,15 @@ serve(async (req) => {
     let page: Partial<BrowserPageInspection> = {};
     try {
       const inspected = await inspectPage(session.connectUrl, startingUrl, waitMs);
-      if (inspected.url && !isSafePublicUrl(inspected.url)) {
+      let finalSafe = true;
+      if (inspected.url) {
+        try {
+          await assertSafePublicUrl(inspected.url);
+        } catch {
+          finalSafe = false;
+        }
+      }
+      if (!finalSafe) {
         actions.push({ status: "error", text: "Blocked redirect to a non-public address" });
         page = {};
       } else {
@@ -108,12 +136,48 @@ interface BrowserPageInspection {
 async function inspectPage(connectUrl: string, startingUrl: string, waitMs: number): Promise<BrowserPageInspection> {
   const cdp = await connectCdp(connectUrl);
   try {
-    const target = await cdp.send("Target.createTarget", { url: startingUrl });
+    // Open an inert blank target first and enable CDP Fetch interception BEFORE
+    // navigating, so redirects and subresources targeting private/metadata IPs
+    // or non-http(s) schemes are blocked inside Chromium before dispatch.
+    const target = await cdp.send("Target.createTarget", { url: "about:blank" });
     const targetId = target.targetId;
     const attached = await cdp.send("Target.attachToTarget", { targetId, flatten: true });
     const sessionId = attached.sessionId;
     await cdp.send("Page.enable", {}, sessionId);
     await cdp.send("Runtime.enable", {}, sessionId);
+    cdp.onEvent("Fetch.requestPaused", (params: Record<string, unknown>, evtSessionId?: string) => {
+      if (evtSessionId && evtSessionId !== sessionId) return;
+      const requestId = typeof params.requestId === "string" ? params.requestId : "";
+      const reqObj = (params.request && typeof params.request === "object")
+        ? params.request as { url?: unknown }
+        : null;
+      const reqUrl = typeof reqObj?.url === "string" ? reqObj.url : "";
+      if (!requestId) return;
+      void (async () => {
+        let allowed = false;
+        if (reqUrl === "about:blank") {
+          allowed = true;
+        } else if (isSafePublicUrl(reqUrl)) {
+          try {
+            await assertSafePublicUrl(reqUrl);
+            allowed = true;
+          } catch {
+            allowed = false;
+          }
+        }
+        try {
+          if (allowed) {
+            await cdp.send("Fetch.continueRequest", { requestId }, sessionId);
+          } else {
+            await cdp.send("Fetch.failRequest", { requestId, errorReason: "BlockedByClient" }, sessionId);
+          }
+        } catch {
+          // Session may already be closing; ignore.
+        }
+      })();
+    });
+    await cdp.send("Fetch.enable", { patterns: [{ urlPattern: "*" }] }, sessionId);
+    await cdp.send("Page.navigate", { url: startingUrl }, sessionId);
     await delay(waitMs);
     const evaluated = await cdp.send("Runtime.evaluate", {
       expression: `(() => {
@@ -166,12 +230,14 @@ async function inspectPage(connectUrl: string, startingUrl: string, waitMs: numb
 
 function connectCdp(url: string): Promise<{
   send: (method: string, params?: Record<string, unknown>, sessionId?: string) => Promise<any>;
+  onEvent: (method: string, handler: (params: Record<string, unknown>, sessionId?: string) => void) => void;
   close: () => void;
 }> {
   return new Promise((resolve, reject) => {
     const ws = new WebSocket(url);
     let nextId = 1;
     const pending = new Map<number, { resolve: (value: any) => void; reject: (reason?: unknown) => void }>();
+    const listeners = new Map<string, Array<(params: Record<string, unknown>, sessionId?: string) => void>>();
     const openTimeout = setTimeout(() => reject(new Error("Browser CDP connection timed out")), 10_000);
 
     ws.onopen = () => {
@@ -197,6 +263,11 @@ function connectCdp(url: string): Promise<{
             });
           });
         },
+        onEvent(method, handler) {
+          const list = listeners.get(method) ?? [];
+          list.push(handler);
+          listeners.set(method, list);
+        },
         close() {
           ws.close();
         },
@@ -205,6 +276,15 @@ function connectCdp(url: string): Promise<{
 
     ws.onmessage = (event) => {
       const message = JSON.parse(event.data);
+      if (typeof message.method === "string" && !message.id) {
+        const handlers = listeners.get(message.method);
+        if (handlers) {
+          for (const handler of handlers) {
+            handler((message.params ?? {}) as Record<string, unknown>, typeof message.sessionId === "string" ? message.sessionId : undefined);
+          }
+        }
+        return;
+      }
       if (!message.id || !pending.has(message.id)) return;
       const entry = pending.get(message.id)!;
       pending.delete(message.id);
@@ -227,12 +307,13 @@ async function releaseSession(apiKey: string, sessionId: string, projectId?: str
 async function resolveUserId(
   supabaseUrl: string,
   anonKey: string,
-  serviceKey: string,
+  _serviceKey: string,
   authHeader: string,
   bodyUserId?: string,
 ): Promise<string | null> {
-  const token = authHeader.replace("Bearer ", "");
-  if (token && token === serviceKey) return typeof bodyUserId === "string" ? bodyUserId : null;
+  if (await isValidServiceRoleBearer(authHeader)) {
+    return typeof bodyUserId === "string" && bodyUserId.trim() ? bodyUserId.trim() : null;
+  }
   if (!authHeader.startsWith("Bearer ")) return null;
   const supabaseAuth = createClient(supabaseUrl, anonKey, { global: { headers: { Authorization: authHeader } } });
   const { data: { user } } = await supabaseAuth.auth.getUser();

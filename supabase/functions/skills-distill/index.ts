@@ -11,7 +11,10 @@ import {
   normalizeSkillName,
 } from "../_shared/agents/skills.ts";
 import { resolveScopeAgentId } from "../_shared/agent-scope.ts";
-import { resolveOpenRouterKeyForUser, resolveRoleModel } from "../_shared/model-backend.ts";
+import { resolveRoleModel, resolveUserOpenRouterKeyOnly } from "../_shared/model-backend.ts";
+import { checkAndIncrement } from "../_shared/dailyQuota.ts";
+import { QuotaExceededError } from "../_shared/errors.ts";
+import { isAnonymousUser } from "../_shared/secret-compare.ts";
 import { claimContinuityJob, finishContinuityJob } from "../_shared/continuity/jobs.ts";
 
 type SkillDraft = {
@@ -44,6 +47,7 @@ serve(async (req) => {
     });
     const { data: { user } } = await supabaseAuth.auth.getUser();
     if (!user) return json({ error: "Unauthorized" }, 401, corsHeaders);
+    if (isAnonymousUser(user)) return json({ error: "Sign in with an account to distill skills." }, 403, corsHeaders);
 
     const { thread_id, agent_id = "luca", source_message_id = null } = await req.json();
     const sourceMessageId = typeof source_message_id === "string" ? source_message_id : null;
@@ -109,8 +113,16 @@ serve(async (req) => {
       return json({ ok: true, skipped: "too_small" }, 200, corsHeaders);
     }
 
-    const { apiKey } = await resolveOpenRouterKeyForUser(supabase, user.id);
+    const apiKey = await resolveUserOpenRouterKeyOnly(supabase, user.id);
     if (!apiKey) return json({ ok: true, skipped: "no_api_key" }, 200, corsHeaders);
+    try {
+      await checkAndIncrement(user.id, "agent-utility", 40, { failClosed: true });
+    } catch (quotaErr) {
+      if (quotaErr instanceof QuotaExceededError) {
+        return json({ ok: false, error: "Daily skill distillation quota exceeded" }, 429, corsHeaders);
+      }
+      throw quotaErr;
+    }
 
     if (sourceMessageId) {
       const claim = await claimContinuityJob(supabase, {

@@ -21,6 +21,7 @@ import { getCorsHeaders, handleCorsPreflightIfNeeded } from "../_shared/cors.ts"
 import { authenticateUser } from "../_shared/openclaw/auth.ts";
 import { recordCronSuccess, recordCronFailure } from "../_shared/cronHealth.ts";
 import { getMemorySettings } from "../_shared/mnemos/settings.ts";
+import { isValidServiceRoleBearer } from "../_shared/secret-compare.ts";
 
 const MAX_ENGRAMS_PER_DIGEST = 30;
 
@@ -158,10 +159,9 @@ serve(async (req) => {
     Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
   );
 
-  // Distinguish service-role (cron) vs user invocation
+  // Constant-time, fail-closed exact bearer check (replaces non-constant-time authHeader === `Bearer ${serviceRoleKey}`)
   const authHeader = req.headers.get("Authorization") ?? "";
-  const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
-  const isServiceRole = authHeader === `Bearer ${serviceRoleKey}`;
+  const isServiceRole = await isValidServiceRoleBearer(authHeader);
 
   let body: { user_id?: string; agent_id?: string; force?: boolean } = {};
   try { body = await req.json(); } catch { /* empty body ok */ }

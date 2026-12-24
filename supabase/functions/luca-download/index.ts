@@ -38,8 +38,14 @@ function sleep(ms: number): Promise<void> {
 }
 
 function clientKey(req: Request): string {
-  const forwarded = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
-  const ip = forwarded || req.headers.get("cf-connecting-ip") || req.headers.get("x-real-ip") || "unknown-ip";
+  const cfIp = req.headers.get("cf-connecting-ip")?.trim();
+  const realIp = req.headers.get("x-real-ip")?.trim();
+  const xffParts = (req.headers.get("x-forwarded-for") || "")
+    .split(",")
+    .map((part) => part.trim())
+    .filter(Boolean);
+  // Prefer edge-injected headers; fall back to the rightmost proxy hop (not the spoofable client-supplied first entry).
+  const ip = cfIp || realIp || xffParts[xffParts.length - 1] || "unknown-ip";
   const ua = req.headers.get("user-agent") || "unknown-agent";
   return `${ip}:${ua.slice(0, 120)}`;
 }
@@ -214,7 +220,7 @@ serve(async (req) => {
   } catch (err) {
     console.error("[luca-download]", err);
     return json(
-      { ok: false, error: err instanceof Error ? err.message : "Could not unlock the Luca download." },
+      { ok: false, error: "Could not unlock the Luca download." },
       500,
       corsHeaders,
     );

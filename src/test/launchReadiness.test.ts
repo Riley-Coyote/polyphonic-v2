@@ -47,7 +47,8 @@ describe('launch readiness static gates', () => {
     expect(cors).toContain('"https://www.polyphonic.chat"');
     expect(cors).toContain('"https://polyphonic-v2.lovable.app"');
     expect(cors).toContain('LOVABLE_PREVIEW_ORIGIN');
-    expect(cors).toContain('!IS_PROD && LOCAL_DEV_ORIGIN.test(origin)');
+    expect(cors).toContain('isLocalhostOriginsAllowed() && LOCAL_DEV_ORIGIN.test(origin)');
+    expect(cors).toContain('DENO_DEPLOYMENT_ID');
     expect(cors).not.toContain('"Access-Control-Allow-Origin": "*"');
     expect(cors).not.toContain("'Access-Control-Allow-Origin': '*'");
   });
@@ -95,6 +96,8 @@ describe('launch readiness static gates', () => {
         source.includes('auth.getClaims') ||
         source.includes('.getUser(') ||
         source.includes('requireServiceRole(req') ||
+        source.includes('isValidServiceRoleBearer(') ||
+        source.includes('isValidBearerSecret(') ||
         source.includes('auth !== `Bearer ${serviceRole}`') ||
         source.includes('auth !== `Bearer ${serviceRoleKey}`') ||
         source.includes('authHeader !== `Bearer ${serviceRoleKey}`') ||

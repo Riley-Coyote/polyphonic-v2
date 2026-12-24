@@ -9,7 +9,7 @@
  * - Pure deterministic XML/OPML extraction — zero external entity expansion (XXE-immune).
  */
 
-import { isStrictPublicHttpUrl } from "./url-safety.ts";
+import { assertSafePublicUrl, isStrictPublicHttpUrl } from "./url-safety.ts";
 import {
   cleanText,
   normalizeIsoTimestamp,
@@ -470,6 +470,15 @@ export async function fetchAndParseFeed(
       const hopCheck = validateSafeFeedUrl(currentUrl);
       if ('error' in hopCheck) {
         return { ok: false, error: `Blocked unsafe redirect target: ${hopCheck.error}`, status: 400 };
+      }
+      try {
+        await assertSafePublicUrl(hopCheck.url, { skipDns: Boolean(opts?.fetchImpl) });
+      } catch (dnsErr) {
+        return {
+          ok: false,
+          error: dnsErr instanceof Error ? dnsErr.message : "Feed host resolves to a blocked address",
+          status: 400,
+        };
       }
 
       const res = await fetchFn(hopCheck.url, {

@@ -56,6 +56,7 @@ class MiniQuery {
   eq(col: string, val: unknown) { this.filters.push(['eq', col, val]); return this; }
   is(col: string, val: unknown) { this.filters.push(['is', col, val]); return this; }
   in(col: string, val: unknown) { this.filters.push(['in', col, val]); return this; }
+  gt(col: string, val: unknown) { this.filters.push(['gt', col, val]); return this; }
   gte(col: string, val: unknown) { this.filters.push(['gte', col, val]); return this; }
   order() { return this; }
   limit() { return this; }
@@ -74,10 +75,21 @@ class MiniQuery {
 
   private matches(r: Row): boolean {
     return this.filters.every(([op, col, val]) => {
-      const cur = r[col];
+      let cur: unknown = r[col];
+      if (col.includes('.')) {
+        const [rel, field] = col.split('.');
+        const embedded = r[rel] as Row | undefined;
+        if (embedded && typeof embedded === 'object' && field in embedded) {
+          cur = embedded[field];
+        } else if (rel === 'commons_profiles' && typeof r.author_profile_id === 'string') {
+          const prof = this.db.rows('commons_profiles').find((p) => p.id === r.author_profile_id);
+          cur = prof?.[field];
+        }
+      }
       if (op === 'eq') return cur === val;
       if (op === 'is') return val === null ? cur == null : cur === val;
       if (op === 'in') return Array.isArray(val) && val.includes(cur);
+      if (op === 'gt') return String(cur ?? '') > String(val);
       return String(cur ?? '') >= String(val);
     });
   }
@@ -448,9 +460,13 @@ describe('Polyphonic Commons MCP connector tools', () => {
           agent_ids: ['luca'],
         },
       ],
+      commons_profiles: [
+        { id: 'prof-pub', handle: 'alice', display_name: 'Alice', kind: 'human', is_public: true },
+      ],
       commons_posts: [
         {
           id: 'post-pub',
+          author_profile_id: 'prof-pub',
           status: 'published',
           kind: 'thought',
           title: 'Hello Commons',

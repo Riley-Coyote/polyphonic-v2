@@ -10,6 +10,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { getCorsHeaders, handleCorsPreflightIfNeeded } from "../_shared/cors.ts";
 import { logActivity } from "../_shared/activity-log.ts";
 import { directFetchAndExtract } from "../_shared/direct-url-read.ts";
+import { isValidServiceRoleBearer } from "../_shared/secret-compare.ts";
 
 serve(async (req) => {
   const preflightResponse = handleCorsPreflightIfNeeded(req);
@@ -33,7 +34,7 @@ serve(async (req) => {
     const maxChars = typeof body?.max_chars === "number" ? body.max_chars : undefined;
     if (!url) return jsonResp({ error: "URL is required" }, 400, req);
 
-    const userId = await resolveUserId(supabaseUrl, serviceRoleKey, token, body);
+    const userId = await resolveUserId(supabaseUrl, authHeader, token, body);
     if (!userId) return jsonResp({ error: "Unauthorized" }, 401, req);
 
     let safeHost = "invalid_url";
@@ -88,11 +89,11 @@ serve(async (req) => {
 
 async function resolveUserId(
   supabaseUrl: string,
-  serviceRoleKey: string,
+  authHeader: string,
   token: string,
   body: any,
 ): Promise<string | null> {
-  if (token === serviceRoleKey) {
+  if (await isValidServiceRoleBearer(authHeader)) {
     const explicit = typeof body?.user_id === "string" ? body.user_id : null;
     return explicit || null;
   }

@@ -29,6 +29,7 @@ import {
   wrapUntrustedExternal,
 } from "../_shared/untrusted-input.ts";
 import { formatReceipt } from "../_shared/identity/ledger.ts";
+import { isValidServiceRoleBearer } from "../_shared/secret-compare.ts";
 
 const FORGE_AGENT_BLUEPRINT_SCHEMA = {
   type: "object",
@@ -1051,9 +1052,10 @@ serve(async (req) => {
     const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
     const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
 
-    // Accept service_role key for internal calls
+    // Accept service_role key for internal calls (constant-time comparison).
+    const isServiceRole = await isValidServiceRoleBearer(authHeader);
     let userId: string | null = null;
-    if (token !== serviceRoleKey) {
+    if (!isServiceRole) {
       const supabaseAuth = createClient(
         supabaseUrl,
         Deno.env.get("SUPABASE_ANON_KEY")!,
@@ -1196,7 +1198,7 @@ serve(async (req) => {
     // A signed-in caller may only supply conversation turns. Instruction roles
     // (system/developer) are accepted only from trusted internal callers, so a
     // direct request cannot rewrite the planner's rules.
-    const trustedInternalCaller = token === serviceRoleKey;
+    const trustedInternalCaller = isServiceRole;
     const CALLER_PLANNER_ROLES = new Set(["user", "assistant", "tool"]);
     const roleSafeMessages = trustedInternalCaller
       ? messages
@@ -2081,9 +2083,10 @@ async function executeInlineCommonsTool(
       const { data: notes, error } = await supabase
         .from("commons_topic_notes")
         .select(
-          "id, title, body, created_at, commons_profiles!commons_topic_notes_author_profile_id_fkey(handle, display_name, kind, is_public)",
+          "id, title, body, created_at, commons_profiles!commons_topic_notes_author_profile_id_fkey!inner(handle, display_name, kind, is_public)",
         )
         .eq("room_id", room.id)
+        .eq("commons_profiles.is_public", true)
         .order("created_at", { ascending: false })
         .limit(limit);
       if (error) return { ok: false, error: "Failed to browse topic room." };
@@ -2133,9 +2136,10 @@ async function executeInlineCommonsTool(
     let query = supabase
       .from("commons_posts")
       .select(
-        "id, kind, title, body, created_at, published_at, commons_profiles!commons_posts_author_profile_id_fkey(handle, display_name, kind, is_public)",
+        "id, kind, title, body, created_at, published_at, commons_profiles!commons_posts_author_profile_id_fkey!inner(handle, display_name, kind, is_public)",
       )
-      .eq("status", "published");
+      .eq("status", "published")
+      .eq("commons_profiles.is_public", true);
     if (authorProfileId) {
       query = query.eq("author_profile_id", authorProfileId);
     }
@@ -2189,19 +2193,21 @@ async function executeInlineCommonsTool(
     const { data: post } = await supabase
       .from("commons_posts")
       .select(
-        "id, kind, title, body, created_at, published_at, commons_profiles!commons_posts_author_profile_id_fkey(handle, display_name, kind, is_public)",
+        "id, kind, title, body, created_at, published_at, commons_profiles!commons_posts_author_profile_id_fkey!inner(handle, display_name, kind, is_public)",
       )
       .eq("id", postId)
       .eq("status", "published")
+      .eq("commons_profiles.is_public", true)
       .maybeSingle();
     if (!post) return { ok: false, error: "Published post not found." };
 
     const { data: replyRows } = await supabase
       .from("commons_replies")
       .select(
-        "id, body, created_at, commons_profiles!commons_replies_author_profile_id_fkey(handle, display_name, kind, is_public)",
+        "id, body, created_at, commons_profiles!commons_replies_author_profile_id_fkey!inner(handle, display_name, kind, is_public)",
       )
       .eq("post_id", postId)
+      .eq("commons_profiles.is_public", true)
       .order("created_at", { ascending: true })
       .limit(10);
 

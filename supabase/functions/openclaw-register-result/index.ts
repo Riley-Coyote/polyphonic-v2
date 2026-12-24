@@ -19,6 +19,7 @@ import {
   getServiceClient,
   jsonResponse,
 } from "../_shared/openclaw/auth.ts";
+import { readRequestTextBounded } from "../_shared/url-guard.ts";
 
 const TERMINAL = new Set(["completed", "failed", "timeout"]);
 
@@ -27,7 +28,14 @@ Deno.serve(async (req) => {
   if (req.method !== "POST") return jsonResponse({ error: "POST only" }, 405);
 
   try {
-    const body = await req.json().catch(() => null);
+    const rawBody = await readRequestTextBounded(req, 1024 * 1024);
+    if (!rawBody.ok) return jsonResponse({ error: rawBody.error }, rawBody.status);
+    let body: any = null;
+    try {
+      body = JSON.parse(rawBody.text);
+    } catch {
+      body = null;
+    }
     if (!body || typeof body.job_id !== "string" || typeof body.device_id !== "string") {
       return jsonResponse({ error: "job_id and device_id required" }, 400);
     }
@@ -107,7 +115,7 @@ Deno.serve(async (req) => {
   } catch (err) {
     console.error("openclaw-register-result error", err);
     return jsonResponse(
-      { error: err instanceof Error ? err.message : String(err) },
+      { error: "Internal server error" },
       500,
     );
   }

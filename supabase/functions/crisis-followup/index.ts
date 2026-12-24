@@ -13,6 +13,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { getCorsHeaders, handleCorsPreflightIfNeeded } from "../_shared/cors.ts";
 import { trackCronJob } from "../_shared/cronHealth.ts";
 import { dispatchProactiveEngagement } from "../_shared/proactive-engagement.ts";
+import { isValidServiceRoleBearer } from "../_shared/secret-compare.ts";
 
 const FOLLOWUP_BATCH = 10;
 const CRISIS_FOLLOWUP_TITLE = "I want to check on you";
@@ -27,8 +28,7 @@ serve(async (req) => {
   try {
     const url = Deno.env.get("SUPABASE_URL")!;
     const serviceRole = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-    const auth = req.headers.get("Authorization");
-    if (auth !== `Bearer ${serviceRole}`) {
+    if (!(await isValidServiceRoleBearer(req.headers.get("Authorization")))) {
       return json({ error: "service_role only" }, 401, corsHeaders);
     }
 

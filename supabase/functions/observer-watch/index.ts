@@ -10,7 +10,10 @@ import { getCorsHeaders, handleCorsPreflightIfNeeded } from "../_shared/cors.ts"
 import { recordCronSuccess, recordCronFailure } from "../_shared/cronHealth.ts";
 import { OBSERVER_SOUL, OBSERVER_WATCH_INSTRUCTIONS } from "../_shared/agents/observer-soul.ts";
 import { loadEmotionalState, formatEmotionalPrompt } from "../_shared/emotional-context.ts";
-import { resolveOpenRouterKeyForUser } from "../_shared/model-backend.ts";
+import { resolveUserOpenRouterKeyOnly } from "../_shared/model-backend.ts";
+import { checkAndIncrement } from "../_shared/dailyQuota.ts";
+import { QuotaExceededError } from "../_shared/errors.ts";
+import { isAnonymousUser } from "../_shared/secret-compare.ts";
 import { normalizeAgentId, resolveScopeAgentId } from "../_shared/agent-scope.ts";
 
 // EXEMPT from the agent-family model rule: the observer is a distinct cross-session
@@ -43,6 +46,11 @@ serve(async (req) => {
     if (!user) {
       return new Response(JSON.stringify({ error: "Unauthorized" }), {
         status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+    if (isAnonymousUser(user)) {
+      return new Response(JSON.stringify({ error: "Sign in with an account to run observer." }), {
+        status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
 
@@ -84,12 +92,22 @@ serve(async (req) => {
     }
     const dialecticEnabled = isDialecticEnabled(user.id);
 
-    const { apiKey } = await resolveOpenRouterKeyForUser(supabase, user.id);
+    const apiKey = await resolveUserOpenRouterKeyOnly(supabase, user.id);
     if (!apiKey) {
       // No key, nothing to do — return silently.
       return new Response(JSON.stringify({ ok: true, skipped: "no_api_key" }), {
         status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
+    }
+    try {
+      await checkAndIncrement(user.id, "agent-utility", 40, { failClosed: true });
+    } catch (quotaErr) {
+      if (quotaErr instanceof QuotaExceededError) {
+        return new Response(JSON.stringify({ ok: false, error: "Daily observer quota exceeded" }), {
+          status: 429, headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+      throw quotaErr;
     }
 
     // Load recent thread + prior notes + emotional state in parallel

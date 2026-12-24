@@ -11,6 +11,7 @@ import {
   type ConsolidationCounts,
 } from "../_shared/mnemos/insight-surface.ts";
 import { logProcessRan } from "../_shared/activity-gate.ts";
+import { isAnonymousUser, isValidServiceRoleBearer } from "../_shared/secret-compare.ts";
 
 async function maybeSurfaceConsolidation(
   supabase: any,
@@ -61,7 +62,7 @@ serve(async (req) => {
     const requestedAgentId = typeof body.agent_id === "string" ? body.agent_id : null;
     const force = !!body.force; // bypass cadence check (manual trigger from UI)
     const authHeader = req.headers.get("Authorization") || "";
-    const calledWithServiceRole = authHeader === `Bearer ${supabaseServiceKey}`;
+    const calledWithServiceRole = await isValidServiceRoleBearer(authHeader);
     let callerUserId: string | null = null;
 
     if (!calledWithServiceRole) {
@@ -79,6 +80,12 @@ serve(async (req) => {
       if (userError || !userData?.user?.id) {
         return new Response(JSON.stringify({ error: "Unauthorized" }), {
           status: 401,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+      if (isAnonymousUser(userData.user)) {
+        return new Response(JSON.stringify({ error: "Sign in with an account to run consolidation." }), {
+          status: 403,
           headers: { ...corsHeaders, "Content-Type": "application/json" },
         });
       }

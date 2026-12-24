@@ -211,7 +211,8 @@ describe('Wave 1 security, cognition, and E2B sandbox contracts', () => {
     const src = readRepoFile('supabase/functions/anima-browser/index.ts');
     expect(src).toContain('isSafePublicUrl');
     expect(src).toContain('!isSafePublicUrl(startingUrl)');
-    expect(src).toContain('!isSafePublicUrl(inspected.url)');
+    expect(src).toContain('assertSafePublicUrl(startingUrl)');
+    expect(src).toContain('assertSafePublicUrl(inspected.url)');
   });
 
   it('ships anima-code-run with CORS, auth marker, BYOK check, missing-key guard, kill in finally, and config registration', () => {

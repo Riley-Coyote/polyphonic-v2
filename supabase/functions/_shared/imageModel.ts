@@ -17,12 +17,29 @@ export interface ImageModelConfig {
 export const DEFAULT_OPENROUTER_IMAGE_MODEL = "google/gemini-2.5-flash-image";
 export const DEFAULT_OPENAI_IMAGE_MODEL = "gpt-image-1";
 
+const ALLOWED_OPENAI_IMAGE_MODELS = new Set([
+  "gpt-image-1",
+  "gpt-image-1-mini",
+  "dall-e-3",
+]);
+
+const ALLOWED_OPENROUTER_IMAGE_MODELS = new Set([
+  "google/gemini-2.5-flash-image",
+  "google/gemini-2.5-flash-image-preview",
+  "google/gemini-2.0-flash-exp:image-generation",
+  "openai/gpt-image-1",
+  "openai/gpt-image-1-mini",
+  "black-forest-labs/flux.2-pro",
+  "black-forest-labs/flux.1.1-pro",
+  "black-forest-labs/flux.1-schnell",
+]);
+
 export async function resolveImageModel(
   supabase: any,
   userId: string,
 ): Promise<{ config: ImageModelConfig | null; error?: string }> {
   let provider: ImageProvider = "openrouter";
-  let model = DEFAULT_OPENROUTER_IMAGE_MODEL;
+  let requestedModel = "";
 
   if (userId && userId !== "system") {
     const { data: settings } = await supabase
@@ -32,26 +49,34 @@ export async function resolveImageModel(
       .maybeSingle();
     if (settings?.image_provider === "openai") provider = "openai";
     if (typeof settings?.image_model === "string" && settings.image_model.trim()) {
-      model = settings.image_model.trim();
-    } else if (provider === "openai") {
-      model = DEFAULT_OPENAI_IMAGE_MODEL;
+      requestedModel = settings.image_model.trim();
     }
   }
 
-  if (provider === "openai") {
-    const key = Deno.env.get("OPENAI_API_KEY");
-    if (!key) return { config: null, error: "OpenAI image generation not configured (OPENAI_API_KEY missing)" };
-    return { config: { provider, model, apiKey: key, keySource: "system" } };
-  }
-
-  // OpenRouter — prefer user's key, fall back to system key.
+  // OpenRouter — check whether user supplied their own BYOK key.
   let userKey = "";
   if (userId && userId !== "system") {
     const { data } = await supabase.rpc("decrypt_user_api_key", { p_user_id: userId });
     userKey = typeof data === "string" ? data.trim() : "";
   }
+
+  if (provider === "openai") {
+    const key = Deno.env.get("OPENAI_API_KEY")?.trim() || "";
+    if (!key) return { config: null, error: "OpenAI image generation not configured (OPENAI_API_KEY missing)" };
+    // Lock platform-billed OpenAI image generation to allowlisted default unless BYOK is configured.
+    const model = userKey && ALLOWED_OPENAI_IMAGE_MODELS.has(requestedModel)
+      ? requestedModel
+      : DEFAULT_OPENAI_IMAGE_MODEL;
+    return { config: { provider, model, apiKey: key, keySource: "system" } };
+  }
+
   const key = userKey || Deno.env.get("OPENROUTER_API_KEY")?.trim() || "";
   if (!key) return { config: null, error: "OpenRouter image generation not configured" };
+  // Never honor arbitrary or unallowlisted image_model slugs; on the platform key,
+  // lock strictly to DEFAULT_OPENROUTER_IMAGE_MODEL.
+  const model = userKey && ALLOWED_OPENROUTER_IMAGE_MODELS.has(requestedModel)
+    ? requestedModel
+    : DEFAULT_OPENROUTER_IMAGE_MODEL;
   return {
     config: { provider, model, apiKey: key, keySource: userKey ? "user" : "system" },
   };

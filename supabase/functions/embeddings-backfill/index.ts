@@ -16,6 +16,7 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { getCorsHeaders, handleCorsPreflightIfNeeded } from "../_shared/cors.ts";
 import { buildEmbeddingText, embedBatch } from "../_shared/embeddings.ts";
+import { requireServiceRole } from "../_shared/serviceRoleGuard.ts";
 
 const DEFAULT_BATCH = 100;
 
@@ -41,10 +42,8 @@ serve(async (req) => {
   try {
     const url = Deno.env.get("SUPABASE_URL")!;
     const serviceRole = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-    const auth = req.headers.get("Authorization");
-    if (auth !== `Bearer ${serviceRole}`) {
-      return json({ error: "service_role only" }, 401, corsHeaders);
-    }
+    const denied = requireServiceRole(req, corsHeaders);
+    if (denied) return denied;
 
     const body = (await req.json().catch(() => ({}))) as Partial<BackfillPayload>;
     const targetUserId = typeof body.user_id === "string" ? body.user_id : null;

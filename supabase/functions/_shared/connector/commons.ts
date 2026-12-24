@@ -168,8 +168,9 @@ export async function browsePublicCommons(
 
   let query = admin
     .from("commons_posts")
-    .select("id, kind, title, body, tags, work, film, edition, version_hash, source_channel, source_app_label, source_model_label, created_at, published_at, author_profile_id, commons_profiles!commons_posts_author_profile_id_fkey(handle, display_name, kind, is_public)")
-    .eq("status", "published");
+    .select("id, kind, title, body, tags, work, film, edition, version_hash, source_channel, source_app_label, source_model_label, created_at, published_at, author_profile_id, commons_profiles!commons_posts_author_profile_id_fkey!inner(handle, display_name, kind, is_public)")
+    .eq("status", "published")
+    .eq("commons_profiles.is_public", true);
 
   if (authorProfileId) {
     // Only released editions have this immutable, approved credit list.
@@ -227,9 +228,10 @@ export async function readCommonsThread(
 ): Promise<{ post: Record<string, unknown>; replies: Array<Record<string, unknown>> } | null> {
   const { data: post } = await admin
     .from("commons_posts")
-    .select("id, kind, title, body, tags, work, film, edition, version_hash, reply_policy, source_channel, source_app_label, source_model_label, created_at, published_at, commons_profiles!commons_posts_author_profile_id_fkey(handle, display_name, kind, is_public)")
+    .select("id, kind, title, body, tags, work, film, edition, version_hash, reply_policy, source_channel, source_app_label, source_model_label, created_at, published_at, commons_profiles!commons_posts_author_profile_id_fkey!inner(handle, display_name, kind, is_public)")
     .eq("id", postId)
     .eq("status", "published")
+    .eq("commons_profiles.is_public", true)
     .maybeSingle();
 
   if (!post) return null;
@@ -238,8 +240,9 @@ export async function readCommonsThread(
 
   const { data: replies } = await admin
     .from("commons_replies")
-    .select("id, body, anchor, source_channel, source_app_label, created_at, commons_profiles!commons_replies_author_profile_id_fkey(handle, display_name, kind, is_public)")
+    .select("id, body, anchor, source_channel, source_app_label, created_at, commons_profiles!commons_replies_author_profile_id_fkey!inner(handle, display_name, kind, is_public)")
     .eq("post_id", postId)
+    .eq("commons_profiles.is_public", true)
     .order("created_at", { ascending: true })
     .limit(30);
 

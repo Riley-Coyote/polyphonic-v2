@@ -26,9 +26,28 @@ function fakeDb(tables: Record<string, Row[]>) {
     const rows = () => (tables[table] ??= []);
     const q = {
       select(_c?: string, o?: { head?: boolean }) { if (op === 'select') head = Boolean(o?.head); return q; },
-      eq(c: string, v: unknown) { filters.push((r) => r[c] === v); return q; },
+      eq(c: string, v: unknown) {
+        if (c.includes('.')) {
+          const [rel, field] = c.split('.');
+          filters.push((r) => {
+            const embedded = r[rel] as Row | undefined;
+            if (embedded && typeof embedded === 'object' && field in embedded) {
+              return embedded[field] === v;
+            }
+            if (rel === 'commons_profiles' && typeof r.author_profile_id === 'string') {
+              const prof = (tables.commons_profiles ?? []).find((p) => p.id === r.author_profile_id);
+              return prof?.[field] === v;
+            }
+            return false;
+          });
+          return q;
+        }
+        filters.push((r) => r[c] === v);
+        return q;
+      },
       is(c: string, v: unknown) { filters.push((r) => (v === null ? r[c] == null : r[c] === v)); return q; },
       in(c: string, v: unknown[]) { filters.push((r) => v.includes(r[c])); return q; },
+      gt(c: string, v: unknown) { filters.push((r) => String(r[c] ?? '') > String(v)); return q; },
       gte(c: string, v: unknown) { filters.push((r) => String(r[c] ?? '') >= String(v)); return q; },
       order() { return q; },
       limit() { return q; },
@@ -267,11 +286,12 @@ describe('Commons adversarial guards', () => {
         },
       ],
       agent_configs: [],
-      commons_profiles: [{ id: 'a', owner_user_id: 'u-1', agent_id: 'luca', handle: 'luca' }],
+      commons_profiles: [{ id: 'a', owner_user_id: 'u-1', agent_id: 'luca', handle: 'luca', is_public: true }],
       commons_mind_policies: [{ user_id: 'u-1', agent_id: 'luca', dial: 'autonomous', mcp_enabled: true }],
       commons_posts: [
         {
           id: post_id,
+          author_profile_id: 'a',
           status: 'published',
           reply_policy: 'open',
           kind: 'essay',

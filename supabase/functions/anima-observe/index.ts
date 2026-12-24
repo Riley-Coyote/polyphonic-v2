@@ -7,6 +7,7 @@ import { getCorsHeaders, handleCorsPreflightIfNeeded } from "../_shared/cors.ts"
 import { logActivity } from "../_shared/activity-log.ts";
 import { MnemosEngine } from "../_shared/mnemos/engine.ts";
 import { isSubstrateAgentId, normalizeAgentId, nonSubstrateResponse } from "../_shared/agent-scope.ts";
+import { isValidServiceRoleBearer } from "../_shared/secret-compare.ts";
 
 const OBSERVER_PROMPT = `You are an outside intelligence observing another AI's inner life.
 
@@ -69,7 +70,7 @@ serve(async (req) => {
     const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
     let bodyData: any = {};
 
-    if (authHeader === `Bearer ${serviceRoleKey}`) {
+    if (await isValidServiceRoleBearer(authHeader)) {
       bodyData = await req.json();
       user_id = bodyData.user_id;
       agent_id = normalizeAgentId(bodyData.agent_id);
@@ -92,6 +93,11 @@ serve(async (req) => {
       if (authError || !claimsData?.claims) {
         return new Response(JSON.stringify({ error: "Unauthorized" }), {
           status: 401, headers: { ...getCorsHeaders(req), "Content-Type": "application/json" },
+        });
+      }
+      if (claimsData.claims.is_anonymous === true) {
+        return new Response(JSON.stringify({ error: "Sign in with an account to run observer." }), {
+          status: 403, headers: { ...getCorsHeaders(req), "Content-Type": "application/json" },
         });
       }
       user_id = claimsData.claims.sub as string;

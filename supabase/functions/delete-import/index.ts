@@ -1,5 +1,6 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { getCorsHeaders, handleCorsPreflightIfNeeded } from "../_shared/cors.ts";
+import { isAnonymousUser } from "../_shared/secret-compare.ts";
 
 Deno.serve(async (req) => {
   const preflightResponse = handleCorsPreflightIfNeeded(req);
@@ -28,6 +29,12 @@ Deno.serve(async (req) => {
     if (authError || !user) {
       return new Response(JSON.stringify({ error: "Unauthorized" }), {
         status: 401,
+        headers: { ...getCorsHeaders(req), "Content-Type": "application/json" },
+      });
+    }
+    if (isAnonymousUser(user)) {
+      return new Response(JSON.stringify({ error: "Sign in with an account to delete imports" }), {
+        status: 403,
         headers: { ...getCorsHeaders(req), "Content-Type": "application/json" },
       });
     }
@@ -92,8 +99,9 @@ Deno.serve(async (req) => {
     );
 
   } catch (e) {
+    console.error("[delete-import] error:", e);
     return new Response(
-      JSON.stringify({ error: e instanceof Error ? e.message : "Unknown error" }),
+      JSON.stringify({ error: "Failed to delete import" }),
       {
         status: 500,
         headers: { ...getCorsHeaders(req), "Content-Type": "application/json" },

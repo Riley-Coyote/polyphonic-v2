@@ -1,4 +1,5 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { isSandboxBillingEnabled } from "../_shared/billing-lifecycle.ts";
 import { createStripeClient, type StripeEnv, verifyWebhook } from "../_shared/stripe.ts";
 import { invoiceSubscriptionId, reconcileBillingSubscription, reconcileCheckoutSubscription } from "../_shared/billing-fulfillment.ts";
 
@@ -125,6 +126,9 @@ Deno.serve(async (req) => {
   const rawEnv = new URL(req.url).searchParams.get("env");
   if (rawEnv !== "sandbox" && rawEnv !== "live") {
     return new Response("Invalid webhook environment", { status: 400 });
+  }
+  if (rawEnv === "sandbox" && !isSandboxBillingEnabled()) {
+    return new Response("Sandbox webhooks disabled", { status: 403 });
   }
   try {
     await handle(req, rawEnv);

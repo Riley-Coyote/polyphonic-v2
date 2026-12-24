@@ -1,6 +1,7 @@
 import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2";
-import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { z } from "npm:zod@3";
+import { getCorsHeaders, handleCorsPreflightIfNeeded } from "../_shared/cors.ts";
+import { isAnonymousUser } from "../_shared/secret-compare.ts";
 import {
   BILLING_APP_URL,
   PRICE_CATALOG,
@@ -11,13 +12,19 @@ import {
   type BillingPriceId,
 } from "../_shared/imessage-billing.ts";
 import { createStripeClient } from "../_shared/stripe.ts";
-import { billingPortalReturn, billingReturnOrigin, canPurchaseTopups, hasExistingSubscription } from "../_shared/billing-lifecycle.ts";
+import {
+  assertBillingEnvironmentAllowed,
+  billingPortalReturn,
+  billingReturnOrigin,
+  canPurchaseTopups,
+  hasExistingSubscription,
+} from "../_shared/billing-lifecycle.ts";
 import { billingPortalConfiguration } from "../_shared/billing-portal.ts";
 import { accountCreditChatAvailable } from "../_shared/account-credit-readiness.ts";
 
-const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
+const json = (req: Request, body: unknown, status = 200) => new Response(JSON.stringify(body), {
   status,
-  headers: { ...corsHeaders, "Content-Type": "application/json" },
+  headers: { ...getCorsHeaders(req), "Content-Type": "application/json" },
 });
 
 let _db: SupabaseClient | null = null;
@@ -67,7 +74,7 @@ async function loadUserWallet(userId: string, environment: BillingEnvironment): 
   return (data as WalletRow | null) ?? null;
 }
 
-async function handleSummary(userId: string, environment: BillingEnvironment) {
+async function handleSummary(req: Request, userId: string, environment: BillingEnvironment) {
   let wallet = await loadUserWallet(userId, environment);
   if (!wallet) {
     const { data, error } = await db().rpc("billing_find_or_create_user_wallet", { p_user_id: userId, p_environment: environment });
@@ -81,7 +88,7 @@ async function handleSummary(userId: string, environment: BillingEnvironment) {
   }
 
   if (!wallet) {
-    return json({
+    return json(req, {
       ok: true,
       environment,
       has_wallet: false,
@@ -122,7 +129,7 @@ async function handleSummary(userId: string, environment: BillingEnvironment) {
     || wallet.byok_source === "mnemos_holder"
     || canBuyTopups(wallet);
 
-  return json({
+  return json(req, {
     ok: true,
     environment,
     has_wallet: true,
@@ -148,28 +155,28 @@ async function handleSummary(userId: string, environment: BillingEnvironment) {
   });
 }
 
-async function handleActivity(userId: string, environment: BillingEnvironment, beforeId?: string) {
+async function handleActivity(req: Request, userId: string, environment: BillingEnvironment, beforeId?: string) {
   const wallet = await loadUserWallet(userId, environment);
-  if (!wallet) return json({ ok: true, ledger: [], next_cursor: null });
+  if (!wallet) return json(req, { ok: true, ledger: [], next_cursor: null });
   let query = db().from("billing_ledger").select("id,entry_kind,payment_source,credits,monthly_delta,topup_delta,breakdown,created_at").eq("wallet_id", wallet.id).order("id", { ascending: false }).limit(16);
   if (beforeId) query = query.lt("id", beforeId);
   const { data, error } = await query;
   if (error) throw error;
-  return json({ ok: true, ledger: (data ?? []).slice(0, 15), next_cursor: (data?.length ?? 0) > 15 ? String(data?.[14]?.id) : null });
+  return json(req, { ok: true, ledger: (data ?? []).slice(0, 15), next_cursor: (data?.length ?? 0) > 15 ? String(data?.[14]?.id) : null });
 }
 
-async function handleCheckout(userId: string, environment: BillingEnvironment, priceId: BillingPriceId, quantity: number, requestedOrigin?: string) {
+async function handleCheckout(req: Request, userId: string, environment: BillingEnvironment, priceId: BillingPriceId, quantity: number, requestedOrigin?: string) {
   const returnOrigin = billingReturnOrigin(requestedOrigin, environment);
   const catalog = PRICE_CATALOG[priceId];
-  if (catalog.kind === "plan" && quantity !== 1) return json({ ok: false, reason: "invalid_quantity" }, 400);
+  if (catalog.kind === "plan" && quantity !== 1) return json(req, { ok: false, reason: "invalid_quantity" }, 400);
   let wallet = await loadUserWallet(userId, environment);
 
   if (catalog.kind === "topup") {
     if (!canBuyTopups(wallet)) {
-      return json({ ok: false, reason: "topup_requires_active_plan" }, 403);
+      return json(req, { ok: false, reason: "topup_requires_active_plan" }, 403);
     }
   } else if (hasActiveStripeSubscription(wallet)) {
-    return json({ ok: false, reason: "use_portal_to_change_plan" }, 409);
+    return json(req, { ok: false, reason: "use_portal_to_change_plan" }, 409);
   }
 
   if (!wallet) {
@@ -200,7 +207,7 @@ async function handleCheckout(userId: string, environment: BillingEnvironment, p
   });
   if (intentError) throw intentError;
 
-  return json({
+  return json(req, {
     ok: true,
     token,
     checkout_path: `/billing/checkout?token=${encodeURIComponent(token)}`,
@@ -209,10 +216,10 @@ async function handleCheckout(userId: string, environment: BillingEnvironment, p
   });
 }
 
-async function handlePortal(userId: string, environment: BillingEnvironment, returnUrl?: string) {
+async function handlePortal(req: Request, userId: string, environment: BillingEnvironment, returnUrl?: string) {
   const wallet = await loadUserWallet(userId, environment);
   if (!wallet?.stripe_customer_id) {
-    return json({ ok: false, reason: "no_stripe_customer" }, 404);
+    return json(req, { ok: false, reason: "no_stripe_customer" }, 404);
   }
   const safeReturn = billingPortalReturn(returnUrl, environment);
   const stripe = createStripeClient(environment);
@@ -221,34 +228,38 @@ async function handlePortal(userId: string, environment: BillingEnvironment, ret
     return_url: safeReturn,
     configuration: await billingPortalConfiguration(environment),
   });
-  return json({ ok: true, portal_url: portal.url });
+  return json(req, { ok: true, portal_url: portal.url });
 }
 
 Deno.serve(async (req) => {
-  if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
-  if (req.method !== "POST") return json({ ok: false, reason: "method_not_allowed" }, 405);
+  const preflight = handleCorsPreflightIfNeeded(req);
+  if (preflight) return preflight;
+  if (req.method !== "POST") return json(req, { ok: false, reason: "method_not_allowed" }, 405);
 
   const authHeader = req.headers.get("Authorization");
   const token = authHeader?.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
-  if (!token) return json({ ok: false, reason: "unauthorized" }, 401);
+  if (!token) return json(req, { ok: false, reason: "unauthorized" }, 401);
 
   const { data: { user }, error: authError } = await db().auth.getUser(token);
-  if (authError || !user || user.is_anonymous) return json({ ok: false, reason: "unauthorized" }, 401);
+  if (authError || !user || isAnonymousUser(user)) return json(req, { ok: false, reason: "unauthorized" }, 401);
 
   const parsed = Body.safeParse(await req.json().catch(() => null));
-  if (!parsed.success) return json({ ok: false, reason: "invalid_request" }, 400);
+  if (!parsed.success) return json(req, { ok: false, reason: "invalid_request" }, 400);
+
+  const envCheck = await assertBillingEnvironmentAllowed(db(), user.id, parsed.data.environment);
+  if (!envCheck.ok) return json(req, { ok: false, reason: envCheck.reason }, envCheck.status);
 
   try {
     if (parsed.data.action === "summary") {
-      return await handleSummary(user.id, parsed.data.environment);
+      return await handleSummary(req, user.id, parsed.data.environment);
     }
-    if (parsed.data.action === "activity") return await handleActivity(user.id, parsed.data.environment, parsed.data.before_id);
+    if (parsed.data.action === "activity") return await handleActivity(req, user.id, parsed.data.environment, parsed.data.before_id);
     if (parsed.data.action === "checkout") {
-      return await handleCheckout(user.id, parsed.data.environment, parsed.data.price_id, parsed.data.quantity, parsed.data.return_origin);
+      return await handleCheckout(req, user.id, parsed.data.environment, parsed.data.price_id, parsed.data.quantity, parsed.data.return_origin);
     }
-    return await handlePortal(user.id, parsed.data.environment, parsed.data.return_url);
+    return await handlePortal(req, user.id, parsed.data.environment, parsed.data.return_url);
   } catch (error) {
     console.error("Account billing action failed", error instanceof Error ? error.message : "unknown_error");
-    return json({ ok: false, reason: "billing_unavailable" }, 500);
+    return json(req, { ok: false, reason: "billing_unavailable" }, 500);
   }
 });

@@ -37,6 +37,9 @@ serve(async (req) => {
     if (authErr || !claimsData?.claims?.sub) {
       return json({ error: "Unauthorized" }, 401, corsHeaders);
     }
+    if (claimsData.claims.is_anonymous === true) {
+      return json({ error: "Sign in with an account to manage memory candidates" }, 403, corsHeaders);
+    }
     const userId = claimsData.claims.sub as string;
 
     // Parse + validate body
@@ -79,9 +82,10 @@ serve(async (req) => {
         .from("memory_candidates")
         .update(updates)
         .eq("id", candidate.id)
+        .eq("user_id", userId)
         .select("*")
         .single();
-      if (updErr) return json({ error: updErr.message }, 500, corsHeaders);
+      if (updErr) return json({ error: "Could not update memory candidate" }, 500, corsHeaders);
       return json({ candidate: updated }, 200, corsHeaders);
     }
 
@@ -90,10 +94,30 @@ serve(async (req) => {
         .from("memory_candidates")
         .update({ status: "rejected", reviewed_at: nowIso })
         .eq("id", candidate.id)
+        .eq("user_id", userId)
         .select("*")
         .single();
-      if (updErr) return json({ error: updErr.message }, 500, corsHeaders);
+      if (updErr) return json({ error: "Could not reject memory candidate" }, 500, corsHeaders);
       return json({ candidate: updated }, 200, corsHeaders);
+    }
+
+    // Atomically claim the pending candidate BEFORE writing to memories so
+    // concurrent or replayed commit/pin requests cannot insert duplicates.
+    const newStatus = action === "pin" ? "pinned" : "committed";
+    const { data: claimed, error: claimErr } = await admin
+      .from("memory_candidates")
+      .update({ status: newStatus, reviewed_at: nowIso })
+      .eq("id", candidate.id)
+      .eq("user_id", userId)
+      .eq("status", "pending")
+      .select("*")
+      .maybeSingle();
+    if (claimErr) {
+      console.error("[memory-candidate-action] claim failed:", claimErr);
+      return json({ error: "Could not claim memory candidate" }, 500, corsHeaders);
+    }
+    if (!claimed) {
+      return json({ error: "Memory candidate has already been processed" }, 409, corsHeaders);
     }
 
     // commit / pin paths — both write to memories
@@ -114,7 +138,14 @@ serve(async (req) => {
     const { error: memErr } = await admin.from("memories").insert(memoryRow);
     if (memErr) {
       console.error("[memory-candidate-action] memories insert failed:", memErr);
-      return json({ error: `memories insert: ${memErr.message}` }, 500, corsHeaders);
+      // Roll back the status transition so the user can retry cleanly.
+      await admin
+        .from("memory_candidates")
+        .update({ status: "pending", reviewed_at: null })
+        .eq("id", candidate.id)
+        .eq("user_id", userId)
+        .eq("status", newStatus);
+      return json({ error: "Could not commit memory" }, 500, corsHeaders);
     }
 
     const source = (candidate.source ?? {}) as Record<string, unknown>;
@@ -142,19 +173,10 @@ serve(async (req) => {
       }
     }
 
-    const newStatus = action === "pin" ? "pinned" : "committed";
-    const { data: updated, error: updErr } = await admin
-      .from("memory_candidates")
-      .update({ status: newStatus, reviewed_at: nowIso })
-      .eq("id", candidate.id)
-      .select("*")
-      .single();
-    if (updErr) return json({ error: updErr.message }, 500, corsHeaders);
-
-    return json({ candidate: updated }, 200, corsHeaders);
+    return json({ candidate: claimed }, 200, corsHeaders);
   } catch (err) {
     console.error("memory-candidate-action error:", err);
-    return json({ error: (err as Error).message ?? "Unexpected error" }, 500, getCorsHeaders(req));
+    return json({ error: "Unexpected error" }, 500, getCorsHeaders(req));
   }
 });
 

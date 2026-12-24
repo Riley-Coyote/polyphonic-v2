@@ -6,6 +6,7 @@ import { logProcessRan } from "../_shared/activity-gate.ts";
 import { isSubstrateAgentId, normalizeAgentId, nonSubstrateResponse } from "../_shared/agent-scope.ts";
 import { generateAutonomous, normalizeAutonomousContent } from "../_shared/autonomous-generation.ts";
 import { resolveRoleModel } from "../_shared/model-backend.ts";
+import { isValidServiceRoleBearer } from "../_shared/secret-compare.ts";
 
 const STAGNATION_THRESHOLD_DAYS = 14;
 
@@ -39,7 +40,7 @@ serve(async (req) => {
     let bodyData: any = {};
     const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-    if (authHeader === `Bearer ${serviceRoleKey}`) {
+    if (await isValidServiceRoleBearer(authHeader)) {
       bodyData = await req.json().catch(() => ({}));
       user_id = bodyData.user_id;
       agent_id = normalizeAgentId(bodyData.agent_id);
@@ -62,6 +63,11 @@ serve(async (req) => {
       if (authError || !claimsData?.claims) {
         return new Response(JSON.stringify({ error: "Unauthorized" }), {
           status: 401, headers: { ...getCorsHeaders(req), "Content-Type": "application/json" },
+        });
+      }
+      if (claimsData.claims.is_anonymous === true) {
+        return new Response(JSON.stringify({ error: "Sign in with an account to manage beliefs." }), {
+          status: 403, headers: { ...getCorsHeaders(req), "Content-Type": "application/json" },
         });
       }
       user_id = claimsData.claims.sub as string;

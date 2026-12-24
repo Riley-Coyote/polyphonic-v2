@@ -46,8 +46,41 @@ Deno.serve(async (req) => {
       return json(req, { error: "Mind Mail inbound webhook is not configured" }, 503);
     }
 
-    // Read raw request bytes ONCE so HMAC verifies the exact transmitted bytes.
-    const rawBytes = new Uint8Array(await req.arrayBuffer());
+    // Read raw request bytes ONCE with a hard 2 MiB cap so oversized payloads
+    // cannot exhaust isolate memory before HMAC verification.
+    const MAX_INBOUND_BYTES = 2 * 1024 * 1024;
+    const contentLength = Number(req.headers.get("content-length") ?? "0");
+    if (Number.isFinite(contentLength) && contentLength > MAX_INBOUND_BYTES) {
+      return json(req, { error: "Inbound email payload too large" }, 413);
+    }
+    const reader = req.body?.getReader();
+    let rawBytes: Uint8Array;
+    if (reader) {
+      const chunks: Uint8Array[] = [];
+      let total = 0;
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        if (!value) continue;
+        total += value.byteLength;
+        if (total > MAX_INBOUND_BYTES) {
+          await reader.cancel().catch(() => {});
+          return json(req, { error: "Inbound email payload too large" }, 413);
+        }
+        chunks.push(value);
+      }
+      rawBytes = new Uint8Array(total);
+      let offset = 0;
+      for (const chunk of chunks) {
+        rawBytes.set(chunk, offset);
+        offset += chunk.byteLength;
+      }
+    } else {
+      rawBytes = new Uint8Array(await req.arrayBuffer());
+      if (rawBytes.byteLength > MAX_INBOUND_BYTES) {
+        return json(req, { error: "Inbound email payload too large" }, 413);
+      }
+    }
     const verification = await verifyHmac({
       secret: webhookSecret,
       rawBody: rawBytes,

@@ -4,6 +4,7 @@ import { generateAutonomous, normalizeAutonomousContent } from "../_shared/auton
 import { getCorsHeaders, handleCorsPreflightIfNeeded } from "../_shared/cors.ts";
 import { dispatchProactiveEngagement } from "../_shared/proactive-engagement.ts";
 import { allowsProactiveAutonomy, isSubstrateAgentId, normalizeAgentId, nonSubstrateResponse } from "../_shared/agent-scope.ts";
+import { isValidServiceRoleBearer } from "../_shared/secret-compare.ts";
 
 // Threshold for accumulated salience before the entity reaches out
 const INITIATION_THRESHOLD = 2.5;
@@ -24,7 +25,7 @@ serve(async (req) => {
     const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
     let bodyData: any = {};
 
-    if (authHeader === `Bearer ${serviceRoleKey}`) {
+    if (await isValidServiceRoleBearer(authHeader)) {
       bodyData = await req.json();
       user_id = bodyData.user_id;
       agent_id = normalizeAgentId(bodyData.agent_id);
@@ -47,6 +48,11 @@ serve(async (req) => {
       if (authError || !claimsData?.claims) {
         return new Response(JSON.stringify({ error: "Unauthorized" }), {
           status: 401, headers: { ...getCorsHeaders(req), "Content-Type": "application/json" },
+        });
+      }
+      if (claimsData.claims.is_anonymous === true) {
+        return new Response(JSON.stringify({ error: "Sign in with an account to manage initiations." }), {
+          status: 403, headers: { ...getCorsHeaders(req), "Content-Type": "application/json" },
         });
       }
       user_id = claimsData.claims.sub as string;

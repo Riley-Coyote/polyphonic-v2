@@ -16,6 +16,7 @@ import {
 } from "../_shared/mnemos/digest-suggestions.ts";
 import { resolveRoleModel } from "../_shared/model-backend.ts";
 import { withModelRetry } from "../_shared/modelRetry.ts";
+import { isValidServiceRoleBearer } from "../_shared/secret-compare.ts";
 
 interface Body {
   user_id?: string;
@@ -43,7 +44,7 @@ serve(async (req) => {
   const supabase = createClient(supabaseUrl, serviceRole);
   const body = (await req.json().catch(() => ({}))) as Body;
   const authHeader = req.headers.get("Authorization") ?? "";
-  const isServiceRole = authHeader === `Bearer ${serviceRole}`;
+  const isServiceRole = await isValidServiceRoleBearer(authHeader);
 
   let userId = body.user_id ?? null;
   if (!isServiceRole) {

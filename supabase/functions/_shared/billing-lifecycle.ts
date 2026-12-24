@@ -1,5 +1,36 @@
 export type PaymentEnvironment = "sandbox" | "live";
 
+/**
+ * Sandbox billing is strictly opt-in via server environment flag so ordinary
+ * production users can never request `environment: "sandbox"` to mint free
+ * sandbox wallets or pay for live OpenRouter calls with test Stripe cards.
+ */
+export function isSandboxBillingEnabled(): boolean {
+  const denoEnv = (globalThis as { Deno?: { env?: { get(k: string): string | undefined } } }).Deno?.env;
+  return (denoEnv?.get("ALLOW_SANDBOX_BILLING") ?? "").trim().toLowerCase() === "true";
+}
+
+export async function assertBillingEnvironmentAllowed(
+  db: { from: (table: string) => any },
+  userId: string,
+  environment: PaymentEnvironment,
+): Promise<{ ok: true } | { ok: false; status: 403; reason: "sandbox_disabled" }> {
+  if (environment === "live") return { ok: true };
+  if (!isSandboxBillingEnabled()) {
+    return { ok: false, status: 403, reason: "sandbox_disabled" };
+  }
+  const { data: role } = await db
+    .from("user_roles")
+    .select("role")
+    .eq("user_id", userId)
+    .eq("role", "admin")
+    .maybeSingle();
+  if (!role) {
+    return { ok: false, status: 403, reason: "sandbox_disabled" };
+  }
+  return { ok: true };
+}
+
 export function upgradeCreditDifference(previous: number, next: number): number {
   return Math.max(0, next - previous);
 }

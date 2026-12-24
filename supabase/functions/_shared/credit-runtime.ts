@@ -1,6 +1,25 @@
-import type { SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import { normalizeModelId } from "./models.ts";
-import type { PaymentEnvironment } from "./billing-lifecycle.ts";
+import {
+  assertBillingEnvironmentAllowed,
+  isSandboxBillingEnabled,
+  type PaymentEnvironment,
+} from "./billing-lifecycle.ts";
+
+/**
+ * Structural subset of a Supabase service-role client used by credit runtime
+ * helpers. Avoids pinning a specific `@supabase/supabase-js` URL version so
+ * Edge Functions on both `@2` and `@2.45.0` (and `tsc -p tsconfig.app.json`)
+ * type-check cleanly.
+ */
+export interface CreditRuntimeAdminClient {
+  from: (table: string) => any;
+  rpc: (fn: string, params?: Record<string, unknown>) => PromiseLike<{ data: any; error: any }>;
+  auth: {
+    admin: {
+      getUserById: (id: string) => PromiseLike<{ data: { user: any } | null; error: any }>;
+    };
+  };
+}
 
 export type InferenceBillingSource = "byok" | "account_credits";
 
@@ -37,26 +56,18 @@ function readEnv(name: string): string {
   }
 }
 
-const SANDBOX_ORIGINS = new Set([
-  "http://localhost:8080",
-  "http://localhost:4191",
-  "http://127.0.0.1:4191",
-  "https://id-preview--483efe7e-e882-4d1d-8f74-8b9b0098170f.lovable.app",
-]);
-
 /**
  * Determine the billing environment for an incoming request.
- * Defaults to "live" on production hosts; allows "sandbox" on local/preview
- * hosts or when BILLING_DEFAULT_ENVIRONMENT="sandbox" is explicitly configured.
+ * Defaults strictly to "live" in production; never trusts caller Origin or
+ * Stripe key presence. Returns "sandbox" ONLY when BOTH server opt-in flags
+ * (`ALLOW_SANDBOX_BILLING="true"` and `BILLING_DEFAULT_ENVIRONMENT="sandbox"`)
+ * are explicitly set, and callers must still enforce admin authorization via
+ * `assertBillingEnvironmentAllowed`.
  */
-export function resolveBillingEnvironment(req?: Request): PaymentEnvironment {
+export function resolveBillingEnvironment(_req?: Request): PaymentEnvironment {
+  if (!isSandboxBillingEnabled()) return "live";
   const configured = readEnv("BILLING_DEFAULT_ENVIRONMENT").toLowerCase();
   if (configured === "sandbox") return "sandbox";
-  const origin = req?.headers.get("Origin")?.trim();
-  if (origin && SANDBOX_ORIGINS.has(origin)) {
-    const stripeKey = readEnv("STRIPE_SECRET_KEY");
-    if (!stripeKey || stripeKey.startsWith("sk_test_")) return "sandbox";
-  }
   return "live";
 }
 
@@ -153,7 +164,7 @@ export function isAnonymousAuthUser(user: unknown): boolean {
  *     blocking anonymous sessions and insufficient balances BEFORE calling upstream.
  */
 export async function resolveOwnerInferenceBackend(
-  admin: SupabaseClient,
+  admin: CreditRuntimeAdminClient,
   opts: {
     ownerUserId: string;
     modelId: string;
@@ -203,7 +214,13 @@ export async function resolveOwnerInferenceBackend(
   }
 
   const creditCost = creditCostForModel(modelId);
-  const environment = resolveBillingEnvironment(req);
+  let environment = resolveBillingEnvironment(req);
+  if (environment === "sandbox") {
+    const sandboxCheck = await assertBillingEnvironmentAllowed(admin, ownerUserId, "sandbox");
+    if (!sandboxCheck.ok) {
+      environment = "live";
+    }
+  }
 
   const { data: creditCheckRows, error: checkError } = await admin.rpc("billing_check_user_credits", {
     p_user_id: ownerUserId,
@@ -284,7 +301,7 @@ export interface CreditDebitOutcome {
  * Safe on retries (deduplicated by `turnId` in `billing_ledger`).
  */
 export async function chargeOwnerCredits(
-  admin: SupabaseClient,
+  admin: CreditRuntimeAdminClient,
   opts: {
     ownerUserId: string;
     environment: PaymentEnvironment;

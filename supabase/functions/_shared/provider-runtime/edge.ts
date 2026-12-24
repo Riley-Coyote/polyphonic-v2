@@ -2,6 +2,7 @@
 // Standalone Edge functions use the repository's existing ESM distribution.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { getCorsHeaders } from "../cors.ts";
+import { isAnonymousUser } from "../secret-compare.ts";
 import { ProviderBroker } from "./broker.ts";
 import { providerConfiguration } from "./config.ts";
 import type { ProviderDataClient } from "./database.ts";
@@ -36,7 +37,7 @@ export async function authenticate(request: Request): Promise<string> {
     },
   );
   const { data, error } = await client.auth.getUser();
-  if (error || !data.user) {
+  if (error || !data.user || isAnonymousUser(data.user)) {
     throw new ProviderError("provider_auth_required", 401);
   }
   return uuid(data.user.id);

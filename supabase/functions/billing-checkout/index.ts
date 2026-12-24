@@ -1,15 +1,15 @@
 import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2";
-import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { z } from "npm:zod@3";
 import type Stripe from "https://esm.sh/stripe@22.0.2";
+import { getCorsHeaders, handleCorsPreflightIfNeeded } from "../_shared/cors.ts";
 import { BILLING_APP_URL, PRICE_CATALOG, sha256Hex, type BillingEnvironment } from "../_shared/imessage-billing.ts";
 import { createStripeClient } from "../_shared/stripe.ts";
-import { billingReturnOrigin, canPurchaseTopups } from "../_shared/billing-lifecycle.ts";
+import { billingReturnOrigin, canPurchaseTopups, isSandboxBillingEnabled } from "../_shared/billing-lifecycle.ts";
 import { reconcileCheckoutSubscription } from "../_shared/billing-fulfillment.ts";
 
-const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
+const json = (req: Request, body: unknown, status = 200) => new Response(JSON.stringify(body), {
   status,
-  headers: { ...corsHeaders, "Content-Type": "application/json" },
+  headers: { ...getCorsHeaders(req), "Content-Type": "application/json" },
 });
 
 let _db: SupabaseClient | null = null;
@@ -80,44 +80,47 @@ async function intentForToken(token: string) {
   return data;
 }
 
-async function createCheckout(token: string) {
+async function createCheckout(req: Request, token: string) {
   const intent = await intentForToken(token);
-  if (!intent) return json({ ok: false, reason: "checkout_not_found" }, 404);
-  if (intent.status === "complete") return json({ ok: false, reason: "checkout_complete" }, 409);
+  if (!intent) return json(req, { ok: false, reason: "checkout_not_found" }, 404);
+  if (intent.status === "complete") return json(req, { ok: false, reason: "checkout_complete" }, 409);
   if (intent.status !== "open" || new Date(intent.expires_at).getTime() <= Date.now()) {
-    return json({ ok: false, reason: "checkout_expired" }, 410);
+    return json(req, { ok: false, reason: "checkout_expired" }, 410);
   }
 
-  if (intent.environment !== "sandbox" && intent.environment !== "live") return json({ ok: false, reason: "invalid_environment" }, 400);
+  if (intent.environment !== "sandbox" && intent.environment !== "live") return json(req, { ok: false, reason: "invalid_environment" }, 400);
+  if (intent.environment === "sandbox" && !isSandboxBillingEnabled()) {
+    return json(req, { ok: false, reason: "sandbox_disabled" }, 403);
+  }
   const stripe = createStripeClient(intent.environment);
   if (intent.stripe_session_id) {
     const existing = await stripe.checkout.sessions.retrieve(intent.stripe_session_id);
-    if (existing.status === "complete") return json({ ok: false, reason: "checkout_complete" }, 409);
-    if (existing.status === "expired") return json({ ok: false, reason: "checkout_expired" }, 410);
-    if (existing.client_secret) return json({ ok: true, clientSecret: existing.client_secret, environment: intent.environment });
+    if (existing.status === "complete") return json(req, { ok: false, reason: "checkout_complete" }, 409);
+    if (existing.status === "expired") return json(req, { ok: false, reason: "checkout_expired" }, 410);
+    if (existing.client_secret) return json(req, { ok: true, clientSecret: existing.client_secret, environment: intent.environment });
   }
 
   const { data: wallet, error: walletError } = await db().from("billing_wallets")
     .select("id,user_id,stripe_customer_id,plan,status,current_period_end,founding_byok_free").eq("id", intent.wallet_id).eq("environment", intent.environment).is("merged_into", null).single();
   if (walletError) throw walletError;
   const catalog = PRICE_CATALOG[intent.price_id as keyof typeof PRICE_CATALOG];
-  if (!catalog) return json({ ok: false, reason: "unknown_price" }, 400);
+  if (!catalog) return json(req, { ok: false, reason: "unknown_price" }, 400);
 
   const prices = await stripe.prices.list({ lookup_keys: [intent.price_id] });
-  if (!prices.data.length) return json({ ok: false, reason: "price_not_found" }, 404);
+  if (!prices.data.length) return json(req, { ok: false, reason: "price_not_found" }, 404);
   const stripePrice = prices.data[0];
   const recurring = stripePrice.type === "recurring";
-  if (recurring !== (catalog.kind === "plan")) return json({ ok: false, reason: "price_kind_mismatch" }, 400);
-  if (!recurring && !canPurchaseTopups(wallet)) return json({ ok: false, reason: "topup_requires_active_plan" }, 403);
+  if (recurring !== (catalog.kind === "plan")) return json(req, { ok: false, reason: "price_kind_mismatch" }, 400);
+  if (!recurring && !canPurchaseTopups(wallet)) return json(req, { ok: false, reason: "topup_requires_active_plan" }, 403);
   if (recurring) {
     const { error: reserveError } = await db().rpc("billing_reserve_subscription_checkout", { p_intent_id: intent.id, p_environment: intent.environment });
-    if (reserveError) return json({ ok: false, reason: reserveError.message }, 409);
+    if (reserveError) return json(req, { ok: false, reason: reserveError.message }, 409);
   }
   const customerId = await resolveWalletCustomer(stripe, wallet);
   if (recurring) {
     const subscriptions = await stripe.subscriptions.list({ customer: customerId, status: "all", limit: 100 });
     if (subscriptions.data.some(subscription => !["canceled", "incomplete_expired"].includes(subscription.status))) {
-      return json({ ok: false, reason: "use_portal_to_change_plan" }, 409);
+      return json(req, { ok: false, reason: "use_portal_to_change_plan" }, 409);
     }
   }
 
@@ -159,16 +162,19 @@ async function createCheckout(token: string) {
   const { error } = await db().from("billing_checkout_intents")
     .update({ stripe_session_id: session.id }).eq("id", intent.id).is("stripe_session_id", null);
   if (error) throw error;
-  return json({ ok: true, clientSecret: session.client_secret, environment: intent.environment });
+  return json(req, { ok: true, clientSecret: session.client_secret, environment: intent.environment });
 }
 
-async function checkoutStatus(token: string) {
+async function checkoutStatus(req: Request, token: string) {
   const intent = await intentForToken(token);
-  if (!intent) return json({ ok: false, reason: "checkout_not_found" }, 404);
+  if (!intent) return json(req, { ok: false, reason: "checkout_not_found" }, 404);
+  if (intent.environment === "sandbox" && !isSandboxBillingEnabled()) {
+    return json(req, { ok: false, reason: "sandbox_disabled" }, 403);
+  }
   let paymentStatus = "pending";
   let checkoutStatus = "open";
   if (intent.stripe_session_id) {
-    if (intent.environment !== "sandbox" && intent.environment !== "live") return json({ ok: false, reason: "invalid_environment" }, 400);
+    if (intent.environment !== "sandbox" && intent.environment !== "live") return json(req, { ok: false, reason: "invalid_environment" }, 400);
     const stripe = createStripeClient(intent.environment);
     const session = await stripe.checkout.sessions.retrieve(intent.stripe_session_id);
     paymentStatus = session.payment_status;
@@ -177,7 +183,7 @@ async function checkoutStatus(token: string) {
       await reconcileCheckoutSubscription(db(), intent.environment, session);
     }
   }
-  return json({
+  return json(req, {
     ok: true,
     status: intent.status,
     payment_status: paymentStatus,
@@ -190,16 +196,17 @@ async function checkoutStatus(token: string) {
 }
 
 Deno.serve(async (req) => {
-  if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
-  if (req.method !== "POST") return json({ ok: false, reason: "method_not_allowed" }, 405);
+  const preflight = handleCorsPreflightIfNeeded(req);
+  if (preflight) return preflight;
+  if (req.method !== "POST") return json(req, { ok: false, reason: "method_not_allowed" }, 405);
   const parsed = Body.safeParse(await req.json().catch(() => null));
-  if (!parsed.success) return json({ ok: false, reason: "invalid_request" }, 400);
+  if (!parsed.success) return json(req, { ok: false, reason: "invalid_request" }, 400);
   try {
     return parsed.data.action === "create"
-      ? await createCheckout(parsed.data.token)
-      : await checkoutStatus(parsed.data.token);
+      ? await createCheckout(req, parsed.data.token)
+      : await checkoutStatus(req, parsed.data.token);
   } catch (error) {
     console.error("Browser checkout failed", error instanceof Error ? error.message : "unknown_error");
-    return json({ ok: false, reason: "checkout_unavailable" }, 500);
+    return json(req, { ok: false, reason: "checkout_unavailable" }, 500);
   }
 });

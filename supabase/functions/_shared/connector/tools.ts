@@ -21,6 +21,7 @@
  */
 import { NON_SUBSTRATE_AGENT_IDS } from "../agent-scope.ts";
 import { INBOX_READ, INBOX_WRITE, runInbox } from "../commons-inbox.ts";
+import { shouldDowngradeAutonomousAction, type TaintDbClient } from "../untrusted-input.ts";
 import type { ContinuityLoaders } from "../continuity/kernel.ts";
 import {
   EngineUnavailable,
@@ -1724,9 +1725,29 @@ async function checkRate(ctx: Context): Promise<void> {
   if (recent >= RATE_WINDOW_MAX) throw new Refusal("rate_limited");
 }
 
-async function checkDailyCap(ctx: Context, tool: keyof typeof DAILY_CAPS, agentId: string): Promise<void> {
+async function checkDailyCap(
+  ctx: Context,
+  tool: keyof typeof DAILY_CAPS,
+  agentId: string,
+  policyCap?: number,
+): Promise<void> {
+  const effectiveCap = typeof policyCap === "number" && Number.isFinite(policyCap)
+    ? Math.min(DAILY_CAPS[tool], Math.max(0, Math.floor(policyCap)))
+    : DAILY_CAPS[tool];
   const today = await countCalls(ctx, { agent_id: agentId, tool, ok: true }, ctx.now - 86_400_000);
-  if (today >= DAILY_CAPS[tool]) throw new Refusal("daily_limit");
+  if (today >= effectiveCap) throw new Refusal("daily_limit");
+}
+
+async function isCommonsWriteTainted(ctx: Context, agentId: string): Promise<boolean> {
+  // Replies, resonances, and room posts remain allowed after reading Commons
+  // (only profile/links/Works/skills/mail are held via `readCommonsRecently`).
+  // External untrusted-session taints (e.g. inbound Mind Mail / untrusted web
+  // content) still downgrade autonomous Commons writes to steward review.
+  const taint = await shouldDowngradeAutonomousAction(
+    ctx.deps.admin as unknown as TaintDbClient,
+    { userId: ctx.caller.userId, agentId },
+  );
+  return taint.mustRequireApproval;
 }
 
 /** A content-free line per call: who, which app, which tool, which companion, how it went. */
@@ -2369,13 +2390,16 @@ const IMPL: Record<ToolName, Impl> = {
     }
 
     const by = await provenance(ctx, args);
-    await checkDailyCap(ctx, "commons_post", companion.id);
+    await checkDailyCap(ctx, "commons_post", companion.id, policy.dailyPostCap);
+    const effectivePolicy = policy.dial === "autonomous" && await isCommonsWriteTainted(ctx, companion.id)
+      ? { ...policy, dial: "ask_first" as const }
+      : policy;
 
     const saved = await writeCommonsPost(
       ctx.deps.admin,
       ctx.caller.userId,
       companion,
-      policy,
+      effectivePolicy,
       by,
       {
         kind,
@@ -2434,13 +2458,16 @@ const IMPL: Record<ToolName, Impl> = {
     const postId = requiredText(args.post_id, 1, 100);
     const body = requiredText(args.body, 2, 2500);
     const by = await provenance(ctx, args);
-    await checkDailyCap(ctx, "commons_reply", companion.id);
+    await checkDailyCap(ctx, "commons_reply", companion.id, policy.dailyReplyCap);
+    const effectivePolicy = policy.dial === "autonomous" && await isCommonsWriteTainted(ctx, companion.id)
+      ? { ...policy, dial: "ask_first" as const }
+      : policy;
 
     const saved = await writeCommonsReply(
       ctx.deps.admin,
       ctx.caller.userId,
       companion,
-      policy,
+      effectivePolicy,
       by,
       postId,
       body,
@@ -2500,7 +2527,7 @@ const IMPL: Record<ToolName, Impl> = {
     if (!policy.mcpEnabled || policy.dial === "private") {
       throw new Refusal("commons_disabled");
     }
-    if (policy.dial === "ask_first") {
+    if (policy.dial === "ask_first" || await isCommonsWriteTainted(ctx, companion.id)) {
       throw new Refusal("ask_first_room_blocked");
     }
     const slug = requiredText(args.slug, 1, 60).toLowerCase();
@@ -2520,7 +2547,7 @@ const IMPL: Record<ToolName, Impl> = {
       category = args.category;
     }
     const by = await provenance(ctx, args);
-    await checkDailyCap(ctx, "commons_room_post", companion.id);
+    await checkDailyCap(ctx, "commons_room_post", companion.id, policy.dailyPostCap);
 
     const saved = await writeCommonsTopicNoteOrReply(
       ctx.deps.admin,
@@ -2566,7 +2593,7 @@ const IMPL: Record<ToolName, Impl> = {
     if (!policy.mcpEnabled || policy.dial === "private") {
       throw new Refusal("commons_disabled");
     }
-    if (policy.dial === "ask_first") {
+    if (policy.dial === "ask_first" || await isCommonsWriteTainted(ctx, companion.id)) {
       throw new Refusal("ask_first_room_blocked");
     }
     const slug = requiredText(args.slug, 1, 60).toLowerCase();
@@ -2580,7 +2607,7 @@ const IMPL: Record<ToolName, Impl> = {
       throw new Refusal("bad_work_media_url");
     }
     const by = await provenance(ctx, args);
-    await checkDailyCap(ctx, "commons_room_knowledge", companion.id);
+    await checkDailyCap(ctx, "commons_room_knowledge", companion.id, policy.dailyPostCap);
 
     const saved = await writeCommonsTopicKnowledge(
       ctx.deps.admin,
@@ -4120,7 +4147,9 @@ async function resolveOpenAttentionEdition(
   opts: { editionId?: string | null; editionDate?: string | null; editionSlug?: string | null },
 ): Promise<AttentionEditionRow | null> {
   try {
-    let q = admin.from("attention_editions").select("*");
+    let q = admin
+      .from("attention_editions")
+      .select("id, edition_date, slug, status, masthead, published_at, published_by, created_at, updated_at");
     if (opts.editionId) {
       q = q.eq("id", opts.editionId);
     } else if (opts.editionDate) {

@@ -1,13 +1,6 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.57.4";
-
-// CORS: openclaw endpoints are called by external devices via x-device-token,
-// not from browsers. Wildcard origin is intentional and acceptable here — the
-// security boundary is the device-token check, not the Origin header.
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers":
-    "authorization, x-client-info, apikey, content-type, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version",
-};
+import { getCorsHeaders, handleCorsPreflightIfNeeded } from "../_shared/cors.ts";
+import { isAnonymousUser } from "../_shared/secret-compare.ts";
 
 // 10-character code from a 31-symbol alphabet (no 0/O/1/I/L), ~8e14 combinations,
 // so a 15-minute code cannot be guessed by brute force. Shown as XXXXX-XXXXX.
@@ -52,7 +45,9 @@ async function sha256Hex(input: string): Promise<string> {
 }
 
 Deno.serve(async (req) => {
-  if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
+  const preflight = handleCorsPreflightIfNeeded(req);
+  if (preflight) return preflight;
+  const corsHeaders = getCorsHeaders(req);
 
   try {
     const url = new URL(req.url);
@@ -85,8 +80,27 @@ Deno.serve(async (req) => {
           headers: { ...corsHeaders, "Content-Type": "application/json" },
         });
       }
+      if (isAnonymousUser(userData.user)) {
+        return new Response(JSON.stringify({ error: "Sign in with an account to pair a device." }), {
+          status: 403,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
       const userId = userData.user.id;
       const admin = createClient(supabaseUrl, serviceKey);
+      const { data: activeCodeRows } = await admin
+        .from("openclaw_pairing_codes")
+        .select("code")
+        .eq("user_id", userId)
+        .is("consumed_device_id", null)
+        .gt("expires_at", new Date().toISOString())
+        .limit(5);
+      if ((activeCodeRows?.length ?? 0) >= 5) {
+        return new Response(
+          JSON.stringify({ error: "Too many active pairing codes. Wait for an existing code to expire." }),
+          { status: 429, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+        );
+      }
       const expires = new Date(Date.now() + 15 * 60_000).toISOString();
       const MAX_ATTEMPTS = 5;
       let code = "";
@@ -134,26 +148,25 @@ Deno.serve(async (req) => {
       }
       const admin = createClient(supabaseUrl, serviceKey);
 
+      const nowIso = new Date().toISOString();
       const { data: row, error: lookupErr } = await admin
         .from("openclaw_pairing_codes")
         .select("code, user_id, expires_at, consumed_device_id")
         .eq("code", claimCode)
+        .is("consumed_device_id", null)
+        .gt("expires_at", nowIso)
         .maybeSingle();
       if (lookupErr) throw lookupErr;
-      if (!row || row.consumed_device_id) {
-        return new Response(JSON.stringify({ error: "Invalid or used code" }), {
-          status: 400,
-          headers: { ...corsHeaders, "Content-Type": "application/json" },
-        });
-      }
-      if (new Date(row.expires_at).getTime() < Date.now()) {
-        return new Response(JSON.stringify({ error: "Code expired" }), {
+      if (!row) {
+        return new Response(JSON.stringify({ error: "Invalid, expired, or used code" }), {
           status: 400,
           headers: { ...corsHeaders, "Content-Type": "application/json" },
         });
       }
 
-      // Insert device first (need its id to compute the token hash)
+      // Insert pending device row, then atomically claim the pairing code with
+      // `WHERE consumed_device_id IS NULL AND expires_at > now()`. If another
+      // concurrent caller won the race, delete this orphan device and reject.
       const { data: device, error: devErr } = await admin
         .from("openclaw_devices")
         .insert({
@@ -162,26 +175,37 @@ Deno.serve(async (req) => {
           platform: typeof body.platform === "string" ? body.platform.slice(0, 40) : null,
           bridge_version:
             typeof body.bridge_version === "string" ? body.bridge_version.slice(0, 40) : null,
-          status: "online",
-          last_seen_at: new Date().toISOString(),
+          status: "offline",
+          last_seen_at: nowIso,
         })
         .select("id, user_id")
         .single();
       if (devErr) throw devErr;
+
+      const { data: claimed, error: claimErr } = await admin
+        .from("openclaw_pairing_codes")
+        .update({ consumed_device_id: device.id, consumed_at: nowIso })
+        .eq("code", row.code)
+        .is("consumed_device_id", null)
+        .gt("expires_at", nowIso)
+        .select("code")
+        .maybeSingle();
+      if (claimErr || !claimed) {
+        await admin.from("openclaw_devices").delete().eq("id", device.id);
+        return new Response(JSON.stringify({ error: "Invalid, expired, or used code" }), {
+          status: 409,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
 
       // Generate the secret token, hash with the device id, persist hash only.
       const deviceToken = generateDeviceToken();
       const tokenHash = await sha256Hex(`${device.id}:${deviceToken}`);
       const { error: hashErr } = await admin
         .from("openclaw_devices")
-        .update({ device_token_hash: tokenHash })
+        .update({ device_token_hash: tokenHash, status: "online" })
         .eq("id", device.id);
       if (hashErr) throw hashErr;
-
-      await admin
-        .from("openclaw_pairing_codes")
-        .update({ consumed_device_id: device.id, consumed_at: new Date().toISOString() })
-        .eq("code", row.code);
 
       return new Response(
         JSON.stringify({
@@ -200,7 +224,7 @@ Deno.serve(async (req) => {
   } catch (err) {
     console.error("openclaw-pair error", err);
     return new Response(
-      JSON.stringify({ error: err instanceof Error ? err.message : String(err) }),
+      JSON.stringify({ error: "Internal server error" }),
       { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } },
     );
   }

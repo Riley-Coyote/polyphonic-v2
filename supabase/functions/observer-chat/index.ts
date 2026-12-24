@@ -7,8 +7,9 @@ import { withModelRetry } from "../_shared/modelRetry.ts";
 import { getCorsHeaders, handleCorsPreflightIfNeeded } from "../_shared/cors.ts";
 import { OBSERVER_SOUL, OBSERVER_CHAT_INSTRUCTIONS } from "../_shared/agents/observer-soul.ts";
 import { loadEmotionalState, formatEmotionalPrompt } from "../_shared/emotional-context.ts";
-import { AuthError, MissingApiKeyError, UpstreamUnavailableError, ValidationError, errorResponse, newRequestId } from "../_shared/errors.ts";
+import { AuthError, ForbiddenError, MissingApiKeyError, UpstreamUnavailableError, ValidationError, errorResponse, newRequestId } from "../_shared/errors.ts";
 import { resolveScopeAgentId } from "../_shared/agent-scope.ts";
+import { isAnonymousUser } from "../_shared/secret-compare.ts";
 
 // EXEMPT from the agent-family model rule: the observer is a distinct cross-session
 // monitor that watches the conversation and answers the user's questions about it at
@@ -39,6 +40,9 @@ serve(async (req) => {
     const { data: { user } } = await supabaseAuth.auth.getUser();
     if (!user) {
       return fail(new AuthError());
+    }
+    if (isAnonymousUser(user)) {
+      return fail(new ForbiddenError("Sign in with an account to chat with the Observer."));
     }
 
     const { thread_id, message } = await req.json();

@@ -1046,6 +1046,24 @@ export interface CreateDraftInput {
   now?: Date;
 }
 
+const MAX_MIND_MAIL_HTML_CHARS = 200_000;
+
+/**
+ * Caps and strips active script/embed/event-handler payloads from caller-supplied
+ * HTML email draft bodies before storage or outbound delivery.
+ */
+export function sanitizeMindMailHtmlBody(raw: string | null | undefined): string | null {
+  if (typeof raw !== "string") return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  const capped = trimmed.slice(0, MAX_MIND_MAIL_HTML_CHARS);
+  return capped
+    .replace(/<(script|iframe|object|embed|applet|form|meta|base|svg)\b[\s\S]*?<\/\1>/gi, "")
+    .replace(/<(script|iframe|object|embed|applet|form|meta|base|svg|link)\b[^>]*\/?>/gi, "")
+    .replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, "")
+    .replace(/\b(href|src|action|formaction)\s*=\s*(["'])\s*(?:javascript|vbscript|data\s*:\s*text\/html):[\s\S]*?\2/gi, '$1="#"');
+}
+
 export async function createMindMailDraft(
   db: MindMailDbClient,
   input: CreateDraftInput,
@@ -1114,13 +1132,14 @@ export async function createMindMailDraft(
   }
 
   const refs = Array.isArray(input.referencesIds) ? input.referencesIds.slice(-20) : [];
+  const safeHtmlBody = sanitizeMindMailHtmlBody(input.htmlBody);
   const draftHash = await computeMindMailDraftHash({
     mailbox_id: input.mailbox.id,
     thread_id: thread.id,
     header_to: recipients,
     subject,
     text_body: textBody,
-    html_body: input.htmlBody ?? null,
+    html_body: safeHtmlBody,
     in_reply_to: input.inReplyTo ?? null,
     references_ids: refs,
     hop_count: hopCount,
@@ -1142,7 +1161,7 @@ export async function createMindMailDraft(
       header_to: recipients,
       subject,
       text_body: textBody,
-      html_body: input.htmlBody ?? null,
+      html_body: safeHtmlBody,
       in_reply_to: input.inReplyTo ?? null,
       references_ids: refs,
       untrusted_origin: input.untrustedOrigin === true,
@@ -1243,7 +1262,9 @@ export async function editMindMailDraft(
   const nextTextBody = opts.textBody !== undefined
     ? opts.textBody.trim().slice(0, 160_000)
     : draft.text_body;
-  const nextHtmlBody = opts.htmlBody !== undefined ? opts.htmlBody : draft.html_body;
+  const nextHtmlBody = opts.htmlBody !== undefined
+    ? sanitizeMindMailHtmlBody(opts.htmlBody)
+    : draft.html_body;
 
   if (!nextSubject || !nextTextBody) {
     return { ok: false, status: 400, code: "invalid_draft", error: "Subject and body cannot be empty" };

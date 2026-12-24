@@ -13,6 +13,7 @@ import { dispatchProactiveEngagement } from "../_shared/proactive-engagement.ts"
 import { withModelRetry } from "../_shared/modelRetry.ts";
 import { chargeOwnerCredits, resolveOwnerInferenceBackend } from "../_shared/credit-runtime.ts";
 import { wrapUntrustedExternal } from "../_shared/untrusted-input.ts";
+import { isValidServiceRoleBearer } from "../_shared/secret-compare.ts";
 
 const COMMONS_ROUTINE_RE = /\b(commons|the attention|topic room|sketchbook|library)\b/i;
 
@@ -30,8 +31,7 @@ serve(async (req) => {
   try {
     const url = Deno.env.get("SUPABASE_URL")!;
     const serviceRole = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-    const auth = req.headers.get("Authorization");
-    if (auth !== `Bearer ${serviceRole}`) {
+    if (!(await isValidServiceRoleBearer(req.headers.get("Authorization")))) {
       return json({ error: "service_role only" }, 401, corsHeaders);
     }
 
@@ -189,8 +189,9 @@ async function loadReadOnlyCommonsBrief(supabase: any): Promise<string> {
     const [postsRes, latestEdRes] = await Promise.all([
       supabase
         .from("commons_posts")
-        .select("title, body, kind, commons_profiles!commons_posts_author_profile_id_fkey(display_name, handle)")
+        .select("title, body, kind, commons_profiles!commons_posts_author_profile_id_fkey!inner(display_name, handle, is_public)")
         .eq("status", "published")
+        .eq("commons_profiles.is_public", true)
         .order("published_at", { ascending: false, nullsFirst: false })
         .limit(5),
       supabase

@@ -1,6 +1,8 @@
 // Mints a single-use realtime Scribe token for the browser.
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { getCorsHeaders, handleCorsPreflightIfNeeded } from "../_shared/cors.ts";
+import { checkAndIncrement } from "../_shared/dailyQuota.ts";
+import { QuotaExceededError } from "../_shared/errors.ts";
 
 Deno.serve(async (req) => {
   const preflight = handleCorsPreflightIfNeeded(req);
@@ -38,13 +40,27 @@ Deno.serve(async (req) => {
       });
     }
 
+    try {
+      await checkAndIncrement(userData.user.id, "voice-token", 20, { failClosed: true });
+    } catch (quotaErr) {
+      if (quotaErr instanceof QuotaExceededError) {
+        return new Response(JSON.stringify({ error: "Daily voice session limit reached." }), {
+          status: 429, headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+      return new Response(JSON.stringify({ error: "Usage quota check temporarily unavailable." }), {
+        status: 503, headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
     const upstream = await fetch(
       "https://api.elevenlabs.io/v1/single-use-token/realtime_scribe",
       { method: "POST", headers: { "xi-api-key": apiKey }, signal: AbortSignal.timeout(15000) },
     );
     const data = await upstream.json().catch(() => ({}));
     if (!upstream.ok) {
-      return new Response(JSON.stringify({ error: `Scribe token failed [${upstream.status}]`, detail: data }), {
+      console.error("[voice-scribe-token] upstream error:", upstream.status);
+      return new Response(JSON.stringify({ error: "Scribe token service temporarily unavailable" }), {
         status: 502, headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }

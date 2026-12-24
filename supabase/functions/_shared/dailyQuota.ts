@@ -2,7 +2,7 @@
 // Returns { allowed, current, limit }. Throws QuotaExceededError when over.
 
 import { createClient, type SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { QuotaExceededError } from "./errors.ts";
+import { AppError, QuotaExceededError } from "./errors.ts";
 
 export type QuotaScope =
   | "chat-message"
@@ -10,7 +10,15 @@ export type QuotaScope =
   | "free-chat-message"
   | "byok-chat-message"
   | "image-generation"
-  | "web-search";
+  | "web-search"
+  | "profile-analysis"
+  | "profile-chat"
+  | "import-chunk"
+  | "voice-tts"
+  | "voice-token"
+  | "code-sandbox"
+  | "web-browser"
+  | "agent-utility";
 
 export const DEFAULT_QUOTAS: Record<QuotaScope, number> = {
   "chat-message": 500,
@@ -19,6 +27,14 @@ export const DEFAULT_QUOTAS: Record<QuotaScope, number> = {
   "byok-chat-message": 500,
   "image-generation": 25,
   "web-search": 100,
+  "profile-analysis": 3,
+  "profile-chat": 30,
+  "import-chunk": 60,
+  "voice-tts": 40,
+  "voice-token": 20,
+  "code-sandbox": 30,
+  "web-browser": 30,
+  "agent-utility": 40,
 };
 
 let _client: SupabaseClient | null = null;
@@ -35,6 +51,7 @@ export async function checkAndIncrement(
   userId: string,
   scope: QuotaScope,
   limit: number = DEFAULT_QUOTAS[scope],
+  opts: { failClosed?: boolean } = {},
 ): Promise<{ current: number; limit: number }> {
   const { data, error } = await svc().rpc("increment_daily_usage", {
     p_user_id: userId,
@@ -43,11 +60,19 @@ export async function checkAndIncrement(
   });
   if (error) {
     console.warn(`[dailyQuota] RPC failed for ${scope}:`, error.message);
-    // Fail-open on infrastructure errors — we don't want to block users on a counter outage.
+    if (opts.failClosed) {
+      throw new AppError("upstream_unavailable", "Usage quota check temporarily unavailable. Please retry shortly.", 503);
+    }
+    // Fail-open on infrastructure errors for non-platform-billed scopes.
     return { current: 0, limit };
   }
   const row = Array.isArray(data) ? data[0] : data;
-  if (!row) return { current: 0, limit };
+  if (!row) {
+    if (opts.failClosed) {
+      throw new AppError("upstream_unavailable", "Usage quota check temporarily unavailable. Please retry shortly.", 503);
+    }
+    return { current: 0, limit };
+  }
   if (!row.allowed) {
     throw new QuotaExceededError(scope, row.day_limit ?? limit, row.current_count ?? limit);
   }

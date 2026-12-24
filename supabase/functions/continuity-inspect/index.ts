@@ -16,6 +16,7 @@ import {
   normalizeChatRuntimeMode,
 } from "../_shared/classic-chat.ts";
 import { isModelMindId, resolveModelMindId } from "../_shared/model-minds.ts";
+import { isAnonymousUser } from "../_shared/secret-compare.ts";
 
 type Body = {
   thread_id?: string;
@@ -64,6 +65,9 @@ serve(async (req) => {
   const { data: { user }, error: userError } = await authClient.auth.getUser();
   if (userError || !user) {
     return json({ error: "unauthorized" }, 401, cors);
+  }
+  if (isAnonymousUser(user)) {
+    return json({ error: "Sign in with an account to inspect continuity." }, 403, cors);
   }
 
   const supabase = createClient(supabaseUrl, serviceRole);

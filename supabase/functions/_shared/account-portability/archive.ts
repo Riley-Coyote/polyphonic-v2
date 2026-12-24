@@ -434,7 +434,11 @@ const IMPORT_PROTECTED_COLUMNS: Record<string, Record<string, JsonValue | undefi
     preferred_device_id: undefined,
     elevenlabs_agent_id: undefined,
   },
-  threads: { provider_connection_id: undefined },
+  threads: {
+    provider_connection_id: undefined,
+    funding_mode: undefined,
+    funding_environment: undefined,
+  },
   engrams: { digest_id: undefined },
   engram_archive: { digest_id: undefined },
   user_settings: { elevenlabs_agent_id: undefined },
@@ -601,10 +605,70 @@ export function sourceRowId(config: PortableTableConfig, row: JsonRecord): strin
   return "";
 }
 
-export function collectStorageRefsFromTables(tables: Record<string, JsonRecord[]>): Array<{ bucket: string; path: string }> {
+export const EXPORTABLE_ASSET_BUCKETS = new Set([
+  "generated-images",
+  "profile-uploads",
+  "chat-attachments",
+  "workspace-files",
+]);
+
+/**
+ * Validates that a storage asset reference is strictly inside an allowed export
+ * bucket, free of traversal/control characters, and owned by `ownerUserId`.
+ * Never permits exporting from `account-portability`, `group-attachments`, or
+ * any other user's prefix.
+ */
+export function isOwnedExportStorageRef(
+  bucket: unknown,
+  path: unknown,
+  ownerUserId: string,
+): boolean {
+  if (typeof bucket !== "string" || typeof path !== "string") return false;
+  if (!EXPORTABLE_ASSET_BUCKETS.has(bucket)) return false;
+  if (!ownerUserId || /[/\\]|\.\.|[\u0000-\u001f\u007f]/.test(ownerUserId)) return false;
+  if (!path || /[\u0000-\u001f\u007f\\]/.test(path)) return false;
+
+  const cleanPath = path.replace(/^\/+/, "");
+  if (!cleanPath || cleanPath.endsWith("/")) return false;
+  const checkSegments = (candidate: string): boolean => {
+    const parts = candidate.split("/");
+    return parts.every((seg) => seg.length > 0 && seg !== "." && seg !== "..");
+  };
+  if (!checkSegments(cleanPath)) return false;
+  try {
+    const decoded = decodeURIComponent(cleanPath);
+    if (/[\u0000-\u001f\u007f\\]/.test(decoded) || !checkSegments(decoded.replace(/^\/+/, ""))) {
+      return false;
+    }
+  } catch {
+    return false;
+  }
+
+  if (bucket === "workspace-files") {
+    return (
+      cleanPath.startsWith(`workspaces/${ownerUserId}/`) ||
+      cleanPath.startsWith(`${ownerUserId}/`) ||
+      cleanPath.startsWith(`imported/${ownerUserId}/`)
+    );
+  }
+  return (
+    cleanPath.startsWith(`${ownerUserId}/`) ||
+    cleanPath.startsWith(`imported/${ownerUserId}/`)
+  );
+}
+
+export function collectStorageRefsFromTables(
+  tables: Record<string, JsonRecord[]>,
+  ownerUserId?: string,
+): Array<{ bucket: string; path: string }> {
   const refs = new Map<string, { bucket: string; path: string }>();
-  const add = (bucket: string, path: string) => {
-    if (!bucket || !path) return;
+  const add = (bucket: string, rawPath: string) => {
+    if (!bucket || !rawPath) return;
+    if (!EXPORTABLE_ASSET_BUCKETS.has(bucket)) return;
+    const path = rawPath.replace(/^\/+/, "");
+    if (!path || /[\u0000-\u001f\u007f\\]/.test(path)) return;
+    if (path.split("/").some((seg) => !seg || seg === "." || seg === "..")) return;
+    if (ownerUserId && !isOwnedExportStorageRef(bucket, path, ownerUserId)) return;
     refs.set(`${bucket}/${path}`, { bucket, path });
   };
 
@@ -703,6 +767,9 @@ function sanitizeJson(value: unknown): JsonValue {
   return String(value);
 }
 
+export const MIN_PBKDF2_ITERATIONS = 100_000;
+export const MAX_PBKDF2_ITERATIONS = 600_000;
+
 async function deriveNewArchiveKey(passphrase: string): Promise<{ key: CryptoKey; salt: Uint8Array; iterations: number }> {
   const salt = crypto.getRandomValues(new Uint8Array(16));
   const iterations = 250_000;
@@ -711,6 +778,13 @@ async function deriveNewArchiveKey(passphrase: string): Promise<{ key: CryptoKey
 }
 
 async function deriveExistingArchiveKey(passphrase: string, salt: Uint8Array, iterations: number): Promise<CryptoKey> {
+  if (
+    !Number.isInteger(iterations) ||
+    iterations < MIN_PBKDF2_ITERATIONS ||
+    iterations > MAX_PBKDF2_ITERATIONS
+  ) {
+    throw new Error(`Unsupported PBKDF2 iteration count (must be ${MIN_PBKDF2_ITERATIONS}..${MAX_PBKDF2_ITERATIONS})`);
+  }
   return deriveArchiveKey(passphrase, salt, iterations);
 }
 

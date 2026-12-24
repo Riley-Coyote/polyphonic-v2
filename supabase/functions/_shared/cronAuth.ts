@@ -6,6 +6,7 @@
 // Returns { ok: true, mode: 'service'|'user', userId: string|null } or { ok: false, status, error }.
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { isAnonymousUser, isValidServiceRoleBearer } from "./secret-compare.ts";
 
 export type CronAuthResult =
   | { ok: true; mode: "service" | "user"; userId: string | null }
@@ -19,22 +20,26 @@ export async function authorizeCronOrSelf(
   if (!authHeader.startsWith("Bearer ")) {
     return { ok: false, status: 401, error: "Missing Authorization" };
   }
-  const token = authHeader.replace("Bearer ", "");
 
-  const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-  if (token === serviceKey) {
+  if (await isValidServiceRoleBearer(authHeader)) {
     return { ok: true, mode: "service", userId: targetUserId ?? null };
   }
 
-  // Otherwise must be an authenticated user JWT, and target (if given) must match.
-  const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
-  const anonKey = Deno.env.get("SUPABASE_ANON_KEY")!;
+  // Otherwise must be a signed-in non-anonymous user JWT, and target (if given) must match.
+  const supabaseUrl = Deno.env.get("SUPABASE_URL");
+  const anonKey = Deno.env.get("SUPABASE_ANON_KEY");
+  if (!supabaseUrl || !anonKey) {
+    return { ok: false, status: 500, error: "Server auth is not configured" };
+  }
   const userClient = createClient(supabaseUrl, anonKey, {
     global: { headers: { Authorization: authHeader } },
   });
   const { data, error } = await userClient.auth.getUser();
   if (error || !data?.user) {
     return { ok: false, status: 401, error: "Unauthorized" };
+  }
+  if (isAnonymousUser(data.user)) {
+    return { ok: false, status: 403, error: "Sign in with an account to perform this action" };
   }
   const uid = data.user.id;
   if (targetUserId && targetUserId !== uid) {

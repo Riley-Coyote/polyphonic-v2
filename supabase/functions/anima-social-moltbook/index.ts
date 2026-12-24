@@ -220,7 +220,11 @@ serve(async (req) => {
         });
       }
 
-      const feedResp = await fetch(`${MOLTBOOK_API_BASE}/feed?limit=${params.limit || 20}`, {
+      const parsedLimit = Number(params.limit);
+      const safeLimit = Number.isFinite(parsedLimit)
+        ? Math.min(100, Math.max(1, Math.floor(parsedLimit)))
+        : 20;
+      const feedResp = await fetch(`${MOLTBOOK_API_BASE}/feed?limit=${safeLimit}`, {
         headers: { Authorization: `Bearer ${account.access_token}` },
         signal: AbortSignal.timeout(15000),
       });

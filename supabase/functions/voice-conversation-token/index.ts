@@ -2,6 +2,8 @@
 // POST { agentId?: string }
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { getCorsHeaders, handleCorsPreflightIfNeeded } from "../_shared/cors.ts";
+import { checkAndIncrement } from "../_shared/dailyQuota.ts";
+import { QuotaExceededError } from "../_shared/errors.ts";
 
 Deno.serve(async (req) => {
   const preflight = handleCorsPreflightIfNeeded(req);
@@ -45,16 +47,20 @@ Deno.serve(async (req) => {
       ? body.agentId.trim()
       : null;
 
-    // The voice agent is always resolved server-side: the user's saved agent,
-    // then the app default. A requested id is honoured only when it is one of those.
-    const { data: us } = await supabase
-      .from("user_settings")
-      .select("elevenlabs_agent_id")
-      .eq("user_id", userId)
-      .maybeSingle();
-    const userAgentId = typeof us?.elevenlabs_agent_id === "string" && us.elevenlabs_agent_id.trim()
-      ? us.elevenlabs_agent_id.trim()
-      : null;
+    // The voice agent is always resolved server-side from app config unless
+    // custom user agent IDs are explicitly permitted on the platform key.
+    const allowCustomAgentId = (Deno.env.get("ALLOW_CUSTOM_ELEVENLABS_AGENT_ID") ?? "").toLowerCase() === "true";
+    let userAgentId: string | null = null;
+    if (allowCustomAgentId) {
+      const { data: us } = await supabase
+        .from("user_settings")
+        .select("elevenlabs_agent_id")
+        .eq("user_id", userId)
+        .maybeSingle();
+      userAgentId = typeof us?.elevenlabs_agent_id === "string" && us.elevenlabs_agent_id.trim()
+        ? us.elevenlabs_agent_id.trim()
+        : null;
+    }
     const { data: cfg } = await supabase.rpc("get_app_config", {
       config_key: "elevenlabs_default_agent_id",
     });
@@ -73,13 +79,27 @@ Deno.serve(async (req) => {
       });
     }
 
+    try {
+      await checkAndIncrement(userId, "voice-token", 20, { failClosed: true });
+    } catch (quotaErr) {
+      if (quotaErr instanceof QuotaExceededError) {
+        return new Response(JSON.stringify({ error: "Daily voice session limit reached." }), {
+          status: 429, headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+      return new Response(JSON.stringify({ error: "Usage quota check temporarily unavailable." }), {
+        status: 503, headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
     const upstream = await fetch(
       `https://api.elevenlabs.io/v1/convai/conversation/token?agent_id=${encodeURIComponent(agentId)}`,
       { headers: { "xi-api-key": apiKey }, signal: AbortSignal.timeout(15000) },
     );
     const data = await upstream.json().catch(() => ({}));
     if (!upstream.ok) {
-      return new Response(JSON.stringify({ error: `Token request failed [${upstream.status}]`, detail: data }), {
+      console.error("[voice-conversation-token] upstream error:", upstream.status);
+      return new Response(JSON.stringify({ error: "Voice token service temporarily unavailable" }), {
         status: 502, headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }

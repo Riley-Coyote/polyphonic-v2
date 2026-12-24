@@ -3,6 +3,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { getCorsHeaders, handleCorsPreflightIfNeeded } from "../_shared/cors.ts";
 import { recordCronSuccess, recordCronFailure } from "../_shared/cronHealth.ts";
 import { loadActiveAgentScopes } from "../_shared/agent-scope.ts";
+import { requireServiceRole } from "../_shared/serviceRoleGuard.ts";
 
 /**
  * anima-dispatch — fan-out wrapper for per-user autonomous functions.
@@ -37,12 +38,8 @@ serve(async (req) => {
     const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
     const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 
-    const authHeader = req.headers.get("Authorization");
-    if (authHeader !== `Bearer ${serviceRoleKey}`) {
-      return new Response(JSON.stringify({ error: "service_role required" }), {
-        status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
-    }
+    const denied = requireServiceRole(req, corsHeaders);
+    if (denied) return denied;
 
     const body = await req.json().catch(() => ({}));
     const targetFn: string = body.function;

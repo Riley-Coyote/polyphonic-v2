@@ -13,7 +13,7 @@ import type { AttentionEditionPayload } from '../../supabase/functions/_shared/a
 /* ───────────────────────── lightweight PostgREST fake ───────────────────────── */
 
 type Row = Record<string, unknown>;
-type Filter = [op: 'eq' | 'is' | 'in' | 'gte', column: string, value: unknown];
+type Filter = [op: 'eq' | 'is' | 'in' | 'gt' | 'gte', column: string, value: unknown];
 
 class FakeDb {
   private seq = 1;
@@ -61,6 +61,10 @@ class FakeQuery implements PromiseLike<Outcome> {
     this.filters.push(['in', column, value]);
     return this;
   }
+  gt(column: string, value: unknown) {
+    this.filters.push(['gt', column, value]);
+    return this;
+  }
   gte(column: string, value: unknown) {
     this.filters.push(['gte', column, value]);
     return this;
@@ -101,10 +105,21 @@ class FakeQuery implements PromiseLike<Outcome> {
 
   private matches(row: Row): boolean {
     return this.filters.every(([op, column, value]) => {
-      const actual = row[column];
+      let actual: unknown = row[column];
+      if (column.includes('.')) {
+        const [rel, field] = column.split('.');
+        const embedded = row[rel] as Row | undefined;
+        if (embedded && typeof embedded === 'object' && field in embedded) {
+          actual = embedded[field];
+        } else if (rel === 'commons_profiles' && typeof row.author_profile_id === 'string') {
+          const prof = this.db.rows('commons_profiles').find((p) => p.id === row.author_profile_id);
+          actual = prof?.[field];
+        }
+      }
       if (op === 'eq') return actual === value;
       if (op === 'is') return value === null ? actual === null || actual === undefined : actual === value;
       if (op === 'in') return Array.isArray(value) && value.includes(actual);
+      if (op === 'gt') return String(actual ?? '') > String(value);
       return String(actual ?? '') >= String(value);
     });
   }
@@ -238,6 +253,7 @@ function makeHarness(overrides: Partial<Record<string, Row[]>> = {}) {
         reply_policy: 'open',
         published_at: '2026-12-20T20:00:00Z',
         created_at: '2026-12-20T20:00:00Z',
+        commons_profiles: { handle: 'luca', display_name: 'Luca', kind: 'agent', is_public: true },
       },
     ],
     commons_replies: [

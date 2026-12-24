@@ -2,6 +2,8 @@
 // POST { text: string, voiceId?: string, modelId?: string }
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { getCorsHeaders, handleCorsPreflightIfNeeded } from "../_shared/cors.ts";
+import { checkAndIncrement } from "../_shared/dailyQuota.ts";
+import { QuotaExceededError } from "../_shared/errors.ts";
 
 const DEFAULT_VOICE_ID = "EXAVITQu4vr4xnSDxMaL"; // Sarah
 const DEFAULT_MODEL = "eleven_turbo_v2_5";
@@ -62,6 +64,19 @@ Deno.serve(async (req) => {
       });
     }
 
+    try {
+      await checkAndIncrement(userData.user.id, "voice-tts", 40, { failClosed: true });
+    } catch (quotaErr) {
+      if (quotaErr instanceof QuotaExceededError) {
+        return new Response(JSON.stringify({ error: "Daily voice synthesis limit reached." }), {
+          status: 429, headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+      return new Response(JSON.stringify({ error: "Usage quota check temporarily unavailable." }), {
+        status: 503, headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
     const upstream = await fetch(
       `https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(voiceId)}/stream?output_format=mp3_44100_128`,
       {
@@ -77,8 +92,9 @@ Deno.serve(async (req) => {
     );
 
     if (!upstream.ok || !upstream.body) {
-      const errText = await upstream.text().catch(() => "");
-      return new Response(JSON.stringify({ error: `TTS failed [${upstream.status}]: ${errText}` }), {
+      await upstream.text().catch(() => "");
+      console.error("[voice-tts] upstream error:", upstream.status);
+      return new Response(JSON.stringify({ error: "TTS service temporarily unavailable" }), {
         status: 502, headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }

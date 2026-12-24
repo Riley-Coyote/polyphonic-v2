@@ -16,6 +16,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { getCorsHeaders, handleCorsPreflightIfNeeded } from "../_shared/cors.ts";
 import { recordCronSuccess, recordCronFailure } from "../_shared/cronHealth.ts";
 import { allowsProactiveAutonomy, normalizeAgentId } from "../_shared/agent-scope.ts";
+import { isValidServiceRoleBearer } from "../_shared/secret-compare.ts";
 
 serve(async (req) => {
   const preflight = handleCorsPreflightIfNeeded(req);
@@ -26,8 +27,7 @@ serve(async (req) => {
   try {
     const url = Deno.env.get("SUPABASE_URL")!;
     const serviceRole = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-    const auth = req.headers.get("Authorization");
-    if (auth !== `Bearer ${serviceRole}`) {
+    if (!(await isValidServiceRoleBearer(req.headers.get("Authorization")))) {
       return new Response(JSON.stringify({ error: "service_role only" }), {
         status: 401,
         headers: { ...cors, "Content-Type": "application/json" },

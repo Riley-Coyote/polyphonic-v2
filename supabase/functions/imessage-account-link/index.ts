@@ -1,6 +1,6 @@
 import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2";
-import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { z } from "npm:zod@3";
+import { getCorsHeaders, handleCorsPreflightIfNeeded } from "../_shared/cors.ts";
 import { sha256Hex } from "../_shared/imessage-billing.ts";
 import {
   IMESSAGE_AGENT_ID_PATTERN,
@@ -10,10 +10,10 @@ import {
 
 const REDEEM_URL = "https://polyphonic-imessage-production.up.railway.app/api/weblink/redeem";
 
-const json = (body: unknown, status = 200) =>
+const json = (req: Request, body: unknown, status = 200) =>
   new Response(JSON.stringify(body), {
     status,
-    headers: { ...corsHeaders, "Content-Type": "application/json" },
+    headers: { ...getCorsHeaders(req), "Content-Type": "application/json" },
   });
 
 async function requestJson(req: Request): Promise<unknown> {
@@ -84,17 +84,17 @@ async function handleUserRedeem(req: Request, token: string, secret: string) {
     Deno.env.get("SUPABASE_ANON_KEY")!,
   );
   const { data: authData, error: authError } = await userClient.auth.getUser(token);
-  if (authError || !authData.user || authData.user.is_anonymous) return json({ ok: false, reason: "unauthorized" }, 401);
+  if (authError || !authData.user || authData.user.is_anonymous) return json(req, { ok: false, reason: "unauthorized" }, 401);
 
   const parsedBody = UserBody.safeParse(await requestJson(req));
   const code = parsedBody.success ? parseIMessageLinkCode(parsedBody.data.code) : null;
-  if (!code) return json({ ok: false, reason: "invalid_code" }, 400);
+  if (!code) return json(req, { ok: false, reason: "invalid_code" }, 400);
 
   const admin = adminClient();
   const codeHash = await sha256Hex(code);
   const { data: cached, error: cacheError } = await admin.from("imessage_link_attempts").select("payload")
     .eq("user_id", authData.user.id).eq("code_hash", codeHash).gt("expires_at", new Date().toISOString()).maybeSingle();
-  if (cacheError) return json({ ok: false, reason: "link_save_failed" }, 500);
+  if (cacheError) return json(req, { ok: false, reason: "link_save_failed" }, 500);
   let payload: unknown = cached?.payload;
   if (!cached) {
   let upstream: Response;
@@ -114,7 +114,7 @@ async function handleUserRedeem(req: Request, token: string, secret: string) {
     });
   } catch (error) {
     const timedOut = error instanceof Error && error.name === "TimeoutError";
-    return json({ ok: false, reason: timedOut ? "timeout" : "upstream_unavailable" }, timedOut ? 504 : 502);
+    return json(req, { ok: false, reason: timedOut ? "timeout" : "upstream_unavailable" }, timedOut ? 504 : 502);
   }
 
   payload = await upstream.json().catch(() => null);
@@ -124,17 +124,17 @@ async function handleUserRedeem(req: Request, token: string, secret: string) {
       (payload as { ok?: unknown }).ok === false &&
       typeof (payload as { reason?: unknown }).reason === "string"
     ) {
-      return json(payload, upstream.status);
+      return json(req, payload, upstream.status);
     }
-    return json({ ok: false, reason: "upstream_unavailable" }, upstream.status);
+    return json(req, { ok: false, reason: "upstream_unavailable" }, upstream.status);
   }
   }
 
   const redeemed = RedeemSuccess.safeParse(payload);
-  if (!redeemed.success) return json({ ok: false, reason: "invalid_upstream_response" }, 502);
+  if (!redeemed.success) return json(req, { ok: false, reason: "invalid_upstream_response" }, 502);
   if (!cached) {
     const { error } = await admin.from("imessage_link_attempts").upsert({ user_id: authData.user.id, code_hash: codeHash, payload: redeemed.data, expires_at: new Date(Date.now() + 86400000).toISOString() });
-    if (error) return json({ ok: false, reason: "link_save_failed" }, 500);
+    if (error) return json(req, { ok: false, reason: "link_save_failed" }, 500);
   }
 
   const result = await updateMindLinks(
@@ -145,7 +145,7 @@ async function handleUserRedeem(req: Request, token: string, secret: string) {
   );
   if ("error" in result) {
     console.error("iMessage account link save failed", result.error);
-    return json({ ok: false, reason: "link_save_failed" }, 500);
+    return json(req, { ok: false, reason: "link_save_failed" }, 500);
   }
 
   let billingMerged: boolean | undefined;
@@ -168,7 +168,7 @@ async function handleUserRedeem(req: Request, token: string, secret: string) {
     }
   }
 
-  return json({
+  return json(req, {
     ok: true,
     linkedAt: redeemed.data.linkedAt,
     minds: redeemed.data.minds,
@@ -179,28 +179,29 @@ async function handleUserRedeem(req: Request, token: string, secret: string) {
 async function handleServerChange(req: Request) {
   const parsed = ServerBody.safeParse(await requestJson(req));
   if (!parsed.success) {
-    return json({ ok: false, reason: "invalid_request", details: parsed.error.flatten().fieldErrors }, 400);
+    return json(req, { ok: false, reason: "invalid_request", details: parsed.error.flatten().fieldErrors }, 400);
   }
 
   const { action, supabase_user_id: userId, agent_ids: agentIds } = parsed.data;
   const result = await updateMindLinks(adminClient(), action, userId, agentIds);
   if ("error" in result) {
     console.error("iMessage account link update failed", result.error);
-    return json({ ok: false, reason: "update_failed" }, 500);
+    return json(req, { ok: false, reason: "update_failed" }, 500);
   }
-  return json({ ok: true, updated: result.updated });
+  return json(req, { ok: true, updated: result.updated });
 }
 
 Deno.serve(async (req) => {
-  if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
-  if (req.method !== "POST") return json({ ok: false, reason: "method_not_allowed" }, 405);
+  const preflight = handleCorsPreflightIfNeeded(req);
+  if (preflight) return preflight;
+  if (req.method !== "POST") return json(req, { ok: false, reason: "method_not_allowed" }, 405);
 
   const secret = Deno.env.get("IMESSAGE_SYNC_SECRET");
-  if (!secret) return json({ ok: false, reason: "server_not_configured" }, 500);
+  if (!secret) return json(req, { ok: false, reason: "server_not_configured" }, 500);
 
   const authorization = req.headers.get("Authorization") ?? "";
   const token = authorization.startsWith("Bearer ") ? authorization.slice(7).trim() : "";
-  if (!token) return json({ ok: false, reason: "unauthorized" }, 401);
+  if (!token) return json(req, { ok: false, reason: "unauthorized" }, 401);
 
   if (timingSafeEqual(token, secret)) return handleServerChange(req);
   return handleUserRedeem(req, token, secret);

@@ -1,18 +1,15 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.0';
-
-const corsHeaders = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-  'Access-Control-Allow-Methods': 'POST, OPTIONS',
-};
+import { getCorsHeaders, handleCorsPreflightIfNeeded } from '../_shared/cors.ts';
+import { isAnonymousUser } from '../_shared/secret-compare.ts';
 
 Deno.serve(async (req) => {
-  if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
+  const preflight = handleCorsPreflightIfNeeded(req);
+  if (preflight) return preflight;
 
   try {
     const authHeader = req.headers.get('Authorization');
     if (!authHeader) {
-      return json({ error: 'Missing authorization' }, 401);
+      return json(req, { error: 'Missing authorization' }, 401);
     }
 
     const supabase = createClient(
@@ -21,10 +18,13 @@ Deno.serve(async (req) => {
       { auth: { persistSession: false } },
     );
 
-    const token = authHeader.replace('Bearer ', '');
+    const token = authHeader.replace(/^Bearer\s+/i, '').trim();
     const { data: userData, error: userErr } = await supabase.auth.getUser(token);
     if (userErr || !userData.user) {
-      return json({ error: 'Invalid session' }, 401);
+      return json(req, { error: 'Invalid session' }, 401);
+    }
+    if (isAnonymousUser(userData.user)) {
+      return json(req, { error: 'Sign in with an account to request a verification challenge.' }, 403);
     }
     const userId = userData.user.id;
 
@@ -41,18 +41,20 @@ Deno.serve(async (req) => {
       .from('token_gate_nonces')
       .insert({ nonce, user_id: userId, message });
     if (insErr) {
-      return json({ error: `Failed to issue nonce: ${insErr.message}` }, 500);
+      console.error('[token-gate-nonce] insert failed:', insErr);
+      return json(req, { error: 'Could not issue verification challenge' }, 500);
     }
 
-    return json({ nonce, message });
+    return json(req, { nonce, message });
   } catch (e) {
-    return json({ error: (e as Error).message }, 500);
+    console.error('[token-gate-nonce] unexpected error:', e);
+    return json(req, { error: 'Internal server error' }, 500);
   }
 });
 
-function json(body: unknown, status = 200) {
+function json(req: Request, body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
     status,
-    headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+    headers: { ...getCorsHeaders(req), 'Content-Type': 'application/json' },
   });
 }

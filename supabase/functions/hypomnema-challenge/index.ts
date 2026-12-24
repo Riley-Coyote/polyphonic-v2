@@ -12,6 +12,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { getCorsHeaders, handleCorsPreflightIfNeeded } from "../_shared/cors.ts";
 import { challengeAllStaleEntries } from "../_shared/hypomnema/index.ts";
 import { recordCronFailure, recordCronSuccess } from "../_shared/cronHealth.ts";
+import { requireServiceRole } from "../_shared/serviceRoleGuard.ts";
 
 const JOB_NAME = "hypomnema-challenge";
 
@@ -24,10 +25,8 @@ serve(async (req) => {
   try {
     const url = Deno.env.get("SUPABASE_URL")!;
     const serviceRole = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-    const auth = req.headers.get("Authorization");
-    if (auth !== `Bearer ${serviceRole}`) {
-      return json({ error: "service_role only" }, 401, corsHeaders);
-    }
+    const denied = requireServiceRole(req, corsHeaders);
+    if (denied) return denied;
 
     const supabase = createClient(url, serviceRole);
     const result = await challengeAllStaleEntries(supabase);

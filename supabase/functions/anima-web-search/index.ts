@@ -7,6 +7,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { getCorsHeaders, handleCorsPreflightIfNeeded } from "../_shared/cors.ts";
 import { logActivity } from "../_shared/activity-log.ts";
 import { loadUserOpenRouterKey, perplexitySearch } from "../_shared/perplexity.ts";
+import { isValidServiceRoleBearer } from "../_shared/secret-compare.ts";
 
 serve(async (req) => {
   const preflightResponse = handleCorsPreflightIfNeeded(req);
@@ -30,7 +31,7 @@ serve(async (req) => {
     // Resolve effective user — JWT first, then explicit user_id from body for
     // service-role callers (subagent-run, scheduled-task-run, etc.). Without
     // this fallback, service-role calls couldn't fetch the user's API key.
-    const userId = await resolveUserId(supabaseUrl, serviceRoleKey, token, body);
+    const userId = await resolveUserId(supabaseUrl, authHeader, token, body);
     if (!userId) return jsonResp({ error: "Unauthorized" }, 401, req);
 
     const apiKey = await loadUserOpenRouterKey(supabase, userId);
@@ -69,11 +70,11 @@ serve(async (req) => {
 
 async function resolveUserId(
   supabaseUrl: string,
-  serviceRoleKey: string,
+  authHeader: string,
   token: string,
   body: any,
 ): Promise<string | null> {
-  if (token === serviceRoleKey) {
+  if (await isValidServiceRoleBearer(authHeader)) {
     const explicit = typeof body?.user_id === "string" ? body.user_id : null;
     return explicit || null;
   }

@@ -17,6 +17,7 @@ import {
 } from "../_shared/continuity/index.ts";
 import { dispatchProactiveEngagement } from "../_shared/proactive-engagement.ts";
 import { buildModelAttachmentContent, persistPdfAnnotations } from "../_shared/attachments.ts";
+import { isValidServiceRoleBearer } from "../_shared/secret-compare.ts";
 
 const SUBAGENT_MODEL = "anthropic/claude-haiku-4.5";
 const SUBAGENT_TURN_TIMEOUT_MS = 45_000;
@@ -123,8 +124,7 @@ serve(async (req) => {
   try {
     const url = Deno.env.get("SUPABASE_URL")!;
     const serviceRole = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-    const auth = req.headers.get("Authorization");
-    if (auth !== `Bearer ${serviceRole}`) {
+    if (!(await isValidServiceRoleBearer(req.headers.get("Authorization")))) {
       return json({ error: "service_role only" }, 401, corsHeaders);
     }
 

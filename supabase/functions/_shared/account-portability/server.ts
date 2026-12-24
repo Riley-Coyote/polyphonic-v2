@@ -1,5 +1,6 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { getCorsHeaders } from "../cors.ts";
+import { isAnonymousUser } from "../secret-compare.ts";
 import { Sha256Stream } from "./sha256Stream.ts";
 import { checkedExportHandoff, EXPORT_STALE_MS, openExportRecovery, sealExportRecovery, readArchiveBlock, reconcileUpload, type ArchivePiece, type UploadCheckpoint } from "./exportRecovery.ts";
 import {
@@ -33,6 +34,7 @@ import {
   rewriteStoragePathForUser,
   IMPORTABLE_ASSET_BUCKETS,
   importAssetContentType,
+  isOwnedExportStorageRef,
   MAX_IMPORT_ASSET_BYTES,
   MAX_IMPORT_TOTAL_ASSET_BYTES,
   sha256Text,
@@ -64,6 +66,8 @@ const MAX_BUNDLED_ASSETS = 200;
 // Kept modest so a single base64-encoded asset can never blow the isolate heap.
 const MAX_SINGLE_ASSET_BYTES = 25 * 1024 * 1024;
 const MAX_TOTAL_BUNDLED_ASSET_BYTES = 200 * 1024 * 1024;
+const MAX_ARCHIVE_TEXT_CHARS = 50 * 1024 * 1024;
+const MAX_ARCHIVE_CHUNKS = 2_000;
 const BUNDLE_STORAGE_ASSETS = Deno.env.get("ACCOUNT_PORTABILITY_BUNDLE_ASSETS") !== "false";
 
 export interface AuthContext {
@@ -109,6 +113,7 @@ interface ChunkedResolvedArchive {
   archiveHash: string;
   passphrase: string;
   archive: ChunkedEncryptedArchive;
+  decryptContext?: Awaited<ReturnType<typeof createArchiveDecryptContext>>;
 }
 
 type ResolvedArchive = FullResolvedArchive | ChunkedResolvedArchive;
@@ -146,6 +151,7 @@ export async function requireAuth(req: Request): Promise<AuthContext> {
   });
   const { data: { user }, error } = await authClient.auth.getUser();
   if (error || !user) throw httpError("Unauthorized", 401);
+  if (isAnonymousUser(user)) throw httpError("Sign in with an account to use account portability", 403);
 
   const admin = createClient(supabaseUrl, serviceRoleKey, {
     auth: { persistSession: false },
@@ -381,7 +387,7 @@ export async function runExportSlice(
         const rows = (data || []) as JsonRecord[];
         const redacted = rows.map((row) => redactPortableRow(config, row));
         state.counts[config.name] += redacted.length;
-        for (const ref of collectStorageRefsFromTables({ [config.name]: redacted })) {
+        for (const ref of collectStorageRefsFromTables({ [config.name]: redacted }, userId)) {
           state.asset_refs.push(ref);
         }
 
@@ -438,7 +444,7 @@ export async function runExportSlice(
       let processed = 0;
       while (state.asset_index < state.asset_refs.length) {
         const ref = state.asset_refs[state.asset_index];
-        const asset = await encodeExportAsset(admin, ref, state);
+        const asset = await encodeExportAsset(admin, userId, ref, state);
         const assetPath = `${userId}/${jobId}/assets/${String(state.asset_index).padStart(6, "0")}.json`;
         const { error: uploadError } = await admin.storage
           .from(ACCOUNT_PORTABILITY_BUCKET)
@@ -579,18 +585,23 @@ async function persistExportState(
 /** Downloads and base64-encodes a single asset, honouring the archive budgets. */
 async function encodeExportAsset(
   admin: SupabaseAdmin,
+  userId: string,
   ref: { bucket: string; path: string },
   state: ExportRunState,
 ): Promise<PortableAsset> {
   if (!BUNDLE_STORAGE_ASSETS) {
     return { ...ref, missing: true, error: "assets not bundled" };
   }
+  if (!isOwnedExportStorageRef(ref.bucket, ref.path, userId)) {
+    state.warnings.push(`Storage asset skipped because it is outside the caller's allowed buckets/prefix: ${ref.bucket}/${ref.path}`);
+    return { ...ref, missing: true, error: "disallowed storage reference" };
+  }
   if (state.asset_bundled >= MAX_BUNDLED_ASSETS) {
     state.warnings.push(`Storage asset skipped because the export reached the bundled asset limit: ${ref.bucket}/${ref.path}`);
     return { ...ref, missing: true, error: "bundled asset limit reached" };
   }
 
-  const knownSize = await storageObjectSize(admin, ref.bucket, ref.path);
+  const knownSize = await storageObjectSize(admin, ref.bucket, ref.path, userId);
   if (knownSize === null) {
     state.warnings.push(`Storage asset size unknown; not bundled: ${ref.bucket}/${ref.path}`);
     return { ...ref, missing: true, error: "size unknown" };
@@ -642,7 +653,7 @@ async function assembleChunkedExport(
     if (index === 0) text = `${JSON.stringify(header).slice(0, -1)},"chunks":[`;
     else if (index <= state.chunks.length) {
       const ref = state.chunks[index - 1];
-      const chunkText = await downloadArchiveChunkText(admin, ref);
+      const chunkText = await downloadServerStagedChunkText(admin, userId, jobId, ref);
       text = `${index === 1 ? "" : ","}${JSON.stringify({ ...ref, inline_payload: chunkText })}`;
     } else if (index === state.chunks.length + 1) text = `],"assets":[`;
     else if (index < totalPieces - 1) {
@@ -744,10 +755,16 @@ export async function decryptArchiveBody(body: JsonRecord): Promise<{ archiveTex
 
 export async function resolveArchiveBody(body: JsonRecord): Promise<ResolvedArchive> {
   const archiveText = requiredString(body, "archive_text");
+  if (archiveText.length > MAX_ARCHIVE_TEXT_CHARS) {
+    throw httpError("Archive exceeds maximum allowed size", 413);
+  }
   const passphrase = requiredString(body, "passphrase");
   const archive = parsePortableArchiveText(archiveText);
   const archiveHash = await sha256Text(archiveText);
   if (!("payload" in archive)) {
+    if (archive.chunks.length > MAX_ARCHIVE_CHUNKS) {
+      throw httpError("Archive exceeds maximum chunk count", 400);
+    }
     return { kind: "chunked", archiveText, archiveHash, passphrase, archive };
   }
   const payload = await decryptArchive(archive, passphrase);
@@ -1140,12 +1157,12 @@ async function buildExportPayload(admin: SupabaseAdmin, userId: string, exportId
     tables[config.name] = rows.map((row) => redactPortableRow(config, row));
   }
 
-  const refs = collectStorageRefsFromTables(tables);
+  const refs = collectStorageRefsFromTables(tables, userId);
   if (BUNDLE_STORAGE_ASSETS) {
     refs.push(...await listWorkspaceStorageRefs(admin, userId, warnings));
   }
   const assets = BUNDLE_STORAGE_ASSETS
-    ? await downloadAssets(admin, uniqueRefs(refs), warnings)
+    ? await downloadAssets(admin, userId, uniqueRefs(refs), warnings)
     : deferredAssets(uniqueRefs(refs), warnings);
 
   const manifest = buildManifest(tables, assets, warnings);
@@ -1227,6 +1244,7 @@ async function* fetchTableRowPages(
 
 async function downloadAssets(
   admin: SupabaseAdmin,
+  userId: string,
   refs: Array<{ bucket: string; path: string }>,
   warnings: string[],
 ): Promise<PortableAsset[]> {
@@ -1234,13 +1252,18 @@ async function downloadAssets(
   let bundled = 0;
   let totalBytes = 0;
   for (const ref of refs) {
+    if (!isOwnedExportStorageRef(ref.bucket, ref.path, userId)) {
+      warnings.push(`Storage asset skipped because it is outside the caller's allowed buckets/prefix: ${ref.bucket}/${ref.path}`);
+      assets.push({ ...ref, missing: true, error: "disallowed storage reference" });
+      continue;
+    }
     if (bundled >= MAX_BUNDLED_ASSETS) {
       warnings.push(`Storage asset skipped because the export reached the bundled asset limit: ${ref.bucket}/${ref.path}`);
       assets.push({ ...ref, missing: true, error: "bundled asset limit reached" });
       continue;
     }
 
-    const knownSize = await storageObjectSize(admin, ref.bucket, ref.path);
+    const knownSize = await storageObjectSize(admin, ref.bucket, ref.path, userId);
     if (knownSize === null) {
       warnings.push(`Storage asset size unknown; not bundled: ${ref.bucket}/${ref.path}`);
       assets.push({ ...ref, missing: true, error: "size unknown" });
@@ -1287,6 +1310,7 @@ async function downloadAssets(
  */
 async function* streamExportAssets(
   admin: SupabaseAdmin,
+  userId: string,
   refs: Array<{ bucket: string; path: string }>,
   warnings: string[],
 ): AsyncGenerator<PortableAsset> {
@@ -1298,13 +1322,18 @@ async function* streamExportAssets(
   let bundled = 0;
   let totalBytes = 0;
   for (const ref of refs) {
+    if (!isOwnedExportStorageRef(ref.bucket, ref.path, userId)) {
+      warnings.push(`Storage asset skipped because it is outside the caller's allowed buckets/prefix: ${ref.bucket}/${ref.path}`);
+      yield { ...ref, missing: true, error: "disallowed storage reference" };
+      continue;
+    }
     if (bundled >= MAX_BUNDLED_ASSETS) {
       warnings.push(`Storage asset skipped because the export reached the bundled asset limit: ${ref.bucket}/${ref.path}`);
       yield { ...ref, missing: true, error: "bundled asset limit reached" };
       continue;
     }
 
-    const knownSize = await storageObjectSize(admin, ref.bucket, ref.path);
+    const knownSize = await storageObjectSize(admin, ref.bucket, ref.path, userId);
     if (knownSize === null) {
       warnings.push(`Storage asset size unknown; not bundled: ${ref.bucket}/${ref.path}`);
       yield { ...ref, missing: true, error: "size unknown" };
@@ -1345,7 +1374,13 @@ async function* streamExportAssets(
 }
 
 
-async function storageObjectSize(admin: SupabaseAdmin, bucket: string, path: string): Promise<number | null> {
+async function storageObjectSize(
+  admin: SupabaseAdmin,
+  bucket: string,
+  path: string,
+  ownerUserId?: string,
+): Promise<number | null> {
+  if (ownerUserId && !isOwnedExportStorageRef(bucket, path, ownerUserId)) return null;
   const cleanPath = path.replace(/^\/+/, "");
   const parts = cleanPath.split("/");
   const name = parts.pop();
@@ -1598,7 +1633,8 @@ async function* iterateArchiveTableRows(
     .filter((ref) => !tableName || ref.table === tableName)
     .sort((a, b) => a.index - b.index);
   if (refs.length === 0) return;
-  const context = await createArchiveDecryptContext(resolved.passphrase, resolved.archive.encryption);
+  const context = resolved.decryptContext
+    ?? (resolved.decryptContext = await createArchiveDecryptContext(resolved.passphrase, resolved.archive.encryption));
 
   for (const ref of refs) {
     const config = configByName.get(ref.table);
@@ -1610,12 +1646,15 @@ async function* iterateArchiveTableRows(
 }
 
 async function downloadArchiveChunk(
-  admin: SupabaseAdmin,
+  _admin: SupabaseAdmin,
   ref: AccountExportChunkRef,
 ): Promise<EncryptedArchiveChunk> {
-  const text = typeof ref.inline_payload === "string" && ref.inline_payload.length > 0
-    ? ref.inline_payload
-    : await downloadArchiveChunkText(admin, ref);
+  // Security invariant: never fetch caller-supplied storage_bucket/storage_path
+  // with the service-role client on import. All imported chunks MUST be inline.
+  if (typeof ref.inline_payload !== "string" || ref.inline_payload.length === 0) {
+    throw httpError(`Export chunk ${ref.index} is missing inline payload`, 400);
+  }
+  const text = ref.inline_payload;
   const actualHash = await sha256Text(text);
   if (actualHash !== ref.sha256) throw new Error(`Export chunk ${ref.index} failed integrity check`);
   const parsed = JSON.parse(text);
@@ -1623,11 +1662,25 @@ async function downloadArchiveChunk(
   return parsed as EncryptedArchiveChunk;
 }
 
-async function downloadArchiveChunkText(
+/**
+ * Server-only helper for assembling our own staged export chunks. Hardcodes
+ * `ACCOUNT_PORTABILITY_BUCKET` and enforces the caller's `${userId}/${jobId}/chunks/` prefix.
+ */
+async function downloadServerStagedChunkText(
   admin: SupabaseAdmin,
+  userId: string,
+  jobId: string,
   ref: AccountExportChunkRef,
 ): Promise<string> {
-  const { data, error } = await admin.storage.from(ref.storage_bucket).download(ref.storage_path);
+  const expectedPrefix = `${userId}/${jobId}/chunks/`;
+  if (
+    typeof ref.storage_path !== "string" ||
+    !ref.storage_path.startsWith(expectedPrefix) ||
+    ref.storage_path.split("/").includes("..")
+  ) {
+    throw new Error(`Invalid staged chunk path for chunk ${ref.index}`);
+  }
+  const { data, error } = await admin.storage.from(ACCOUNT_PORTABILITY_BUCKET).download(ref.storage_path);
   if (error || !data) throw new Error(`Could not read export chunk ${ref.index}: ${error?.message || "missing"}`);
   return data.text();
 }

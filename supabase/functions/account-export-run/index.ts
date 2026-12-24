@@ -1,5 +1,6 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { getCorsHeaders, handleCorsPreflightIfNeeded } from "../_shared/cors.ts";
+import { requireServiceRole } from "../_shared/serviceRoleGuard.ts";
 import { runExportSlice, type ExportRunPayload } from "../_shared/account-portability/server.ts";
 
 Deno.serve(async (req) => {
@@ -16,14 +17,9 @@ Deno.serve(async (req) => {
     });
   }
 
-  // Internal-only: the chain is driven with the service role key.
-  const auth = req.headers.get("Authorization") || "";
-  if (auth !== `Bearer ${serviceRoleKey}`) {
-    return new Response(JSON.stringify({ error: "unauthorized" }), {
-      status: 401,
-      headers: { ...corsHeaders, "Content-Type": "application/json" },
-    });
-  }
+  // Internal-only: the chain is driven with the service role key (constant-time).
+  const denied = requireServiceRole(req, corsHeaders);
+  if (denied) return denied;
 
   let body: (ExportRunPayload & { expires_at?: string }) | null = null;
   try {

@@ -1,9 +1,12 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { getCorsHeaders, handleCorsPreflightIfNeeded } from "../_shared/cors.ts";
+import { isAnonymousUser, isValidServiceRoleBearer } from "../_shared/secret-compare.ts";
+import { readRequestTextBounded } from "../_shared/url-guard.ts";
 
 const BUCKET = "workspace-files";
 const MAX_FILE_BYTES = 10 * 1024 * 1024;
+const MAX_REQUEST_BYTES = 11 * 1024 * 1024;
 const MAX_TOTAL_BYTES = 100 * 1024 * 1024;
 const MAX_FILES = 1000;
 
@@ -17,9 +20,22 @@ serve(async (req) => {
     const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
     const anonKey = Deno.env.get("SUPABASE_ANON_KEY")!;
     const authHeader = req.headers.get("Authorization") || "";
-    const body = await req.json().catch(() => ({}));
+    const rawBody = await readRequestTextBounded(req, MAX_REQUEST_BYTES);
+    if (!rawBody.ok) return json({ error: rawBody.error }, rawBody.status, corsHeaders);
+    let body: Record<string, unknown> = {};
+    try {
+      body = JSON.parse(rawBody.text || "{}");
+    } catch {
+      body = {};
+    }
 
-    const userId = await resolveUserId(supabaseUrl, anonKey, serviceKey, authHeader, body.user_id);
+    const userId = await resolveUserId(
+      supabaseUrl,
+      anonKey,
+      serviceKey,
+      authHeader,
+      typeof body.user_id === "string" ? body.user_id : undefined,
+    );
     if (!userId) return json({ error: "Unauthorized" }, 401, corsHeaders);
 
     const operation = String(body.operation || "");
@@ -40,7 +56,10 @@ serve(async (req) => {
         limit: MAX_FILES,
         sortBy: { column: "name", order: "asc" },
       });
-      if (error) return json({ error: error.message }, 500, corsHeaders);
+      if (error) {
+        console.error("[anima-workspace-file] list error:", error);
+        return json({ error: "Failed to list workspace files" }, 500, corsHeaders);
+      }
       return json({
         ok: true,
         files: (data || []).map((entry: any) => ({
@@ -57,14 +76,17 @@ serve(async (req) => {
 
     if (operation === "read") {
       const { data, error } = await storage.download(fullPath);
-      if (error) return json({ error: error.message }, 404, corsHeaders);
+      if (error) return json({ error: "File not found" }, 404, corsHeaders);
       const content = await data.text();
       return json({ ok: true, path, content, bytes: new TextEncoder().encode(content).length }, 200, corsHeaders);
     }
 
     if (operation === "delete") {
       const { error } = await storage.remove([fullPath]);
-      if (error) return json({ error: error.message }, 500, corsHeaders);
+      if (error) {
+        console.error("[anima-workspace-file] delete error:", error);
+        return json({ error: "Failed to delete file" }, 500, corsHeaders);
+      }
       return json({ ok: true, path }, 200, corsHeaders);
     }
 
@@ -82,7 +104,10 @@ serve(async (req) => {
       upsert: true,
       contentType: "text/plain;charset=utf-8",
     });
-    if (error) return json({ error: error.message }, 500, corsHeaders);
+    if (error) {
+      console.error("[anima-workspace-file] upload error:", error);
+      return json({ error: "Failed to save file" }, 500, corsHeaders);
+    }
 
     return json({ ok: true, path, bytes }, 200, corsHeaders);
   } catch (err) {
@@ -94,16 +119,18 @@ serve(async (req) => {
 async function resolveUserId(
   supabaseUrl: string,
   anonKey: string,
-  serviceKey: string,
+  _serviceKey: string,
   authHeader: string,
   bodyUserId?: string,
 ): Promise<string | null> {
-  const token = authHeader.replace("Bearer ", "");
-  if (token && token === serviceKey) return typeof bodyUserId === "string" ? bodyUserId : null;
+  if (await isValidServiceRoleBearer(authHeader)) {
+    return typeof bodyUserId === "string" && bodyUserId.trim() ? bodyUserId.trim() : null;
+  }
   if (!authHeader.startsWith("Bearer ")) return null;
   const supabaseAuth = createClient(supabaseUrl, anonKey, { global: { headers: { Authorization: authHeader } } });
   const { data: { user } } = await supabaseAuth.auth.getUser();
-  return user?.id || null;
+  if (!user || isAnonymousUser(user)) return null;
+  return user.id;
 }
 
 function sanitizePath(path: string): string {

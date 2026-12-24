@@ -12,11 +12,6 @@ import {
 
 const MAX_MODEL_MINDS_PER_USER = 60;
 
-let corsHeaders: Record<string, string> = {
-  ...getCorsHeaders(),
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-};
-
 const VALID_ENVS = new Set(["prod", "staging", "dev"]);
 const VALID_AVATAR_COLORS = new Set(["cream", "ochre", "blue", "magenta", "sage", "violet"]);
 const RESERVED_AGENT_IDS = new Set(["luca", "observer", "anima", "vektor"]);
@@ -46,15 +41,17 @@ interface ConfigPatch {
   voices?: unknown;
 }
 
-function jsonResponse(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { ...corsHeaders, "Content-Type": "application/json" },
-  });
-}
-
 Deno.serve(async (req) => {
-  corsHeaders = { ...getCorsHeaders(req), "Access-Control-Allow-Methods": "POST, OPTIONS" };
+  const corsHeaders: Record<string, string> = {
+    ...getCorsHeaders(req),
+    "Access-Control-Allow-Methods": "POST, OPTIONS",
+  };
+  const jsonResponse = (body: unknown, status = 200): Response =>
+    new Response(JSON.stringify(body), {
+      status,
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
+
   if (req.method === "OPTIONS") {
     return new Response(null, { headers: corsHeaders });
   }
@@ -211,12 +208,13 @@ Deno.serve(async (req) => {
     }
     if (isModelMindCreate) {
       // Model minds skip the custom-agent allowance, so bound how many one account can hold.
-      const { count: modelMindCount } = await admin
+      const { data: modelMindRows } = await admin
         .from("agent_configs")
-        .select("id", { count: "exact", head: true })
+        .select("id")
         .eq("user_id", userId)
-        .eq("role", "model_mind");
-      if ((modelMindCount ?? 0) >= MAX_MODEL_MINDS_PER_USER) {
+        .eq("role", "model_mind")
+        .limit(MAX_MODEL_MINDS_PER_USER);
+      if ((modelMindRows?.length ?? 0) >= MAX_MODEL_MINDS_PER_USER) {
         return jsonResponse({ error: "Model mind limit reached for this account." }, 403);
       }
     }

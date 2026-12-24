@@ -1,5 +1,6 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { getCorsHeaders, handleCorsPreflightIfNeeded } from "../_shared/cors.ts";
+import { isAnonymousUser } from "../_shared/secret-compare.ts";
 
 Deno.serve(async (req) => {
   const preflight = handleCorsPreflightIfNeeded(req);
@@ -27,6 +28,12 @@ Deno.serve(async (req) => {
     if (authErr || !user) {
       return new Response(JSON.stringify({ error: "Unauthorized" }), {
         status: 401,
+        headers: { ...getCorsHeaders(req), "Content-Type": "application/json" },
+      });
+    }
+    if (isAnonymousUser(user)) {
+      return new Response(JSON.stringify({ error: "Sign in with an account to cancel imports" }), {
+        status: 403,
         headers: { ...getCorsHeaders(req), "Content-Type": "application/json" },
       });
     }
@@ -71,7 +78,8 @@ Deno.serve(async (req) => {
       .eq("agent_id", row.agent_id || "luca");
 
     if (updErr) {
-      return new Response(JSON.stringify({ error: updErr.message }), {
+      console.error("[import-cancel] update error:", updErr);
+      return new Response(JSON.stringify({ error: "Failed to cancel import" }), {
         status: 500,
         headers: { ...getCorsHeaders(req), "Content-Type": "application/json" },
       });
@@ -81,8 +89,9 @@ Deno.serve(async (req) => {
       headers: { ...getCorsHeaders(req), "Content-Type": "application/json" },
     });
   } catch (e) {
+    console.error("[import-cancel] error:", e);
     return new Response(
-      JSON.stringify({ error: e instanceof Error ? e.message : "Unknown error" }),
+      JSON.stringify({ error: "Failed to cancel import" }),
       { status: 500, headers: { ...getCorsHeaders(req), "Content-Type": "application/json" } },
     );
   }

@@ -8,6 +8,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import { getCorsHeaders } from "../_shared/cors.ts";
 import { ensureCanCreateCustomAgent, enforceCustomAgentLimitAfterCreate } from "../_shared/custom-agent-entitlements.ts";
+import { isAnonymousUser, isValidServiceRoleBearer } from "../_shared/secret-compare.ts";
 
 type ForgeAction = "propose_create" | "propose_update" | "commit" | "cancel";
 type ForgeCommitAction = "create" | "update";
@@ -143,20 +144,20 @@ const SEED_TOOLS = [
   { id: "update_self_model", name: "self-model.update", on: false, gated: true },
 ];
 
-let corsHeaders: Record<string, string> = {
-  ...getCorsHeaders(),
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-};
-
-function jsonResponse(body: unknown, status = 200): Response {
+function jsonResponse(corsHeaders: Record<string, string>, body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
     status,
     headers: { ...corsHeaders, "Content-Type": "application/json" },
   });
 }
 
-function fail(message: string, status = 400, extra: Record<string, unknown> = {}): Response {
-  return jsonResponse({ ok: false, error: message, ...extra }, status);
+function fail(
+  corsHeaders: Record<string, string>,
+  message: string,
+  status = 400,
+  extra: Record<string, unknown> = {},
+): Response {
+  return jsonResponse(corsHeaders, { ok: false, error: message, ...extra }, status);
 }
 
 function asRecord(value: unknown): Record<string, unknown> {
@@ -226,6 +227,7 @@ function validateBlueprint(value: unknown): { ok: true; blueprint: ForgeBlueprin
 
 async function resolveCaller(
   req: Request,
+  corsHeaders: Record<string, string>,
   body: ForgeBody,
   supabaseUrl: string,
   anonKey: string,
@@ -233,17 +235,16 @@ async function resolveCaller(
 ): Promise<{ userId: string; userEmail: string; admin: any } | { error: Response }> {
   const authHeader = req.headers.get("Authorization") || "";
   if (!authHeader.startsWith("Bearer ")) {
-    return { error: fail("Unauthorized", 401) };
+    return { error: fail(corsHeaders, "Unauthorized", 401) };
   }
 
-  const token = authHeader.replace("Bearer ", "").trim();
   const admin = createClient(supabaseUrl, serviceRoleKey);
 
-  if (token === serviceRoleKey) {
+  if (await isValidServiceRoleBearer(authHeader)) {
     const userId = typeof body.user_id === "string" ? body.user_id.trim() : "";
-    if (!userId) return { error: fail("Internal Forge calls require user_id", 400) };
+    if (!userId) return { error: fail(corsHeaders, "Internal Forge calls require user_id", 400) };
     const { data, error } = await admin.auth.admin.getUserById(userId);
-    if (error || !data?.user) return { error: fail("User not found", 404) };
+    if (error || !data?.user) return { error: fail(corsHeaders, "User not found", 404) };
     return { userId, userEmail: data.user.email || "", admin };
   }
 
@@ -251,11 +252,19 @@ async function resolveCaller(
     global: { headers: { Authorization: authHeader } },
   });
   const { data, error } = await userClient.auth.getUser();
-  if (error || !data?.user) return { error: fail("Unauthorized", 401) };
+  if (error || !data?.user) return { error: fail(corsHeaders, "Unauthorized", 401) };
+  if (isAnonymousUser(data.user)) {
+    return { error: fail(corsHeaders, "Sign in with an account to use Agent Forge.", 403) };
+  }
   return { userId: data.user.id, userEmail: data.user.email || "", admin };
 }
 
-async function ensureThreadOwned(admin: any, userId: string, threadId: string): Promise<Response | null> {
+async function ensureThreadOwned(
+  corsHeaders: Record<string, string>,
+  admin: any,
+  userId: string,
+  threadId: string,
+): Promise<Response | null> {
   const { data, error } = await admin
     .from("threads")
     .select("id")
@@ -264,15 +273,20 @@ async function ensureThreadOwned(admin: any, userId: string, threadId: string): 
     .maybeSingle();
   if (error) {
     console.error("[agent-forge] thread ownership check failed:", error);
-    return fail("Could not verify thread ownership", 500);
+    return fail(corsHeaders, "Could not verify thread ownership", 500);
   }
-  if (!data) return fail("Thread not found", 404);
+  if (!data) return fail(corsHeaders, "Thread not found", 404);
   return null;
 }
 
-async function ensureEditableAgent(admin: any, userId: string, agentId: string): Promise<{ ok: true; agent: any } | { ok: false; response: Response }> {
+async function ensureEditableAgent(
+  corsHeaders: Record<string, string>,
+  admin: any,
+  userId: string,
+  agentId: string,
+): Promise<{ ok: true; agent: any } | { ok: false; response: Response }> {
   if (!agentId || RESERVED_AGENT_IDS.has(agentId)) {
-    return { ok: false, response: fail("Resident agents cannot be modified by Forge", 403) };
+    return { ok: false, response: fail(corsHeaders, "Resident agents cannot be modified by Forge", 403) };
   }
   const { data, error } = await admin
     .from("agent_configs")
@@ -282,11 +296,11 @@ async function ensureEditableAgent(admin: any, userId: string, agentId: string):
     .maybeSingle();
   if (error) {
     console.error("[agent-forge] agent ownership check failed:", error);
-    return { ok: false, response: fail("Could not verify agent ownership", 500) };
+    return { ok: false, response: fail(corsHeaders, "Could not verify agent ownership", 500) };
   }
-  if (!data) return { ok: false, response: fail("Agent not found", 404) };
+  if (!data) return { ok: false, response: fail(corsHeaders, "Agent not found", 404) };
   if (data.is_system || data.locked) {
-    return { ok: false, response: fail("Resident or locked agents cannot be modified by Forge", 403) };
+    return { ok: false, response: fail(corsHeaders, "Resident or locked agents cannot be modified by Forge", 403) };
   }
   return { ok: true, agent: data };
 }
@@ -303,15 +317,20 @@ async function createUniqueAgentId(admin: any, userId: string, name: string): Pr
   return id;
 }
 
-async function ensureUserOpenRouterKey(admin: any, userId: string): Promise<Response | null> {
+async function ensureUserOpenRouterKey(
+  corsHeaders: Record<string, string>,
+  admin: any,
+  userId: string,
+): Promise<Response | null> {
   const { data, error } = await admin.rpc("decrypt_user_api_key", { p_user_id: userId });
   if (error) {
     console.error("[agent-forge] OpenRouter key check failed:", error);
-    return fail("Could not verify OpenRouter connection", 500);
+    return fail(corsHeaders, "Could not verify OpenRouter connection", 500);
   }
   const key = typeof data === "string" ? data.trim() : "";
   if (key) return null;
   return fail(
+    corsHeaders,
     "Connect OpenRouter before creating or updating agents.",
     400,
     { code: "missing_api_key", requires_openrouter: true },
@@ -335,6 +354,7 @@ function proposalMetadata(params: {
 }
 
 async function insertProposal(
+  corsHeaders: Record<string, string>,
   admin: any,
   userId: string,
   threadId: string,
@@ -384,7 +404,7 @@ async function insertProposal(
 
   if (error) {
     console.error("[agent-forge] proposal insert failed:", error);
-    return { ok: false, response: fail("Could not create Forge proposal", 500) };
+    return { ok: false, response: fail(corsHeaders, "Could not create Forge proposal", 500) };
   }
   return { ok: true, id: data.id as string };
 }
@@ -413,56 +433,59 @@ async function markProposal(admin: any, userId: string, messageId: string, metad
 }
 
 Deno.serve(async (req): Promise<Response> => {
-  corsHeaders = { ...getCorsHeaders(req), "Access-Control-Allow-Methods": "POST, OPTIONS" };
+  const corsHeaders: Record<string, string> = {
+    ...getCorsHeaders(req),
+    "Access-Control-Allow-Methods": "POST, OPTIONS",
+  };
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
-  if (req.method !== "POST") return fail("Method not allowed", 405);
+  if (req.method !== "POST") return fail(corsHeaders, "Method not allowed", 405);
 
   const supabaseUrl = Deno.env.get("SUPABASE_URL");
   const anonKey = Deno.env.get("SUPABASE_ANON_KEY");
   const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
-  if (!supabaseUrl || !anonKey || !serviceRoleKey) return fail("Server misconfigured", 500);
+  if (!supabaseUrl || !anonKey || !serviceRoleKey) return fail(corsHeaders, "Server misconfigured", 500);
 
   let body: ForgeBody;
   try {
     body = await req.json();
   } catch {
-    return fail("Invalid JSON body", 400);
+    return fail(corsHeaders, "Invalid JSON body", 400);
   }
 
-  const caller = await resolveCaller(req, body, supabaseUrl, anonKey, serviceRoleKey);
+  const caller = await resolveCaller(req, corsHeaders, body, supabaseUrl, anonKey, serviceRoleKey);
   if ("error" in caller) return caller.error;
   const { userId, userEmail, admin } = caller;
 
   const action = body.action;
-  if (!action) return fail("Field 'action' is required", 400);
+  if (!action) return fail(corsHeaders, "Field 'action' is required", 400);
 
   try {
     if (action === "propose_create" || action === "propose_update") {
-      const keyError = await ensureUserOpenRouterKey(admin, userId);
+      const keyError = await ensureUserOpenRouterKey(corsHeaders, admin, userId);
       if (keyError) return keyError;
 
       const threadId = typeof body.thread_id === "string" ? body.thread_id.trim() : "";
-      if (!threadId) return fail("Field 'thread_id' is required", 400);
-      const threadError = await ensureThreadOwned(admin, userId, threadId);
+      if (!threadId) return fail(corsHeaders, "Field 'thread_id' is required", 400);
+      const threadError = await ensureThreadOwned(corsHeaders, admin, userId, threadId);
       if (threadError) return threadError;
 
       const validation = validateBlueprint(body.blueprint);
-      if (!validation.ok) return fail(validation.error, 400);
+      if (!validation.ok) return fail(corsHeaders, validation.error, 400);
       const forgeAction: ForgeCommitAction = action === "propose_create" ? "create" : "update";
       const targetAgentId = typeof body.target_agent_id === "string" ? body.target_agent_id.trim() : "";
 
       if (forgeAction === "update") {
-        const owned = await ensureEditableAgent(admin, userId, targetAgentId);
+        const owned = await ensureEditableAgent(corsHeaders, admin, userId, targetAgentId);
         if ("response" in owned) return owned.response;
       } else {
         const entitlement = await ensureCanCreateCustomAgent(admin, userId, userEmail);
-        if (!entitlement.ok) return fail(String(entitlement.body.error || "Additional agents require $MNEMOS access"), entitlement.status);
+        if (!entitlement.ok) return fail(corsHeaders, String(entitlement.body.error || "Additional agents require $MNEMOS access"), entitlement.status);
       }
 
-      const inserted = await insertProposal(admin, userId, threadId, forgeAction, validation.blueprint, targetAgentId || null);
+      const inserted = await insertProposal(corsHeaders, admin, userId, threadId, forgeAction, validation.blueprint, targetAgentId || null);
       if ("response" in inserted) return inserted.response;
 
-      return jsonResponse({
+      return jsonResponse(corsHeaders, {
         ok: true,
         proposal_message_id: inserted.id,
         forge_status: "pending",
@@ -471,7 +494,7 @@ Deno.serve(async (req): Promise<Response> => {
     }
 
     const proposalMessageId = typeof body.proposal_message_id === "string" ? body.proposal_message_id.trim() : "";
-    if (!proposalMessageId) return fail("Field 'proposal_message_id' is required", 400);
+    if (!proposalMessageId) return fail(corsHeaders, "Field 'proposal_message_id' is required", 400);
 
     const { data: proposal, error: proposalError } = await admin
       .from("messages")
@@ -481,13 +504,13 @@ Deno.serve(async (req): Promise<Response> => {
       .maybeSingle();
     if (proposalError) {
       console.error("[agent-forge] proposal fetch failed:", proposalError);
-      return fail("Could not load Forge proposal", 500);
+      return fail(corsHeaders, "Could not load Forge proposal", 500);
     }
-    if (!proposal) return fail("Forge proposal not found", 404);
+    if (!proposal) return fail(corsHeaders, "Forge proposal not found", 404);
 
     const metadata = asRecord(proposal.metadata);
-    if (metadata.forge_kind !== "agent_forge_proposal") return fail("Message is not a Forge proposal", 400);
-    if (metadata.forge_status !== "pending") return fail("Forge proposal is no longer pending", 409);
+    if (metadata.forge_kind !== "agent_forge_proposal") return fail(corsHeaders, "Message is not a Forge proposal", 400);
+    if (metadata.forge_status !== "pending") return fail(corsHeaders, "Forge proposal is no longer pending", 409);
 
     if (action === "cancel") {
       const nextMeta = {
@@ -498,27 +521,27 @@ Deno.serve(async (req): Promise<Response> => {
       const { data, error } = await markProposal(admin, userId, proposalMessageId, nextMeta);
       if (error) {
         console.error("[agent-forge] proposal cancel failed:", error);
-        return fail("Could not cancel Forge proposal", 500);
+        return fail(corsHeaders, "Could not cancel Forge proposal", 500);
       }
-      return jsonResponse({ ok: true, proposal: data, forge_status: "canceled" });
+      return jsonResponse(corsHeaders, { ok: true, proposal: data, forge_status: "canceled" });
     }
 
-    if (action !== "commit") return fail(`Unknown Forge action '${action}'`, 400);
-    const keyError = await ensureUserOpenRouterKey(admin, userId);
+    if (action !== "commit") return fail(corsHeaders, `Unknown Forge action '${action}'`, 400);
+    const keyError = await ensureUserOpenRouterKey(corsHeaders, admin, userId);
     if (keyError) return keyError;
 
     const forgeAction = metadata.forge_action === "update" ? "update" : "create";
     const validation = validateBlueprint(metadata.blueprint);
-    if (!validation.ok) return fail(validation.error, 400);
+    if (!validation.ok) return fail(corsHeaders, validation.error, 400);
     const blueprint = validation.blueprint;
 
     let agentId = typeof metadata.target_agent_id === "string" ? metadata.target_agent_id.trim() : "";
     if (forgeAction === "update") {
-      const owned = await ensureEditableAgent(admin, userId, agentId);
+      const owned = await ensureEditableAgent(corsHeaders, admin, userId, agentId);
       if ("response" in owned) return owned.response;
     } else {
       const entitlement = await ensureCanCreateCustomAgent(admin, userId, userEmail);
-      if (!entitlement.ok) return fail(String(entitlement.body.error || "Additional agents require $MNEMOS access"), entitlement.status);
+      if (!entitlement.ok) return fail(corsHeaders, String(entitlement.body.error || "Additional agents require $MNEMOS access"), entitlement.status);
       agentId = await createUniqueAgentId(admin, userId, blueprint.name);
     }
 
@@ -570,13 +593,13 @@ Deno.serve(async (req): Promise<Response> => {
     if (!configWrite.error && forgeAction === "create") {
       const afterCreate = await enforceCustomAgentLimitAfterCreate(admin, userId, agentId, userEmail);
       if (!afterCreate.ok) {
-        return fail(String(afterCreate.body.error || "Additional agents require $MNEMOS access"), afterCreate.status);
+        return fail(corsHeaders, String(afterCreate.body.error || "Additional agents require $MNEMOS access"), afterCreate.status);
       }
     }
 
     if (configWrite.error) {
       console.error("[agent-forge] config write failed:", configWrite.error);
-      return fail("Could not save agent configuration", 500);
+      return fail(corsHeaders, "Could not save agent configuration", 500);
     }
 
     const docsWrite = await upsertIdentityDocs(admin, userId, agentId, blueprint.identity_docs);
@@ -592,7 +615,7 @@ Deno.serve(async (req): Promise<Response> => {
         forge_resolved_at: new Date().toISOString(),
       };
       await markProposal(admin, userId, proposalMessageId, failedMeta);
-      return fail("Could not save agent identity documents", 500);
+      return fail(corsHeaders, "Could not save agent identity documents", 500);
     }
 
     const nextMeta = {
@@ -605,10 +628,10 @@ Deno.serve(async (req): Promise<Response> => {
     const { data: updatedProposal, error: markError } = await markProposal(admin, userId, proposalMessageId, nextMeta);
     if (markError) {
       console.error("[agent-forge] proposal approval mark failed:", markError);
-      return fail("Agent saved, but proposal status could not be updated", 500);
+      return fail(corsHeaders, "Agent saved, but proposal status could not be updated", 500);
     }
 
-    return jsonResponse({
+    return jsonResponse(corsHeaders, {
       ok: true,
       forge_status: "approved",
       agent: configWrite.data,
@@ -617,6 +640,6 @@ Deno.serve(async (req): Promise<Response> => {
     });
   } catch (err) {
     console.error("[agent-forge] unexpected error:", err);
-    return fail("Internal server error", 500);
+    return fail(corsHeaders, "Internal server error", 500);
   }
 });

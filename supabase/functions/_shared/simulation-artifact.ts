@@ -84,7 +84,7 @@ export function validateSimulationArtifactPayload(value: unknown): SimulationPar
     family_id: requiredString(datasetRoot?.family_id, "dataset.family_id", details),
     label: requiredString(datasetRoot?.label, "dataset.label", details),
     access_name: requiredString(datasetRoot?.access_name, "dataset.access_name", details),
-    docs_url: requiredString(datasetRoot?.docs_url, "dataset.docs_url", details),
+    docs_url: requiredHttpsUrl(datasetRoot?.docs_url, "dataset.docs_url", details),
   };
 
   const evidenceRoot = record(root.evidence);
@@ -156,6 +156,22 @@ function requiredString(value: unknown, label: string, details: string[]): strin
   if (typeof value === "string" && value.trim().length > 0) return value.trim();
   details.push(`${label} is required`);
   return "";
+}
+
+function requiredHttpsUrl(value: unknown, label: string, details: string[]): string {
+  const raw = requiredString(value, label, details);
+  if (!raw) return "";
+  try {
+    const parsed = new URL(raw);
+    if (parsed.protocol !== "https:" || parsed.username || parsed.password) {
+      details.push(`${label} must be a valid https:// URL`);
+      return "";
+    }
+    return parsed.toString();
+  } catch {
+    details.push(`${label} must be a valid https:// URL`);
+    return "";
+  }
 }
 
 function stringArray(value: unknown, label: string, details: string[]): string[] {

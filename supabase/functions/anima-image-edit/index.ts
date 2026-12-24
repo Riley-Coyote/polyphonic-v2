@@ -13,6 +13,7 @@ import {
   ImageProviderError,
   resolveImageModel,
 } from "../_shared/imageModel.ts";
+import { isValidServiceRoleBearer } from "../_shared/secret-compare.ts";
 
 const ALLOWED_BUCKETS = ["generated-images", "chat-attachments"];
 
@@ -33,7 +34,7 @@ serve(async (req) => {
 
     let userId: string;
     const body = await req.json();
-    if (token === serviceRoleKey) {
+    if (await isValidServiceRoleBearer(authHeader)) {
       userId = typeof body?.user_id === "string" && body.user_id ? body.user_id : "system";
     } else {
       const supabaseAuth = createClient(supabaseUrl, Deno.env.get("SUPABASE_ANON_KEY")!, {

@@ -97,16 +97,17 @@ Deno.serve(async (req) => {
     }
 
     if (action === "create") {
-      const { count: activeCount, error: countErr } = await admin
+      const { data: activeTokens, error: countErr } = await admin
         .from("personal_capture_tokens")
-        .select("id", { count: "exact", head: true })
+        .select("id")
         .eq("user_id", userId)
-        .is("revoked_at", null);
+        .is("revoked_at", null)
+        .limit(MAX_ACTIVE_TOKENS_PER_USER);
 
       if (countErr) {
         return json(req, { ok: false, error: "Could not verify capture token limit" }, 503);
       }
-      if ((activeCount ?? 0) >= MAX_ACTIVE_TOKENS_PER_USER) {
+      if ((activeTokens?.length ?? 0) >= MAX_ACTIVE_TOKENS_PER_USER) {
         return json(
           req,
           {

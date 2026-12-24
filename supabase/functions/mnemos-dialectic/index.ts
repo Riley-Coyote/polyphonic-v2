@@ -21,7 +21,10 @@ import {
   type DialecticRevision,
 } from "../_shared/mnemos/dialectic.ts";
 import { dispatchProactiveEngagement } from "../_shared/proactive-engagement.ts";
-import { resolveOpenRouterKeyForUser, resolveRoleModel } from "../_shared/model-backend.ts";
+import { resolveRoleModel, resolveUserOpenRouterKeyOnly } from "../_shared/model-backend.ts";
+import { checkAndIncrement } from "../_shared/dailyQuota.ts";
+import { QuotaExceededError } from "../_shared/errors.ts";
+import { isAnonymousUser } from "../_shared/secret-compare.ts";
 import { normalizeAgentId, resolveScopeAgentId } from "../_shared/agent-scope.ts";
 import { claimContinuityJob, finishContinuityJob } from "../_shared/continuity/jobs.ts";
 
@@ -55,6 +58,7 @@ serve(async (req) => {
     });
     const { data: { user } } = await supabaseAuth.auth.getUser();
     if (!user) return json({ error: "Unauthorized" }, 401, corsHeaders);
+    if (isAnonymousUser(user)) return json({ error: "Sign in with an account to run dialectic." }, 403, corsHeaders);
 
     if (!isDialecticEnabled(user.id)) {
       await recordCronSuccess("mnemos-dialectic", Date.now() - __jobStart);
@@ -93,8 +97,16 @@ serve(async (req) => {
       });
     }
 
-    const { apiKey } = await resolveOpenRouterKeyForUser(supabase, user.id);
+    const apiKey = await resolveUserOpenRouterKeyOnly(supabase, user.id);
     if (!apiKey) return json({ ok: true, skipped: "no_api_key" }, 200, corsHeaders);
+    try {
+      await checkAndIncrement(user.id, "agent-utility", 40, { failClosed: true });
+    } catch (quotaErr) {
+      if (quotaErr instanceof QuotaExceededError) {
+        return json({ ok: false, error: "Daily dialectic quota exceeded" }, 429, corsHeaders);
+      }
+      throw quotaErr;
+    }
 
     const { data: recentMessages } = await supabase
       .from("messages")

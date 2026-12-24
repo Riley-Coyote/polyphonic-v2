@@ -1,5 +1,6 @@
 // Shared helpers for OpenClaw edge functions.
 import { createClient, SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2.57.4";
+import { isAnonymousUser } from "../secret-compare.ts";
 
 export function getServiceClient(): SupabaseClient {
   return createClient(
@@ -22,7 +23,7 @@ export async function authenticateUser(req: Request): Promise<{ userId: string }
   const userClient = getUserClient(authHeader);
   const token = authHeader.replace("Bearer ", "");
   const { data, error } = await userClient.auth.getUser(token);
-  if (error || !data?.user?.id) return null;
+  if (error || !data?.user?.id || isAnonymousUser(data.user)) return null;
   return { userId: data.user.id };
 }
 

@@ -11,6 +11,7 @@
  */
 
 import { isSafePublicUrl } from "../direct-url-read.ts";
+import { assertSafePublicUrl } from "../url-guard.ts";
 
 export const ICS_MAX_BYTES = 2 * 1024 * 1024; // 2 MiB
 export const ICS_TIMEOUT_MS = 10_000; // 10 seconds
@@ -435,6 +436,15 @@ export async function fetchAndParseIcsFeed(
           ok: false,
           code: "ssrf_blocked",
           error: "Redirect target failed SSRF public URL check.",
+        };
+      }
+      try {
+        await assertSafePublicUrl(currentUrl, { skipDns: Boolean(opts.fetchImpl) });
+      } catch (dnsErr) {
+        return {
+          ok: false,
+          code: "ssrf_blocked",
+          error: dnsErr instanceof Error ? dnsErr.message : "Calendar feed resolves to a blocked IP address.",
         };
       }
 

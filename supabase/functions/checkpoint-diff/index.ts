@@ -1,10 +1,6 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import { getCorsHeaders } from "../_shared/cors.ts";
-
-let corsHeaders: Record<string, string> = {
-  ...getCorsHeaders(),
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-};
+import { isAnonymousUser } from "../_shared/secret-compare.ts";
 
 interface DiffBody {
   id_a: string;
@@ -104,7 +100,10 @@ function computeUnifiedDiff(a: string, b: string): DiffHunk[] {
 }
 
 Deno.serve(async (req) => {
-  corsHeaders = { ...getCorsHeaders(req), "Access-Control-Allow-Methods": "POST, OPTIONS" };
+  const corsHeaders: Record<string, string> = {
+    ...getCorsHeaders(req),
+    "Access-Control-Allow-Methods": "POST, OPTIONS",
+  };
   if (req.method === "OPTIONS") {
     return new Response(null, { headers: corsHeaders });
   }
@@ -129,6 +128,12 @@ Deno.serve(async (req) => {
     if (userErr || !userData?.user) {
       return new Response(JSON.stringify({ error: "Invalid auth token" }), {
         status: 401,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+    if (isAnonymousUser(userData.user)) {
+      return new Response(JSON.stringify({ error: "Sign in with an account to inspect checkpoints." }), {
+        status: 403,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
@@ -160,7 +165,7 @@ Deno.serve(async (req) => {
 
     if (cpsErr) {
       console.error("[checkpoint-diff] checkpoint lookup failed:", cpsErr);
-      return new Response(JSON.stringify({ error: cpsErr.message }), {
+      return new Response(JSON.stringify({ error: "Failed to load checkpoints" }), {
         status: 500,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
@@ -180,7 +185,7 @@ Deno.serve(async (req) => {
 
     if (aErr || bErr) {
       console.error("[checkpoint-diff] file lookup failed:", aErr ?? bErr);
-      return new Response(JSON.stringify({ error: (aErr ?? bErr)?.message }), {
+      return new Response(JSON.stringify({ error: "Failed to load checkpoint files" }), {
         status: 500,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
@@ -235,7 +240,7 @@ Deno.serve(async (req) => {
     );
   } catch (e) {
     console.error("[checkpoint-diff] unexpected error:", e);
-    return new Response(JSON.stringify({ error: (e as Error).message }), {
+    return new Response(JSON.stringify({ error: "Internal server error" }), {
       status: 500,
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });

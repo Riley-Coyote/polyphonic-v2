@@ -1,3 +1,5 @@
+import { assertSafePublicUrl, isSafePublicHttpUrl } from "./url-guard.ts";
+
 const DEFAULT_TIMEOUT_MS = 20_000;
 const DEFAULT_MAX_BYTES = 512_000;
 const DEFAULT_MAX_CHARS = 12_000;
@@ -44,53 +46,7 @@ export function normalizeDirectReadFormat(format: string | undefined): DirectRea
 }
 
 export function isSafePublicUrl(raw: string): boolean {
-  let u: URL;
-  try {
-    u = new URL(raw);
-  } catch {
-    return false;
-  }
-
-  if (u.protocol !== "http:" && u.protocol !== "https:") return false;
-  const host = u.hostname.toLowerCase();
-  if (!host) return false;
-
-  if (
-    host === "localhost" ||
-    host.endsWith(".localhost") ||
-    host.endsWith(".local") ||
-    host.endsWith(".internal") ||
-    host === "metadata.google.internal" ||
-    host === "metadata.goog" ||
-    host === "0.0.0.0"
-  ) return false;
-
-  const ipv6 = host.replace(/^\[|\]$/g, "");
-  if (host.includes(":")) {
-    if (
-      ipv6 === "::" ||
-      ipv6 === "::1" ||
-      ipv6.startsWith("::ffff:") ||
-      ipv6.startsWith("fe80:") ||
-      ipv6.startsWith("fc") ||
-      ipv6.startsWith("fd")
-    ) return false;
-  }
-
-  const m = host.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
-  if (m) {
-    const octets = m.slice(1).map((n) => Number.parseInt(n, 10));
-    if (octets.some((n) => !Number.isFinite(n) || n < 0 || n > 255)) return false;
-    const [a, b] = octets;
-    if (a === 0 || a === 10 || a === 127) return false;
-    if (a === 169 && b === 254) return false;
-    if (a === 172 && b >= 16 && b <= 31) return false;
-    if (a === 192 && b === 168) return false;
-    if (a === 100 && b >= 64 && b <= 127) return false;
-    if (a >= 224) return false;
-  }
-
-  return true;
+  return isSafePublicHttpUrl(raw);
 }
 
 export async function directFetchAndExtract(
@@ -210,9 +166,7 @@ async function fetchWithSafeRedirects(
   let currentUrl = initialUrl;
 
   for (let redirectCount = 0; redirectCount <= MAX_REDIRECTS; redirectCount++) {
-    if (!isSafePublicUrl(currentUrl)) {
-      throw new Error("Redirect target is not a public http(s) URL");
-    }
+    await assertSafePublicUrl(currentUrl);
 
     const response = await fetchWithTimeout(currentUrl, timeoutMs);
     if (!isRedirect(response.status)) {
@@ -221,6 +175,7 @@ async function fetchWithSafeRedirects(
 
     const location = response.headers.get("location");
     if (!location) return { response, finalUrl: currentUrl };
+    await response.body?.cancel().catch(() => {});
 
     currentUrl = new URL(location, currentUrl).toString();
   }

@@ -23,7 +23,8 @@ describe('selected security warning fixes', () => {
   it('direct callers cannot send instruction roles or system text to the tool planner', () => {
     const src = read('supabase/functions/anima-tool-execute/index.ts');
     expect(src).toContain('new Set(["user", "assistant", "tool"])');
-    expect(src).toContain('const trustedInternalCaller = token === serviceRoleKey;');
+    expect(src).toContain('const isServiceRole = await isValidServiceRoleBearer(authHeader);');
+    expect(src).toContain('const trustedInternalCaller = isServiceRole;');
     expect(src).not.toContain("Additional context about the user's preferences");
   });
 

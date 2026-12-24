@@ -40,7 +40,8 @@ import {
   type MindMailMessageRow,
   type MindMailThreadRow,
 } from "../_shared/mind-mail/pipeline.ts";
-import { wrapUntrustedExternal } from "../_shared/untrusted-input.ts";
+import { isSubstrateAgentId } from "../_shared/agent-scope.ts";
+import { recordUntrustedTaint, type TaintDbClient, wrapUntrustedExternal } from "../_shared/untrusted-input.ts";
 import type {
   AllowlistEntryType,
   InboundPolicy,
@@ -337,6 +338,47 @@ Deno.serve(async (req) => {
     // 4. Claim mailbox (<name>@mnemos.world) & auto-seed steward verified email
     if (action === "claim_mailbox") {
       const agentId = sanitizeAgentId(body?.agent_id);
+      if (!isSubstrateAgentId(agentId)) {
+        return json(
+          req,
+          { error: "Only primary companions can claim a mailbox.", code: "invalid_agent" },
+          400,
+        );
+      }
+
+      // Verify the user actually owns this agent (prevent squatting with arbitrary synthetic agent_ids).
+      if (agentId !== "luca") {
+        const { data: ownedAgent } = await admin
+          .from("agent_configs")
+          .select("id")
+          .eq("user_id", userId)
+          .eq("id", agentId)
+          .maybeSingle();
+        if (!ownedAgent) {
+          return json(
+            req,
+            { error: "Companion not found for this account.", code: "agent_not_found" },
+            404,
+          );
+        }
+      }
+
+      // Enforce per-user active mailbox cap to prevent address squatting.
+      const MAX_MAILBOXES_PER_USER = 5;
+      const { data: activeMailboxes } = await admin
+        .from("mind_mailboxes")
+        .select("id")
+        .eq("user_id", userId)
+        .neq("status", "released")
+        .limit(MAX_MAILBOXES_PER_USER);
+      if ((activeMailboxes?.length ?? 0) >= MAX_MAILBOXES_PER_USER) {
+        return json(
+          req,
+          { error: `You can hold at most ${MAX_MAILBOXES_PER_USER} active mailboxes.`, code: "mailbox_limit_reached" },
+          429,
+        );
+      }
+
       const rawLocal = typeof body?.local_part === "string" ? body.local_part : "";
       const validation = validateMailboxLocalPart(rawLocal);
       if (!validation.ok) {
@@ -1101,6 +1143,14 @@ Deno.serve(async (req) => {
           ]),
         );
 
+        await recordUntrustedTaint(admin as unknown as TaintDbClient, {
+          userId,
+          agentId: mailbox.agent_id,
+          sessionKey: "global",
+          sourceKind: "mind_mail",
+          sourceRef: latestInbound.id,
+        }).catch(() => {});
+
         const created = await createMindMailDraft(db, {
           userId,
           mailbox,
@@ -1111,7 +1161,7 @@ Deno.serve(async (req) => {
           inReplyTo: latestInbound.rfc_message_id ?? null,
           referencesIds: refs,
           hopCount: Math.min(4, (latestInbound.hop_count ?? 0) + 1),
-          untrustedOrigin: false,
+          untrustedOrigin: true,
         });
         return json(req, { ok: true, thread: created.thread, draft: created.draft }, 201);
       }

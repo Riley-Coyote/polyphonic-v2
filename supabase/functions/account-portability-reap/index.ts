@@ -1,5 +1,6 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { handleCorsPreflightIfNeeded, getCorsHeaders } from "../_shared/cors.ts";
+import { requireServiceRole } from "../_shared/serviceRoleGuard.ts";
 import { deleteExportJobChunks, recoverStalledExport } from "../_shared/account-portability/server.ts";
 
 // Cron-only maintenance: fails stalled export/import jobs, removes the
@@ -21,9 +22,9 @@ Deno.serve(async (req) => {
 
   const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
   const supabaseUrl = Deno.env.get("SUPABASE_URL") || "";
-  const token = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
   if (!serviceRoleKey || !supabaseUrl) return json(req, { error: "Not configured" }, 500);
-  if (token !== serviceRoleKey) return json(req, { error: "Forbidden" }, 403);
+  const denied = requireServiceRole(req, getCorsHeaders(req));
+  if (denied) return json(req, { error: "Forbidden" }, 403);
 
   const admin = createClient(supabaseUrl, serviceRoleKey, { auth: { persistSession: false } });
   const staleCutoff = new Date(Date.now() - STALE_JOB_MS).toISOString();

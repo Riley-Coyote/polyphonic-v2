@@ -1,18 +1,16 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import { getCorsHeaders, handleCorsPreflightIfNeeded } from "../_shared/cors.ts";
-
-// Per-request CORS, reassigned on each invocation. See _shared/cors.ts.
-let corsHeaders: Record<string, string> = {
-  ...getCorsHeaders(),
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-};
+import { isAnonymousUser } from "../_shared/secret-compare.ts";
 
 interface RestoreBody {
   checkpoint_id: string;
 }
 
 Deno.serve(async (req) => {
-  corsHeaders = { ...getCorsHeaders(req), "Access-Control-Allow-Methods": "POST, OPTIONS" };
+  const corsHeaders: Record<string, string> = {
+    ...getCorsHeaders(req),
+    "Access-Control-Allow-Methods": "POST, OPTIONS",
+  };
   const preflight = handleCorsPreflightIfNeeded(req);
   if (preflight) return new Response(null, { headers: corsHeaders });
 
@@ -37,6 +35,12 @@ Deno.serve(async (req) => {
     if (userErr || !userData?.user) {
       return new Response(JSON.stringify({ error: "Invalid auth token" }), {
         status: 401,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+    if (isAnonymousUser(userData.user)) {
+      return new Response(JSON.stringify({ error: "Sign in with an account to restore checkpoints." }), {
+        status: 403,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
@@ -71,7 +75,7 @@ Deno.serve(async (req) => {
 
     if (targetErr) {
       console.error("[checkpoint-restore] target lookup failed:", targetErr);
-      return new Response(JSON.stringify({ error: targetErr.message }), {
+      return new Response(JSON.stringify({ error: "Failed to load checkpoint" }), {
         status: 500,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
@@ -101,7 +105,7 @@ Deno.serve(async (req) => {
 
     if (autoErr || !autoCp) {
       console.error("[checkpoint-restore] auto-checkpoint insert failed:", autoErr);
-      return new Response(JSON.stringify({ error: autoErr?.message ?? "Auto-checkpoint failed" }), {
+      return new Response(JSON.stringify({ error: "Auto-checkpoint failed" }), {
         status: 500,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
@@ -142,7 +146,7 @@ Deno.serve(async (req) => {
     );
   } catch (e) {
     console.error("[checkpoint-restore] unexpected error:", e);
-    return new Response(JSON.stringify({ error: (e as Error).message }), {
+    return new Response(JSON.stringify({ error: "Internal server error" }), {
       status: 500,
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });

@@ -3,6 +3,8 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { withModelRetry } from "../_shared/modelRetry.ts";
 import { getCorsHeaders, handleCorsPreflightIfNeeded } from "../_shared/cors.ts";
 import { isSubstrateAgentId, normalizeAgentId, nonSubstrateResponse } from "../_shared/agent-scope.ts";
+import { checkAndIncrement } from "../_shared/dailyQuota.ts";
+import { QuotaExceededError } from "../_shared/errors.ts";
 
 // Linearize ChatGPT's tree-structured mapping into chronological messages
 function linearizeMapping(mapping: Record<string, any>): { role: string; content: string }[] {
@@ -308,7 +310,7 @@ serve(async (req) => {
       .maybeSingle();
 
     if (importErr) {
-      return new Response(JSON.stringify({ error: importErr.message }), {
+      return new Response(JSON.stringify({ error: "Import lookup failed" }), {
         status: 500,
         headers: { ...getCorsHeaders(req), "Content-Type": "application/json" },
       });
@@ -323,6 +325,21 @@ serve(async (req) => {
     agent_id = normalizeAgentId(body.agent_id || importRow.agent_id);
     if (!isSubstrateAgentId(agent_id)) {
       return nonSubstrateResponse(agent_id, "import-chatgpt", getCorsHeaders(req));
+    }
+
+    try {
+      await checkAndIncrement(user_id, "import-chunk", 60, { failClosed: true });
+    } catch (quotaErr) {
+      if (quotaErr instanceof QuotaExceededError) {
+        return new Response(JSON.stringify({ error: "Daily import chunk quota reached." }), {
+          status: 429,
+          headers: { ...getCorsHeaders(req), "Content-Type": "application/json" },
+        });
+      }
+      return new Response(JSON.stringify({ error: "Usage quota check temporarily unavailable." }), {
+        status: 503,
+        headers: { ...getCorsHeaders(req), "Content-Type": "application/json" },
+      });
     }
 
     // Use Lovable AI Gateway (no user key required)

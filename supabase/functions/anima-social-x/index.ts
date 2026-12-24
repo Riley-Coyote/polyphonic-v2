@@ -34,6 +34,12 @@ serve(async (req) => {
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
+    if (claimsData.claims.is_anonymous === true) {
+      return new Response(JSON.stringify({ error: "Sign in with an account to use X integration." }), {
+        status: 403,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
 
     const user_id = claimsData.claims.sub;
     const { action, agent_id: requestedAgentId, ...params } = await req.json();
@@ -134,8 +140,12 @@ serve(async (req) => {
         });
       }
 
+      const parsedLimit = Number(params.limit);
+      const maxResults = Number.isFinite(parsedLimit)
+        ? Math.min(100, Math.max(5, Math.floor(parsedLimit)))
+        : 10;
       const mentionsResp = await fetch(
-        `${X_API_BASE}/users/${xUserId}/mentions?max_results=${params.limit || 10}`,
+        `${X_API_BASE}/users/${encodeURIComponent(String(xUserId))}/mentions?max_results=${maxResults}`,
         { headers: { Authorization: `Bearer ${account.access_token}` }, signal: AbortSignal.timeout(15000) }
       );
 

@@ -14,6 +14,7 @@
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { getCorsHeaders, handleCorsPreflightIfNeeded } from "../_shared/cors.ts";
+import { readRequestBytesBounded } from "../_shared/url-guard.ts";
 import {
   chunkMessageText,
   createBridgeMemoryEncoder,
@@ -200,8 +201,12 @@ Deno.serve(async (req) => {
       return json(req, { error: "Discord bridge not configured" }, 503);
     }
 
-    // Read raw request bytes ONCE before JSON parsing for Ed25519 signature verification
-    const rawBody = new Uint8Array(await req.arrayBuffer());
+    // Read raw request bytes ONCE with a 1 MiB cap before Ed25519 signature verification
+    const bodyRead = await readRequestBytesBounded(req, 1024 * 1024);
+    if (!bodyRead.ok) {
+      return json(req, { error: bodyRead.error }, bodyRead.status);
+    }
+    const rawBody = bodyRead.bytes;
     const verification = await verifyEd25519({
       publicKeyHex: discordPublicKey,
       signatureHex: req.headers.get("X-Signature-Ed25519"),

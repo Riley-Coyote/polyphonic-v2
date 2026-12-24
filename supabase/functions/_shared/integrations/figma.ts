@@ -27,7 +27,7 @@ import {
   type TaintDbClient,
 } from "../untrusted-input.ts";
 import { cleanText } from "./taste-types.ts";
-import { isStrictPublicHttpUrl } from "./url-safety.ts";
+import { assertSafePublicUrl, isStrictPublicHttpUrl } from "./url-safety.ts";
 
 export const FIGMA_SCOPES = [
   "file_content:read",
@@ -481,6 +481,11 @@ export async function exportFigmaNodePngs(opts: {
   for (const nodeId of cleanIds) {
     const imgUrl = data?.images?.[nodeId];
     if (!imgUrl || !isStrictPublicHttpUrl(imgUrl) || !imgUrl.startsWith("https://")) {
+      continue;
+    }
+    try {
+      await assertSafePublicUrl(imgUrl, { httpsOnly: true, skipDns: Boolean(opts.fetchImpl) });
+    } catch {
       continue;
     }
 

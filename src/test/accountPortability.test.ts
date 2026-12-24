@@ -151,7 +151,7 @@ describe('account portability archive', () => {
     expect(archive).toContain('inline_payload?: string');
     expect(server).toContain('inline_payload: chunkText');
     expect(server).toContain('ref.inline_payload');
-    expect(server).toContain('downloadArchiveChunkText');
+    expect(server).toContain('downloadServerStagedChunkText');
   });
 
   it('redacts operational secrets without removing real message references', () => {
@@ -411,7 +411,8 @@ describe('account portability edge safety', () => {
     expect(store).toContain('pollImportJob(data.job_id)');
     expect(server).toContain('ACCOUNT_PORTABILITY_BUNDLE_ASSETS');
     expect(server).toContain('Deno.env.get("ACCOUNT_PORTABILITY_BUNDLE_ASSETS") !== "false"');
-    expect(server).toContain('downloadAssets(admin, uniqueRefs(refs), warnings)');
+    expect(server).toContain('downloadAssets(admin, userId, uniqueRefs(refs), warnings)');
+    expect(server).toContain('isOwnedExportStorageRef(');
     expect(server).toContain('deferredAssets(uniqueRefs(refs), warnings)');
     expect(server).toContain('asset binary deferred');
     expect(server).toContain('MAX_TOTAL_BUNDLED_ASSET_BYTES');

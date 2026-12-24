@@ -15,6 +15,7 @@
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { getCorsHeaders, handleCorsPreflightIfNeeded } from "../_shared/cors.ts";
+import { readRequestBytesBounded } from "../_shared/url-guard.ts";
 import {
   chunkMessageText,
   createBridgeMemoryEncoder,
@@ -162,8 +163,12 @@ Deno.serve(async (req) => {
       return json(req, { ok: false, error: "Slack bridge not configured" }, 503);
     }
 
-    // Read raw request bytes ONCE before JSON parsing
-    const rawBody = new Uint8Array(await req.arrayBuffer());
+    // Read raw request bytes ONCE with a 1 MiB cap before signature verification
+    const bodyRead = await readRequestBytesBounded(req, 1024 * 1024);
+    if (!bodyRead.ok) {
+      return json(req, { ok: false, error: bodyRead.error }, bodyRead.status);
+    }
+    const rawBody = bodyRead.bytes;
     const verification = await verifySlackSignature({
       signingSecret,
       signatureHeader: req.headers.get("X-Slack-Signature"),

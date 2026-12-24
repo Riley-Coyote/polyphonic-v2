@@ -10,7 +10,7 @@
  */
 
 import { markdownToSemanticHtml, sanitizeFallbackHtml, slugifyFilename } from "./substack.ts";
-import { isStrictPublicHttpUrl } from "./url-safety.ts";
+import { assertSafePublicUrl, isStrictPublicHttpUrl } from "./url-safety.ts";
 
 export interface WordPressDraftInput {
   title: string;
@@ -126,6 +126,14 @@ export async function createWordPressDraft(opts: {
 
   const fetchFn = opts.fetchImpl ?? fetch;
   const endpoint = `${siteCheck.siteUrl}/wp-json/wp/v2/posts`;
+  try {
+    await assertSafePublicUrl(endpoint, { skipDns: Boolean(opts.fetchImpl) });
+  } catch (dnsErr) {
+    return {
+      ok: false,
+      error: dnsErr instanceof Error ? dnsErr.message : "WordPress site resolves to a blocked address",
+    };
+  }
   let response: Response;
   try {
     response = await fetchFn(endpoint, {

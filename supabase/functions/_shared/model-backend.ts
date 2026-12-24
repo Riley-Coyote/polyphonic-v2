@@ -299,6 +299,11 @@ export async function resolveRoleModel(
   role: AutonomousRole,
   opts?: { overrideColumn?: string },
 ): Promise<string> {
+  // Never honor user_settings model overrides when running without a user BYOK key.
+  if (!userId) return FREE_LUCA_MODEL;
+  const userKey = await loadUserOpenRouterKey(supabase, userId);
+  if (!userKey) return FREE_LUCA_MODEL;
+
   const norm = normAgentLocal(agentId);
   const primary = await resolveAgentPrimaryModel(supabase, userId, norm);
 
@@ -319,6 +324,15 @@ export async function resolveRoleModel(
 
   const tier = ROLE_MODEL_TIER_MAP[modelFamilyLocal(primary)];
   return (tier && tier[role]) || primary;
+}
+
+/** Loads ONLY the user's own BYOK OpenRouter key — never falls back to platform OPENROUTER_API_KEY. */
+export async function resolveUserOpenRouterKeyOnly(
+  supabase: any,
+  userId: string,
+): Promise<string | null> {
+  if (!userId) return null;
+  return await loadUserOpenRouterKey(supabase, userId);
 }
 
 export async function resolveOpenRouterKeyForUser(

@@ -20,21 +20,39 @@ const ALLOWED_ORIGINS = [
 // 8081, 8082… depending on what's free, so a literal allowlist is brittle.
 const LOCAL_DEV_ORIGIN = /^http:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?$/;
 
-// Lovable preview/sandbox domains: id-preview--<uuid>.lovable.app,
-// <slug>.lovable.app, and *.lovableproject.com. These are auto-generated per
-// project/branch so we match by pattern, not literal allowlist.
-const LOVABLE_PREVIEW_ORIGIN = /^https:\/\/[a-z0-9-]+(?:--[a-z0-9-]+)?\.lovable(?:project)?\.(?:app|com)$/i;
+// Lovable preview/sandbox domains pinned strictly to this project's ID
+// (`483efe7e-e882-4d1d-8f74-8b9b0098170f` / short `483efe7e`) and `polyphonic-v2`.
+// Never trust arbitrary `*.lovable.app` tenant origins.
+const LOVABLE_PREVIEW_ORIGIN =
+  /^https:\/\/(?:(?:id-preview--|preview--)?483efe7e(?:-e882-4d1d-8f74-8b9b0098170f)?|polyphonic-v2)\.lovable(?:project)?\.(?:app|com)$/i;
 
-// Treat anything other than explicit "production" as a non-prod environment so
-// preview/staging deploys keep working with localhost dev tools. In prod the
-// localhost regex is disabled entirely.
-const IS_PROD = (Deno.env.get("DENO_ENV") ?? Deno.env.get("ENVIRONMENT") ?? "")
-  .toLowerCase() === "production";
+// Fail closed on localhost origins in deployed Supabase Edge Functions
+// (where DENO_DEPLOYMENT_ID is set or SUPABASE_URL points at a non-localhost
+// host). Local dev remains enabled when neither is set or when
+// ALLOW_LOCALHOST_ORIGINS="true" is explicitly configured.
+export function isLocalhostOriginsAllowed(): boolean {
+  const explicit = (Deno.env.get("ALLOW_LOCALHOST_ORIGINS") ?? "").trim().toLowerCase();
+  if (explicit === "true") return true;
+  if (explicit === "false") return false;
+  const env = (Deno.env.get("DENO_ENV") ?? Deno.env.get("ENVIRONMENT") ?? "").trim().toLowerCase();
+  if (env === "production") return false;
+  if ((Deno.env.get("DENO_DEPLOYMENT_ID") ?? "").trim().length > 0) return false;
+  const supabaseUrl = (Deno.env.get("SUPABASE_URL") ?? "").trim();
+  if (supabaseUrl) {
+    try {
+      const host = new URL(supabaseUrl).hostname.toLowerCase();
+      if (host !== "localhost" && host !== "127.0.0.1") return false;
+    } catch {
+      return false;
+    }
+  }
+  return true;
+}
 
 export function isAllowedOrigin(origin: string): boolean {
   if (ALLOWED_ORIGINS.includes(origin)) return true;
   if (LOVABLE_PREVIEW_ORIGIN.test(origin)) return true;
-  if (!IS_PROD && LOCAL_DEV_ORIGIN.test(origin)) return true;
+  if (isLocalhostOriginsAllowed() && LOCAL_DEV_ORIGIN.test(origin)) return true;
   return false;
 }
 

@@ -1,5 +1,6 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { getCorsHeaders, handleCorsPreflightIfNeeded } from "../_shared/cors.ts";
+import { isAnonymousUser } from "../_shared/secret-compare.ts";
 
 // Tables that hold inferred/derived cognition for an agent. All are filtered
 // by user_id + agent_id. Kept intentionally OUT of this list: profiles,
@@ -73,6 +74,9 @@ Deno.serve(async (req) => {
     const { data: { user }, error: authErr } = await anon.auth.getUser();
     if (authErr || !user) {
       return new Response(JSON.stringify({ error: "Unauthorized" }), { status: 401, headers: cors });
+    }
+    if (isAnonymousUser(user)) {
+      return new Response(JSON.stringify({ error: "Sign in with an account to reset cognition." }), { status: 403, headers: cors });
     }
 
     const body = await req.json().catch(() => ({}));

@@ -1,7 +1,9 @@
 import {
+  buildXOAuthBindingCookieHeader,
   defaultXBilling,
   defaultXPolicy,
   encryptSocialToken,
+  verifyXOAuthBindingCookie,
   X_API_BASE,
   X_TOKEN_URL,
   X_SCOPES,
@@ -17,18 +19,33 @@ function redirectTo(req: Request, origin: string | null, path: string | null, pa
   const safeOrigin = resolveSafeAppOrigin(undefined, origin);
   const safePath = resolveSafeRedirectPath(path, "/settings/agents");
   const url = new URL(safePath, safeOrigin);
+  const clearCookie = buildXOAuthBindingCookieHeader("", 0);
   if (url.origin !== safeOrigin) {
     const fallbackUrl = new URL("/settings/agents", safeOrigin);
     for (const [key, value] of Object.entries(params)) fallbackUrl.searchParams.set(key, value);
     return new Response(null, {
       status: 302,
-      headers: { ...getCorsHeaders(req), Location: fallbackUrl.toString() },
+      headers: {
+        ...getCorsHeaders(req),
+        Location: fallbackUrl.toString(),
+        "Set-Cookie": clearCookie,
+        "Cache-Control": "no-store",
+        "Referrer-Policy": "no-referrer",
+        "X-Content-Type-Options": "nosniff",
+      },
     });
   }
   for (const [key, value] of Object.entries(params)) url.searchParams.set(key, value);
   return new Response(null, {
     status: 302,
-    headers: { ...getCorsHeaders(req), Location: url.toString() },
+    headers: {
+      ...getCorsHeaders(req),
+      Location: url.toString(),
+      "Set-Cookie": clearCookie,
+      "Cache-Control": "no-store",
+      "Referrer-Policy": "no-referrer",
+      "X-Content-Type-Options": "nosniff",
+    },
   });
 }
 
@@ -55,29 +72,31 @@ Deno.serve(async (req) => {
     return redirectTo(req, null, null, { x_channel: "error", reason: "missing_state" });
   }
 
+  // Verify the HttpOnly browser-binding cookie set during OAuth start (defeats login-CSRF).
+  const cookieBound = await verifyXOAuthBindingCookie(req, state).catch(() => false);
+  if (!cookieBound) {
+    return redirectTo(req, null, null, { x_channel: "error", reason: "oauth_binding_mismatch" });
+  }
+
+  // Atomically claim the OAuth state BEFORE calling X's token endpoint so concurrent
+  // callback replays cannot double-consume the same state row.
+  const nowIso = new Date().toISOString();
   const { data: oauthState, error: stateError } = await admin
     .from("agent_social_oauth_states")
-    .select("id,user_id,agent_id,code_verifier,redirect_origin,redirect_path,expires_at,consumed_at")
+    .update({ consumed_at: nowIso })
     .eq("state", state)
+    .is("consumed_at", null)
+    .gt("expires_at", nowIso)
+    .select("id,user_id,agent_id,code_verifier,redirect_origin,redirect_path,expires_at,consumed_at")
     .maybeSingle();
 
   const redirectOrigin = oauthState?.redirect_origin ?? null;
   const redirectPath = oauthState?.redirect_path ?? null;
 
   if (stateError || !oauthState) {
-    return redirectTo(req, redirectOrigin, redirectPath, { x_channel: "error", reason: "invalid_state" });
-  }
-  if (oauthState.consumed_at) {
-    return redirectTo(req, redirectOrigin, redirectPath, { x_channel: "error", reason: "state_consumed" });
-  }
-  if (new Date(oauthState.expires_at).getTime() < Date.now()) {
-    return redirectTo(req, redirectOrigin, redirectPath, { x_channel: "error", reason: "state_expired" });
+    return redirectTo(req, redirectOrigin, redirectPath, { x_channel: "error", reason: "invalid_or_consumed_state" });
   }
   if (oauthError || !code) {
-    await admin
-      .from("agent_social_oauth_states")
-      .update({ consumed_at: new Date().toISOString() })
-      .eq("id", oauthState.id);
     return redirectTo(req, redirectOrigin, redirectPath, {
       x_channel: "error",
       reason: oauthError || "missing_code",

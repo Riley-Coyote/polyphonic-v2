@@ -1,3 +1,9 @@
+import {
+  assertSafePublicUrl,
+  isRedirectStatus,
+  readResponseTextBounded,
+} from "../url-guard.ts";
+
 export type McpToolRegistration = {
   serverId: string;
   serverName: string;
@@ -19,37 +25,8 @@ type SupabaseLike = {
 };
 
 const MCP_TIMEOUT_MS = 10_000;
-
-/**
- * Block SSRF to private/internal ranges (loopback, RFC1918, link-local incl.
- * AWS IMDS at 169.254.169.254, CGNAT, IPv6 loopback/ULA) before fetching a
- * user-configured MCP server URL. Only https is allowed.
- */
-function isSafePublicUrl(raw: string): boolean {
-  let u: URL;
-  try { u = new URL(raw); } catch { return false; }
-  if (u.protocol !== "https:") return false;
-  const host = u.hostname.toLowerCase();
-  if (!host) return false;
-  if (host === "localhost" || host.endsWith(".localhost") || host === "0.0.0.0") return false;
-  if (host.includes(":")) {
-    const h = host.replace(/^\[|\]$/g, "");
-    if (h === "::1" || h === "::" || h.startsWith("fe80:") || h.startsWith("fc") || h.startsWith("fd")) return false;
-  }
-  const m = host.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
-  if (m) {
-    const [a, b] = [parseInt(m[1], 10), parseInt(m[2], 10)];
-    if (a === 10) return false;
-    if (a === 127) return false;
-    if (a === 0) return false;
-    if (a === 169 && b === 254) return false;
-    if (a === 172 && b >= 16 && b <= 31) return false;
-    if (a === 192 && b === 168) return false;
-    if (a === 100 && b >= 64 && b <= 127) return false;
-    if (a >= 224) return false;
-  }
-  return true;
-}
+const MCP_MAX_REDIRECTS = 3;
+const MCP_MAX_RESPONSE_BYTES = 512 * 1024;
 
 export async function loadMcpToolRegistrations(
   supabase: SupabaseLike,
@@ -117,24 +94,48 @@ async function listMcpTools(serverUrl: string): Promise<unknown[]> {
 }
 
 async function rpc(serverUrl: string, method: string, params: Record<string, unknown>): Promise<unknown> {
-  if (!isSafePublicUrl(serverUrl)) {
-    throw new Error("MCP server URL must be a public https address");
-  }
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), MCP_TIMEOUT_MS);
+  const body = JSON.stringify({ jsonrpc: "2.0", id: crypto.randomUUID(), method, params });
   try {
-    const response = await fetch(serverUrl, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "Accept": "application/json, text/event-stream",
-      },
-      body: JSON.stringify({ jsonrpc: "2.0", id: crypto.randomUUID(), method, params }),
-      signal: controller.signal,
-    });
+    let currentUrl = serverUrl;
+    let response: Response | null = null;
 
-    if (!response.ok) throw new Error(`MCP ${method} failed with ${response.status}`);
-    const text = await response.text();
+    for (let hop = 0; hop <= MCP_MAX_REDIRECTS; hop++) {
+      await assertSafePublicUrl(currentUrl, { httpsOnly: true });
+      const res = await fetch(currentUrl, {
+        method: "POST",
+        redirect: "manual",
+        headers: {
+          "Content-Type": "application/json",
+          "Accept": "application/json, text/event-stream",
+        },
+        body,
+        signal: controller.signal,
+      });
+
+      if (isRedirectStatus(res.status)) {
+        const location = res.headers.get("location");
+        await res.body?.cancel().catch(() => {});
+        if (!location || hop === MCP_MAX_REDIRECTS) {
+          throw new Error("MCP server redirect rejected");
+        }
+        currentUrl = new URL(location, currentUrl).toString();
+        continue;
+      }
+
+      response = res;
+      break;
+    }
+
+    if (!response) throw new Error(`MCP ${method} failed`);
+    if (!response.ok) {
+      await response.body?.cancel().catch(() => {});
+      throw new Error(`MCP ${method} failed with ${response.status}`);
+    }
+    const { text } = await readResponseTextBounded(response, MCP_MAX_RESPONSE_BYTES, {
+      throwOnOverflow: true,
+    });
     const payload = parseRpcPayload(text);
     if (payload.error) throw new Error(payload.error.message || "MCP error");
     return payload.result;

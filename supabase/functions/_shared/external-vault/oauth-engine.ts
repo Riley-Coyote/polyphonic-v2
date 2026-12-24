@@ -17,6 +17,7 @@ import {
 import type { ExternalVaultStore, StoredExternalConnection } from "./store.ts";
 
 export const EXT_OAUTH_BINDING_COOKIE = "__Host-polyphonic-ext-oauth";
+export const EXT_OAUTH_BIND_TICKET_TTL_MS = 60 * 1000;
 
 export interface ExternalOAuthProviderConfig {
   id: string;
@@ -53,6 +54,7 @@ export interface ExternalOAuthTransactionPayload {
   redirectUri: string;
   returnOrigin: string;
   authorizationUrl: string;
+  ticketExpiresAtMs?: number;
   expiresAtMs: number;
 }
 
@@ -208,7 +210,10 @@ export function isProviderOAuthConfigured(provider: ExternalOAuthProviderConfig)
   return Boolean(getEnv(provider.clientIdEnv));
 }
 
-const LOVABLE_PREVIEW_ORIGIN = /^https:\/\/[a-z0-9-]+(?:--[a-z0-9-]+)?\.lovable(?:project)?\.(?:app|com)$/i;
+// Pinned strictly to Polyphonic's Lovable project UUID / short ID so untrusted
+// third-party `*.lovable.app` tenant origins cannot pass return-origin validation.
+const LOVABLE_PREVIEW_ORIGIN =
+  /^https:\/\/(?:(?:id-preview--|preview--)?483efe7e(?:-e882-4d1d-8f74-8b9b0098170f)?|polyphonic-v2)\.lovable(?:project)?\.(?:app|com)$/i;
 
 /**
  * Validates and normalizes an OAuth return origin to strict `scheme://host[:port]`
@@ -235,14 +240,32 @@ export function normalizeAllowedReturnOrigin(origin: string | null | undefined):
       if (LOVABLE_PREVIEW_ORIGIN.test(parsed.origin)) return parsed.origin;
       return null;
     }
-    const isProd = (getEnv("DENO_ENV") || getEnv("ENVIRONMENT")).toLowerCase() === "production";
-    if (!isProd && parsed.protocol === "http:" && (host === "localhost" || host === "127.0.0.1")) {
+    if (isLocalhostReturnAllowed() && parsed.protocol === "http:" && (host === "localhost" || host === "127.0.0.1")) {
       return parsed.origin;
     }
     return null;
   } catch {
     return null;
   }
+}
+
+function isLocalhostReturnAllowed(): boolean {
+  const explicit = getEnv("ALLOW_LOCALHOST_ORIGINS").toLowerCase();
+  if (explicit === "true") return true;
+  if (explicit === "false") return false;
+  const env = (getEnv("DENO_ENV") || getEnv("ENVIRONMENT")).toLowerCase();
+  if (env === "production") return false;
+  if (getEnv("DENO_DEPLOYMENT_ID").length > 0) return false;
+  const supabaseUrl = getEnv("SUPABASE_URL");
+  if (supabaseUrl) {
+    try {
+      const host = new URL(supabaseUrl).hostname.toLowerCase();
+      if (host !== "localhost" && host !== "127.0.0.1") return false;
+    } catch {
+      return false;
+    }
+  }
+  return true;
 }
 
 export function isAllowedReturnOrigin(origin: string | null | undefined): boolean {
@@ -324,6 +347,7 @@ export async function startExternalOAuth(opts: {
   const state = randomOpaque(32);
   const ticket = randomOpaque(32);
   const nowMs = opts.nowMs ?? Date.now();
+  const ticketExpiresAtMs = nowMs + EXT_OAUTH_BIND_TICKET_TTL_MS;
   const expiresAtMs = nowMs + 10 * 60 * 1000;
 
   const authUrl = new URL(provider.authorizeUrl);
@@ -355,6 +379,7 @@ export async function startExternalOAuth(opts: {
     redirectUri: opts.callbackUrl,
     returnOrigin,
     authorizationUrl: authUrl.toString(),
+    ticketExpiresAtMs,
     expiresAtMs,
   };
 
@@ -390,7 +415,9 @@ export async function bindExternalOAuthRedirect(opts: {
   if (!record || record.payload.kind !== "ext_oauth_start") {
     throw new ExternalVaultError("vault_auth_required", 401, "Invalid or expired OAuth ticket");
   }
-  if (record.payload.expiresAtMs <= (opts.nowMs ?? Date.now())) {
+  const nowMs = opts.nowMs ?? Date.now();
+  const effectiveTicketExp = record.payload.ticketExpiresAtMs ?? record.payload.expiresAtMs;
+  if (effectiveTicketExp <= nowMs || record.payload.expiresAtMs <= nowMs) {
     throw new ExternalVaultError("vault_auth_required", 401, "OAuth ticket expired");
   }
   const provider = getExternalOAuthProvider(record.payload.provider);

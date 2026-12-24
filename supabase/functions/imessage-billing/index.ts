@@ -12,7 +12,7 @@ import {
   type BillingEnvironment,
 } from "../_shared/imessage-billing.ts";
 import { createStripeClient } from "../_shared/stripe.ts";
-import { canPurchaseTopups, hasExistingSubscription } from "../_shared/billing-lifecycle.ts";
+import { canPurchaseTopups, hasExistingSubscription, isSandboxBillingEnabled } from "../_shared/billing-lifecycle.ts";
 import { billingPortalConfiguration } from "../_shared/billing-portal.ts";
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
@@ -183,6 +183,9 @@ Deno.serve(async (req) => {
   const parsed = Body.safeParse(await req.json().catch(() => null));
   if (!parsed.success) {
     return json({ ok: false, reason: "invalid_request", details: parsed.error.flatten().fieldErrors }, 400);
+  }
+  if (parsed.data.environment === "sandbox" && !isSandboxBillingEnabled()) {
+    return json({ ok: false, reason: "sandbox_disabled" }, 403);
   }
 
   try {

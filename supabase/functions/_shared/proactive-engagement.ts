@@ -96,12 +96,12 @@ export async function dispatchProactiveEngagement(
     const sinceHour = new Date(now - MIN_INTERVAL_MS).toISOString();
 
     const agentId = trigger.agentId || "luca";
-    const dailyCount = await countProactive(supabase, trigger.userId, agentId, since24h);
+    const dailyCount = await countProactive(supabase, trigger.userId, agentId, since24h, DAILY_PROACTIVE_CAP);
     if (dailyCount >= DAILY_PROACTIVE_CAP) {
       return { allowed: false, reason: "daily_cap_reached" };
     }
 
-    const hourlyCount = await countProactive(supabase, trigger.userId, agentId, sinceHour);
+    const hourlyCount = await countProactive(supabase, trigger.userId, agentId, sinceHour, 1);
     if (hourlyCount >= 1) {
       return { allowed: false, reason: "hourly_cap_reached" };
     }
@@ -169,18 +169,25 @@ export async function dispatchProactiveEngagement(
   return { allowed: true, activityId: logged?.id, delivered };
 }
 
-async function countProactive(supabase: any, userId: string, agentId: string, sinceIso: string): Promise<number> {
-  const { count, error } = await supabase
+async function countProactive(
+  supabase: any,
+  userId: string,
+  agentId: string,
+  sinceIso: string,
+  cap: number,
+): Promise<number> {
+  const { data, error } = await supabase
     .from("entity_activity_log")
-    .select("id", { count: "exact", head: true })
+    .select("id")
     .eq("user_id", userId)
     .eq("agent_id", agentId)
     .eq("surface_to_user", true)
     .in("severity", ["notable", "important"])
-    .gte("created_at", sinceIso);
+    .gte("created_at", sinceIso)
+    .limit(cap);
   if (error) {
     console.warn("[proactive] count query failed:", error.message);
     return 0;
   }
-  return Number(count || 0);
+  return Array.isArray(data) ? data.length : 0;
 }

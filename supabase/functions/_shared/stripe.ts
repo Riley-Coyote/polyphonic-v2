@@ -1,5 +1,7 @@
 import { encode } from "https://deno.land/std@0.168.0/encoding/hex.ts";
 import Stripe from "https://esm.sh/stripe@22.0.2";
+import { timingSafeEqualStrings } from "./secret-compare.ts";
+import { readRequestTextBounded } from "./url-guard.ts";
 const getEnv = (key: string): string => {
   const value = Deno.env.get(key);
   if (!value) throw new Error(`${key} is not configured`);
@@ -29,7 +31,7 @@ export function createStripeClient(env: StripeEnv): Stripe {
         ...init,
         headers: {
           ...Object.fromEntries(
-            new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined)).entries(),
+            new Headers((init as RequestInit | undefined)?.headers ?? (input instanceof Request ? input.headers : undefined)).entries(),
           ),
           'X-Connection-Api-Key': connectionApiKey,
           'Lovable-API-Key': lovableApiKey,
@@ -39,9 +41,13 @@ export function createStripeClient(env: StripeEnv): Stripe {
   });
 }
 
+const MAX_STRIPE_WEBHOOK_BYTES = 1024 * 1024;
+
 export async function verifyWebhook(req: Request, env: StripeEnv): Promise<{ type: string; data: { object: any } }> {
   const signature = req.headers.get("stripe-signature");
-  const body = await req.text();
+  const bodyRes = await readRequestTextBounded(req, MAX_STRIPE_WEBHOOK_BYTES);
+  if ("error" in bodyRes) throw new Error("Webhook payload too large");
+  const body = bodyRes.text;
   const secret = env === 'sandbox'
     ? getEnv('PAYMENTS_SANDBOX_WEBHOOK_SECRET')
     : getEnv('PAYMENTS_LIVE_WEBHOOK_SECRET');
@@ -58,6 +64,10 @@ export async function verifyWebhook(req: Request, env: StripeEnv): Promise<{ typ
   const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
   const signed = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(`${timestamp}.${body}`));
   const expected = new TextDecoder().decode(encode(new Uint8Array(signed)));
-  if (!v1Signatures.includes(expected)) throw new Error("Invalid webhook signature");
+  let matched = false;
+  for (const candidate of v1Signatures) {
+    if (await timingSafeEqualStrings(candidate, expected)) matched = true;
+  }
+  if (!matched) throw new Error("Invalid webhook signature");
   return JSON.parse(body);
 }

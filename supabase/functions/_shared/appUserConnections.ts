@@ -1,6 +1,7 @@
 // Server-only storage for each person's encrypted connector connection key.
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { decryptConnectionKey, encryptConnectionKey } from "./connectionKeyCrypto.ts";
+import { isAnonymousUser } from "./secret-compare.ts";
 
 export function adminClient() {
   return createClient(
@@ -10,13 +11,13 @@ export function adminClient() {
   );
 }
 
-/** The signed-in user's id from the request's bearer token, or null. */
+/** The signed-in non-anonymous user's id from the request's bearer token, or null. */
 export async function requestUserId(req: Request): Promise<string | null> {
   const header = req.headers.get("Authorization") ?? "";
   const token = header.replace(/^Bearer\s+/i, "").trim();
   if (!token) return null;
   const { data, error } = await adminClient().auth.getUser(token);
-  if (error || !data.user) return null;
+  if (error || !data.user || isAnonymousUser(data.user)) return null;
   return data.user.id;
 }
 

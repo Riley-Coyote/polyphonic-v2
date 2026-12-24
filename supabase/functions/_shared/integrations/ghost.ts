@@ -13,7 +13,7 @@
 
 import { base64UrlEncode } from "../external-vault/cipher.ts";
 import { markdownToSemanticHtml, sanitizeFallbackHtml } from "./substack.ts";
-import { isStrictPublicHttpUrl } from "./url-safety.ts";
+import { assertSafePublicUrl, isStrictPublicHttpUrl } from "./url-safety.ts";
 
 export interface GhostDraftInput {
   title: string;
@@ -207,6 +207,14 @@ export async function createGhostDraft(opts: {
 
   const fetchFn = opts.fetchImpl ?? fetch;
   const endpoint = `${siteCheck.siteUrl}/ghost/api/admin/posts/?source=html`;
+  try {
+    await assertSafePublicUrl(endpoint, { skipDns: Boolean(opts.fetchImpl) });
+  } catch (dnsErr) {
+    return {
+      ok: false,
+      error: dnsErr instanceof Error ? dnsErr.message : "Ghost site resolves to a blocked address",
+    };
+  }
   let response: Response;
   try {
     response = await fetchFn(endpoint, {

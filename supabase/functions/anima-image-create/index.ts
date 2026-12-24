@@ -14,6 +14,7 @@ import {
   ImageProviderError,
   resolveImageModel,
 } from "../_shared/imageModel.ts";
+import { isValidServiceRoleBearer } from "../_shared/secret-compare.ts";
 
 serve(async (req) => {
   const preflight = handleCorsPreflightIfNeeded(req);
@@ -32,7 +33,7 @@ serve(async (req) => {
 
     let userId: string;
     const body = await req.json();
-    if (token === serviceRoleKey) {
+    if (await isValidServiceRoleBearer(authHeader)) {
       userId = typeof body?.user_id === "string" && body.user_id ? body.user_id : "system";
     } else {
       const supabaseAuth = createClient(supabaseUrl, Deno.env.get("SUPABASE_ANON_KEY")!, {
@@ -71,7 +72,7 @@ serve(async (req) => {
 
     if (userId !== "system") {
       try {
-        await checkAndIncrement(userId, "image-generation");
+        await checkAndIncrement(userId, "image-generation", undefined, { failClosed: true });
       } catch {
         return new Response(JSON.stringify({
           error: "Daily image generation limit reached",

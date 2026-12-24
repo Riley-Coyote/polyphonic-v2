@@ -37,6 +37,9 @@ serve(async (req) => {
     if (authErr || !claimsData?.claims) {
       return json({ error: "Unauthorized" }, 401, corsHeaders);
     }
+    if (claimsData.claims.is_anonymous === true) {
+      return json({ error: "Sign in with an account to manage memories." }, 403, corsHeaders);
+    }
     const userId = claimsData.claims.sub as string;
 
     const body = (await req.json().catch(() => ({}))) as Partial<ForgetPayload>;
@@ -53,7 +56,10 @@ serve(async (req) => {
       .eq("user_id", userId)
       .maybeSingle();
 
-    if (selErr) return json({ error: selErr.message }, 500, corsHeaders);
+    if (selErr) {
+      console.error("[hypomnema-forget] select error:", selErr);
+      return json({ error: "Failed to load memory entry" }, 500, corsHeaders);
+    }
     if (!existing) return json({ error: "not found" }, 404, corsHeaders);
 
     const newRevisions = [
@@ -71,12 +77,15 @@ serve(async (req) => {
       .update({ active: false, revisions: newRevisions })
       .eq("id", entryId)
       .eq("user_id", userId);
-    if (upErr) return json({ error: upErr.message }, 500, corsHeaders);
+    if (upErr) {
+      console.error("[hypomnema-forget] update error:", upErr);
+      return json({ error: "Failed to update memory entry" }, 500, corsHeaders);
+    }
 
     return json({ ok: true }, 200, corsHeaders);
   } catch (err) {
     console.error("[hypomnema-forget] error:", err);
-    return json({ error: (err as Error).message }, 500, getCorsHeaders(req));
+    return json({ error: "Internal server error" }, 500, getCorsHeaders(req));
   }
 });
 

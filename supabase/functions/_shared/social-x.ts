@@ -1,9 +1,11 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import { getCorsHeaders } from "./cors.ts";
+import { isAnonymousUser, timingSafeEqualStrings } from "./secret-compare.ts";
 
 export const X_AUTH_URL = "https://x.com/i/oauth2/authorize";
 export const X_TOKEN_URL = "https://api.x.com/2/oauth2/token";
 export const X_API_BASE = "https://api.x.com/2";
+export const X_OAUTH_BINDING_COOKIE = "__Host-polyphonic_x_oauth";
 
 export const X_SCOPES = [
   "tweet.read",
@@ -46,6 +48,9 @@ export async function requireUser(req: Request): Promise<AuthedContext | Respons
   });
   const { data, error } = await userClient.auth.getUser();
   if (error || !data?.user) return jsonResponse(req, { error: "Unauthorized" }, 401);
+  if (isAnonymousUser(data.user)) {
+    return jsonResponse(req, { error: "Sign in with an account to connect X channels" }, 403);
+  }
 
   return {
     corsHeaders: getCorsHeaders(req),
@@ -163,6 +168,89 @@ export async function randomBase64Url(bytes = 32): Promise<string> {
 export async function pkceChallenge(verifier: string): Promise<string> {
   const digest = await crypto.subtle.digest("SHA-256", encoder.encode(verifier));
   return bytesToBase64Url(new Uint8Array(digest));
+}
+
+async function xOAuthHmacKey(purpose: string): Promise<CryptoKey> {
+  const secret = (Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "").trim();
+  if (!secret) throw new Error("X OAuth signing key is not configured");
+  const digest = await crypto.subtle.digest("SHA-256", encoder.encode(`polyphonic-x-oauth:${purpose}:${secret}`));
+  return await crypto.subtle.importKey("raw", digest, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+}
+
+export async function signXOAuthBindingValue(state: string): Promise<string> {
+  const key = await xOAuthHmacKey("binding-cookie-v1");
+  const sig = await crypto.subtle.sign("HMAC", key, encoder.encode(state));
+  return bytesToBase64Url(new Uint8Array(sig));
+}
+
+export async function verifyXOAuthBindingCookie(req: Request, state: string): Promise<boolean> {
+  const rawCookie = req.headers.get("Cookie") ?? "";
+  const values: string[] = [];
+  for (const part of rawCookie.split(";")) {
+    const trimmed = part.trim();
+    if (trimmed.startsWith(`${X_OAUTH_BINDING_COOKIE}=`)) {
+      values.push(trimmed.slice(X_OAUTH_BINDING_COOKIE.length + 1).trim());
+    }
+  }
+  if (values.length === 0) return false;
+  const expected = await signXOAuthBindingValue(state);
+  let matched = false;
+  for (const candidate of values) {
+    if (await timingSafeEqualStrings(candidate, expected)) matched = true;
+  }
+  return matched;
+}
+
+export function buildXOAuthBindingCookieHeader(value: string, maxAgeSeconds = 600): string {
+  return `${X_OAUTH_BINDING_COOKIE}=${value}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=${maxAgeSeconds}`;
+}
+
+export const X_OAUTH_BIND_TICKET_TTL_MS = 60_000;
+
+export async function signXOAuthTicket(
+  state: string,
+  userId: string,
+  expiresAtMs = Date.now() + X_OAUTH_BIND_TICKET_TTL_MS,
+): Promise<string> {
+  const cappedExp = Math.min(expiresAtMs, Date.now() + X_OAUTH_BIND_TICKET_TTL_MS);
+  const payload = bytesToBase64Url(encoder.encode(JSON.stringify({ s: state, u: userId, exp: cappedExp })));
+  const key = await xOAuthHmacKey("bind-ticket-v1");
+  const sig = bytesToBase64Url(new Uint8Array(await crypto.subtle.sign("HMAC", key, encoder.encode(payload))));
+  return `${payload}.${sig}`;
+}
+
+export async function verifyXOAuthTicket(
+  ticket: string,
+  nowMs = Date.now(),
+): Promise<{ state: string; userId: string } | null> {
+  if (!ticket || ticket.length > 512) return null;
+  const dot = ticket.indexOf(".");
+  if (dot <= 0 || dot !== ticket.lastIndexOf(".")) return null;
+  const payloadPart = ticket.slice(0, dot);
+  const sigPart = ticket.slice(dot + 1);
+  const key = await xOAuthHmacKey("bind-ticket-v1");
+  const expectedSig = bytesToBase64Url(new Uint8Array(await crypto.subtle.sign("HMAC", key, encoder.encode(payloadPart))));
+  if (!(await timingSafeEqualStrings(sigPart, expectedSig))) return null;
+  try {
+    const parsed = JSON.parse(decoder.decode(base64UrlToBytes(payloadPart))) as {
+      s?: unknown;
+      u?: unknown;
+      exp?: unknown;
+    };
+    if (
+      typeof parsed.s !== "string" ||
+      !parsed.s ||
+      typeof parsed.u !== "string" ||
+      !parsed.u ||
+      typeof parsed.exp !== "number" ||
+      parsed.exp <= nowMs
+    ) {
+      return null;
+    }
+    return { state: parsed.s, userId: parsed.u };
+  } catch {
+    return null;
+  }
 }
 
 export async function encryptSocialToken(token: string): Promise<string> {

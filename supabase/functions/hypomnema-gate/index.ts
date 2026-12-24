@@ -15,6 +15,7 @@ import { runSalienceGate } from "../_shared/hypomnema/index.ts";
 import { isMemoryAugmentationEnabled } from "../_shared/config.ts";
 import { resolveOpenRouterKeyForUser } from "../_shared/model-backend.ts";
 import { normalizeAgentId } from "../_shared/agent-scope.ts";
+import { requireServiceRole } from "../_shared/serviceRoleGuard.ts";
 
 interface GatePayload {
   user_id: string;
@@ -58,10 +59,8 @@ serve(async (req) => {
   try {
     const url = Deno.env.get("SUPABASE_URL")!;
     const serviceRole = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-    const auth = req.headers.get("Authorization");
-    if (auth !== `Bearer ${serviceRole}`) {
-      return json({ error: "service_role only" }, 401, corsHeaders);
-    }
+    const denied = requireServiceRole(req, corsHeaders);
+    if (denied) return denied;
 
     const body = (await req.json().catch(() => ({}))) as Partial<GatePayload>;
     const userId = typeof body.user_id === "string" ? body.user_id : "";

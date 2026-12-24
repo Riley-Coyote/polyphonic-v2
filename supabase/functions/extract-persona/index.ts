@@ -421,6 +421,13 @@ serve(async (req) => {
       });
     }
 
+    if (claimsData.claims.is_anonymous === true) {
+      return new Response(JSON.stringify({ error: "Sign in with an account to extract companion personas." }), {
+        status: 403,
+        headers: { ...getCorsHeaders(req), "Content-Type": "application/json" },
+      });
+    }
+
     const user_id = claimsData.claims.sub as string;
 
     // ── Parse request body ──
@@ -436,7 +443,8 @@ serve(async (req) => {
         .eq("user_id", user_id)
         .maybeSingle();
       if (importErr) {
-        return new Response(JSON.stringify({ error: importErr.message }), {
+        console.error("[extract-persona] import lookup failed:", importErr);
+        return new Response(JSON.stringify({ error: "Import lookup failed" }), {
           status: 500,
           headers: { ...getCorsHeaders(req), "Content-Type": "application/json" },
         });
@@ -463,7 +471,13 @@ serve(async (req) => {
     const { data: decryptedKeyData } = await supabase.rpc("decrypt_user_api_key", { p_user_id: user_id });
 
     const userApiKey = typeof decryptedKeyData === "string" ? decryptedKeyData.trim() : "";
-    const openrouterKey = userApiKey!;
+    if (!userApiKey) {
+      return new Response(
+        JSON.stringify({ error: "Connect your OpenRouter API key before extracting companion personas." }),
+        { status: 400, headers: { ...getCorsHeaders(req), "Content-Type": "application/json" } },
+      );
+    }
+    const openrouterKey = userApiKey;
     // Persona extraction is MECHANICAL → cheapest model in the agent's own family.
     const extractionModel = await resolveRoleModel(supabase, user_id, agent_id, "mechanical");
 

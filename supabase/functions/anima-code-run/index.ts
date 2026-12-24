@@ -16,6 +16,10 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { Sandbox } from "npm:@e2b/code-interpreter@2.9.1";
 import { getCorsHeaders, handleCorsPreflightIfNeeded } from "../_shared/cors.ts";
 import { logActivity } from "../_shared/activity-log.ts";
+import { assertSafeSvg } from "../_shared/attachments.ts";
+import { checkAndIncrement } from "../_shared/dailyQuota.ts";
+import { QuotaExceededError } from "../_shared/errors.ts";
+import { isValidServiceRoleBearer } from "../_shared/secret-compare.ts";
 
 const WORKSPACE_BUCKET = "workspace-files";
 const IMAGES_BUCKET = "generated-images";
@@ -90,6 +94,15 @@ serve(async (req) => {
         200,
         corsHeaders,
       );
+    }
+
+    try {
+      await checkAndIncrement(userId, "code-sandbox", 30, { failClosed: true });
+    } catch (quotaErr) {
+      if (quotaErr instanceof QuotaExceededError) {
+        return json({ ok: false, error: "Daily cloud sandbox execution limit reached." }, 429, corsHeaders);
+      }
+      return json({ ok: false, error: "Usage quota check temporarily unavailable." }, 503, corsHeaders);
     }
 
     const code = typeof body.code === "string" ? body.code : "";
@@ -197,7 +210,19 @@ serve(async (req) => {
           outputErrors.push({ path: relPath, error: "Output file exceeds 5MB limit" });
           continue;
         }
-        const contentType = inferContentType(relPath);
+        const rawContentType = inferContentType(relPath);
+        let contentType = rawContentType;
+        // Neutralize active browser-executed formats (.html/.htm and unsafe .svg)
+        // before uploading to signed storage URLs.
+        if (rawContentType === "image/svg+xml") {
+          try {
+            assertSafeSvg(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+          } catch {
+            contentType = "application/octet-stream";
+          }
+        } else if (rawContentType.startsWith("text/html")) {
+          contentType = "application/octet-stream";
+        }
         const isRasterImage = contentType === "image/png" || contentType === "image/jpeg" || contentType === "image/webp";
         if (isRasterImage && attachments.length < MAX_CHARTS) {
           const ext = relPath.split(".").pop()?.toLowerCase() || "png";
@@ -313,12 +338,13 @@ serve(async (req) => {
 async function resolveUserId(
   supabaseUrl: string,
   anonKey: string,
-  serviceKey: string,
+  _serviceKey: string,
   authHeader: string,
   bodyUserId?: unknown,
 ): Promise<string | null> {
-  const token = authHeader.replace("Bearer ", "");
-  if (token && token === serviceKey) return typeof bodyUserId === "string" && bodyUserId.trim() ? bodyUserId.trim() : null;
+  if (await isValidServiceRoleBearer(authHeader)) {
+    return typeof bodyUserId === "string" && bodyUserId.trim() ? bodyUserId.trim() : null;
+  }
   if (!authHeader.startsWith("Bearer ")) return null;
   const supabaseAuth = createClient(supabaseUrl, anonKey, {
     global: { headers: { Authorization: authHeader } },

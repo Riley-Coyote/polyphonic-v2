@@ -235,6 +235,19 @@ Deno.serve(async (req) => {
         ? assertUuid(body.connection_id)
         : (existingDest?.connection_id ?? null);
 
+      // Verify ownership of any caller-supplied connection_id before persisting it.
+      if (connectionId) {
+        const { data: ownedConn } = await admin
+          .from("external_connections")
+          .select("id")
+          .eq("id", connectionId)
+          .eq("user_id", userId)
+          .maybeSingle();
+        if (!ownedConn) {
+          return json(req, { error: "Connection not found" }, 404);
+        }
+      }
+
       // Store credentials strictly inside Wave 0 private.external_credentials
       if (provider === "ghost" && typeof body?.ghost_admin_key === "string" && body.ghost_admin_key.trim()) {
         const rawKey = body.ghost_admin_key.trim();
@@ -425,6 +438,17 @@ Deno.serve(async (req) => {
       const connectionId = typeof body?.connection_id === "string" && body.connection_id.trim()
         ? assertUuid(body.connection_id)
         : null;
+      if (connectionId) {
+        const { data: ownedConn } = await admin
+          .from("external_connections")
+          .select("id")
+          .eq("id", connectionId)
+          .eq("user_id", userId)
+          .maybeSingle();
+        if (!ownedConn) {
+          return json(req, { error: "Connection not found" }, 404);
+        }
+      }
 
       let actionKind = "create_draft";
       let title = "";
