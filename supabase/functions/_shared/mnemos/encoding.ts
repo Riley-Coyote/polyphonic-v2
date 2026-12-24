@@ -27,6 +27,7 @@ import {
   EMOTIONAL_ENCODING_WEIGHT,
   DEFAULT_CONNECTION_WEIGHT,
   EMOTIONAL_STATE_WINDOW,
+  BOOTSTRAP_ENGRAM_THRESHOLD,
 } from "./constants.ts";
 
 import { computeEncodingSalience } from "./salience.ts";
@@ -353,8 +354,30 @@ export async function encode(
   const userId = engine.getUserId();
   const agentId = engine.getAgentId();
 
-  // 1. Surprise detection
-  const surpriseScore = context.surprise_score ?? await computeSurprise(engine, content);
+  // 1. Surprise detection & bounded bootstrap-window probe in parallel
+  const sourceType = (context.source_context as { type?: string } | undefined)?.type ?? "";
+  const forceEncode =
+    sourceType === "manual" ||
+    sourceType === "memory_extraction" ||
+    sourceType === "import";
+
+  const [surpriseScore, existingEngramCount] = await Promise.all([
+    context.surprise_score !== undefined
+      ? Promise.resolve(context.surprise_score)
+      : computeSurprise(engine, content),
+    forceEncode
+      ? Promise.resolve(BOOTSTRAP_ENGRAM_THRESHOLD)
+      : (async () => {
+          const { data: rows } = await client
+            .from("engrams")
+            .select("id")
+            .eq("user_id", userId)
+            .eq("agent_id", agentId)
+            .in("state", ["active", "consolidating"])
+            .limit(BOOTSTRAP_ENGRAM_THRESHOLD);
+          return Array.isArray(rows) ? rows.length : 0;
+        })(),
+  ]);
 
   // 2. Emotional tagging
   const extracted = extractEmotion(content);
@@ -365,19 +388,6 @@ export async function encode(
   // 2a. Salience gate — skip encoding for low-signal exchanges so the agent's
   // memory looks human rather than a transcript log. Bootstrap window loosens
   // the gate so a brand-new user still seeds identity.
-  const sourceType = (context.source_context as { type?: string } | undefined)?.type ?? "";
-  const forceEncode =
-    sourceType === "manual" ||
-    sourceType === "memory_extraction" ||
-    sourceType === "import";
-
-  const { count: existingEngramCount } = await client
-    .from("engrams")
-    .select("id", { count: "exact", head: true })
-    .eq("user_id", userId)
-    .eq("agent_id", agentId)
-    .in("state", ["active", "consolidating"]);
-
   const decision = computeEncodingSalience({
     surprise: surpriseScore,
     emotionalArousal,
@@ -385,7 +395,7 @@ export async function encode(
     tags: context.tags ?? [],
     content,
     sourceType,
-    existingEngramCount: existingEngramCount ?? 0,
+    existingEngramCount,
     forceEncode,
   });
 
@@ -469,38 +479,43 @@ export async function encode(
     context.related_engram_ids ?? []
   );
 
-  const connectionsCreated: Connection[] = [];
+  const connResults = await Promise.all(
+    discovered.map(async (disc) => {
+      const connRow = {
+        user_id: userId,
+        agent_id: agentId,
+        source_id: engram.id,
+        target_id: disc.targetId,
+        connection_type: disc.connectionType,
+        formed_by: disc.formedBy,
+        weight: disc.weight,
+      };
 
-  for (const disc of discovered) {
-    const connRow = {
-      user_id: userId,
-      agent_id: agentId,
-      source_id: engram.id,
-      target_id: disc.targetId,
-      connection_type: disc.connectionType,
-      formed_by: disc.formedBy,
-      weight: disc.weight,
-    };
+      const { data: insertedConn, error: connError } = await client
+        .from("connections")
+        .insert(connRow)
+        .select()
+        .single();
 
-    const { data: insertedConn, error: connError } = await client
-      .from("connections")
-      .insert(connRow)
-      .select()
-      .single();
-
-    if (!connError && insertedConn) {
-      connectionsCreated.push(insertedConn as Connection);
-      // Supersession (M6): contradicting connections archive the older engram
-      // so retrieval doesn't surface both. Best-effort, non-fatal.
-      if (disc.connectionType === "contradicts") {
-        applySupersession(client, engram.id, disc.targetId, "contradicts", {
-          userId,
-          agentId,
-        }).catch(() => {});
+      if (!connError && insertedConn) {
+        // Supersession (M6): contradicting connections archive the older engram
+        // so retrieval doesn't surface both. Best-effort, non-fatal.
+        if (disc.connectionType === "contradicts") {
+          applySupersession(client, engram.id, disc.targetId, "contradicts", {
+            userId,
+            agentId,
+          }).catch(() => {});
+        }
+        return insertedConn as Connection;
       }
-    }
-    // Non-fatal: if a connection insert fails (e.g. duplicate), continue
-  }
+      // Non-fatal: if a connection insert fails (e.g. duplicate), continue
+      return null;
+    }),
+  );
+
+  const connectionsCreated: Connection[] = connResults.filter(
+    (c): c is Connection => c !== null,
+  );
 
   // 6. Record emotional state snapshot from this encoding
   const emotionalState: EmotionalState = {

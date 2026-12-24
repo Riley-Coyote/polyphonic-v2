@@ -361,31 +361,40 @@ ${memoryDump}`;
       if (threadInserted) synthesisMemoriesCreated += threadInserted.length;
     }
 
-    // ── Handle deduplication ──
+    // ── Handle deduplication (batched lookup + single bulk soft-delete) ──
     if (synthesisResult.duplicate_groups?.length > 0) {
+      const uniqueDupContents = [
+        ...new Set(
+          (synthesisResult.duplicate_groups as Array<{ duplicates?: string[] }>)
+            .flatMap((g) => (Array.isArray(g.duplicates) ? g.duplicates : []))
+            .filter((s): s is string => typeof s === "string" && s.length > 0),
+        ),
+      ];
       let deduped = 0;
-      for (const group of synthesisResult.duplicate_groups) {
-        if (!group.duplicates?.length) continue;
-        for (const dupContent of group.duplicates) {
-          // Soft-delete duplicates
-          const { data: found } = await supabase
-            .from("memories")
-            .select("id")
-            .eq("user_id", user_id)
-            .eq("agent_id", agent_id)
-            .eq("content", dupContent)
-            .eq("is_deleted", false)
-            .limit(1);
-
-          if (found?.[0]) {
-            await supabase
-              .from("memories")
-              .update({ is_deleted: true })
-              .eq("id", found[0].id)
-              .eq("user_id", user_id)
-              .eq("agent_id", agent_id);
-            deduped++;
+      if (uniqueDupContents.length > 0) {
+        const { data: foundRows } = await supabase
+          .from("memories")
+          .select("id, content")
+          .eq("user_id", user_id)
+          .eq("agent_id", agent_id)
+          .eq("is_deleted", false)
+          .in("content", uniqueDupContents);
+        // Keep one ID per duplicate content string (matching previous .limit(1) semantics)
+        const idByContent = new Map<string, string>();
+        for (const row of (foundRows ?? []) as Array<{ id: string; content?: string }>) {
+          if (row.content && !idByContent.has(row.content)) {
+            idByContent.set(row.content, row.id);
           }
+        }
+        const idsToDelete = [...idByContent.values()];
+        if (idsToDelete.length > 0) {
+          const { error: delErr } = await supabase
+            .from("memories")
+            .update({ is_deleted: true })
+            .in("id", idsToDelete)
+            .eq("user_id", user_id)
+            .eq("agent_id", agent_id);
+          if (!delErr) deduped = idsToDelete.length;
         }
       }
       console.log(`Deduplication: soft-deleted ${deduped} duplicate memories`);

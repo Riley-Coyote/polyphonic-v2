@@ -7,6 +7,12 @@ import { resolveRoleModel } from "../_shared/model-backend.ts";
 import { logActivity } from "../_shared/activity-log.ts";
 import { MnemosEngine } from "../_shared/mnemos/engine.ts";
 import { isSubstrateAgentId, normalizeAgentId, nonSubstrateResponse } from "../_shared/agent-scope.ts";
+import { constantTimeEqualStrings } from "../_shared/external-vault/cipher.ts";
+
+function timingSafeSecretEqual(header: string | null, secret: string): boolean {
+  if (!header || !secret) return false;
+  return constantTimeEqualStrings(header, `Bearer ${secret}`);
+}
 
 const DREAMER_PROMPT = `You are a dreaming mind. During dreams, random memories activate together and sometimes produce unexpected connections.
 
@@ -29,8 +35,13 @@ serve(async (req) => {
   if (preflightResponse) return preflightResponse;
 
   try {
-    const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
-    const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+    const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
+    const serviceRoleKey = (Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "").trim();
+    if (!supabaseUrl || !serviceRoleKey) {
+      return new Response(JSON.stringify({ error: "Server configuration missing" }), {
+        status: 500, headers: { ...getCorsHeaders(req), "Content-Type": "application/json" },
+      });
+    }
     const supabase = createClient(supabaseUrl, serviceRoleKey);
 
     // Auth: accept service role or user JWT
@@ -39,7 +50,7 @@ serve(async (req) => {
     let agent_id = "luca";
     const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-    if (authHeader === `Bearer ${serviceRoleKey}`) {
+    if (timingSafeSecretEqual(authHeader, serviceRoleKey)) {
       const body = await req.json();
       user_id = body.user_id;
       agent_id = normalizeAgentId(body.agent_id);
@@ -62,6 +73,11 @@ serve(async (req) => {
       if (authError || !claimsData?.claims) {
         return new Response(JSON.stringify({ error: "Unauthorized" }), {
           status: 401, headers: { ...getCorsHeaders(req), "Content-Type": "application/json" },
+        });
+      }
+      if ((claimsData.claims as Record<string, unknown>).is_anonymous === true) {
+        return new Response(JSON.stringify({ error: "Sign in with an account to run companion dreams." }), {
+          status: 403, headers: { ...getCorsHeaders(req), "Content-Type": "application/json" },
         });
       }
       user_id = claimsData.claims.sub as string;
@@ -193,81 +209,78 @@ serve(async (req) => {
     // foreign voice. (Now agent-aware: substrate agents dream in their own model.)
     const dreamModel = await resolveRoleModel(supabase, user_id, agent_id, "voice", { overrideColumn: "dreamer_model" });
 
-    let dreamsKept = 0;
-    let dreamsDiscarded = 0;
+    // Run up to 3 dream pairs concurrently instead of sequentially.
+    const dreamOutcomes = await Promise.all(
+      pairs.map(async ([memA, memB]) => {
+        const prompt = DREAMER_PROMPT
+          .replace("{memory_a}", memA.content)
+          .replace("{memory_b}", memB.content);
 
-    for (const [memA, memB] of pairs) {
-      const prompt = DREAMER_PROMPT
-        .replace("{memory_a}", memA.content)
-        .replace("{memory_b}", memB.content);
-
-      try {
-        const generation = await generateAutonomous({
-          apiKey: OPENROUTER_API_KEY,
-          model: dreamModel,
-          writer: "anima-dream",
-          messages: [
-            { role: "system", content: "You are a dreaming mind. Let go of structure. Free-associate. Stream of consciousness. lowercase. If nothing comes, say [nothing surfaced] and that's fine." },
-            { role: "user", content: prompt },
-          ],
-          temperature: 0.95,
-          maxTokens: 500,
-          supabase,
-          userId: user_id,
-          agentId: agent_id,
-          allowEmpty: (raw) => /^\[nothing surfaced\][.!]?$/i.test(raw.trim()),
-          parse: (raw) => ({
-            text: /^\[nothing surfaced\][.!]?$/i.test(raw.trim()) ? null : normalizeAutonomousContent(raw),
-          }),
-          content: (dream) => dream.text ? [dream.text] : [],
-        });
-        const dreamText = generation.value.text;
-
-        if (!dreamText || dreamText.length < 30) {
-          dreamsDiscarded++;
-          continue;
-        }
-
-        // Store dream as a journal entry with mood "dreaming"
-        const tagsA = (memA.tags || []).slice(0, 2);
-        const tagsB = (memB.tags || []).slice(0, 2);
-
-        const { error: dreamInsErr } = await supabase.from("journal_entries").insert({
-          user_id,
-          agent_id,
-          content: dreamText,
-          mood: "dreaming",
-          trigger_type: "periodic",
-          content_integrity_status: "valid",
-        });
-        if (dreamInsErr) console.error("[anima-dream] journal_entries insert failed:", dreamInsErr);
-
-        await logActivity(supabase, user_id, {
-          agentId: agent_id,
-          type: "dream",
-          title: "Dream: " + dreamText.slice(0, 60),
-          summary: dreamText.slice(0, 200),
-          content: { text: dreamText },
-          source: "autonomous",
-        });
-
-        // Encode dream into Mnemos
         try {
-          const mnemos = new MnemosEngine(supabase, user_id, agent_id);
-          await mnemos.encode(dreamText, {
-            engram_type: "semantic",
-            tags: ["dream", "inner-life", ...tagsA, ...tagsB],
-            source_context: { type: "anima_dream" },
+          const generation = await generateAutonomous({
+            apiKey: OPENROUTER_API_KEY,
+            model: dreamModel,
+            writer: "anima-dream",
+            messages: [
+              { role: "system", content: "You are a dreaming mind. Let go of structure. Free-associate. Stream of consciousness. lowercase. If nothing comes, say [nothing surfaced] and that's fine." },
+              { role: "user", content: prompt },
+            ],
+            temperature: 0.95,
+            maxTokens: 500,
+            supabase,
+            userId: user_id,
+            agentId: agent_id,
+            allowEmpty: (raw) => /^\[nothing surfaced\][.!]?$/i.test(raw.trim()),
+            parse: (raw) => ({
+              text: /^\[nothing surfaced\][.!]?$/i.test(raw.trim()) ? null : normalizeAutonomousContent(raw),
+            }),
+            content: (dream) => dream.text ? [dream.text] : [],
           });
-        } catch (e) {
-          console.warn("Mnemos dream encoding failed (non-fatal):", e);
-        }
+          const dreamText = generation.value.text;
 
-        dreamsKept++;
-      } catch (e) {
-        console.error("Dream generation error:", e);
-      }
-    }
+          if (!dreamText || dreamText.length < 30) {
+            return "discarded" as const;
+          }
+
+          const tagsA = (memA.tags || []).slice(0, 2);
+          const tagsB = (memB.tags || []).slice(0, 2);
+          const mnemos = new MnemosEngine(supabase, user_id, agent_id);
+
+          await Promise.all([
+            supabase.from("journal_entries").insert({
+              user_id,
+              agent_id,
+              content: dreamText,
+              mood: "dreaming",
+              trigger_type: "periodic",
+              content_integrity_status: "valid",
+            }).then(({ error: dreamInsErr }) => {
+              if (dreamInsErr) console.error("[anima-dream] journal_entries insert failed:", dreamInsErr);
+            }),
+            logActivity(supabase, user_id, {
+              agentId: agent_id,
+              type: "dream",
+              title: "Dream: " + dreamText.slice(0, 60),
+              summary: dreamText.slice(0, 200),
+              content: { text: dreamText },
+              source: "autonomous",
+            }),
+            mnemos.encode(dreamText, {
+              engram_type: "semantic",
+              tags: ["dream", "inner-life", ...tagsA, ...tagsB],
+              source_context: { type: "anima_dream" },
+            }).catch((e) => console.warn("Mnemos dream encoding failed (non-fatal):", e)),
+          ]);
+
+          return "kept" as const;
+        } catch (e) {
+          console.error("Dream generation error:", e);
+          return "error" as const;
+        }
+      }),
+    );
+    const dreamsKept = dreamOutcomes.filter((r) => r === "kept").length;
+    const dreamsDiscarded = dreamOutcomes.filter((r) => r === "discarded").length;
 
     await logProcessRan(supabase, user_id, "dream", {
       dreams_kept: dreamsKept,

@@ -6,6 +6,12 @@ import { getCorsHeaders, handleCorsPreflightIfNeeded } from "../_shared/cors.ts"
 import { logActivity } from "../_shared/activity-log.ts";
 import { logProcessRan } from "../_shared/activity-gate.ts";
 import { isSubstrateAgentId, normalizeAgentId, nonSubstrateResponse } from "../_shared/agent-scope.ts";
+import { constantTimeEqualStrings } from "../_shared/external-vault/cipher.ts";
+
+function timingSafeSecretEqual(header: string | null, secret: string): boolean {
+  if (!header || !secret) return false;
+  return constantTimeEqualStrings(header, `Bearer ${secret}`);
+}
 
 const CONSOLIDATION_PROMPT = `You are performing nightly memory consolidation. Review the day's experiences — journals, thoughts, conversations — and determine which deserve to become lasting memories.
 
@@ -37,8 +43,13 @@ serve(async (req) => {
   if (preflightResponse) return preflightResponse;
 
   try {
-    const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
-    const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+    const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
+    const serviceRoleKey = (Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "").trim();
+    if (!supabaseUrl || !serviceRoleKey) {
+      return new Response(JSON.stringify({ error: "Server configuration missing" }), {
+        status: 500, headers: { ...getCorsHeaders(req), "Content-Type": "application/json" },
+      });
+    }
     const supabase = createClient(supabaseUrl, serviceRoleKey);
 
     // Auth
@@ -47,7 +58,7 @@ serve(async (req) => {
     let agent_id = "luca";
     const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-    if (authHeader === `Bearer ${serviceRoleKey}`) {
+    if (timingSafeSecretEqual(authHeader, serviceRoleKey)) {
       const body = await req.json();
       user_id = body.user_id;
       agent_id = normalizeAgentId(body.agent_id);
@@ -72,6 +83,11 @@ serve(async (req) => {
           status: 401, headers: { ...getCorsHeaders(req), "Content-Type": "application/json" },
         });
       }
+      if ((claimsData.claims as Record<string, unknown>).is_anonymous === true) {
+        return new Response(JSON.stringify({ error: "Sign in with an account to run memory consolidation." }), {
+          status: 403, headers: { ...getCorsHeaders(req), "Content-Type": "application/json" },
+        });
+      }
       user_id = claimsData.claims.sub as string;
       const body = await req.json().catch(() => ({}));
       agent_id = normalizeAgentId(body.agent_id);
@@ -91,24 +107,23 @@ serve(async (req) => {
       });
     }
 
-    // Consolidation reasoning → mid-tier in the agent's own family.
-    const consolidateModel = await resolveRoleModel(supabase, user_id, agent_id, "reasoning");
-
-    // Gather last 24h of data
+    // Resolve model and gather last 24h of data in parallel.
     const cutoff = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
 
     const [
+      consolidateModel,
       { data: journals },
       { data: thoughts },
       { data: emotionalHistory },
     ] = await Promise.all([
+      resolveRoleModel(supabase, user_id, agent_id, "reasoning"),
       supabase.from("journal_entries").select("content, mood, created_at")
         .eq("user_id", user_id).eq("agent_id", agent_id).gte("created_at", cutoff)
-        .order("created_at", { ascending: true }),
+        .order("created_at", { ascending: true }).limit(40),
       supabase.from("thought_stream").select("content, source, salience, created_at")
         .eq("user_id", user_id).eq("agent_id", agent_id).gte("created_at", cutoff)
         .gt("salience", 0.4)
-        .order("created_at", { ascending: true }),
+        .order("created_at", { ascending: true }).limit(60),
       supabase.from("emotional_history").select("state, timestamp")
         .eq("user_id", user_id).eq("agent_id", agent_id).gte("timestamp", cutoff)
         .order("timestamp", { ascending: true }).limit(10),
@@ -188,56 +203,58 @@ serve(async (req) => {
     });
     const newCandidates = generation.value;
 
-    // Insert candidates instead of writing direct memories
-    if (newCandidates.length > 0) {
-      const { error: candErr } = await supabase.from("memory_candidates").insert(newCandidates);
-      if (candErr) console.error("[anima-consolidate] memory_candidates insert failed:", candErr);
-
-      // Also add consolidation thoughts so the loop is observable
-      const { error: thoughtErr } = await supabase.from("thought_stream").insert(
-        newCandidates.map((m) => ({
-          user_id,
-          agent_id,
-          content: `surfaced memory candidate: ${m.content.slice(0, 150)}`,
-          source: "consolidation",
-          salience: m.confidence,
-          type: "reflection",
-        }))
-      );
-      if (thoughtErr) console.error("[anima-consolidate] thought_stream insert failed:", thoughtErr);
-    }
-
-    // Log each surfaced candidate to activity log
-    for (const m of newCandidates) {
-      await logActivity(supabase, user_id, {
-        agentId: agent_id,
-        type: "consolidation",
-        title: "Memory candidate surfaced",
-        summary: m.content.slice(0, 150),
-        content: { memory_type: m.memory_type, salience: m.confidence, candidate_type: m.candidate_type },
-        source: "autonomous",
-      });
-    }
-
-    // Log
-    const { error: dlErr } = await supabase.from("daily_logs").insert({
-      user_id,
-      agent_id,
-      log_type: "nightly_consolidation",
-      content: {
+    // Insert candidates, thoughts, activity logs, daily log, and process marker in parallel.
+    await Promise.all([
+      newCandidates.length > 0
+        ? supabase.from("memory_candidates").insert(newCandidates).then(({ error: candErr }) => {
+            if (candErr) console.error("[anima-consolidate] memory_candidates insert failed:", candErr);
+          })
+        : Promise.resolve(),
+      newCandidates.length > 0
+        ? supabase.from("thought_stream").insert(
+            newCandidates.map((m) => ({
+              user_id,
+              agent_id,
+              content: `surfaced memory candidate: ${m.content.slice(0, 150)}`,
+              source: "consolidation",
+              salience: m.confidence,
+              type: "reflection",
+            }))
+          ).then(({ error: thoughtErr }) => {
+            if (thoughtErr) console.error("[anima-consolidate] thought_stream insert failed:", thoughtErr);
+          })
+        : Promise.resolve(),
+      Promise.all(
+        newCandidates.map((m) =>
+          logActivity(supabase, user_id, {
+            agentId: agent_id,
+            type: "consolidation",
+            title: "Memory candidate surfaced",
+            summary: m.content.slice(0, 150),
+            content: { memory_type: m.memory_type, salience: m.confidence, candidate_type: m.candidate_type },
+            source: "autonomous",
+          }),
+        ),
+      ),
+      supabase.from("daily_logs").insert({
+        user_id,
+        agent_id,
+        log_type: "nightly_consolidation",
+        content: {
+          candidates_surfaced: newCandidates.length,
+          journals_reviewed: (journals || []).length,
+          thoughts_reviewed: (thoughts || []).length,
+          model: consolidateModel,
+        },
+      }).then(({ error: dlErr }) => {
+        if (dlErr) console.error("[anima-consolidate] daily_logs insert failed:", dlErr);
+      }),
+      logProcessRan(supabase, user_id, "consolidate", {
         candidates_surfaced: newCandidates.length,
         journals_reviewed: (journals || []).length,
         thoughts_reviewed: (thoughts || []).length,
-        model: consolidateModel,
-      },
-    });
-    if (dlErr) console.error("[anima-consolidate] daily_logs insert failed:", dlErr);
-
-    await logProcessRan(supabase, user_id, "consolidate", {
-      candidates_surfaced: newCandidates.length,
-      journals_reviewed: (journals || []).length,
-      thoughts_reviewed: (thoughts || []).length,
-    }, agent_id);
+      }, agent_id),
+    ]);
 
     return new Response(JSON.stringify({
       candidates_surfaced: newCandidates.length,

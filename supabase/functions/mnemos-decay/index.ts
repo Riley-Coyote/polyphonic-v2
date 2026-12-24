@@ -47,25 +47,31 @@ serve(async (req) => {
       });
     }
 
-    // Cron mode
+    // Cron mode — process unique scopes with bounded concurrency instead of serial loop
     const { data: users } = await supabase
       .from("engrams")
       .select("user_id, agent_id")
       .in("state", ["active", "consolidating", "dormant"])
-      .limit(100);
+      .limit(200);
 
     const uniqueScopes = [...new Map((users ?? []).map((u: { user_id: string; agent_id?: string | null }) =>
       [`${u.user_id}:${u.agent_id || "luca"}`, { userId: u.user_id, agentId: u.agent_id || "luca" }]
     )).values()];
     const results: Record<string, unknown> = {};
 
-    for (const scope of uniqueScopes) {
-      try {
-        results[`${scope.userId}:${scope.agentId}`] = await runForUser(scope.userId, scope.agentId);
-      } catch (e) {
-        results[`${scope.userId}:${scope.agentId}`] = { error: (e as Error).message };
+    const CONCURRENCY = 4;
+    let nextIdx = 0;
+    const workers = Array.from({ length: Math.min(CONCURRENCY, uniqueScopes.length) }, async () => {
+      while (nextIdx < uniqueScopes.length) {
+        const scope = uniqueScopes[nextIdx++];
+        try {
+          results[`${scope.userId}:${scope.agentId}`] = await runForUser(scope.userId, scope.agentId);
+        } catch (e) {
+          results[`${scope.userId}:${scope.agentId}`] = { error: (e as Error).message };
+        }
       }
-    }
+    });
+    await Promise.all(workers);
 
     await recordCronSuccess("mnemos-decay", Date.now() - __jobStart);
     return new Response(JSON.stringify({ success: true, scopes_processed: uniqueScopes.length, results }), {

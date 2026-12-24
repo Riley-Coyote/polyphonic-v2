@@ -19,6 +19,9 @@ import {
 export const MAX_MULTIMODAL_SENSORY_IMAGES = 3;
 export const DEFAULT_SENSORY_RECALL_LIMIT = 6;
 
+const SENSORY_MEMORY_NO_EMBEDDING_COLUMNS =
+  "id, user_id, agent_id, modality, attachment_id, storage_bucket, storage_path, thumbnail_path, mime_type, byte_size, width, height, duration_seconds, sha256, perceptual_summary, transcript, sensory_tags, emotional_tone, source_kind, source_thread_id, source_message_id, source_ref, untrusted_origin, metadata, strength, accessibility, last_accessed_at, created_at, updated_at";
+
 export interface SensoryRecallOptions {
   userId: string;
   agentIds: string[];
@@ -192,7 +195,7 @@ export async function loadRecalledSensoryMemories(
 
       let q = supabase
         .from("sensory_memories")
-        .select("*")
+        .select(SENSORY_MEMORY_NO_EMBEDDING_COLUMNS)
         .eq("user_id", opts.userId)
         .in("agent_id", agentIds)
         .in("id", sensoryIds);
@@ -272,7 +275,7 @@ export async function loadRecalledSensoryMemories(
       if (queryTokens.length > 0) {
         let q = supabase
           .from("sensory_memories")
-          .select("*")
+          .select(SENSORY_MEMORY_NO_EMBEDDING_COLUMNS)
           .eq("user_id", opts.userId)
           .in("agent_id", agentIds)
           .order("created_at", { ascending: false });

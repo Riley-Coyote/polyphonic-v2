@@ -5,6 +5,12 @@ import { getCorsHeaders, handleCorsPreflightIfNeeded } from "../_shared/cors.ts"
 import { resolveRoleModel } from "../_shared/model-backend.ts";
 import { logActivity } from "../_shared/activity-log.ts";
 import { isSafeAgentId, isSubstrateAgentId, normalizeAgentId, nonSubstrateResponse } from "../_shared/agent-scope.ts";
+import { constantTimeEqualStrings } from "../_shared/external-vault/cipher.ts";
+
+function timingSafeSecretEqual(header: string | null, secret: string): boolean {
+  if (!header || !secret) return false;
+  return constantTimeEqualStrings(header, `Bearer ${secret}`);
+}
 
 serve(async (req) => {
   const preflightResponse = handleCorsPreflightIfNeeded(req);
@@ -46,10 +52,16 @@ serve(async (req) => {
 
     // Check if this is an internal service call (from journal-cron)
     const authHeader = req.headers.get('Authorization');
-    const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+    const serviceRoleKey = (Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "").trim();
+    if (!serviceRoleKey) {
+      return new Response(JSON.stringify({ error: "Server configuration missing" }), {
+        status: 500,
+        headers: { ...getCorsHeaders(req), "Content-Type": "application/json" },
+      });
+    }
     let user_id: string;
 
-    if (authHeader === `Bearer ${serviceRoleKey}`) {
+    if (timingSafeSecretEqual(authHeader, serviceRoleKey)) {
       // Internal service call from journal-cron - trust the user_id from body
       user_id = body.user_id;
       if (!user_id || typeof user_id !== "string") {
@@ -199,23 +211,25 @@ serve(async (req) => {
       }
 
       const last24hIso = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
-      const [{ count: totalPeriodicCount }, { count: recentPeriodicCount }] = await Promise.all([
+      const [{ data: totalPeriodicRows }, { data: recentPeriodicRows }] = await Promise.all([
         supabase
           .from("journal_entries")
-          .select("id", { count: "exact", head: true })
-          .eq("user_id", user_id)
-          .eq("agent_id", "luca")
-          .eq("trigger_type", "periodic"),
-        supabase
-          .from("journal_entries")
-          .select("id", { count: "exact", head: true })
+          .select("id")
           .eq("user_id", user_id)
           .eq("agent_id", "luca")
           .eq("trigger_type", "periodic")
-          .gte("created_at", last24hIso),
+          .limit(FREE_JOURNAL_TOTAL_CAP),
+        supabase
+          .from("journal_entries")
+          .select("id")
+          .eq("user_id", user_id)
+          .eq("agent_id", "luca")
+          .eq("trigger_type", "periodic")
+          .gte("created_at", last24hIso)
+          .limit(1),
       ]);
 
-      if ((totalPeriodicCount ?? 0) >= FREE_JOURNAL_TOTAL_CAP || (recentPeriodicCount ?? 0) > 0) {
+      if ((totalPeriodicRows?.length ?? 0) >= FREE_JOURNAL_TOTAL_CAP || (recentPeriodicRows?.length ?? 0) > 0) {
         return new Response(JSON.stringify({ skipped: true, reason: "free_journal_cap_reached" }), {
           headers: { ...getCorsHeaders(req), "Content-Type": "application/json" },
         });
@@ -226,33 +240,29 @@ serve(async (req) => {
       sourceContext.billing_tier = "free_starter_journal";
     }
 
-    // Fetch admin-configured system prompt for journal (or use default)
-    const { data: promptConfig } = await supabase
-      .from("system_prompts")
-      .select("prompt")
-      .eq("feature_key", "journal")
-      .eq("is_active", true)
-      .maybeSingle();
-
-    // Fetch admin-configured model for journal
-    // Journaling is VOICE → the agent's own full model. journal_model override
-    // wins; otherwise the agent's primary (agent-aware via resolveRoleModel).
-    const journalModel = usingFreeStarterJournal
-      ? FREE_JOURNAL_MODEL
-      : await resolveRoleModel(supabase, user_id, agentId, "voice", { overrideColumn: "journal_model" });
-
-    const { data: identityDocs } = await supabase
-      .from("agent_identity")
-      .select("doc_type, content")
-      .eq("user_id", user_id)
-      .eq("agent_id", agentId);
-
-    const identityBlock = (identityDocs || [])
-      .map((doc: { doc_type: string; content: string }) => `--- ${doc.doc_type} ---\n${doc.content}`)
-      .join("\n\n");
-
-    // Gather context: recent live Mnemos engrams first, supplemented with legacy memories.
-    const [{ data: engramRows }, { data: legacyMemories }] = await Promise.all([
+    // Fetch prompt config, model, identity docs, engrams, legacy memories, and previous entries in parallel.
+    const [
+      { data: promptConfig },
+      journalModel,
+      { data: identityDocs },
+      { data: engramRows },
+      { data: legacyMemories },
+      { data: prevEntries },
+    ] = await Promise.all([
+      supabase
+        .from("system_prompts")
+        .select("prompt")
+        .eq("feature_key", "journal")
+        .eq("is_active", true)
+        .maybeSingle(),
+      usingFreeStarterJournal
+        ? Promise.resolve(FREE_JOURNAL_MODEL)
+        : resolveRoleModel(supabase, user_id, agentId, "voice", { overrideColumn: "journal_model" }),
+      supabase
+        .from("agent_identity")
+        .select("doc_type, content")
+        .eq("user_id", user_id)
+        .eq("agent_id", agentId),
       supabase
         .from("engrams")
         .select("content, engram_type, strength, emotional_valence, tags, created_at, content_hidden_at, content_integrity_status")
@@ -269,7 +279,18 @@ serve(async (req) => {
         .eq("is_deleted", false)
         .order("created_at", { ascending: false })
         .limit(40),
+      supabase
+        .from("journal_entries")
+        .select("content, mood, created_at")
+        .eq("user_id", user_id)
+        .eq("agent_id", agentId)
+        .order("created_at", { ascending: false })
+        .limit(3),
     ]);
+
+    const identityBlock = (identityDocs || [])
+      .map((doc: { doc_type: string; content: string }) => `--- ${doc.doc_type} ---\n${doc.content}`)
+      .join("\n\n");
     const memories: Array<{ content: string; memory_type: string }> = [];
     const seenMemoryText = new Set<string>();
     for (const e of engramRows || []) {
@@ -343,16 +364,7 @@ serve(async (req) => {
       }
     }
 
-    // Fetch previous journal entries for continuity
-    const { data: prevEntries } = await supabase
-      .from("journal_entries")
-      .select("content, mood, created_at")
-      .eq("user_id", user_id)
-      .eq("agent_id", agentId)
-      .order("created_at", { ascending: false })
-      .limit(3);
-
-    // Build the prompt
+    // Build the prompt (prevEntries already fetched in parallel above)
     let contextBlock = "";
 
     if (memories && memories.length > 0) {

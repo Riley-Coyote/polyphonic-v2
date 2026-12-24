@@ -20,25 +20,38 @@ serve(async (req) => {
       const { data, error } = await supabase.rpc("update_memory_decay");
       if (error) throw new Error(`Decay RPC error: ${error.message}`);
 
-      // Reduce sharpness proportionally to decay_factor
+      // Reduce sharpness proportionally to decay_factor (bounded batch + chunked concurrency)
       const { data: decayedMemories } = await supabase
         .from("memories")
         .select("id, decay_factor, sharpness")
         .eq("is_deleted", false)
-        .lt("decay_factor", 0.9);
+        .lt("decay_factor", 0.9)
+        .limit(500);
 
       let sharpnessUpdated = 0;
       if (decayedMemories) {
-        for (const m of decayedMemories) {
-          const currentSharpness = m.sharpness ?? 1.0;
-          const targetSharpness = Math.min(currentSharpness, m.decay_factor);
-          if (targetSharpness < currentSharpness - 0.01) {
-            await supabase
-              .from("memories")
-              .update({ sharpness: Math.round(targetSharpness * 1000) / 1000 })
-              .eq("id", m.id);
-            sharpnessUpdated++;
-          }
+        const toUpdate = decayedMemories
+          .map((m: { id: string; decay_factor: number; sharpness: number | null }) => {
+            const currentSharpness = m.sharpness ?? 1.0;
+            const targetSharpness = Math.min(currentSharpness, m.decay_factor);
+            if (targetSharpness >= currentSharpness - 0.01) return null;
+            return { id: m.id, sharpness: Math.round(targetSharpness * 1000) / 1000 };
+          })
+          .filter((item): item is { id: string; sharpness: number } => item !== null);
+
+        const CONCURRENCY = 15;
+        for (let i = 0; i < toUpdate.length; i += CONCURRENCY) {
+          const chunk = toUpdate.slice(i, i + CONCURRENCY);
+          const outcomes = await Promise.all(
+            chunk.map(async (item) => {
+              const { error: updErr } = await supabase
+                .from("memories")
+                .update({ sharpness: item.sharpness })
+                .eq("id", item.id);
+              return !updErr;
+            }),
+          );
+          sharpnessUpdated += outcomes.filter(Boolean).length;
         }
       }
 

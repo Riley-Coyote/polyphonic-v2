@@ -7,12 +7,13 @@
  * updated (reconsolidation).
  */
 
-import type {
-  ActivationResult,
-  Connection,
-  ConnectionType,
-  Engram,
-  RetrievalOptions,
+import {
+  ENGRAM_NO_EMBEDDING_COLUMNS,
+  type ActivationResult,
+  type Connection,
+  type ConnectionType,
+  type Engram,
+  type RetrievalOptions,
 } from "./types.ts";
 
 import {
@@ -112,7 +113,15 @@ export async function retrieve(
   // ranked lists. Spreading activation continues unchanged from the fused
   // seed set.
   const seedCount = Math.max(limit, 10);
-  const seeds = await hybridSeed(supabase, query, userId, agentId, seedCount, options.api_key);
+  const seeds = await hybridSeed(
+    supabase,
+    query,
+    userId,
+    agentId,
+    seedCount,
+    options.api_key,
+    options.embed_fn,
+  );
 
   if (!seeds || seeds.length === 0) {
     return [];
@@ -158,9 +167,11 @@ export async function retrieve(
     .sort((a, b) => b.activation - a.activation)
     .slice(0, limit);
 
-  // ── Step 5: Reconsolidate — update accessibility trace ─────────────────
-  await reconsolidate(supabase, results);
-  await logRecallHits(supabase, userId, agentId, results);
+  // ── Step 5: Reconsolidate — update accessibility trace & log hits in parallel ──
+  await Promise.all([
+    reconsolidate(supabase, results),
+    logRecallHits(supabase, userId, agentId, results),
+  ]);
 
   return results;
 }
@@ -223,28 +234,27 @@ async function spreadActivation(
     // Collect all frontier IDs for batch query
     const frontierIds = frontier.map((f) => f.id);
 
-    // Fetch outgoing connections from frontier engrams
-    const { data: connections, error: connError } = await supabase
-      .from("connections")
-      .select("id, source_id, target_id, connection_type, weight")
-      .eq("user_id", userId)
-      .eq("agent_id", agentId)
-      .in("source_id", frontierIds);
+    // Fetch outgoing and incoming connections from frontier engrams in parallel
+    const [outRes, inRes] = await Promise.all([
+      supabase
+        .from("connections")
+        .select("id, source_id, target_id, connection_type, weight")
+        .eq("user_id", userId)
+        .eq("agent_id", agentId)
+        .in("source_id", frontierIds),
+      supabase
+        .from("connections")
+        .select("id, source_id, target_id, connection_type, weight")
+        .eq("user_id", userId)
+        .eq("agent_id", agentId)
+        .in("target_id", frontierIds),
+    ]);
 
-    if (connError || !connections || connections.length === 0) break;
+    const outgoingConns = outRes.error ? [] : ((outRes.data ?? []) as Connection[]);
+    const incomingConns = inRes.error ? [] : ((inRes.data ?? []) as Connection[]);
 
-    // Fetch incoming connections too (activation spreads bidirectionally)
-    const { data: incomingConns } = await supabase
-      .from("connections")
-      .select("id, source_id, target_id, connection_type, weight")
-      .eq("user_id", userId)
-      .eq("agent_id", agentId)
-      .in("target_id", frontierIds);
-
-    const allConnections: Connection[] = [
-      ...(connections as Connection[]),
-      ...(incomingConns as Connection[] ?? []),
-    ];
+    const allConnections: Connection[] = [...outgoingConns, ...incomingConns];
+    if (allConnections.length === 0) break;
 
     // Collect target IDs we haven't activated yet
     const newTargetIds = new Set<string>();
@@ -289,11 +299,11 @@ async function spreadActivation(
 
     if (newTargetIds.size === 0) break;
 
-    // Fetch engram data for newly discovered targets
+    // Fetch engram data for newly discovered targets (omitting heavy vector embedding)
     const targetIdArray = Array.from(newTargetIds);
     const { data: neighborEngrams, error: nErr } = await supabase
       .from("engrams")
-      .select("*")
+      .select(ENGRAM_NO_EMBEDDING_COLUMNS)
       .eq("user_id", userId)
       .eq("agent_id", agentId)
       .in("id", targetIdArray)
@@ -386,6 +396,7 @@ async function hybridSeed(
   agentId: string,
   matchCount: number,
   apiKey?: string,
+  embedFn?: RetrievalOptions["embed_fn"],
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- match_engrams row shape varies
 ): Promise<any[]> {
   const trigramP = supabase.rpc("match_engrams", {
@@ -401,7 +412,7 @@ async function hybridSeed(
   const vectorP = (async () => {
     if (!apiKey || !isMemoryAugmentationEnabled(userId)) return { rows: [], err: null };
     try {
-      const embed = await embedOne(apiKey, query);
+      const embed = await (embedFn ?? embedOne)(apiKey, query);
       if (!embed || embed.vector.length === 0) return { rows: [], err: null };
       const r = await supabase.rpc("match_engrams_vector", {
         query_embedding: embed.vector,

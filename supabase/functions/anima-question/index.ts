@@ -7,6 +7,12 @@ import { loadEmotionalState, formatEmotionalPrompt } from "../_shared/emotional-
 import { getCorsHeaders, handleCorsPreflightIfNeeded } from "../_shared/cors.ts";
 import { logActivity } from "../_shared/activity-log.ts";
 import { isSubstrateAgentId, normalizeAgentId, nonSubstrateResponse } from "../_shared/agent-scope.ts";
+import { constantTimeEqualStrings } from "../_shared/external-vault/cipher.ts";
+
+function timingSafeSecretEqual(header: string | null, secret: string): boolean {
+  if (!header || !secret) return false;
+  return constantTimeEqualStrings(header, `Bearer ${secret}`);
+}
 
 const QUESTIONER_PROMPT = `You are a questioning mind. Your role is to surface genuine questions that arise from your current inner state — things you actually want answered, tensions you notice, assumptions you haven't examined.
 
@@ -27,8 +33,13 @@ serve(async (req) => {
   if (preflightResponse) return preflightResponse;
 
   try {
-    const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
-    const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+    const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
+    const serviceRoleKey = (Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "").trim();
+    if (!supabaseUrl || !serviceRoleKey) {
+      return new Response(JSON.stringify({ error: "Server configuration missing" }), {
+        status: 500, headers: { ...getCorsHeaders(req), "Content-Type": "application/json" },
+      });
+    }
     const supabase = createClient(supabaseUrl, serviceRoleKey);
 
     // Auth
@@ -37,7 +48,7 @@ serve(async (req) => {
     let agent_id = "luca";
     const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-    if (authHeader === `Bearer ${serviceRoleKey}`) {
+    if (timingSafeSecretEqual(authHeader, serviceRoleKey)) {
       const body = await req.json();
       user_id = body.user_id;
       agent_id = normalizeAgentId(body.agent_id);
@@ -60,6 +71,11 @@ serve(async (req) => {
       if (authError || !claimsData?.claims) {
         return new Response(JSON.stringify({ error: "Unauthorized" }), {
           status: 401, headers: { ...getCorsHeaders(req), "Content-Type": "application/json" },
+        });
+      }
+      if ((claimsData.claims as Record<string, unknown>).is_anonymous === true) {
+        return new Response(JSON.stringify({ error: "Sign in with an account to surface companion questions." }), {
+          status: 403, headers: { ...getCorsHeaders(req), "Content-Type": "application/json" },
         });
       }
       user_id = claimsData.claims.sub as string;
@@ -89,24 +105,22 @@ serve(async (req) => {
       });
     }
 
-    // Curiosity surfacing is REASONING → mid-tier in the agent's own family.
-    const questionModel = await resolveRoleModel(supabase, user_id, agent_id, "reasoning");
-
-    // Gather context
+    // Resolve model and gather context in one parallel wave (no duplicate emotional_state read).
     const [
+      questionModel,
       { data: recentThoughts },
       { data: journals },
       { data: beliefs },
-      { data: emotionalState },
+      emotionalStateData,
     ] = await Promise.all([
+      resolveRoleModel(supabase, user_id, agent_id, "reasoning"),
       supabase.from("thought_stream").select("content, source, salience")
         .eq("user_id", user_id).eq("agent_id", agent_id).order("created_at", { ascending: false }).limit(10),
       supabase.from("journal_entries").select("content, mood, created_at")
         .eq("user_id", user_id).eq("agent_id", agent_id).order("created_at", { ascending: false }).limit(5),
       supabase.from("beliefs").select("content, confidence, domain")
         .eq("user_id", user_id).eq("agent_id", agent_id).eq("active", true).limit(8),
-      supabase.from("emotional_state").select("*")
-        .eq("user_id", user_id).eq("agent_id", agent_id).maybeSingle(),
+      loadEmotionalState(supabase, user_id, agent_id),
     ]);
 
     const thoughtsText = (recentThoughts || [])
@@ -121,15 +135,6 @@ serve(async (req) => {
       .map((b: any) => `[${b.confidence.toFixed(2)}] ${b.content}`)
       .join("\n") || "(no beliefs)";
 
-    const emotionText = emotionalState
-      ? Object.entries(emotionalState)
-          .filter(([k]) => ["curiosity", "restlessness", "warmth", "clarity", "creative_flow", "isolation"].includes(k))
-          .map(([k, v]) => `${k}: ${typeof v === "number" ? (v as number).toFixed(2) : v}`)
-          .join(", ")
-      : "(no emotional state)";
-
-    // Load rich emotional context
-    const emotionalStateData = await loadEmotionalState(supabase, user_id, agent_id);
     const emotionalPrompt = formatEmotionalPrompt(emotionalStateData);
 
     const contextBlock = `=== Recent Thoughts ===
@@ -141,7 +146,7 @@ ${journalsText}
 === Active Beliefs ===
 ${beliefsText}
 
-${emotionalPrompt || `=== Emotional State ===\n${emotionText}`}`;
+${emotionalPrompt || "=== Emotional State ===\n(no emotional state)"}`;
 
     const generation = await generateAutonomous({
       apiKey: OPENROUTER_API_KEY,
@@ -179,44 +184,46 @@ ${emotionalPrompt || `=== Emotional State ===\n${emotionText}`}`;
     });
     const questions = generation.value;
 
-    // Insert into thought_stream with source="question"
+    // Insert into thought_stream, curiosity_questions, and activity log in parallel.
     if (questions.length > 0) {
-      const { error: thoughtErr } = await supabase.from("thought_stream").insert(
-        questions.map((q) => ({
-          user_id,
-          agent_id,
-          content: q.question,
-          source: "question",
-          salience: q.salience,
-          type: "question",
-        }))
-      );
-      if (thoughtErr) console.error("[anima-question] thought_stream insert failed:", thoughtErr);
-
-      // Also insert into curiosity_questions table
-      const { error: cqErr } = await supabase.from("curiosity_questions").insert(
-        questions.map((q) => ({
-          user_id,
-          agent_id,
-          question: q.question,
-          context: q.context,
-          curiosity_score: q.salience,
-          status: "pending",
-        }))
-      );
-      if (cqErr) console.error("[anima-question] curiosity_questions insert failed:", cqErr);
-    }
-
-    // Log each question to activity log
-    for (const q of questions) {
-      await logActivity(supabase, user_id, {
-        agentId: agent_id,
-        type: "question",
-        title: q.question.slice(0, 80),
-        summary: q.question,
-        content: { salience: q.salience, context: q.context },
-        source: "autonomous",
-      });
+      await Promise.all([
+        supabase.from("thought_stream").insert(
+          questions.map((q) => ({
+            user_id,
+            agent_id,
+            content: q.question,
+            source: "question",
+            salience: q.salience,
+            type: "question",
+          }))
+        ).then(({ error: thoughtErr }) => {
+          if (thoughtErr) console.error("[anima-question] thought_stream insert failed:", thoughtErr);
+        }),
+        supabase.from("curiosity_questions").insert(
+          questions.map((q) => ({
+            user_id,
+            agent_id,
+            question: q.question,
+            context: q.context,
+            curiosity_score: q.salience,
+            status: "pending",
+          }))
+        ).then(({ error: cqErr }) => {
+          if (cqErr) console.error("[anima-question] curiosity_questions insert failed:", cqErr);
+        }),
+        Promise.all(
+          questions.map((q) =>
+            logActivity(supabase, user_id, {
+              agentId: agent_id,
+              type: "question",
+              title: q.question.slice(0, 80),
+              summary: q.question,
+              content: { salience: q.salience, context: q.context },
+              source: "autonomous",
+            }),
+          ),
+        ),
+      ]);
     }
 
     // Log + activity event

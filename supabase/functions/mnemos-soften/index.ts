@@ -74,38 +74,44 @@ serve(async (req) => {
     )).values()];
     const allResults: Record<string, unknown> = {};
 
-    for (const scope of uniqueScopes) {
-      try {
-        const settings = await getMemorySettings(supabase, scope.userId);
-        if (!settings.mnemos_enabled) {
-          allResults[`${scope.userId}:${scope.agentId}`] = { skipped: true, reason: "mnemos_disabled" };
-          continue;
-        }
-        if (!settings.full_cognition_enabled) {
-          allResults[`${scope.userId}:${scope.agentId}`] = { skipped: true, reason: "full_cognition_disabled" };
-          continue;
-        }
-        if (!settings.softening_enabled) {
-          allResults[`${scope.userId}:${scope.agentId}`] = { skipped: true, reason: "softening_disabled" };
-          continue;
-        }
-        const { data: keyData } = await supabase.rpc("decrypt_user_api_key", { p_user_id: scope.userId });
-        const userApiKey = (keyData as string | null) ?? null;
-        if (!userApiKey) {
-          allResults[`${scope.userId}:${scope.agentId}`] = { skipped: true, reason: "no_api_key" };
-          continue;
-        }
+    const CONCURRENCY = 4;
+    let nextIdx = 0;
+    const workers = Array.from({ length: Math.min(CONCURRENCY, uniqueScopes.length) }, async () => {
+      while (nextIdx < uniqueScopes.length) {
+        const scope = uniqueScopes[nextIdx++];
+        try {
+          const settings = await getMemorySettings(supabase, scope.userId);
+          if (!settings.mnemos_enabled) {
+            allResults[`${scope.userId}:${scope.agentId}`] = { skipped: true, reason: "mnemos_disabled" };
+            continue;
+          }
+          if (!settings.full_cognition_enabled) {
+            allResults[`${scope.userId}:${scope.agentId}`] = { skipped: true, reason: "full_cognition_disabled" };
+            continue;
+          }
+          if (!settings.softening_enabled) {
+            allResults[`${scope.userId}:${scope.agentId}`] = { skipped: true, reason: "softening_disabled" };
+            continue;
+          }
+          const { data: keyData } = await supabase.rpc("decrypt_user_api_key", { p_user_id: scope.userId });
+          const userApiKey = (keyData as string | null) ?? null;
+          if (!userApiKey) {
+            allResults[`${scope.userId}:${scope.agentId}`] = { skipped: true, reason: "no_api_key" };
+            continue;
+          }
 
-        const model = await resolveRoleModel(supabase, scope.userId, scope.agentId, "mechanical");
-        const results = await runSofteningCycle(supabase, scope.userId, userApiKey, scope.agentId, {
-          dryRun: settings.softening_dry_run,
-          model,
-        });
-        allResults[`${scope.userId}:${scope.agentId}`] = { softened: results.length };
-      } catch (e) {
-        allResults[`${scope.userId}:${scope.agentId}`] = { error: (e as Error).message };
+          const model = await resolveRoleModel(supabase, scope.userId, scope.agentId, "mechanical");
+          const results = await runSofteningCycle(supabase, scope.userId, userApiKey, scope.agentId, {
+            dryRun: settings.softening_dry_run,
+            model,
+          });
+          allResults[`${scope.userId}:${scope.agentId}`] = { softened: results.length };
+        } catch (e) {
+          allResults[`${scope.userId}:${scope.agentId}`] = { error: (e as Error).message };
+        }
       }
-    }
+    });
+    await Promise.all(workers);
 
     await recordCronSuccess("mnemos-soften", Date.now() - __jobStart);
     return new Response(JSON.stringify({ success: true, scopes_processed: uniqueScopes.length, results: allResults }), {

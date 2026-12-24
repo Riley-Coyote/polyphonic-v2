@@ -135,8 +135,33 @@ Deno.serve(async (req) => {
       : [];
     if (attachmentIds.length > MAX_ATTACHMENTS_PER_TURN) throw new ValidationError(`A message can include at most ${MAX_ATTACHMENTS_PER_TURN} attachments.`);
     if (!content && attachmentIds.length === 0 && legacyAttachments.length === 0) throw new ValidationError("Message content or attachment is required.");
-    await loadActiveMember(ctx.admin, roomId, ctx.userId);
-    const attachmentRows = await resolveAttachmentRows(ctx.admin, ctx.userId, attachmentIds);
+    const clientMessageId = typeof body.client_message_id === "string" && body.client_message_id.trim()
+      ? body.client_message_id.trim().slice(0, 120)
+      : crypto.randomUUID();
+    const rawReplyToId = typeof body.reply_to_id === "string" && body.reply_to_id.trim()
+      ? body.reply_to_id.trim()
+      : null;
+
+    const [, attachmentRows, replyLookupRes, existingRes] = await Promise.all([
+      loadActiveMember(ctx.admin, roomId, ctx.userId),
+      resolveAttachmentRows(ctx.admin, ctx.userId, attachmentIds),
+      rawReplyToId
+        ? ctx.admin
+            .from("group_messages")
+            .select("id")
+            .eq("room_id", roomId)
+            .eq("id", rawReplyToId)
+            .maybeSingle()
+        : Promise.resolve({ data: null }),
+      ctx.admin
+        .from("group_messages")
+        .select("*")
+        .eq("room_id", roomId)
+        .eq("sender_user_id", ctx.userId)
+        .eq("metadata->>client_message_id", clientMessageId)
+        .maybeSingle(),
+    ]);
+
     for (const row of attachmentRows) {
       if (row.status !== "ready") throw new ValidationError(`${row.original_name} is not ready.`);
       if (row.room_id && row.room_id !== roomId) throw new ValidationError("An attachment belongs to another room.");
@@ -146,22 +171,7 @@ Deno.serve(async (req) => {
       ? attachmentRows.map((row) => descriptorFromRow(row))
       : legacyAttachments;
 
-    const clientMessageId = typeof body.client_message_id === "string" && body.client_message_id.trim()
-      ? body.client_message_id.trim().slice(0, 120)
-      : crypto.randomUUID();
-    const rawReplyToId = typeof body.reply_to_id === "string" && body.reply_to_id.trim()
-      ? body.reply_to_id.trim()
-      : null;
-    let verifiedReplyToId: string | null = null;
-    if (rawReplyToId) {
-      const { data: replyRow } = await ctx.admin
-        .from("group_messages")
-        .select("id")
-        .eq("room_id", roomId)
-        .eq("id", rawReplyToId)
-        .maybeSingle();
-      if (replyRow?.id) verifiedReplyToId = replyRow.id;
-    }
+    const verifiedReplyToId = replyLookupRes.data?.id ? String(replyLookupRes.data.id) : null;
     const rawPreview = body.reply_preview && typeof body.reply_preview === "object"
       ? (body.reply_preview as Record<string, unknown>)
       : null;
@@ -173,13 +183,7 @@ Deno.serve(async (req) => {
         }
       : null;
 
-    const { data: existing } = await ctx.admin
-      .from("group_messages")
-      .select("*")
-      .eq("room_id", roomId)
-      .eq("sender_user_id", ctx.userId)
-      .eq("metadata->>client_message_id", clientMessageId)
-      .maybeSingle();
+    const existing = existingRes.data;
     if (existing) return jsonResponse({ message: existing, duplicate: true, mentions: [], jobs: [] }, corsHeaders);
 
     const { data: message, error: messageError } = await ctx.admin
@@ -202,14 +206,13 @@ Deno.serve(async (req) => {
       .single();
     if (messageError) throw messageError;
 
-    // Keep room activity fresh for sidebar sorting across refreshes.
-    await ctx.admin
-      .from("group_rooms")
-      .update({ updated_at: message.created_at || new Date().toISOString() })
-      .eq("id", roomId)
-      .then(() => {}, () => {});
-
-    const [{ data: roomRow }, { data: activeMembersRaw }, { data: agentsRaw, error: agentsError }] = await Promise.all([
+    // Keep room activity fresh while fetching room reply mode, active members, and agents in parallel.
+    const [, { data: roomRow }, { data: activeMembersRaw }, { data: agentsRaw, error: agentsError }] = await Promise.all([
+      ctx.admin
+        .from("group_rooms")
+        .update({ updated_at: message.created_at || new Date().toISOString() })
+        .eq("id", roomId)
+        .then(() => {}, () => {}),
       ctx.admin.from("group_rooms").select("id, reply_mode").eq("id", roomId).maybeSingle(),
       ctx.admin.from("group_room_members").select("user_id").eq("room_id", roomId).eq("state", "active"),
       ctx.admin
@@ -414,64 +417,73 @@ Deno.serve(async (req) => {
           target_agent_owner_user_id: agent.owner_user_id,
           target_agent_id: agent.agent_id,
         }));
-    if (mentionRows.length) {
-      const { error: mentionError } = await ctx.admin.from("group_message_mentions").insert(mentionRows);
-      if (mentionError) throw mentionError;
-    }
 
-    // Supersede any stale queued jobs from earlier turns in this room so they
-    // never linger as permanent typing indicators across refreshes.
+    // Insert mentions and supersede stale queued jobs from earlier turns concurrently.
     const supersededAt = new Date().toISOString();
-    await ctx.admin
-      .from("group_agent_jobs")
-      .update({
-        status: "canceled",
-        completed_at: supersededAt,
-        error: null,
-      })
-      .eq("room_id", roomId)
-      .eq("status", "queued")
-      .then(() => {}, () => {});
-
-    const jobs: unknown[] = [];
-    for (let idx = 0; idx < matchedAgents.length; idx += 1) {
-      const agent = matchedAgents[idx];
-      const policy = canRequesterSummon(agent, ctx.userId);
-      const idempotencyKey = `room:${roomId}:message:${message.id}:agent:${agent.owner_user_id}:${agent.agent_id}`;
-      const row = {
-        room_id: roomId,
-        trigger_message_id: message.id,
-        requester_user_id: ctx.userId,
-        agent_owner_user_id: agent.owner_user_id,
-        agent_id: agent.agent_id,
-        request_kind: triggeredByRoomMode ? "manual" : "mention",
-        status: policy.allowed ? "queued" : "failed",
-        idempotency_key: idempotencyKey,
-        error: policy.error ?? null,
-        metadata: {
-          mention_policy: agent.mention_policy,
-          trigger_content_preview: content.slice(0, 240),
-          mention_order: idx,
-          ...(triggeredByRoomMode ? { auto_reply_mode: effectiveReplyMode } : {}),
-        },
-      };
-      const { data: job, error: jobError } = await ctx.admin
+    const [mentionRes] = await Promise.all([
+      mentionRows.length
+        ? ctx.admin.from("group_message_mentions").insert(mentionRows)
+        : Promise.resolve({ error: null }),
+      ctx.admin
         .from("group_agent_jobs")
-        .upsert(row, { onConflict: "idempotency_key" })
-        .select("*")
-        .single();
+        .update({
+          status: "canceled",
+          completed_at: supersededAt,
+          error: null,
+        })
+        .eq("room_id", roomId)
+        .eq("status", "queued")
+        .then(() => {}, () => {}),
+    ]);
+    if (mentionRes.error) throw mentionRes.error;
+
+    // Bulk upsert all matched agent jobs in one round-trip (eliminating N+1 upsert loop).
+    let jobs: unknown[] = [];
+    if (matchedAgents.length > 0) {
+      const jobRows = matchedAgents.map((agent, idx) => {
+        const policy = canRequesterSummon(agent, ctx.userId);
+        const idempotencyKey = `room:${roomId}:message:${message.id}:agent:${agent.owner_user_id}:${agent.agent_id}`;
+        return {
+          room_id: roomId,
+          trigger_message_id: message.id,
+          requester_user_id: ctx.userId,
+          agent_owner_user_id: agent.owner_user_id,
+          agent_id: agent.agent_id,
+          request_kind: triggeredByRoomMode ? "manual" : "mention",
+          status: policy.allowed ? "queued" : "failed",
+          idempotency_key: idempotencyKey,
+          error: policy.error ?? null,
+          metadata: {
+            mention_policy: agent.mention_policy,
+            trigger_content_preview: content.slice(0, 240),
+            mention_order: idx,
+            ...(triggeredByRoomMode ? { auto_reply_mode: effectiveReplyMode } : {}),
+          },
+        };
+      });
+      const { data: upsertedJobs, error: jobError } = await ctx.admin
+        .from("group_agent_jobs")
+        .upsert(jobRows, { onConflict: "idempotency_key" })
+        .select("*");
       if (jobError) throw jobError;
-      jobs.push(job);
+      jobs = ((upsertedJobs ?? []) as Array<{ metadata?: { mention_order?: number } }>).sort(
+        (a, b) => Number(a.metadata?.mention_order ?? 0) - Number(b.metadata?.mention_order ?? 0),
+      );
     }
 
-    await notifyRoomMembers(ctx.admin, roomId, ctx.userId, {
+    // Dispatch room notifications in background so message send stays snappy.
+    const notifyTask = notifyRoomMembers(ctx.admin, roomId, ctx.userId, {
       type: mentionRows.length ? "group_mention" : "group_message",
       title: mentionRows.length ? "Mention in a group room" : "New group room message",
       summary: content.slice(0, 180) || "Attachment shared.",
       content: { message_id: message.id, mentioned_agents: mentionRows.map((row) => row.target_agent_id) },
       includeActor: false,
       critical: mentionRows.length > 0,
-    });
+    }).catch((err) => console.warn("[group-message-send] notifyRoomMembers failed:", err));
+    const edgeRuntime = (globalThis as unknown as { EdgeRuntime?: { waitUntil?: (p: Promise<unknown>) => void } }).EdgeRuntime;
+    if (typeof edgeRuntime?.waitUntil === "function") {
+      edgeRuntime.waitUntil(notifyTask);
+    }
 
     return jsonResponse(
       {

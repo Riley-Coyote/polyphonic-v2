@@ -456,12 +456,28 @@ serve(async (req) => {
       }
     }
 
-    // Get user settings
-    const { data: settings } = await supabase
-      .from("user_settings")
-      .select("default_model, ensemble_models, synthesis_model, multi_model_enabled, reasoning_effort")
-      .eq("user_id", userId)
-      .single();
+    // Fetch independent pre-flight reads in parallel (user settings, thread, memory location)
+    const [settingsRes, threadRes, memoryLocationRes] = await Promise.all([
+      supabase
+        .from("user_settings")
+        .select("default_model, ensemble_models, synthesis_model, multi_model_enabled, reasoning_effort")
+        .eq("user_id", userId)
+        .single(),
+      supabase
+        .from("threads")
+        .select("*")
+        .eq("id", thread_id)
+        .eq("user_id", userId)
+        .maybeSingle(),
+      supabase
+        .from("memory_settings")
+        .select("memory_location")
+        .eq("user_id", userId)
+        .maybeSingle(),
+    ]);
+    const settings = settingsRes.data;
+    const thread = threadRes.data;
+    const memoryLocationRow = memoryLocationRes.data;
 
     // Per-message ensemble flag overrides the user's default setting.
     // - true → force ensemble path
@@ -519,13 +535,7 @@ serve(async (req) => {
     const apiKey = backend.apiKey;
     const backendKeySource = backend.keySource as string;
 
-    // Load the thread's bound agent
-      const { data: thread } = await supabase
-        .from("threads")
-        .select("*")
-      .eq("id", thread_id)
-      .eq("user_id", userId)
-      .maybeSingle();
+    // Thread was loaded in pre-flight parallel batch above
     if (!thread) {
       if (idempotencyKey) {
         await recordIdempotentResponse(supabase, idempotencyKey, userId, "chat-send", {
@@ -560,11 +570,6 @@ serve(async (req) => {
       : ((initialAgentId === "luca" || isModelMindId(initialAgentId)) && requestedRuntimeMode === "classic");
     // Memory switch: when memory lives on the person's Mac, never read or
     // write cloud memory, and never silently fall back to it.
-    const { data: memoryLocationRow } = await supabase
-      .from("memory_settings")
-      .select("memory_location")
-      .eq("user_id", userId)
-      .maybeSingle();
     const macMemory = (memoryLocationRow as { memory_location?: string } | null)?.memory_location === "mac";
     let macMemoryDirective = "";
     if (macMemory) {
@@ -611,16 +616,22 @@ serve(async (req) => {
       const nextParticipants = modelMindRow
         ? [...new Set([...existingParticipants, modelMindRow.id])]
         : existingParticipants;
-      await supabase
-        .from("threads")
-        .update({
-          runtime_mode: "classic",
-          selected_model: selectedClassicModel,
-          memory_enabled: quietMemoryEnabled,
-          ...(modelMindRow ? { agent_id: modelMindRow.id, primary_agent_id: modelMindRow.id, participating_agent_ids: nextParticipants } : {}),
-        })
-        .eq("id", thread_id)
-        .eq("user_id", userId);
+      const threadSyncTask = Promise.resolve(
+        supabase
+          .from("threads")
+          .update({
+            runtime_mode: "classic",
+            selected_model: selectedClassicModel,
+            memory_enabled: quietMemoryEnabled,
+            ...(modelMindRow ? { agent_id: modelMindRow.id, primary_agent_id: modelMindRow.id, participating_agent_ids: nextParticipants } : {}),
+          })
+          .eq("id", thread_id)
+          .eq("user_id", userId),
+      ).catch((err) => console.warn("classic thread metadata sync failed:", err));
+      const edgeRuntime = (globalThis as unknown as { EdgeRuntime?: { waitUntil?: (p: Promise<unknown>) => void } }).EdgeRuntime;
+      if (typeof edgeRuntime?.waitUntil === "function") {
+        edgeRuntime.waitUntil(threadSyncTask);
+      }
     }
     if (!classicRuntime && agentId !== "luca" && backend.keySource !== "user") {
       const message = "Custom agents require your own OpenRouter key. Add a key in Settings -> Models, then try this agent again.";
@@ -812,30 +823,47 @@ serve(async (req) => {
       }
     }
 
-      const continuity = await loadContinuityPacket(supabase, {
-        userId,
-        agentId,
-        threadId: thread_id,
-        userMessage: modelMessage,
-        apiKey,
-        memoryAgentIds: classicMemoryAgentIds,
-        historyLimit: getModelHistoryRowLimit(selectedClassicModel, backend.historyLimit),
-        includeIdentity: !classicRuntime || Boolean(agentPrompt),
-        includePendingRevisions: !classicRuntime && agentIsSystemLuca && backend.allowMemoryWrites,
-        includeHypomnema: (!classicRuntime || isModelMind) && quietMemoryEnabled && backend.billingTier !== "guest",
-        includeFunctionalMemory: quietMemoryEnabled && backend.billingTier !== "guest",
-        includeMnemos: quietMemoryEnabled && backend.billingTier !== "guest",
-        includeSensoryMemory: !macMemory && quietMemoryEnabled && backend.billingTier !== "guest",
-        includeSkills: !classicRuntime && agentIsSystemLuca && backend.billingTier !== "guest",
-        includeEmotionalState: !macMemory && !classicRuntime && backend.billingTier !== "guest",
-        includeBeliefs: !macMemory && (!classicRuntime || isModelMind) && quietMemoryEnabled && backend.billingTier !== "guest",
-        continuityBridgeMode: classicRuntime ? "classic" : "agent",
-      });
+      const [
+        continuity,
+        siblingContinuity,
+        projectContext,
+        autonomousMemoryResult,
+      ] = await Promise.all([
+        loadContinuityPacket(supabase, {
+          userId,
+          agentId,
+          threadId: thread_id,
+          userMessage: modelMessage,
+          apiKey,
+          memoryAgentIds: classicMemoryAgentIds,
+          historyLimit: getModelHistoryRowLimit(selectedClassicModel, backend.historyLimit),
+          includeIdentity: !classicRuntime || Boolean(agentPrompt),
+          includePendingRevisions: !classicRuntime && agentIsSystemLuca && backend.allowMemoryWrites,
+          includeHypomnema: (!classicRuntime || isModelMind) && quietMemoryEnabled && backend.billingTier !== "guest",
+          includeFunctionalMemory: quietMemoryEnabled && backend.billingTier !== "guest",
+          includeMnemos: quietMemoryEnabled && backend.billingTier !== "guest",
+          includeSensoryMemory: !macMemory && quietMemoryEnabled && backend.billingTier !== "guest",
+          includeSkills: !classicRuntime && agentIsSystemLuca && backend.billingTier !== "guest",
+          includeEmotionalState: !macMemory && !classicRuntime && backend.billingTier !== "guest",
+          includeBeliefs: !macMemory && (!classicRuntime || isModelMind) && quietMemoryEnabled && backend.billingTier !== "guest",
+          continuityBridgeMode: classicRuntime ? "classic" : "agent",
+        }),
+        !classicRuntime && agentIsSystemLuca && backend.allowEnsemble
+          ? loadCouncilSiblingContinuity(supabase, userId, thread_id, messageWithAttachments, apiKey)
+          : Promise.resolve({ anima: null, vektor: null }),
+        loadProjectContextForThread(supabase, userId, thread_id),
+        !macMemory && !classicRuntime &&
+            backend.billingTier !== "guest" &&
+            shouldLoadAutonomousMemoryArtifacts(messageWithAttachments)
+          ? loadAutonomousMemoryArtifacts(supabase, {
+              userId,
+              agentId,
+              focus: messageWithAttachments,
+              limit: 12,
+            })
+          : Promise.resolve(null as AutonomousMemoryArtifactsResult | null),
+      ]);
       logContinuityDiagnostics(continuity, "chat-multi.continuity");
-
-      const siblingContinuity = !classicRuntime && agentIsSystemLuca && backend.allowEnsemble
-      ? await loadCouncilSiblingContinuity(supabase, userId, thread_id, messageWithAttachments, apiKey)
-      : { anima: null, vektor: null };
 
     const history = await hydrateHistoricalAttachmentContent(
       continuity.history,
@@ -850,9 +878,7 @@ serve(async (req) => {
     const continuityNote = continuity.continuityNote;
     const hypomnemaAnimaBlock = siblingContinuity.anima?.hypomnema.block || "";
     const hypomnemaVektorBlock = siblingContinuity.vektor?.hypomnema.block || "";
-    const projectContextBlock = formatProjectContextPrompt(
-      await loadProjectContextForThread(supabase, userId, thread_id),
-    );
+    const projectContextBlock = formatProjectContextPrompt(projectContext);
       const appContextBlock = !classicRuntime && agentIsSystemLuca
         ? formatPolyphonicAppContext({
             billingTier: backend.billingTier,
@@ -861,16 +887,6 @@ serve(async (req) => {
             clientContext,
           })
       : "";
-    const autonomousMemoryResult: AutonomousMemoryArtifactsResult | null = !macMemory && !classicRuntime &&
-        backend.billingTier !== "guest" &&
-        shouldLoadAutonomousMemoryArtifacts(messageWithAttachments)
-      ? await loadAutonomousMemoryArtifacts(supabase, {
-          userId,
-          agentId,
-          focus: messageWithAttachments,
-          limit: 12,
-        })
-      : null;
     const autonomousMemoryContext = autonomousMemoryResult?.block || "";
     const simpleOpeningTurn =
       backendKeySource === "platform" &&

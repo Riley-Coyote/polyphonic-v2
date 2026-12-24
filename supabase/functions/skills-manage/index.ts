@@ -429,16 +429,17 @@ serve(async (req) => {
         }
       }
 
-      for (const ex of (parsed.skill.examples ?? []).slice(0, 6)) {
-        await supabase.from("agent_skill_examples").insert({
-          user_id: user.id,
-          agent_id: agentId,
-          candidate_id: insertedCandidate.id,
-          skill_id: promotedSkill?.id ?? null,
-          input_example: ex.input_example,
-          desired_output: ex.desired_output,
-          notes: ex.notes ?? null,
-        });
+      const exampleRows = (parsed.skill.examples ?? []).slice(0, 6).map((ex) => ({
+        user_id: user.id,
+        agent_id: agentId,
+        candidate_id: insertedCandidate.id,
+        skill_id: promotedSkill?.id ?? null,
+        input_example: ex.input_example,
+        desired_output: ex.desired_output,
+        notes: ex.notes ?? null,
+      }));
+      if (exampleRows.length > 0) {
+        await supabase.from("agent_skill_examples").insert(exampleRows);
       }
 
       return json({

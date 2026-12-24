@@ -8,7 +8,7 @@
  * This is biological: old memories lose detail but keep core meaning.
  */
 
-import type { Engram } from "./types.ts";
+import { ENGRAM_NO_EMBEDDING_COLUMNS, type Engram } from "./types.ts";
 import { generateAutonomous } from "../autonomous-generation.ts";
 import { resolveRoleModel } from "../model-backend.ts";
 
@@ -82,10 +82,10 @@ async function findSofteningCandidates(
   userId: string,
   agentId = "luca",
 ): Promise<Engram[]> {
-  // Get low-strength active engrams
+  // Get low-strength active engrams (omitting heavy embedding vector)
   const { data: candidates, error } = await supabase
     .from("engrams")
-    .select("*")
+    .select(ENGRAM_NO_EMBEDDING_COLUMNS)
     .eq("user_id", userId)
     .eq("agent_id", agentId)
     .in("state", ["active", "consolidating"])
@@ -99,25 +99,47 @@ async function findSofteningCandidates(
 
   if (!candidates || candidates.length === 0) return [];
 
-  // Filter to engrams with enough connections to be worth preserving
-  const eligible: Engram[] = [];
-
-  for (const engram of candidates) {
-    const { count, error: countError } = await supabase
+  // Batch-count connections across all candidates in 2 parallel indexed queries instead of N+1 count("exact")
+  const candidateIds = (candidates as Engram[]).map((e) => e.id);
+  const [outRes, inRes] = await Promise.all([
+    supabase
       .from("connections")
-      .select("id", { count: "exact", head: true })
+      .select("source_id")
+      .eq("user_id", userId)
       .eq("agent_id", agentId)
-      .or(`source_id.eq.${engram.id},target_id.eq.${engram.id}`);
+      .in("source_id", candidateIds),
+    supabase
+      .from("connections")
+      .select("target_id")
+      .eq("user_id", userId)
+      .eq("agent_id", agentId)
+      .in("target_id", candidateIds),
+  ]);
 
-    if (countError) {
-      console.error(`Softening: connection count failed for ${engram.id} — ${countError.message}`);
-      continue;
+  if (outRes.error || inRes.error) {
+    console.error(
+      `Softening: batch connection count failed — ${outRes.error?.message ?? inRes.error?.message}`,
+    );
+    return [];
+  }
+
+  const connectionCounts = new Map<string, number>();
+  for (const row of (outRes.data ?? []) as Array<{ source_id?: string }>) {
+    if (row.source_id) {
+      connectionCounts.set(row.source_id, (connectionCounts.get(row.source_id) ?? 0) + 1);
     }
+  }
+  for (const row of (inRes.data ?? []) as Array<{ target_id?: string }>) {
+    if (row.target_id) {
+      connectionCounts.set(row.target_id, (connectionCounts.get(row.target_id) ?? 0) + 1);
+    }
+  }
 
-    if ((count ?? 0) >= SOFTENING_MIN_CONNECTIONS) {
+  const eligible: Engram[] = [];
+  for (const engram of candidates as Engram[]) {
+    if ((connectionCounts.get(engram.id) ?? 0) >= SOFTENING_MIN_CONNECTIONS) {
       eligible.push(engram);
     }
-
     if (eligible.length >= SOFTENING_BATCH_LIMIT) break;
   }
 

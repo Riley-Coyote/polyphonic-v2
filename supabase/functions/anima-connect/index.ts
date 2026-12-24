@@ -6,6 +6,12 @@ import { logActivity } from "../_shared/activity-log.ts";
 import { isSubstrateAgentId, normalizeAgentId, nonSubstrateResponse } from "../_shared/agent-scope.ts";
 import { generateAutonomous, normalizeAutonomousContent } from "../_shared/autonomous-generation.ts";
 import { resolveRoleModel } from "../_shared/model-backend.ts";
+import { constantTimeEqualStrings } from "../_shared/external-vault/cipher.ts";
+
+function timingSafeSecretEqual(header: string | null, secret: string): boolean {
+  if (!header || !secret) return false;
+  return constantTimeEqualStrings(header, `Bearer ${secret}`);
+}
 
 const CONNECTOR_PROMPT = `You are examining two memories from the same mind. Your job: determine if these memories are meaningfully connected.
 
@@ -53,8 +59,13 @@ serve(async (req) => {
   if (preflightResponse) return preflightResponse;
 
   try {
-    const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
-    const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+    const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
+    const serviceRoleKey = (Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "").trim();
+    if (!supabaseUrl || !serviceRoleKey) {
+      return new Response(JSON.stringify({ error: "Server configuration missing" }), {
+        status: 500, headers: { ...getCorsHeaders(req), "Content-Type": "application/json" },
+      });
+    }
     const supabase = createClient(supabaseUrl, serviceRoleKey);
 
     // Auth
@@ -66,7 +77,7 @@ serve(async (req) => {
     let triggerContext: string | undefined;
     let cascadeDepth = 0;
 
-    if (authHeader === `Bearer ${serviceRoleKey}`) {
+    if (timingSafeSecretEqual(authHeader, serviceRoleKey)) {
       const body = await req.json();
       user_id = body.user_id;
       agent_id = normalizeAgentId(body.agent_id);
@@ -91,6 +102,11 @@ serve(async (req) => {
       if (authError || !claimsData?.claims) {
         return new Response(JSON.stringify({ error: "Unauthorized" }), {
           status: 401, headers: { ...getCorsHeaders(req), "Content-Type": "application/json" },
+        });
+      }
+      if ((claimsData.claims as Record<string, unknown>).is_anonymous === true) {
+        return new Response(JSON.stringify({ error: "Sign in with an account to run companion cognition." }), {
+          status: 403, headers: { ...getCorsHeaders(req), "Content-Type": "application/json" },
         });
       }
       user_id = claimsData.claims.sub as string;
@@ -122,19 +138,24 @@ serve(async (req) => {
       });
     }
 
-    // Connection discovery is REASONING → mid-tier in the agent's own family.
-    const connectModel = await resolveRoleModel(supabase, user_id, agent_id, "reasoning");
-
-    // Select candidate pairs directly from public.engrams (public.connections
-    // foreign-keys source_id/target_id to engrams(id)).
-    const { data: engramRows } = await supabase
-      .from("engrams")
-      .select("id, content, tags, engram_type, content_hidden_at, content_integrity_status")
-      .eq("user_id", user_id)
-      .eq("agent_id", agent_id)
-      .in("state", ["active", "dormant", "consolidating"])
-      .order("created_at", { ascending: false })
-      .limit(100);
+    // Resolve model, candidate engrams, and existing connections in parallel.
+    const [connectModel, { data: engramRows }, { data: existingConnections }] = await Promise.all([
+      resolveRoleModel(supabase, user_id, agent_id, "reasoning"),
+      supabase
+        .from("engrams")
+        .select("id, content, tags, engram_type, content_hidden_at, content_integrity_status")
+        .eq("user_id", user_id)
+        .eq("agent_id", agent_id)
+        .in("state", ["active", "dormant", "consolidating"])
+        .order("created_at", { ascending: false })
+        .limit(100),
+      supabase
+        .from("connections")
+        .select("source_id, target_id")
+        .eq("user_id", user_id)
+        .eq("agent_id", agent_id)
+        .limit(2000),
+    ]);
 
     const memories = (engramRows || [])
       .filter((row: any) => row?.id && row?.content && !row.content_hidden_at && row.content_integrity_status !== "rejected")
@@ -150,13 +171,6 @@ serve(async (req) => {
         headers: { ...getCorsHeaders(req), "Content-Type": "application/json" },
       });
     }
-
-    // Get existing connections to avoid duplicates
-    const { data: existingConnections } = await supabase
-      .from("connections")
-      .select("source_id, target_id")
-      .eq("user_id", user_id)
-      .eq("agent_id", agent_id);
 
     const existingPairs = new Set(
       (existingConnections || []).map((c: any) =>
@@ -182,79 +196,79 @@ serve(async (req) => {
       attempts++;
     }
 
-    let connectionsFound = 0;
+    // Evaluate all candidate pairs in parallel (up to 5 pairs) instead of sequentially.
+    const pairOutcomes = await Promise.all(
+      pairs.map(async ([memA, memB]) => {
+        let prompt = CONNECTOR_PROMPT
+          .replace("{memory_a}", `[${memA.memory_type}] ${memA.content.slice(0, 300)}`)
+          .replace("{memory_b}", `[${memB.memory_type}] ${memB.content.slice(0, 300)}`);
 
-    for (const [memA, memB] of pairs) {
-      let prompt = CONNECTOR_PROMPT
-        .replace("{memory_a}", `[${memA.memory_type}] ${memA.content.slice(0, 300)}`)
-        .replace("{memory_b}", `[${memB.memory_type}] ${memB.content.slice(0, 300)}`);
-
-      if (triggerContext) {
-        prompt += `\n\nContext that prompted this search: ${triggerContext}`;
-      }
-
-      try {
-        const generation = await generateAutonomous({
-          apiKey: OPENROUTER_API_KEY,
-          model: connectModel,
-          writer: "anima-connect",
-          messages: [{ role: "user", content: prompt }],
-          temperature: 0.5,
-          maxTokens: 300,
-          supabase,
-          userId: user_id,
-          agentId: agent_id,
-          allowEmpty: (raw) => /^NO_CONNECTION\.?$/i.test(raw.trim()),
-          parse: (raw) => {
-            if (/^NO_CONNECTION\.?$/i.test(raw.trim())) return { description: null, strength: 0, relationType: "parallels" };
-            const connectionMatch = raw.match(/CONNECTION:\s*(.+?)(?=\nSTRENGTH:|$)/s);
-            const strengthMatch = raw.match(/STRENGTH:\s*([\d.]+)/);
-            const typeMatch = raw.match(/TYPE:\s*(supports|contradicts|extends|elaborates|causes|parallels|synthesizes|grounds|temporal|thematic)/i);
-            if (!connectionMatch || !strengthMatch || !typeMatch) return { description: null, strength: 0, relationType: "parallels" };
-            return {
-              description: normalizeAutonomousContent(connectionMatch[1]),
-              strength: Math.max(0, Math.min(1, parseFloat(strengthMatch[1]))),
-              relationType: normalizeConnectionType(typeMatch[1]),
-            };
-          },
-          content: (connection) => connection.description ? [connection.description] : [],
-        });
-        const { description, strength, relationType } = generation.value;
-        if (!description) continue;
-
-        if (strength < 0.3) continue; // Skip weak connections
-
-        const { error: connErr } = await supabase.from("connections").insert({
-          source_id: memA.id,
-          target_id: memB.id,
-          connection_type: relationType,
-          weight: strength,
-          formed_by: "classifier",
-          user_id,
-          agent_id,
-        });
-        if (connErr) {
-          console.error("[anima-connect] connections insert failed:", connErr);
-          continue;
+        if (triggerContext) {
+          prompt += `\n\nContext that prompted this search: ${triggerContext}`;
         }
 
-        // Also create a thought about the connection
-        const { error: insErr } = await supabase.from("thought_stream").insert({
-          user_id,
-          agent_id,
-          content: `connection discovered: ${description}`,
-          source: "background",
-          salience: Math.min(strength + 0.1, 1.0),
-          type: "reflection",
-          content_integrity_status: "valid",
-        });
-        if (insErr) console.error("[anima-connect] thought_stream insert failed:", insErr);
+        try {
+          const generation = await generateAutonomous({
+            apiKey: OPENROUTER_API_KEY,
+            model: connectModel,
+            writer: "anima-connect",
+            messages: [{ role: "user", content: prompt }],
+            temperature: 0.5,
+            maxTokens: 300,
+            supabase,
+            userId: user_id,
+            agentId: agent_id,
+            allowEmpty: (raw) => /^NO_CONNECTION\.?$/i.test(raw.trim()),
+            parse: (raw) => {
+              if (/^NO_CONNECTION\.?$/i.test(raw.trim())) return { description: null, strength: 0, relationType: "parallels" };
+              const connectionMatch = raw.match(/CONNECTION:\s*(.+?)(?=\nSTRENGTH:|$)/s);
+              const strengthMatch = raw.match(/STRENGTH:\s*([\d.]+)/);
+              const typeMatch = raw.match(/TYPE:\s*(supports|contradicts|extends|elaborates|causes|parallels|synthesizes|grounds|temporal|thematic)/i);
+              if (!connectionMatch || !strengthMatch || !typeMatch) return { description: null, strength: 0, relationType: "parallels" };
+              return {
+                description: normalizeAutonomousContent(connectionMatch[1]),
+                strength: Math.max(0, Math.min(1, parseFloat(strengthMatch[1]))),
+                relationType: normalizeConnectionType(typeMatch[1]),
+              };
+            },
+            content: (connection) => connection.description ? [connection.description] : [],
+          });
+          const { description, strength, relationType } = generation.value;
+          if (!description || strength < 0.3) return false;
 
-        connectionsFound++;
-      } catch (e) {
-        console.error("Connection check error:", e);
-      }
-    }
+          const { error: connErr } = await supabase.from("connections").insert({
+            source_id: memA.id,
+            target_id: memB.id,
+            connection_type: relationType,
+            weight: strength,
+            formed_by: "classifier",
+            user_id,
+            agent_id,
+          });
+          if (connErr) {
+            console.error("[anima-connect] connections insert failed:", connErr);
+            return false;
+          }
+
+          const { error: insErr } = await supabase.from("thought_stream").insert({
+            user_id,
+            agent_id,
+            content: `connection discovered: ${description}`,
+            source: "background",
+            salience: Math.min(strength + 0.1, 1.0),
+            type: "reflection",
+            content_integrity_status: "valid",
+          });
+          if (insErr) console.error("[anima-connect] thought_stream insert failed:", insErr);
+
+          return true;
+        } catch (e) {
+          console.error("Connection check error:", e);
+          return false;
+        }
+      }),
+    );
+    const connectionsFound = pairOutcomes.filter(Boolean).length;
 
     // Log connections to activity log
     if (connectionsFound > 0) {

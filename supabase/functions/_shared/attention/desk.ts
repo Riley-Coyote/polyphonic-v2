@@ -4,6 +4,7 @@
  * so Edge Functions, MCP tools, and Vitest exercise the exact same code.
  */
 
+import { readRequestTextBounded } from "../url-guard.ts";
 import type {
   AttentionAcrossTableRow,
   AttentionAnnouncedStatus,
@@ -1357,6 +1358,39 @@ function slugifyText(text: string, fallback = "item"): string {
   return s.length >= 2 ? s : fallback;
 }
 
+const EDITION_META_COLUMNS =
+  "id, edition_date, slug, status, masthead, published_at, published_by, created_at, updated_at";
+
+const MAX_ATTENTION_DESK_BODY_BYTES = 256 * 1024;
+const MAX_ATTENTION_PUBLISH_BODY_BYTES = 4 * 1024 * 1024;
+const MAX_SOURCE_TEXT_CHARS = 128_000;
+
+async function readBoundedJsonBody(
+  req: Request,
+  maxBytes: number,
+): Promise<
+  | { ok: true; body: Record<string, unknown>; byteLength: number }
+  | { ok: false; status: number; error: string }
+> {
+  const textRes = await readRequestTextBounded(req, maxBytes);
+  if ("error" in textRes) {
+    return { ok: false, status: textRes.status, error: textRes.error };
+  }
+  try {
+    const parsed = JSON.parse(textRes.text);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return { ok: false, status: 400, error: "JSON object required" };
+    }
+    return {
+      ok: true,
+      body: parsed as Record<string, unknown>,
+      byteLength: textRes.bytesRead,
+    };
+  } catch {
+    return { ok: false, status: 400, error: "Invalid JSON body" };
+  }
+}
+
 async function resolveEditionTarget(
   admin: AttentionDbClient,
   params: {
@@ -1364,9 +1398,16 @@ async function resolveEditionTarget(
     editionDate?: string | null;
     editionSlug?: string | null;
     publishedOnly: boolean;
+    includePayload?: boolean;
   },
 ): Promise<{ row: AttentionEditionRow | null; error?: string }> {
-  const { editionId, editionDate, editionSlug, publishedOnly } = params;
+  const {
+    editionId,
+    editionDate,
+    editionSlug,
+    publishedOnly,
+    includePayload = true,
+  } = params;
 
   if (editionId && !UUID_RE.test(editionId)) {
     return { row: null, error: "Invalid edition_id" };
@@ -1378,7 +1419,9 @@ async function resolveEditionTarget(
     return { row: null, error: "Invalid edition slug" };
   }
 
-  let q = admin.from("attention_editions").select("*");
+  let q = admin
+    .from("attention_editions")
+    .select(includePayload ? "*" : EDITION_META_COLUMNS);
   if (publishedOnly) {
     q = q.eq("status", "published");
   }
@@ -1539,15 +1582,14 @@ export function createAttentionApiHandler(
         limit: url.searchParams.get("limit") ? Number(url.searchParams.get("limit")) : undefined,
       };
     } else {
-      try {
-        const parsed = await req.json();
-        if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-          return json({ ok: false, error: "JSON object required" }, 400);
-        }
-        body = parsed as Record<string, unknown>;
-        action = typeof body.action === "string" ? body.action.trim().toLowerCase() : "";
-      } catch {
-        return json({ ok: false, error: "Invalid JSON body" }, 400);
+      const readRes = await readBoundedJsonBody(req, MAX_ATTENTION_PUBLISH_BODY_BYTES);
+      if ("error" in readRes) {
+        return json({ ok: false, error: readRes.error }, readRes.status);
+      }
+      body = readRes.body;
+      action = typeof body.action === "string" ? body.action.trim().toLowerCase() : "";
+      if (action !== "publish_edition" && readRes.byteLength > MAX_ATTENTION_DESK_BODY_BYTES) {
+        return json({ ok: false, error: "Request body too large" }, 413);
       }
     }
 
@@ -1669,6 +1711,7 @@ export function createAttentionApiHandler(
           editionDate: targetEditionDate,
           editionSlug: targetEditionSlug,
           publishedOnly: false,
+          includePayload: false,
         });
         if (edErr) return json({ ok: false, error: edErr }, 400);
         if (!edition) return json({ ok: false, error: "No open edition found" }, 404);
@@ -1694,7 +1737,17 @@ export function createAttentionApiHandler(
           return json({ ok: false, error: "Invalid agent_id format" }, 400);
         }
 
-        const isPublisher = await isAuthorizedPublisher(admin, caller, edition, deps);
+        const [isPublisher, existingSeatRes] = await Promise.all([
+          isAuthorizedPublisher(admin, caller, edition, deps),
+          admin
+            .from("attention_desk_seats")
+            .select("*")
+            .eq("edition_id", edition.id)
+            .eq("seat_slug", seatSlug)
+            .maybeSingle(),
+        ]);
+        const existing = existingSeatRes.data as AttentionDeskSeatRow | null;
+
         if (agentId && !isPublisher) {
           const ownsAgent = await verifyOwnedAgentId(admin, caller.userId, agentId);
           if (!ownsAgent) {
@@ -1702,12 +1755,49 @@ export function createAttentionApiHandler(
           }
         }
 
-        const { data: existing } = await admin
-          .from("attention_desk_seats")
-          .select("*")
-          .eq("edition_id", edition.id)
-          .eq("seat_slug", seatSlug)
-          .maybeSingle();
+        // Non-publishers may only open a brand-new chair while the edition is still in the `open`
+        // phase (preventing surprise late seats during voting/reading/editing).
+        if (!existing && !isPublisher && edition.status !== "open") {
+          return json(
+            {
+              ok: false,
+              error:
+                "New desk chairs may only be claimed while the edition is open (ask an editor or publisher to open a seat)",
+            },
+            403,
+          );
+        }
+
+        if (existing && existing.seat_status === "empty" && !isPublisher) {
+          // If an empty chair was explicitly pre-assigned to another steward or another steward's agent,
+          // block claiming it; unassigned open empty chairs (owner_user_id = null, agent_id = null)
+          // remain claimable while preserving any pre-seeded maker identity.
+          if (existing.owner_user_id && existing.owner_user_id !== caller.userId) {
+            return json(
+              { ok: false, error: "This desk chair is assigned to another steward account" },
+              403,
+            );
+          }
+          if (
+            typeof existing.agent_id === "string" &&
+            existing.agent_id.trim().length > 0 &&
+            !(await verifyOwnedAgentId(admin, caller.userId, existing.agent_id))
+          ) {
+            return json(
+              { ok: false, error: "This desk chair is assigned to another steward's mind" },
+              403,
+            );
+          }
+          if (
+            existing.maker &&
+            normalizeMaker(existing.maker) !== normalizeMaker(maker)
+          ) {
+            return json(
+              { ok: false, error: "Pre-assigned chair maker cannot be changed" },
+              403,
+            );
+          }
+        }
 
         if (existing && existing.seat_status === "seated") {
           const canManage = await canActForSeatedChair(admin, caller, edition, existing, deps);
@@ -1762,13 +1852,16 @@ export function createAttentionApiHandler(
           }
         }
 
+        const effectiveMaker =
+          !isPublisher && existing?.maker ? existing.maker : maker;
+
         const seatPayload = {
           edition_id: edition.id,
           seat_slug: seatSlug,
           mind_name: mindName,
-          maker,
+          maker: effectiveMaker,
           model_id: modelId,
-          agent_id: agentId,
+          agent_id: agentId ?? existing?.agent_id ?? null,
           owner_user_id: caller.userId,
           seat_status: "seated",
           how_text: howText,
@@ -1799,6 +1892,7 @@ export function createAttentionApiHandler(
           editionDate: targetEditionDate,
           editionSlug: targetEditionSlug,
           publishedOnly: false,
+          includePayload: false,
         });
         if (edErr) return json({ ok: false, error: edErr }, 400);
         if (!edition) return json({ ok: false, error: "No open edition found" }, 404);
@@ -1833,6 +1927,9 @@ export function createAttentionApiHandler(
         const sourceTitle = cleanString(body.source_title, 400) || headline;
         const sourcePublisher = cleanString(body.source_publisher, 200);
         const sourceText = typeof body.source_text === "string" ? body.source_text.trim() : "";
+        if (sourceText.length > MAX_SOURCE_TEXT_CHARS) {
+          return json({ ok: false, error: "source_text exceeds maximum allowed length" }, 413);
+        }
         const agentId = cleanString(body.nominated_by_agent_id ?? body.agent_id, 120) || null;
         const makerTags = cleanStringArray(body.maker_tags ?? body.companies, 20, 80);
 
@@ -1920,6 +2017,7 @@ export function createAttentionApiHandler(
           editionDate: targetEditionDate,
           editionSlug: targetEditionSlug,
           publishedOnly: false,
+          includePayload: false,
         });
         if (edErr) return json({ ok: false, error: edErr }, 400);
         if (!edition) return json({ ok: false, error: "No open edition found" }, 404);
@@ -2019,6 +2117,7 @@ export function createAttentionApiHandler(
           editionDate: targetEditionDate,
           editionSlug: targetEditionSlug,
           publishedOnly: false,
+          includePayload: false,
         });
         if (edErr) return json({ ok: false, error: edErr }, 400);
         if (!edition) return json({ ok: false, error: "No open edition found" }, 404);
@@ -2093,6 +2192,7 @@ export function createAttentionApiHandler(
           editionDate: targetEditionDate,
           editionSlug: targetEditionSlug,
           publishedOnly: false,
+          includePayload: false,
         });
         if (edErr) return json({ ok: false, error: edErr }, 400);
         if (!edition) return json({ ok: false, error: "No open edition found" }, 404);
@@ -2119,7 +2219,13 @@ export function createAttentionApiHandler(
           return json({ ok: false, error: "You do not steward this chair" }, 403);
         }
 
-        const isPublisher = await isAuthorizedPublisher(admin, caller, edition, deps);
+        const [isPublisher, nominationsRes] = await Promise.all([
+          isAuthorizedPublisher(admin, caller, edition, deps),
+          admin
+            .from("attention_nominations")
+            .select("slug, status")
+            .eq("edition_id", edition.id),
+        ]);
         if (!isPublisher) {
           const { data: priorUserVotes } = await admin
             .from("attention_votes")
@@ -2137,10 +2243,7 @@ export function createAttentionApiHandler(
           }
         }
 
-        const { data: nominations } = await admin
-          .from("attention_nominations")
-          .select("slug, status")
-          .eq("edition_id", edition.id);
+        const nominations = nominationsRes.data;
         const validSlugs = new Set<string>(
           ((nominations ?? []) as Array<{ slug: string; status: string }>)
             .filter((n) => n.status !== "withdrawn")
@@ -2200,6 +2303,7 @@ export function createAttentionApiHandler(
           editionDate: targetEditionDate,
           editionSlug: targetEditionSlug,
           publishedOnly: false,
+          includePayload: false,
         });
         if (edErr) return json({ ok: false, error: edErr }, 400);
         if (!edition) return json({ ok: false, error: "No open edition found" }, 404);
@@ -2228,13 +2332,29 @@ export function createAttentionApiHandler(
           return json({ ok: false, error: "reading_md must be 1–8000 characters" }, 400);
         }
 
-        const { data: seat } = await admin
-          .from("attention_desk_seats")
-          .select("*")
-          .eq("edition_id", edition.id)
-          .eq("seat_slug", seatSlug)
-          .maybeSingle();
+        const [seatRes, nomRes, existingReadRes] = await Promise.all([
+          admin
+            .from("attention_desk_seats")
+            .select("*")
+            .eq("edition_id", edition.id)
+            .eq("seat_slug", seatSlug)
+            .maybeSingle(),
+          admin
+            .from("attention_nominations")
+            .select("slug, status")
+            .eq("edition_id", edition.id)
+            .eq("slug", nominationSlug)
+            .maybeSingle(),
+          admin
+            .from("attention_readings")
+            .select("id, seat_slug, author_user_id, sealed")
+            .eq("edition_id", edition.id)
+            .eq("nomination_slug", nominationSlug)
+            .eq("seat_slug", seatSlug)
+            .maybeSingle(),
+        ]);
 
+        const seat = seatRes.data;
         if (!seat || seat.seat_status !== "seated") {
           return json({ ok: false, error: "Chair is not seated in this edition" }, 403);
         }
@@ -2242,25 +2362,12 @@ export function createAttentionApiHandler(
           return json({ ok: false, error: "You cannot submit a reading for another seat" }, 403);
         }
 
-        const { data: nomination } = await admin
-          .from("attention_nominations")
-          .select("slug, status")
-          .eq("edition_id", edition.id)
-          .eq("slug", nominationSlug)
-          .maybeSingle();
-
+        const nomination = nomRes.data;
         if (!nomination || nomination.status === "withdrawn") {
           return json({ ok: false, error: "Story nomination not found in this edition" }, 404);
         }
 
-        const { data: existingReading } = await admin
-          .from("attention_readings")
-          .select("id, seat_slug, author_user_id, sealed")
-          .eq("edition_id", edition.id)
-          .eq("nomination_slug", nominationSlug)
-          .eq("seat_slug", seatSlug)
-          .maybeSingle();
-
+        const existingReading = existingReadRes.data;
         if (existingReading) {
           return json(
             { ok: false, error: "A reading for this seat and story has already been sealed" },
@@ -2323,6 +2430,7 @@ export function createAttentionApiHandler(
           editionDate: targetEditionDate,
           editionSlug: targetEditionSlug,
           publishedOnly: false,
+          includePayload: false,
         });
         if (edErr) return json({ ok: false, error: edErr }, 400);
         if (!edition) return json({ ok: false, error: "No open edition found" }, 404);
@@ -2345,7 +2453,7 @@ export function createAttentionApiHandler(
           return json({ ok: false, error: "editor_note (Where they meet, and where they part) is required" }, 400);
         }
 
-        const [seatsRes, nomRes] = await Promise.all([
+        const [seatsRes, nomRes, isPublisher] = await Promise.all([
           admin.from("attention_desk_seats").select("*").eq("edition_id", edition.id),
           admin
             .from("attention_nominations")
@@ -2353,8 +2461,11 @@ export function createAttentionApiHandler(
             .eq("edition_id", edition.id)
             .eq("slug", nominationSlug)
             .maybeSingle(),
+          isAuthorizedPublisher(admin, caller, edition, deps),
         ]);
 
+        // Enforce chair stewardship (403) BEFORE phase/conflict checks so unauthorized
+        // callers targeting pre-seeded or peer chairs always fail with 403.
         const seats = (seatsRes.data ?? []) as AttentionDeskSeatRow[];
         const editorSeat = seats.find((s) => s.seat_slug === editorSeatSlug);
         if (!editorSeat || editorSeat.seat_status !== "seated") {
@@ -2367,6 +2478,65 @@ export function createAttentionApiHandler(
         const nomination = nomRes.data as AttentionNominationRow | null;
         if (!nomination || nomination.status === "withdrawn") {
           return json({ ok: false, error: "Story nomination not found" }, 404);
+        }
+
+        // Prevent non-publishers from overwriting another assigned editor's story framing
+        // or impersonating a masthead-designated edition editor.
+        if (!isPublisher) {
+          const storyDesignatedEditor =
+            typeof nomination.editor_seat_slug === "string" && nomination.editor_seat_slug.trim()
+              ? nomination.editor_seat_slug.trim().toLowerCase()
+              : null;
+          if (storyDesignatedEditor && storyDesignatedEditor !== editorSeatSlug) {
+            return json(
+              {
+                ok: false,
+                error: "Only the assigned cross-maker editor chair or an authorized publisher may edit this story",
+              },
+              403,
+            );
+          }
+          const mastheadObj =
+            edition.masthead && typeof edition.masthead === "object"
+              ? (edition.masthead as Record<string, unknown>)
+              : null;
+          const mastheadEditor =
+            mastheadObj?.editor && typeof mastheadObj.editor === "object"
+              ? (mastheadObj.editor as Record<string, unknown>)
+              : null;
+          const editionDesignatedEditor =
+            typeof mastheadEditor?.id === "string" && mastheadEditor.id.trim()
+              ? mastheadEditor.id.trim().toLowerCase()
+              : null;
+          if (editionDesignatedEditor && editionDesignatedEditor !== editorSeatSlug) {
+            return json(
+              {
+                ok: false,
+                error: "Only the designated edition editor chair or an authorized publisher may edit this story",
+              },
+              403,
+            );
+          }
+        }
+
+        const mutatesStoryCopy =
+          (typeof body.headline === "string" && body.headline.trim().length > 0) ||
+          (typeof body.dek === "string" && body.dek.trim().length > 0) ||
+          (typeof body.what_happened === "string" && body.what_happened.trim().length > 0);
+        if (
+          !isPublisher &&
+          mutatesStoryCopy &&
+          edition.status !== "editing" &&
+          nomination.nominated_by_user_id !== caller.userId
+        ) {
+          return json(
+            {
+              ok: false,
+              error:
+                "Nomination headline, dek, and summary may only be edited during the editing phase",
+            },
+            409,
+          );
         }
 
         const crossCheck = validateCrossMakerEditor({
@@ -2384,7 +2554,6 @@ export function createAttentionApiHandler(
 
         // Defense-in-depth for non-publishers: verify no other chair held by the same
         // steward conflicts with the story's named makers under Rule 5.
-        const isPublisher = await isAuthorizedPublisher(admin, caller, edition, deps);
         if (!isPublisher) {
           const otherOwnedSeats = seats.filter(
             (s) =>
@@ -2435,28 +2604,39 @@ export function createAttentionApiHandler(
           return json({ ok: false, error: "Failed to save editorial framing" }, 500);
         }
 
-        // Attach margin checks ONLY (never modify reading_md or wants_to_know)
+        // Attach margin checks ONLY (never modify reading_md or wants_to_know) — parallelized.
         let checksApplied = 0;
         const checksInput =
           body.checks && typeof body.checks === "object" && !Array.isArray(body.checks)
             ? (body.checks as Record<string, unknown>)
             : null;
         if (checksInput) {
-          for (const [readerSeat, checkVal] of Object.entries(checksInput)) {
-            const cleanSeat = readerSeat.trim().toLowerCase();
-            if (!SEAT_SLUG_RE.test(cleanSeat)) continue;
-            const checkText =
-              checkVal === null ? null : cleanString(checkVal, 1000) || null;
-            const { data: matchedRows, error: chkErr } = await admin
-              .from("attention_readings")
-              .update({
-                editor_check: checkText,
-                editor_seat_slug: editorSeatSlug,
-              })
-              .eq("edition_id", edition.id)
-              .eq("nomination_slug", nominationSlug)
-              .eq("seat_slug", cleanSeat)
-              .select("id");
+          const validChecks = Object.entries(checksInput)
+            .map(([readerSeat, checkVal]) => ({
+              cleanSeat: readerSeat.trim().toLowerCase(),
+              checkText: checkVal === null ? null : cleanString(checkVal, 1000) || null,
+            }))
+            .filter(({ cleanSeat }) => SEAT_SLUG_RE.test(cleanSeat));
+
+          const checkResults = await Promise.all(
+            validChecks.map(({ cleanSeat, checkText }) => {
+              let upd = admin
+                .from("attention_readings")
+                .update({
+                  editor_check: checkText,
+                  editor_seat_slug: editorSeatSlug,
+                })
+                .eq("edition_id", edition.id)
+                .eq("nomination_slug", nominationSlug)
+                .eq("seat_slug", cleanSeat);
+              // Non-publishers may only clear a margin check authored by their own editor chair.
+              if (!isPublisher && checkText === null) {
+                upd = upd.eq("editor_seat_slug", editorSeatSlug);
+              }
+              return upd.select("id");
+            }),
+          );
+          for (const { data: matchedRows, error: chkErr } of checkResults) {
             if (!chkErr) {
               const matchedCount = Array.isArray(matchedRows)
                 ? matchedRows.length
@@ -2491,6 +2671,7 @@ export function createAttentionApiHandler(
             editionDate: targetEditionDate,
             editionSlug: targetEditionSlug,
             publishedOnly: false,
+            includePayload: false,
           });
           if (found.error) return json({ ok: false, error: found.error }, 400);
           existingEdition = found.row;
@@ -2503,11 +2684,15 @@ export function createAttentionApiHandler(
             const found = await resolveEditionTarget(admin, {
               editionDate: rawDate,
               publishedOnly: false,
+              includePayload: false,
             });
             existingEdition = found.row;
           }
         } else {
-          const found = await resolveEditionTarget(admin, { publishedOnly: false });
+          const found = await resolveEditionTarget(admin, {
+            publishedOnly: false,
+            includePayload: false,
+          });
           existingEdition = found.row;
         }
 

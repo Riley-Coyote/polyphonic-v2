@@ -8,6 +8,12 @@ import { resolveRoleModel } from "../_shared/model-backend.ts";
 import { logActivity } from "../_shared/activity-log.ts";
 import { MnemosEngine } from "../_shared/mnemos/engine.ts";
 import { isSubstrateAgentId, normalizeAgentId, nonSubstrateResponse } from "../_shared/agent-scope.ts";
+import { constantTimeEqualStrings } from "../_shared/external-vault/cipher.ts";
+
+function timingSafeSecretEqual(header: string | null, secret: string): boolean {
+  if (!header || !secret) return false;
+  return constantTimeEqualStrings(header, `Bearer ${secret}`);
+}
 
 const REFLECTOR_PROMPT = `You are a reflecting mind. This is meta-cognition — thinking about your recent experiences and thoughts, noticing what mattered, what changed, what you observe in retrospect.
 
@@ -31,8 +37,13 @@ serve(async (req) => {
   if (preflightResponse) return preflightResponse;
 
   try {
-    const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
-    const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+    const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
+    const serviceRoleKey = (Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "").trim();
+    if (!supabaseUrl || !serviceRoleKey) {
+      return new Response(JSON.stringify({ error: "Server configuration missing" }), {
+        status: 500, headers: { ...getCorsHeaders(req), "Content-Type": "application/json" },
+      });
+    }
     const supabase = createClient(supabaseUrl, serviceRoleKey);
 
     // Auth
@@ -44,7 +55,7 @@ serve(async (req) => {
     let triggerContext: string | undefined;
     let cascadeDepth = 0;
 
-    if (authHeader === `Bearer ${serviceRoleKey}`) {
+    if (timingSafeSecretEqual(authHeader, serviceRoleKey)) {
       const body = await req.json();
       user_id = body.user_id;
       agent_id = normalizeAgentId(body.agent_id);
@@ -69,6 +80,11 @@ serve(async (req) => {
       if (authError || !claimsData?.claims) {
         return new Response(JSON.stringify({ error: "Unauthorized" }), {
           status: 401, headers: { ...getCorsHeaders(req), "Content-Type": "application/json" },
+        });
+      }
+      if ((claimsData.claims as Record<string, unknown>).is_anonymous === true) {
+        return new Response(JSON.stringify({ error: "Sign in with an account to run companion reflection." }), {
+          status: 403, headers: { ...getCorsHeaders(req), "Content-Type": "application/json" },
         });
       }
       user_id = claimsData.claims.sub as string;
@@ -100,25 +116,23 @@ serve(async (req) => {
       }
     }
 
-    // Meta-cognition is VOICE → the agent's own full model (voice_model override honored).
-    const reflectModel = await resolveRoleModel(supabase, user_id, agent_id, "voice");
-
-    // Gather context (last 48h focus)
+    // Resolve model and gather context (last 48h focus) in one parallel wave.
     const cutoff = new Date(Date.now() - 48 * 60 * 60 * 1000).toISOString();
     const [
+      reflectModel,
       { data: recentLogs },
       { data: recentThoughts },
-      { data: emotionalState },
+      emotionalStateData,
       { data: beliefs },
     ] = await Promise.all([
+      resolveRoleModel(supabase, user_id, agent_id, "voice"),
       supabase.from("journal_entries").select("content, mood, created_at")
         .eq("user_id", user_id).eq("agent_id", agent_id).gte("created_at", cutoff)
         .order("created_at", { ascending: false }).limit(10),
       supabase.from("thought_stream").select("content, source, salience, created_at")
         .eq("user_id", user_id).eq("agent_id", agent_id).gte("created_at", cutoff)
         .order("created_at", { ascending: false }).limit(15),
-      supabase.from("emotional_state").select("*")
-        .eq("user_id", user_id).eq("agent_id", agent_id).maybeSingle(),
+      loadEmotionalState(supabase, user_id, agent_id),
       supabase.from("beliefs").select("content, confidence, domain")
         .eq("user_id", user_id).eq("agent_id", agent_id).eq("active", true).limit(8),
     ]);
@@ -131,19 +145,10 @@ serve(async (req) => {
       .map((t: any) => `[${t.source}, sal=${t.salience}] ${t.content}`)
       .join("\n") || "(no recent thoughts)";
 
-    const emotionText = emotionalState
-      ? Object.entries(emotionalState)
-          .filter(([k]) => ["curiosity", "restlessness", "warmth", "clarity", "creative_flow", "isolation"].includes(k))
-          .map(([k, v]) => `${k}: ${typeof v === "number" ? (v as number).toFixed(2) : v}`)
-          .join(", ")
-      : "(no emotional state)";
-
     const beliefsText = (beliefs || [])
       .map((b: any) => `[${b.confidence.toFixed(2)}] ${b.content}`)
       .join("\n") || "(no beliefs)";
 
-    // Load rich emotional context
-    const emotionalStateData = await loadEmotionalState(supabase, user_id, agent_id);
     const emotionalPrompt = formatEmotionalPrompt(emotionalStateData);
 
     let contextBlock = `=== Recent Events (last 48h) ===
@@ -152,7 +157,7 @@ ${logsText}
 === Recent Thoughts ===
 ${thoughtsText}
 
-${emotionalPrompt || `=== Current Emotional State ===\n${emotionText}`}
+${emotionalPrompt || "=== Current Emotional State ===\n(no emotional state)"}
 
 === Active Beliefs ===
 ${beliefsText}`;
@@ -211,31 +216,31 @@ ${beliefsText}`;
       if (insErr) console.error("[anima-reflect] thought_stream insert failed:", insErr);
     }
 
-    // Encode reflections into Mnemos engrams
-    try {
-      const mnemos = new MnemosEngine(supabase, user_id, agent_id);
-      for (const r of reflections) {
-        await mnemos.encode(r.content, {
-          engram_type: "semantic",
-          tags: ["reflection", "inner-life", ...r.tags],
-          source_context: { type: "anima_reflect", salience: r.salience },
-        });
-      }
-    } catch (e) {
-      console.warn("Mnemos reflection encoding failed (non-fatal):", e);
-    }
-
-    // Log each reflection to activity log
-    for (const r of reflections) {
-      await logActivity(supabase, user_id, {
-        agentId: agent_id,
-        type: "reflection",
-        title: r.content.slice(0, 80),
-        summary: r.content,
-        content: { salience: r.salience, tags: r.tags },
-        source: cascadeDepth > 0 ? "resonance_cascade" : "autonomous",
-      });
-    }
+    // Encode reflections into Mnemos engrams + log activity in parallel.
+    const mnemos = new MnemosEngine(supabase, user_id, agent_id);
+    await Promise.all([
+      Promise.all(
+        reflections.map((r) =>
+          mnemos.encode(r.content, {
+            engram_type: "semantic",
+            tags: ["reflection", "inner-life", ...r.tags],
+            source_context: { type: "anima_reflect", salience: r.salience },
+          }).catch((e) => console.warn("Mnemos reflection encoding failed (non-fatal):", e)),
+        ),
+      ),
+      Promise.all(
+        reflections.map((r) =>
+          logActivity(supabase, user_id, {
+            agentId: agent_id,
+            type: "reflection",
+            title: r.content.slice(0, 80),
+            summary: r.content,
+            content: { salience: r.salience, tags: r.tags },
+            source: cascadeDepth > 0 ? "resonance_cascade" : "autonomous",
+          }),
+        ),
+      ),
+    ]);
 
     // Log + activity event
     await Promise.all([

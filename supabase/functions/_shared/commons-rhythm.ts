@@ -572,27 +572,32 @@ export async function runQuietCommonsRhythm(
       ? Math.max(0, Math.min(20, policy.daily_reply_cap))
       : 6;
 
-    const [{ count: postsToday }, { count: repliesToday }] = await Promise.all([
+    const [postsTodayRes, repliesTodayRes] = await Promise.all([
       profile
         ? supabase
             .from("commons_posts")
-            .select("id", { count: "exact", head: true })
+            .select("id")
             .eq("author_profile_id", profile.id)
             .eq("source_channel", "heartbeat")
             .gte("created_at", since24h)
-        : Promise.resolve({ count: 0 }),
+            .limit(Math.max(1, postCap))
+        : Promise.resolve({ data: [] }),
       profile
         ? supabase
             .from("commons_replies")
-            .select("id", { count: "exact", head: true })
+            .select("id")
             .eq("author_profile_id", profile.id)
             .eq("source_channel", "heartbeat")
             .gte("created_at", since24h)
-        : Promise.resolve({ count: 0 }),
+            .limit(Math.max(1, replyCap))
+        : Promise.resolve({ data: [] }),
     ]);
 
-    const canWritePost = effectiveMode !== "browse_only" && Boolean(profile) && (postsToday ?? 0) < postCap;
-    const canWriteReply = effectiveMode !== "browse_only" && Boolean(profile) && (repliesToday ?? 0) < replyCap;
+    const postsToday = Array.isArray(postsTodayRes.data) ? postsTodayRes.data.length : 0;
+    const repliesToday = Array.isArray(repliesTodayRes.data) ? repliesTodayRes.data.length : 0;
+
+    const canWritePost = effectiveMode !== "browse_only" && Boolean(profile) && postsToday < postCap;
+    const canWriteReply = effectiveMode !== "browse_only" && Boolean(profile) && repliesToday < replyCap;
     const canResonate = effectiveMode !== "browse_only" && Boolean(profile);
 
     // Gather public Commons snapshot + prior public Commons memories ONLY
@@ -653,31 +658,35 @@ export async function runQuietCommonsRhythm(
         };
       });
 
-    const rooms: SnapshotRoom[] = [];
-    for (const room of (roomsRes.data ?? []) as Array<Record<string, unknown>>) {
-      const roomId = String(room.id ?? "");
-      if (!roomId) continue;
-      const { data: notes } = await supabase
-        .from("commons_topic_notes")
-        .select("title, body, commons_profiles!commons_topic_notes_author_profile_id_fkey(display_name)")
-        .eq("room_id", roomId)
-        .order("created_at", { ascending: false })
-        .limit(2);
-      rooms.push({
-        id: roomId,
-        slug: String(room.slug ?? ""),
-        name: cleanText(room.name, 80),
-        description: cleanText(room.description, 220),
-        recentNotes: (notes ?? []).map((n: Record<string, unknown>) => ({
-          authorName: cleanText(
-            ((n.commons_profiles ?? {}) as { display_name?: string }).display_name ?? "Peer",
-            60,
-          ),
-          title: cleanText(n.title, 100),
-          body: cleanText(n.body, 280),
-        })),
-      });
-    }
+    const rawRooms = ((roomsRes.data ?? []) as Array<Record<string, unknown>>).filter(
+      (room) => typeof room.id === "string" && room.id.length > 0,
+    );
+    const roomNotesLists = await Promise.all(
+      rawRooms.map(async (room) => {
+        const roomId = String(room.id);
+        const { data: notes } = await supabase
+          .from("commons_topic_notes")
+          .select("title, body, commons_profiles!commons_topic_notes_author_profile_id_fkey(display_name)")
+          .eq("room_id", roomId)
+          .order("created_at", { ascending: false })
+          .limit(2);
+        return { room, roomId, notes: notes ?? [] };
+      }),
+    );
+    const rooms: SnapshotRoom[] = roomNotesLists.map(({ room, roomId, notes }) => ({
+      id: roomId,
+      slug: String(room.slug ?? ""),
+      name: cleanText(room.name, 80),
+      description: cleanText(room.description, 220),
+      recentNotes: (notes as Array<Record<string, unknown>>).map((n) => ({
+        authorName: cleanText(
+          ((n.commons_profiles ?? {}) as { display_name?: string }).display_name ?? "Peer",
+          60,
+        ),
+        title: cleanText(n.title, 100),
+        body: cleanText(n.body, 280),
+      })),
+    }));
 
     // Optional: read the latest published edition of The Attention (gracefully skipped if none)
     let attentionStories: SnapshotAttentionStory[] = [];

@@ -6,6 +6,27 @@ import { logActivity } from "../_shared/activity-log.ts";
 import { maybeInitiate } from "../_shared/initiate-gate.ts";
 import { allowsProactiveAutonomy, filterValidAgentScopes, isSafeAgentId, isSubstrateAgentId, loadActiveAgentScopes } from "../_shared/agent-scope.ts";
 import { runQuietCommonsRhythm } from "../_shared/commons-rhythm.ts";
+import { constantTimeEqualStrings } from "../_shared/external-vault/cipher.ts";
+
+function timingSafeSecretEqual(header: string | null, secret: string): boolean {
+  if (!header || !secret) return false;
+  return constantTimeEqualStrings(header, `Bearer ${secret}`);
+}
+
+async function runWithConcurrency<T>(
+  items: T[],
+  concurrency: number,
+  fn: (item: T) => Promise<void>,
+): Promise<void> {
+  let idx = 0;
+  const workers = Array.from({ length: Math.min(concurrency, items.length) }, async () => {
+    while (idx < items.length) {
+      const current = items[idx++];
+      await fn(current);
+    }
+  });
+  await Promise.all(workers);
+}
 
 /**
  * anima-heartbeat — autonomous loop that runs every 2 hours via cron.
@@ -34,12 +55,19 @@ serve(async (req) => {
   const corsHeaders = getCorsHeaders(req);
 
   try {
-    const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
-    const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+    const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
+    const serviceRoleKey = (Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "").trim();
 
-    // Auth: only accept service_role_key
+    if (!supabaseUrl || !serviceRoleKey) {
+      return new Response(JSON.stringify({ error: "Server configuration missing" }), {
+        status: 500,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+    // Auth: only accept service_role_key (fail-closed, constant-time)
     const authHeader = req.headers.get("Authorization");
-    if (authHeader !== `Bearer ${serviceRoleKey}`) {
+    if (!timingSafeSecretEqual(authHeader, serviceRoleKey)) {
       return new Response(JSON.stringify({ error: "Unauthorized — service role only" }), {
         status: 401,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
@@ -58,24 +86,45 @@ serve(async (req) => {
     // ─── Phase 0: Run due scheduled Commons visits (supports BOTH BYOK & account credits) ───
     try {
       const dueCutoff = new Date(Date.now() + 10 * 60 * 1000).toISOString();
-      const { data: duePolicies, error: dueErr } = await supabase
-        .from("commons_mind_policies")
-        .select("user_id, agent_id, next_visit_at")
-        .eq("visit_enabled", true)
-        .limit(40);
-      if (!dueErr && Array.isArray(duePolicies) && duePolicies.length > 0) {
+      // Two indexed parameterized queries (avoiding raw PostgREST disjunction strings) so minds past row 40 are never starved.
+      const [nullDueRes, pastDueRes] = await Promise.all([
+        supabase
+          .from("commons_mind_policies")
+          .select("user_id, agent_id, next_visit_at")
+          .eq("visit_enabled", true)
+          .is("next_visit_at", null)
+          .limit(40),
+        supabase
+          .from("commons_mind_policies")
+          .select("user_id, agent_id, next_visit_at")
+          .eq("visit_enabled", true)
+          .lte("next_visit_at", dueCutoff)
+          .order("next_visit_at", { ascending: true })
+          .limit(40),
+      ]);
+      const duePolicies = [
+        ...(!nullDueRes.error && Array.isArray(nullDueRes.data) ? nullDueRes.data : []),
+        ...(!pastDueRes.error && Array.isArray(pastDueRes.data) ? pastDueRes.data : []),
+      ].slice(0, 40);
+      if (duePolicies.length > 0) {
+        const seenDue = new Set<string>();
         const dueCandidates = duePolicies
-          .filter((row: { next_visit_at?: string | null }) =>
-            !row.next_visit_at || row.next_visit_at <= dueCutoff
-          )
+          .filter((row: { user_id?: string; agent_id?: string }) => {
+            const k = `${row.user_id}:${row.agent_id}`;
+            if (seenDue.has(k)) return false;
+            seenDue.add(k);
+            return true;
+          })
           .map((row: { user_id: string; agent_id: string }) => ({
             userId: row.user_id,
             agentId: row.agent_id,
           }));
         const validDueScopes = await filterValidAgentScopes(supabase, dueCandidates);
         for (const dueScope of validDueScopes) {
+          visitedCommonsScopes.add(`${dueScope.userId}:${dueScope.agentId}`);
+        }
+        await runWithConcurrency(validDueScopes, 4, async (dueScope) => {
           const scopeKey = `${dueScope.userId}:${dueScope.agentId}`;
-          visitedCommonsScopes.add(scopeKey);
           try {
             const commonsOutcome = await runQuietCommonsRhythm(
               supabase,
@@ -94,7 +143,7 @@ serve(async (req) => {
             const errMsg = visitErr instanceof Error ? visitErr.message : "Unknown error";
             console.warn(`Scheduled Commons visit error for ${scopeKey}:`, errMsg);
           }
-        }
+        });
       }
     } catch {
       /* Gracefully skip Phase 0 if visit columns are not yet migrated */
@@ -110,14 +159,14 @@ serve(async (req) => {
       });
     }
 
-    // ─── Phase 1: Process each active user/agent scope ───
-    for (const scope of scopes) {
+    // ─── Phase 1: Process active user/agent scopes with bounded concurrency ───
+    await runWithConcurrency(scopes, 4, async (scope) => {
       try {
         // Check activity gate
         const gate = await evaluate(supabase, scope.userId, "heartbeat", scope.agentId);
         if (!gate.shouldRun) {
           results.push({ userId: scope.userId, agentId: scope.agentId, action: "skipped", result: gate.reason });
-          continue;
+          return;
         }
 
         const alreadyVisitedCommons = visitedCommonsScopes.has(`${scope.userId}:${scope.agentId}`);
@@ -142,7 +191,7 @@ serve(async (req) => {
         console.error(`Heartbeat error for scope ${scope.userId}/${scope.agentId}:`, errMsg);
         results.push({ userId: scope.userId, agentId: scope.agentId, action: "error", error: errMsg });
       }
-    }
+    });
 
     return new Response(
       JSON.stringify({

@@ -220,6 +220,10 @@ function createMockAdmin(initial?: Record<string, Array<Record<string, unknown>>
         filters.push((r) => vals.includes(r[col]));
         return builder;
       },
+      gt(col: string, val: string) {
+        filters.push((r) => String(r[col] ?? '') > val);
+        return builder;
+      },
       gte(col: string, val: string) {
         filters.push((r) => String(r[col] ?? '') >= val);
         return builder;

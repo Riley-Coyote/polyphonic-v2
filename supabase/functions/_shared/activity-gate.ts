@@ -194,81 +194,94 @@ export async function evaluate(
     const since2h = new Date(now - 2 * 3600000).toISOString();
     const since24h = new Date(now - 24 * 3600000).toISOString();
 
-    // Parallel data fetch — all the signals we need
+    // Short-circuit on cooldown BEFORE firing the remaining signal queries.
+    const { data: lastRunLog } = await supabase
+      .from("activity_events")
+      .select("created_at")
+      .eq("user_id", userId)
+      .eq("agent_id", scopedAgentId)
+      .eq("event_type", "process_ran")
+      .eq("metadata->>process", processName)
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+
+    const lastRunAt = lastRunLog?.created_at
+      ? new Date(lastRunLog.created_at).getTime()
+      : 0;
+    const msSinceLastRun = now - lastRunAt;
+
+    if (msSinceLastRun < config.cooldownMs) {
+      return {
+        shouldRun: false,
+        reason: `cooldown: ${Math.round((config.cooldownMs - msSinceLastRun) / 60000)}min remaining`,
+        urgency: 0,
+      };
+    }
+
+    // Parallel single-wave bounded signal fetch (zero count: "exact" scans, zero 2nd waterfall).
     const [
-      { data: lastRunLog },
-      { data: recentThreadsByAgent },
-      { data: recentThreadsByPrimary },
-      { count: recentJournalsCount },
-      { count: recentThoughtsCount },
-      { count: thoughts24hCount },
-      { count: stagnantBeliefsCount },
-      { count: highSalQuestionsCount },
+      { data: lastByAgent },
+      { data: lastByPrimary },
+      { data: recentJournalRows },
+      { data: recentThoughtRows24h },
+      { data: stagnantBeliefRows },
+      { data: highSalQuestionRows },
       { data: emotionalState },
       { data: lastEmotionalHistory },
-      { count: newMemoriesCount },
+      { data: newMemoryRows },
     ] = await Promise.all([
-      // Last time this process ran
+      // Most recent thread activity (parameterized agent_id + primary_agent_id lookup)
       supabase
-        .from("activity_events")
+        .from("threads")
+        .select("updated_at")
+        .eq("user_id", userId)
+        .eq("agent_id", scopedAgentId)
+        .order("updated_at", { ascending: false })
+        .limit(1)
+        .maybeSingle(),
+      supabase
+        .from("threads")
+        .select("updated_at")
+        .eq("user_id", userId)
+        .eq("primary_agent_id", scopedAgentId)
+        .order("updated_at", { ascending: false })
+        .limit(1)
+        .maybeSingle(),
+      // Recent journals (existence check: > 0)
+      supabase
+        .from("journal_entries")
+        .select("id")
+        .eq("user_id", userId)
+        .eq("agent_id", scopedAgentId)
+        .gte("created_at", since2h)
+        .limit(1),
+      // Collapse 2h + 24h thought_stream checks into one bounded query
+      supabase
+        .from("thought_stream")
         .select("created_at")
         .eq("user_id", userId)
         .eq("agent_id", scopedAgentId)
-        .eq("event_type", "process_ran")
-        .eq("metadata->>process", processName)
-        .order("created_at", { ascending: false })
-        .limit(1)
-        .maybeSingle(),
-      // Recent threads (parameterized agent_id + primary_agent_id lookup)
-      supabase
-        .from("threads")
-        .select("id")
-        .eq("user_id", userId)
-        .eq("agent_id", scopedAgentId)
-        .gte("updated_at", since2h),
-      supabase
-        .from("threads")
-        .select("id")
-        .eq("user_id", userId)
-        .eq("primary_agent_id", scopedAgentId)
-        .gte("updated_at", since2h),
-      // Recent journals
-      supabase
-        .from("journal_entries")
-        .select("id", { count: "exact", head: true })
-        .eq("user_id", userId)
-        .eq("agent_id", scopedAgentId)
-        .gte("created_at", since2h),
-      // Recent thoughts (since last run, or last 2h)
-      supabase
-        .from("thought_stream")
-        .select("id", { count: "exact", head: true })
-        .eq("user_id", userId)
-        .eq("agent_id", scopedAgentId)
-        .gte("created_at", since2h),
-      // Thoughts in last 24h (for velocity)
-      supabase
-        .from("thought_stream")
-        .select("id", { count: "exact", head: true })
-        .eq("user_id", userId)
-        .eq("agent_id", scopedAgentId)
-        .gte("created_at", since24h),
-      // Stagnant beliefs
+        .gte("created_at", since24h)
+        .limit(50),
+      // Stagnant beliefs (max signal threshold is 2)
       supabase
         .from("beliefs")
-        .select("id", { count: "exact", head: true })
+        .select("id")
         .eq("user_id", userId)
         .eq("agent_id", scopedAgentId)
         .eq("active", true)
-        .eq("stagnant", true),
-      // High-salience unanswered questions
+        .eq("stagnant", true)
+        .limit(2),
+      // High-salience unanswered questions (threshold is 1)
       supabase
         .from("curiosity_questions")
-        .select("id", { count: "exact", head: true })
+        .select("id")
         .eq("user_id", userId)
         .eq("agent_id", scopedAgentId)
         .eq("status", "pending")
-        .gte("curiosity_score", 0.7),
+        .gte("curiosity_score", 0.7)
+        .limit(1),
       // Current emotional state
       supabase
         .from("emotional_state")
@@ -284,34 +297,26 @@ export async function evaluate(
         .eq("agent_id", scopedAgentId)
         .order("timestamp", { ascending: false })
         .limit(2),
-      // New memories since 2h ago
+      // New memories since 2h ago (existence check: > 0)
       supabase
         .from("memories")
-        .select("id", { count: "exact", head: true })
+        .select("id")
         .eq("user_id", userId)
         .eq("agent_id", scopedAgentId)
         .eq("is_deleted", false)
-        .gte("created_at", since2h),
+        .gte("created_at", since2h)
+        .limit(1),
     ]);
 
-    const recentMessagesCount = new Set([
-      ...(recentThreadsByAgent || []).map((t: { id: string }) => t.id),
-      ...(recentThreadsByPrimary || []).map((t: { id: string }) => t.id),
-    ]).size;
-
-    // Check cooldown
-    const lastRunAt = lastRunLog?.created_at
-      ? new Date(lastRunLog.created_at).getTime()
-      : 0;
-    const msSinceLastRun = now - lastRunAt;
-
-    if (msSinceLastRun < config.cooldownMs) {
-      return {
-        shouldRun: false,
-        reason: `cooldown: ${Math.round((config.cooldownMs - msSinceLastRun) / 60000)}min remaining`,
-        urgency: 0,
-      };
-    }
+    const thoughts24hRows = (recentThoughtRows24h ?? []) as Array<{ created_at?: string }>;
+    const recentThoughtsCount = thoughts24hRows.filter(
+      (r) => typeof r.created_at === "string" && r.created_at >= since2h,
+    ).length;
+    const thoughts24hCount = thoughts24hRows.length;
+    const recentJournalsCount = (recentJournalRows ?? []).length;
+    const stagnantBeliefsCount = (stagnantBeliefRows ?? []).length;
+    const highSalQuestionsCount = (highSalQuestionRows ?? []).length;
+    const newMemoriesCount = (newMemoryRows ?? []).length;
 
     // Calculate emotional shift (max delta across dimensions)
     let emotionalShift = 0;
@@ -326,27 +331,6 @@ export async function evaluate(
       }
     }
 
-    // Find most recent message time (parameterized agent_id + primary_agent_id lookup)
-    // We need the actual timestamp for msSinceLastMessage
-    const [{ data: lastByAgent }, { data: lastByPrimary }] = await Promise.all([
-      supabase
-        .from("threads")
-        .select("updated_at")
-        .eq("user_id", userId)
-        .eq("agent_id", scopedAgentId)
-        .order("updated_at", { ascending: false })
-        .limit(1)
-        .maybeSingle(),
-      supabase
-        .from("threads")
-        .select("updated_at")
-        .eq("user_id", userId)
-        .eq("primary_agent_id", scopedAgentId)
-        .order("updated_at", { ascending: false })
-        .limit(1)
-        .maybeSingle(),
-    ]);
-
     const lastTimestamps = [lastByAgent?.updated_at, lastByPrimary?.updated_at]
       .filter((ts): ts is string => typeof ts === "string" && ts.length > 0)
       .map((ts) => new Date(ts).getTime())
@@ -354,6 +338,7 @@ export async function evaluate(
     const msSinceLastMessage = lastTimestamps.length > 0
       ? now - Math.max(...lastTimestamps)
       : Infinity;
+    const recentMessagesCount = msSinceLastMessage < 2 * 3600000 ? 1 : 0;
 
     // Build signal context
     const ctx: SignalContext = {

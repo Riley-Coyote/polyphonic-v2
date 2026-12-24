@@ -150,6 +150,13 @@ export interface EncodingContext {
   api_key?: string;
 }
 
+/**
+ * Explicit column projection for `engrams` reads that never need the heavy
+ * `embedding` vector(1536) column (~18 KB JSON per row).
+ */
+export const ENGRAM_NO_EMBEDDING_COLUMNS =
+  "id, user_id, agent_id, content, engram_type, strength, stability, accessibility, emotional_valence, emotional_arousal, surprise_score, source_context, tags, state, last_accessed_at, last_rehearsed_at, access_count, reviewed_at, reviewed_by, review_decision, review_note, affect_source, created_at, updated_at";
+
 /** Options for retrieval queries. */
 export interface RetrievalOptions {
   /** Maximum number of results to return. */
@@ -174,6 +181,15 @@ export interface RetrievalOptions {
    * unchanged from the seeds.
    */
   api_key?: string;
+  /**
+   * Optional shared embedding function so callers running multiple vector
+   * retrievals for the same query (e.g. Mnemos + Sensory Memory) invoke the
+   * OpenRouter embeddings endpoint at most once.
+   */
+  embed_fn?: (
+    apiKey: string,
+    text: string,
+  ) => Promise<{ vector: number[]; model: string } | null>;
 }
 
 /** Options for the decay process. */

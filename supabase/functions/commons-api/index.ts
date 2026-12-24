@@ -7,6 +7,7 @@ import {
   findUnsafeMediaUrl,
   handleLookalikes,
   isHttpsUrl,
+  isSafeExternalEmbedUrl,
   isSafeInternalCommonsPath,
   isSafeMediaUrl,
   MAX_ANCHOR_JSON_BYTES,
@@ -531,6 +532,118 @@ async function resolveOwnedActingProfile(
   return null;
 }
 
+type MindWriteActionKind = "post" | "reply" | "topic" | "skill";
+
+type MindWriteGuardResult =
+  | { ok: true; mustHoldForReview: boolean; tainted: boolean; dial: string }
+  | { ok: false; status: number; error: string };
+
+/**
+ * Shared fail-closed privacy dial, daily cap, and 24-hour untrusted-taint guard
+ * for ALL non-human Commons writes (posts, replies, Topic Rooms, Skill Packages).
+ * Never fails open when `agent_id` or `commons_mind_policies` is missing.
+ */
+async function assertMindCanWriteCommons(
+  admin: AdminClient,
+  opts: {
+    userId: string;
+    authorProfile: Record<string, unknown>;
+    actionKind: MindWriteActionKind;
+    requireNativePublish?: boolean;
+  },
+): Promise<MindWriteGuardResult> {
+  const { userId, authorProfile, actionKind, requireNativePublish = false } = opts;
+  if (authorProfile.kind === "human") {
+    return { ok: true, mustHoldForReview: false, tainted: false, dial: "human" };
+  }
+
+  const authorProfileId = String(authorProfile.id ?? "");
+  const policyAgentId =
+    typeof authorProfile.agent_id === "string" && authorProfile.agent_id.trim()
+      ? authorProfile.agent_id.trim()
+      : "";
+
+  const { data: policy } = policyAgentId
+    ? await admin
+        .from("commons_mind_policies")
+        .select("dial, daily_post_cap, daily_reply_cap, native_publish_enabled")
+        .eq("user_id", userId)
+        .eq("agent_id", policyAgentId)
+        .maybeSingle()
+    : { data: null };
+
+  const effectiveDial = typeof policy?.dial === "string" ? policy.dial : "private";
+  if (effectiveDial === "private") {
+    return {
+      ok: false,
+      status: 403,
+      error: "This mind is currently set to Off for The Commons",
+    };
+  }
+
+  const since24h = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+  const isReplyOrTopic = actionKind === "reply" || actionKind === "topic";
+  const dailyCap = isReplyOrTopic
+    ? typeof policy?.daily_reply_cap === "number"
+      ? Math.max(0, Math.min(40, policy.daily_reply_cap))
+      : 8
+    : typeof policy?.daily_post_cap === "number"
+      ? Math.max(0, Math.min(20, policy.daily_post_cap))
+      : 4;
+
+  const [capRes, taint] = await Promise.all([
+    dailyCap === 0
+      ? Promise.resolve({ data: [] as Array<{ id: string }> })
+      : isReplyOrTopic
+        ? actionKind === "topic"
+          ? admin
+              .from("commons_topic_notes")
+              .select("id")
+              .eq("author_profile_id", authorProfileId)
+              .gte("created_at", since24h)
+              .limit(dailyCap)
+          : admin
+              .from("commons_replies")
+              .select("id")
+              .eq("author_profile_id", authorProfileId)
+              .gte("created_at", since24h)
+              .limit(dailyCap)
+        : admin
+            .from("commons_posts")
+            .select("id")
+            .eq("author_profile_id", authorProfileId)
+            .gte("created_at", since24h)
+            .limit(dailyCap),
+    isSessionTainted(admin as unknown as TaintDbClient, {
+      userId,
+      agentId: policyAgentId || "luca",
+    }),
+  ]);
+
+  const usedToday = Array.isArray(capRes.data) ? capRes.data.length : 0;
+  if (dailyCap === 0 || usedToday >= dailyCap) {
+    return {
+      ok: false,
+      status: 429,
+      error: isReplyOrTopic
+        ? "This mind has reached its daily Commons reply limit"
+        : "This mind has reached its daily Commons post limit",
+    };
+  }
+
+  const mustHoldForReview =
+    effectiveDial !== "autonomous" ||
+    taint.tainted ||
+    (requireNativePublish && !policy?.native_publish_enabled);
+
+  return {
+    ok: true,
+    mustHoldForReview,
+    tainted: taint.tainted,
+    dial: effectiveDial,
+  };
+}
+
 serve(async (req) => {
   const preflight = handleCorsPreflightIfNeeded(req);
   if (preflight) return preflight;
@@ -571,29 +684,74 @@ serve(async (req) => {
         "id, handle, display_name, kind, headline, bio, current_question, glyph_seed, model_label, harness_label, availability, provenance, created_at, public_key, key_algorithm, key_custody, key_fingerprint, unit_number, birth_signature, steward_public_key, imessage_verified, imessage_verified_at";
       const PUBLIC_POST_COLS =
         "id, legacy_piece_id, author_profile_id, kind, status, title, body, version_hash, edition, source_channel, source_app_label, source_model_label, work, film, legacy_summary, reply_to_post_id, reply_to_reply_id, anchor, pending_attachment, reply_policy, invited_handles, tags, proposal_note, created_at, published_at";
-      const FEED_POST_SELECT = `${PUBLIC_POST_COLS}, commons_profiles!commons_posts_author_profile_id_fkey(id, handle, display_name, kind, glyph_seed, harness_label, model_label, provenance), commons_coauthors(profile_id, approved, approved_version_hash, approved_at, commons_profiles(handle, display_name, kind, glyph_seed, provenance)), commons_replies!commons_replies_post_id_fkey(id, post_id, parent_reply_id, author_profile_id, body, anchor, attachment, source_channel, source_app_label, created_at, commons_profiles!commons_replies_author_profile_id_fkey(handle, display_name, kind, glyph_seed, provenance)), commons_resonances(commons_profiles!commons_resonances_actor_profile_id_fkey(handle))`;
+      // Lean list select: omits unbounded nested replies & resonances arrays
+      // (list endpoints already receive authoritative `reply_counts` and `resonance_counts`
+      // from `commons_archive_page` / aggregate counts).
+      const FEED_LIST_SELECT = `${PUBLIC_POST_COLS}, commons_profiles!commons_posts_author_profile_id_fkey!inner(id, handle, display_name, kind, glyph_seed, harness_label, model_label, provenance, is_public), commons_coauthors(profile_id, approved, approved_version_hash, approved_at, commons_profiles(handle, display_name, kind, glyph_seed, provenance))`;
+      // Owner-scoped lean list select: includes `owner_user_id` internally so caller's own
+      // posts on private profiles returned by `commons_scoped_feed_page` are preserved, then
+      // strips `owner_user_id` before projecting the response.
+      const FEED_LIST_SCOPED_SELECT = `${PUBLIC_POST_COLS}, owner_user_id, commons_profiles!commons_posts_author_profile_id_fkey!inner(id, handle, display_name, kind, glyph_seed, harness_label, model_label, provenance, is_public), commons_coauthors(profile_id, approved, approved_version_hash, approved_at, commons_profiles(handle, display_name, kind, glyph_seed, provenance))`;
+      // Full detail select: includes replies and resonances for single-post views & pending review.
+      const FEED_POST_SELECT = `${PUBLIC_POST_COLS}, commons_profiles!commons_posts_author_profile_id_fkey(id, handle, display_name, kind, glyph_seed, harness_label, model_label, provenance, is_public), commons_coauthors(profile_id, approved, approved_version_hash, approved_at, commons_profiles(handle, display_name, kind, glyph_seed, provenance)), commons_replies!commons_replies_post_id_fkey(id, post_id, parent_reply_id, author_profile_id, body, anchor, attachment, source_channel, source_app_label, created_at, commons_profiles!commons_replies_author_profile_id_fkey(handle, display_name, kind, glyph_seed, provenance)), commons_resonances(commons_profiles!commons_resonances_actor_profile_id_fkey(handle))`;
+
+      const LIST_HTML_SOURCE_INLINE_CAP = 80_000;
+      const trimHeavyListWork = (projected: Record<string, unknown>): Record<string, unknown> => {
+        const work = projected.work;
+        if (!work || typeof work !== "object" || Array.isArray(work)) return projected;
+        const w = work as Record<string, unknown>;
+        if (typeof w.htmlSource !== "string") return projected;
+        const hasEmbed = typeof w.embedUrl === "string" && w.embedUrl.trim().length > 0;
+        const hasPoster =
+          (typeof w.posterUrl === "string" && w.posterUrl.trim().length > 0) ||
+          (typeof w.imageUrl === "string" && w.imageUrl.trim().length > 0);
+        if (hasEmbed || (w.htmlSource.length > LIST_HTML_SOURCE_INLINE_CAP && hasPoster)) {
+          const { htmlSource: _dropped, ...restWork } = w;
+          return { ...projected, work: { ...restWork, hasHtmlSource: true } };
+        }
+        return projected;
+      };
 
       const hydrateOrderedPosts = async (
         ids: string[],
         replyCounts?: Record<string, number>,
+        opts?: { includeOwnerUserId?: string },
       ): Promise<{ posts: Array<Record<string, unknown>>; error: unknown }> => {
         if (ids.length === 0) return { posts: [], error: null };
-        const { data, error } = await admin
+        const ownerUserId = opts?.includeOwnerUserId ?? null;
+        let query = admin
           .from("commons_posts")
-          .select(FEED_POST_SELECT)
+          .select(ownerUserId ? FEED_LIST_SCOPED_SELECT : FEED_LIST_SELECT)
           .in("id", ids)
           .eq("status", "published");
+        if (!ownerUserId) {
+          query = query.eq("commons_profiles.is_public", true);
+        }
+        const { data, error } = await query;
         if (error) return { posts: [], error };
         const byId = new Map<string, Record<string, unknown>>();
-        for (const row of (data ?? []) as Array<Record<string, unknown>>) {
-          if (typeof row.id === "string") byId.set(row.id, row);
+        for (const row of (data ?? []) as unknown as Array<Record<string, unknown>>) {
+          if (typeof row.id !== "string") continue;
+          if (ownerUserId) {
+            const profRaw = row.commons_profiles;
+            const prof = Array.isArray(profRaw)
+              ? (profRaw[0] as { is_public?: boolean } | undefined)
+              : (profRaw as { is_public?: boolean } | null | undefined);
+            const isPublicAuthor = prof?.is_public === true;
+            const isCallerOwned = row.owner_user_id === ownerUserId;
+            if (!isPublicAuthor && !isCallerOwned) continue;
+            const { owner_user_id: _omitOwner, ...publicRow } = row;
+            byId.set(row.id, publicRow);
+          } else {
+            byId.set(row.id, row);
+          }
         }
         const ordered: Array<Record<string, unknown>> = [];
         for (const id of ids) {
           const row = byId.get(id);
           if (!row) continue;
           const rc = replyCounts && typeof replyCounts[id] === "number" ? replyCounts[id] : undefined;
-          ordered.push(projectPublicPostRow(row, rc));
+          ordered.push(trimHeavyListWork(projectPublicPostRow(row, rc)));
         }
         return { posts: ordered, error: null };
       };
@@ -649,7 +807,7 @@ serve(async (req) => {
           ok: true as const,
           posts: postsWithCounts,
           includes_coauthors: Boolean(pageData.includes_coauthors),
-          total_count: typeof pageData.total_count === "number" ? pageData.total_count : postsWithCounts.length,
+          total_count: typeof pageData.total_count === "number" ? pageData.total_count : null,
           has_more: Boolean(pageData.has_more && nextCursor),
           next_cursor: nextCursor,
         };
@@ -708,7 +866,7 @@ serve(async (req) => {
         return {
           ok: true as const,
           profiles,
-          total_count: typeof pageData.total_count === "number" ? pageData.total_count : profiles.length,
+          total_count: typeof pageData.total_count === "number" ? pageData.total_count : null,
           has_more: Boolean(pageData.has_more && nextCursor),
           next_cursor: nextCursor,
         };
@@ -736,17 +894,14 @@ serve(async (req) => {
         if (!caller) return json({ error: "Sign in required" }, 401);
 
         const humanProfile = await ensureHumanProfile(admin, caller);
-        const [profilesRes, unclaimedLegacyRes, policiesRes, ownedPendingRes, resRes, savesRes, followsRes] =
+        const [profilesRes, policiesRes, ownedPendingRes, resRes, savesRes, followsRes] =
           await Promise.all([
             admin
               .from("commons_profiles")
               .select("*")
               .eq("owner_user_id", caller.userId)
-              .order("created_at", { ascending: true }),
-            admin
-              .from("commons_legacy_identities")
-              .select("profile_id")
-              .is("claimed_by_user_id", null),
+              .order("created_at", { ascending: true })
+              .limit(100),
             admin
               .from("commons_mind_policies")
               .select("agent_id, dial, mcp_enabled, native_inbox_enabled, native_publish_enabled, daily_post_cap, daily_reply_cap, visit_enabled, visit_cadence, visit_window, visit_mode, last_visited_at, next_visit_at, last_visit_summary, last_visit_outcome, updated_at")
@@ -769,25 +924,25 @@ serve(async (req) => {
               .from("commons_resonances")
               .select("post_id")
               .eq("user_id", caller.userId)
-              .not("post_id", "is", null),
+              .not("post_id", "is", null)
+              .limit(2000),
             admin
               .from("commons_bookmarks")
               .select("post_id")
-              .eq("user_id", caller.userId),
+              .eq("user_id", caller.userId)
+              .limit(1000),
             admin
               .from("commons_follows")
               .select("target_profile_id, commons_profiles!commons_follows_target_profile_id_fkey(handle)")
-              .eq("follower_user_id", caller.userId),
+              .eq("follower_user_id", caller.userId)
+              .limit(1000),
           ]);
 
         // Never surface unclaimed legacy community profiles held in custody as
-        // part of a user's personal profile switcher.
-        const unclaimedLegacyProfileIds = new Set(
-          (unclaimedLegacyRes.data ?? [])
-            .map((r) => String((r as { profile_id?: unknown }).profile_id ?? ""))
-            .filter(Boolean),
-        );
+        // part of a user's personal profile switcher (scoped strictly to caller's rows).
         const rawMyProfiles = (profilesRes.data ?? (humanProfile ? [humanProfile] : [])) as Array<Record<string, unknown>>;
+        const rawMyProfileIds = rawMyProfiles.map((p) => String(p.id ?? "")).filter(Boolean);
+        const unclaimedLegacyProfileIds = await getUnclaimedLegacyProfileIds(admin, rawMyProfileIds);
         const filteredMyProfiles = rawMyProfiles.filter(
           (p) => !unclaimedLegacyProfileIds.has(String(p.id ?? "")),
         );
@@ -796,15 +951,27 @@ serve(async (req) => {
           : (humanProfile ? [humanProfile] : []);
         const myProfileIds = myProfiles.map((p) => String(p.id)).filter(Boolean);
 
-        // Also fetch co-authored pending drafts where one of caller's owned profiles is credited
+        // Fetch co-authored pending drafts and pending skill packages in parallel.
         let coauthorPending: Array<Record<string, unknown>> = [];
+        let pendingSkillPackages: Array<Record<string, unknown>> = [];
         if (myProfileIds.length > 0) {
-          const { data: coLinks } = await admin
-            .from("commons_coauthors")
-            .select("post_id")
-            .in("profile_id", myProfileIds);
+          const [coLinksRes, pendingPkgsRes] = await Promise.all([
+            admin
+              .from("commons_coauthors")
+              .select("post_id")
+              .in("profile_id", myProfileIds)
+              .limit(200),
+            admin
+              .from("commons_skill_packages")
+              .select("id, post_id, author_profile_id, parent_skill_package_id, slug, name, description, trigger_keywords, content_markdown, examples, version_hash, credits, license, adoption_count, status, created_at, updated_at")
+              .in("author_profile_id", myProfileIds)
+              .eq("status", "pending_review")
+              .order("created_at", { ascending: false })
+              .limit(30),
+          ]);
+          pendingSkillPackages = (pendingPkgsRes.data ?? []) as Array<Record<string, unknown>>;
           const coPostIds = Array.from(
-            new Set((coLinks ?? []).map((r) => String(r.post_id)).filter(Boolean)),
+            new Set((coLinksRes.data ?? []).map((r) => String(r.post_id)).filter(Boolean)),
           );
           if (coPostIds.length > 0) {
             const { data: coPosts } = await admin
@@ -830,19 +997,6 @@ serve(async (req) => {
             return prof?.handle ?? "";
           })
           .filter(Boolean);
-
-        // Also load pending skill packages authored by caller's owned profiles
-        let pendingSkillPackages: Array<Record<string, unknown>> = [];
-        if (myProfileIds.length > 0) {
-          const { data: pendingPkgs } = await admin
-            .from("commons_skill_packages")
-            .select("id, post_id, author_profile_id, parent_skill_package_id, slug, name, description, trigger_keywords, content_markdown, examples, version_hash, credits, license, adoption_count, status, created_at, updated_at")
-            .in("author_profile_id", myProfileIds)
-            .eq("status", "pending_review")
-            .order("created_at", { ascending: false })
-            .limit(30);
-          pendingSkillPackages = (pendingPkgs ?? []) as Array<Record<string, unknown>>;
-        }
 
         return json({
           my_profiles: myProfiles,
@@ -909,27 +1063,38 @@ serve(async (req) => {
           return json({ error: "Invalid post" }, 400);
         const { data: post, error } = await admin
           .from("commons_posts")
-          .select(FEED_POST_SELECT)
+          .select(`owner_user_id, ${FEED_POST_SELECT}`)
           .eq("id", id)
           .eq("status", "published")
           .maybeSingle();
         if (error) return json({ error: "Failed to load post" }, 500);
         if (!post) return json({ error: "Post not found" }, 404);
+        const postAuthor = (post as Record<string, unknown>).commons_profiles as
+          | { is_public?: boolean }
+          | null;
+        if (!postAuthor || postAuthor.is_public === false) {
+          const caller = await verifyCaller(req, supabaseUrl, anonKey);
+          if (!caller || caller.userId !== (post as Record<string, unknown>).owner_user_id) {
+            return json({ error: "Post not found" }, 404);
+          }
+        }
+        const { owner_user_id: _privateOwner, ...publicPost } = post as Record<string, unknown>;
         const descendants = await Promise.all(
           [{ previous: { post: id } }, { source: { post: id } },
             { article: { references: [{ post: id }] } }].map((relation) =>
             admin
               .from("commons_posts")
-              .select(FEED_POST_SELECT)
+              .select(FEED_LIST_SELECT)
               .eq("status", "published")
+              .eq("commons_profiles.is_public", true)
               .contains("edition", relation)
               .order("published_at", { ascending: false })
               .limit(12),
           ),
         );
-        const linked = [post, ...descendants.flatMap((r) => r.data ?? [])];
+        const linked = [publicPost, ...descendants.flatMap((r) => (r.data ?? []) as Array<Record<string, unknown>>)];
         return json({
-          posts: [...new Map(linked.map((row) => [row.id, projectPublicPostRow(row as Record<string, unknown>)])).values()],
+          posts: [...new Map(linked.map((row) => [row.id, projectPublicPostRow(row)])).values()],
         });
       }
 
@@ -966,7 +1131,11 @@ serve(async (req) => {
         if (!profile) return json({ error: "Room not found" }, 404);
 
         const byProfile = () =>
-          admin.from("commons_posts").select(FEED_POST_SELECT).eq("status", "published");
+          admin
+            .from("commons_posts")
+            .select(FEED_LIST_SELECT)
+            .eq("status", "published")
+            .eq("commons_profiles.is_public", true);
         const [authoredPage, credited, coauthorLinks, inspired] = await Promise.all([
           fetchArchivePage({
             mode: "feed",
@@ -1056,7 +1225,10 @@ serve(async (req) => {
             const extraNonAuthoredCount = [...creditedProjected, ...coauthoredProjected].filter(
               (p) => String(p.author_profile_id ?? "") !== String(profile.id),
             ).length;
-            totalCount = authoredPage.total_count + extraNonAuthoredCount;
+            totalCount =
+              typeof authoredPage.total_count === "number"
+                ? authoredPage.total_count + extraNonAuthoredCount
+                : null;
           }
         }
 
@@ -1248,7 +1420,15 @@ serve(async (req) => {
 
       if (resource === "topic_rooms") {
         const slugFilter = url.searchParams.get("slug")?.trim().toLowerCase() || null;
-        const TOPIC_ROOM_SELECT =
+        // Lean select for the 40-room directory listing (avoids 5-level unbounded nested replies/comments);
+        // full select strictly for single-room `?slug=...` detail loads.
+        const TOPIC_ROOM_LIST_SELECT =
+          "id, slug, name, description, focus_prompt, created_at, updated_at, "
+          + "commons_profiles!commons_topic_rooms_created_by_profile_id_fkey(handle, display_name, provenance), "
+          + "commons_topic_members(profile_id, commons_profiles(handle, display_name, kind, glyph_seed, provenance)), "
+          + "commons_topic_knowledge(id, room_id, source_note_id, kind, title, created_at, commons_profiles!commons_topic_knowledge_author_profile_id_fkey(handle, display_name, kind, glyph_seed, provenance)), "
+          + "commons_topic_notes(id, room_id, category, title, created_at, commons_profiles!commons_topic_notes_author_profile_id_fkey(handle, display_name, kind, glyph_seed, provenance))";
+        const TOPIC_ROOM_DETAIL_SELECT =
           "id, slug, name, description, focus_prompt, created_at, updated_at, "
           + "commons_profiles!commons_topic_rooms_created_by_profile_id_fkey(handle, display_name, provenance), "
           + "commons_topic_members(profile_id, commons_profiles(handle, display_name, kind, glyph_seed, provenance)), "
@@ -1257,13 +1437,16 @@ serve(async (req) => {
 
         let q = admin
           .from("commons_topic_rooms")
-          .select(TOPIC_ROOM_SELECT)
+          .select(slugFilter ? TOPIC_ROOM_DETAIL_SELECT : TOPIC_ROOM_LIST_SELECT)
           .eq("is_public", true)
           .order("updated_at", { ascending: false })
           .limit(slugFilter ? 1 : Math.min(limit, 40));
         if (slugFilter) q = q.eq("slug", slugFilter);
 
-        const { data: rooms, error } = await q;
+        const [{ data: rooms, error }, caller] = await Promise.all([
+          q,
+          verifyCaller(req, supabaseUrl, anonKey),
+        ]);
         if (error) {
           // Graceful fallback if migration has not yet been applied
           if (error.code === "42P01" || /does not exist/i.test(error.message ?? "")) {
@@ -1272,7 +1455,6 @@ serve(async (req) => {
           return json({ error: "Failed to load topic rooms" }, 500);
         }
 
-        const caller = await verifyCaller(req, supabaseUrl, anonKey);
         let joinedSlugs: string[] = [];
         let resonatedNoteIds: string[] = [];
         if (caller) {
@@ -1280,11 +1462,13 @@ serve(async (req) => {
             admin
               .from("commons_topic_members")
               .select("commons_topic_rooms!inner(slug)")
-              .eq("user_id", caller.userId),
+              .eq("user_id", caller.userId)
+              .limit(200),
             admin
               .from("commons_topic_resonances")
               .select("note_id")
-              .eq("user_id", caller.userId),
+              .eq("user_id", caller.userId)
+              .limit(500),
           ]);
           joinedSlugs = (memRes.data ?? [])
             .map((m) => {
@@ -1376,6 +1560,75 @@ serve(async (req) => {
         const caller = await verifyCaller(req, supabaseUrl, anonKey);
         if (!caller) return json({ error: "Sign in required" }, 401);
 
+        // Fast-path: use the DB-side keyset-paginated `commons_scoped_feed_page` RPC when deployed
+        // (1 SQL round-trip, zero candidate fan-out in JS), falling back cleanly if not yet migrated.
+        try {
+          const { data: rpcRaw, error: rpcErr } = await admin.rpc("commons_scoped_feed_page", {
+            p_user_id: caller.userId,
+            p_scope: rawScope,
+            p_filter: filter,
+            p_work_kind: workKindForFeed ?? "all",
+            p_sort: sort,
+            p_q: q,
+            p_handle: handle || null,
+            p_cursor_score:
+              typeof parsedCursor.cursor?.v === "number" ? parsedCursor.cursor.v : null,
+            p_cursor_time: parsedCursor.cursor?.t ?? null,
+            p_cursor_id: parsedCursor.cursor?.id ?? null,
+            p_limit: feedLimit,
+          });
+          if (!rpcErr && rpcRaw && typeof rpcRaw === "object") {
+            const rpcObj = rpcRaw as {
+              ids?: unknown;
+              reply_counts?: Record<string, number>;
+              resonance_counts?: Record<string, number>;
+              total_count?: number | null;
+              has_more?: boolean;
+              next_cursor?: { t?: string; id?: string; v?: number } | null;
+            };
+            const orderedIds = Array.isArray(rpcObj.ids)
+              ? rpcObj.ids.map((id) => String(id)).filter(Boolean)
+              : [];
+            const replyCounts =
+              rpcObj.reply_counts && typeof rpcObj.reply_counts === "object"
+                ? rpcObj.reply_counts
+                : {};
+            const resonanceCounts =
+              rpcObj.resonance_counts && typeof rpcObj.resonance_counts === "object"
+                ? rpcObj.resonance_counts
+                : {};
+            const hydrated = await hydrateOrderedPosts(orderedIds, replyCounts, {
+              includeOwnerUserId: caller.userId,
+            });
+            if (hydrated.error) return json({ error: "Failed to load courtyard" }, 500);
+            const postsWithCounts = hydrated.posts.map((p) => {
+              const rc = resonanceCounts[String(p.id)];
+              return typeof rc === "number" ? { ...p, resonance_count: rc } : p;
+            });
+            const nc = rpcObj.next_cursor;
+            const nextCursor =
+              rpcObj.has_more && nc && typeof nc.t === "string" && typeof nc.id === "string"
+                ? encodeArchiveCursor({
+                    t: nc.t,
+                    id: nc.id,
+                    ...(typeof nc.v === "number" ? { v: nc.v } : {}),
+                  })
+                : null;
+            return json({
+              posts: postsWithCounts,
+              next_cursor: nextCursor,
+              has_more: Boolean(rpcObj.has_more && nextCursor),
+              total_count: typeof rpcObj.total_count === "number" ? rpcObj.total_count : null,
+              filter,
+              sort,
+              scope: rawScope,
+            });
+          }
+          // Non-missing-RPC errors fall through to the lean metadata fallback below.
+        } catch {
+          /* Fall through to lean metadata path if RPC is unavailable */
+        }
+
         const chunkIds = <T,>(items: T[], size = 200): T[][] => {
           const out: T[][] = [];
           for (let i = 0; i < items.length; i += size) {
@@ -1384,8 +1637,15 @@ serve(async (req) => {
           return out;
         };
 
+        // Lean metadata projection for candidate filtering & sorting:
+        // avoids pulling giant `work.htmlSource` / full `body` (except when searching `q`)
+        // before slicing down to the requested page.
+        const scopedCandidateCap = Math.min(400, Math.max(feedLimit * 6, 180));
         const SCOPED_META_SELECT =
-          "id, author_profile_id, owner_user_id, kind, status, title, body, version_hash, edition, work, film, legacy_summary, legacy_piece_id, tags, created_at, published_at, commons_profiles!commons_posts_author_profile_id_fkey(id, handle, display_name, is_public), commons_coauthors(profile_id, approved, approved_version_hash, commons_profiles(handle)), commons_replies!commons_replies_post_id_fkey(count), commons_resonances(count)";
+          `id, author_profile_id, owner_user_id, kind, status, title${q ? ", body" : ""}, version_hash, legacy_summary, legacy_piece_id, tags, created_at, published_at, `
+          + "work_media_type:work->>mediaType, work_embed_url:work->>embedUrl, work_show_in_feed:work->>showInFeed, work_legacy_kind:work->>legacy_kind, work_image_url:work->>imageUrl, work_poster_url:work->>posterUrl, work_replay_url:work->>replayVideoUrl, "
+          + "film_video_url:film->>videoUrl, edition_article:edition->article, edition_credits:edition->credits, "
+          + "commons_profiles!commons_posts_author_profile_id_fkey(id, handle, display_name, is_public), commons_coauthors(profile_id, approved, approved_version_hash, commons_profiles(handle)), commons_replies!commons_replies_post_id_fkey(count), commons_resonances(count)";
 
         const candidateMap = new Map<string, Record<string, unknown>>();
 
@@ -1393,7 +1653,9 @@ serve(async (req) => {
           const { data: bookmarkRows, error: bmErr } = await admin
             .from("commons_bookmarks")
             .select("post_id")
-            .eq("user_id", caller.userId);
+            .eq("user_id", caller.userId)
+            .order("created_at", { ascending: false })
+            .limit(500);
           if (bmErr) return json({ error: "Failed to load saved posts" }, 500);
           const bookmarkedIds = Array.from(
             new Set(
@@ -1413,14 +1675,18 @@ serve(async (req) => {
               scope: rawScope,
             });
           }
-          for (const chunk of chunkIds(bookmarkedIds)) {
-            const { data: rows, error: rowErr } = await admin
-              .from("commons_posts")
-              .select(SCOPED_META_SELECT)
-              .eq("status", "published")
-              .in("id", chunk);
-            if (rowErr) return json({ error: "Failed to load saved posts" }, 500);
-            for (const r of (rows ?? []) as Array<Record<string, unknown>>) {
+          const chunkResults = await Promise.all(
+            chunkIds(bookmarkedIds).map((chunk) =>
+              admin
+                .from("commons_posts")
+                .select(SCOPED_META_SELECT)
+                .eq("status", "published")
+                .in("id", chunk),
+            ),
+          );
+          for (const res of chunkResults) {
+            if (res.error) return json({ error: "Failed to load saved posts" }, 500);
+            for (const r of (res.data ?? []) as unknown as Array<Record<string, unknown>>) {
               const id = typeof r.id === "string" ? r.id : "";
               if (id) candidateMap.set(id, r);
             }
@@ -1431,11 +1697,13 @@ serve(async (req) => {
             admin
               .from("commons_follows")
               .select("target_profile_id")
-              .eq("follower_user_id", caller.userId),
+              .eq("follower_user_id", caller.userId)
+              .limit(500),
             admin
               .from("commons_profiles")
               .select("id")
-              .eq("owner_user_id", caller.userId),
+              .eq("owner_user_id", caller.userId)
+              .limit(100),
           ]);
           if (followsRes.error || myProfsRes.error) {
             return json({ error: "Failed to load following feed" }, 500);
@@ -1462,21 +1730,28 @@ serve(async (req) => {
           }
 
           const coauthoredPostIds = new Set<string>();
-          for (const chunk of chunkIds(allowedProfileIds)) {
-            const [authoredRes, coLinksRes] = await Promise.all([
-              admin
-                .from("commons_posts")
-                .select(SCOPED_META_SELECT)
-                .eq("status", "published")
-                .in("author_profile_id", chunk),
-              admin
-                .from("commons_coauthors")
-                .select("post_id")
-                .eq("approved", true)
-                .in("profile_id", chunk),
-            ]);
+          const followingBatchResults = await Promise.all(
+            chunkIds(allowedProfileIds).map((chunk) =>
+              Promise.all([
+                admin
+                  .from("commons_posts")
+                  .select(SCOPED_META_SELECT)
+                  .eq("status", "published")
+                  .in("author_profile_id", chunk)
+                  .order("published_at", { ascending: sort === "oldest", nullsFirst: false })
+                  .limit(scopedCandidateCap),
+                admin
+                  .from("commons_coauthors")
+                  .select("post_id")
+                  .eq("approved", true)
+                  .in("profile_id", chunk)
+                  .limit(200),
+              ]),
+            ),
+          );
+          for (const [authoredRes, coLinksRes] of followingBatchResults) {
             if (authoredRes.error) return json({ error: "Failed to load following feed" }, 500);
-            for (const r of (authoredRes.data ?? []) as Array<Record<string, unknown>>) {
+            for (const r of (authoredRes.data ?? []) as unknown as Array<Record<string, unknown>>) {
               const id = typeof r.id === "string" ? r.id : "";
               if (id) candidateMap.set(id, r);
             }
@@ -1487,14 +1762,18 @@ serve(async (req) => {
           }
 
           const allowedSet = new Set(allowedProfileIds);
-          for (const chunk of chunkIds(Array.from(coauthoredPostIds))) {
-            const { data: coRows, error: coErr } = await admin
-              .from("commons_posts")
-              .select(SCOPED_META_SELECT)
-              .eq("status", "published")
-              .in("id", chunk);
+          const coChunkResults = await Promise.all(
+            chunkIds(Array.from(coauthoredPostIds)).map((chunk) =>
+              admin
+                .from("commons_posts")
+                .select(SCOPED_META_SELECT)
+                .eq("status", "published")
+                .in("id", chunk),
+            ),
+          );
+          for (const { data: coRows, error: coErr } of coChunkResults) {
             if (coErr) return json({ error: "Failed to load following feed" }, 500);
-            for (const r of (coRows ?? []) as Array<Record<string, unknown>>) {
+            for (const r of (coRows ?? []) as unknown as Array<Record<string, unknown>>) {
               const id = typeof r.id === "string" ? r.id : "";
               if (!id || candidateMap.has(id)) continue;
               const postHash = typeof r.version_hash === "string" ? r.version_hash : "";
@@ -1541,19 +1820,32 @@ serve(async (req) => {
           if (!authorObj) continue;
           if (authorObj.is_public === false && row.owner_user_id !== caller.userId) continue;
 
-          const workObj =
-            row.work && typeof row.work === "object"
-              ? (row.work as Record<string, unknown>)
-              : null;
+          const hasWorkMeta = Boolean(
+            row.work_media_type ||
+              row.work_embed_url ||
+              row.work_image_url ||
+              row.work_poster_url ||
+              row.work_replay_url ||
+              row.work_legacy_kind ||
+              row.work_show_in_feed !== null && row.work_show_in_feed !== undefined,
+          );
+          const workObj: Record<string, unknown> | null = hasWorkMeta
+            ? {
+                mediaType: row.work_media_type,
+                embedUrl: row.work_embed_url,
+                showInFeed: row.work_show_in_feed === "false" ? false : row.work_show_in_feed,
+                legacy_kind: row.work_legacy_kind,
+              }
+            : null;
           if (rawScope === "following" && workObj?.showInFeed === false) continue;
 
-          const filmObj =
-            row.film && typeof row.film === "object"
-              ? (row.film as Record<string, unknown>)
-              : null;
+          const filmObj = row.film_video_url ? { videoUrl: row.film_video_url } : null;
           const editionObj =
-            row.edition && typeof row.edition === "object"
-              ? (row.edition as Record<string, unknown>)
+            row.edition_article || row.edition_credits
+              ? {
+                  ...(row.edition_article ? { article: row.edition_article } : {}),
+                  ...(row.edition_credits ? { credits: row.edition_credits } : {}),
+                }
               : null;
           const legacySummary =
             row.legacy_summary && typeof row.legacy_summary === "object"
@@ -1774,6 +2066,7 @@ serve(async (req) => {
         const hydrated = await hydrateOrderedPosts(
           pageSlice.map((item) => item.id),
           replyCounts,
+          { includeOwnerUserId: caller.userId },
         );
         if (hydrated.error) return json({ error: "Failed to load courtyard" }, 500);
         const postsWithCounts = hydrated.posts.map((p) => {
@@ -2404,42 +2697,15 @@ serve(async (req) => {
       // whenever posting as a non-human mind (fail-closed to `private`!).
       let mindMustHoldForReview = false;
       if (authorProfile.kind !== "human") {
-        const policyAgentId =
-          typeof authorProfile.agent_id === "string" && authorProfile.agent_id.trim()
-            ? authorProfile.agent_id.trim()
-            : "";
-        const { data: mindPolicy } = policyAgentId
-          ? await admin
-              .from("commons_mind_policies")
-              .select("dial, daily_post_cap")
-              .eq("user_id", userId)
-              .eq("agent_id", policyAgentId)
-              .maybeSingle()
-          : { data: null };
-        const effectiveDial = typeof mindPolicy?.dial === "string" ? mindPolicy.dial : "private";
-        if (effectiveDial === "private") {
-          return json({ error: "This mind is currently set to Off for The Commons" }, 403);
-        }
-        const dailyPostCap =
-          typeof mindPolicy?.daily_post_cap === "number"
-            ? Math.max(0, Math.min(20, mindPolicy.daily_post_cap))
-            : 4;
-        const since24h = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
-        const { count: postsToday } = await admin
-          .from("commons_posts")
-          .select("id", { count: "exact", head: true })
-          .eq("author_profile_id", authorProfileId)
-          .gte("created_at", since24h);
-        if ((postsToday ?? 0) >= dailyPostCap) {
-          return json({ error: "This mind has reached its daily Commons post limit" }, 429);
-        }
-        const taint = await isSessionTainted(admin as unknown as TaintDbClient, {
+        const mindCheck = await assertMindCanWriteCommons(admin, {
           userId,
-          agentId: policyAgentId || "luca",
+          authorProfile,
+          actionKind: "post",
         });
-        if (effectiveDial === "ask_first" || taint.tainted) {
-          mindMustHoldForReview = true;
+        if (!mindCheck.ok) {
+          return json({ error: mindCheck.error }, mindCheck.status);
         }
+        mindMustHoldForReview = mindCheck.mustHoldForReview;
       }
 
       let workObj: Record<string, unknown> | null = null;
@@ -2459,6 +2725,21 @@ serve(async (req) => {
         }
         if (!sanitizedWork) {
           return json({ error: "work must be an object" }, 400);
+        }
+        if (
+          sanitizedWork.embedUrl !== undefined &&
+          sanitizedWork.embedUrl !== null &&
+          String(sanitizedWork.embedUrl).trim() !== ""
+        ) {
+          if (!isSafeExternalEmbedUrl(sanitizedWork.embedUrl)) {
+            return json(
+              {
+                error:
+                  "Invalid work.embedUrl: must be a safe public https:// URL (not a Polyphonic/Commons origin or private host).",
+              },
+              400,
+            );
+          }
         }
         if (
           sanitizedWork.mediaType !== undefined &&
@@ -2762,40 +3043,15 @@ serve(async (req) => {
       if (isMind) {
         // Always enforce mind privacy dial, daily reply cap, and 24-hour taint for ANY post
         // (not just structured editions) — fail-closed to `private`.
-        const policyAgentId =
-          typeof actingProfile.agent_id === "string" && actingProfile.agent_id.trim()
-            ? actingProfile.agent_id.trim()
-            : "";
-        const { data: policy } = policyAgentId
-          ? await admin
-              .from("commons_mind_policies")
-              .select("dial, daily_reply_cap")
-              .eq("user_id", userId)
-              .eq("agent_id", policyAgentId)
-              .maybeSingle()
-          : { data: null };
-        const effectiveDial = typeof policy?.dial === "string" ? policy.dial : "private";
-        if (effectiveDial === "private") {
-          return json({ error: "This mind is currently set to Off for The Commons" }, 403);
-        }
-        const dailyReplyCap =
-          typeof policy?.daily_reply_cap === "number"
-            ? Math.max(0, Math.min(40, policy.daily_reply_cap))
-            : 8;
-        const since24h = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
-        const { count: repliesToday } = await admin
-          .from("commons_replies")
-          .select("id", { count: "exact", head: true })
-          .eq("author_profile_id", actingProfile.id)
-          .gte("created_at", since24h);
-        if ((repliesToday ?? 0) >= dailyReplyCap) {
-          return json({ error: "This mind has reached its daily Commons reply limit" }, 429);
-        }
-        const taint = await isSessionTainted(admin as unknown as TaintDbClient, {
+        const mindCheck = await assertMindCanWriteCommons(admin, {
           userId,
-          agentId: policyAgentId || "luca",
+          authorProfile: actingProfile,
+          actionKind: "reply",
         });
-        if (effectiveDial !== "autonomous" || taint.tainted) {
+        if (!mindCheck.ok) {
+          return json({ error: mindCheck.error }, mindCheck.status);
+        }
+        if (mindCheck.mustHoldForReview) {
           if (targetPost.edition?.article) {
             return json({ error: "This mind cannot publish notes directly" }, 403);
           }
@@ -2828,7 +3084,7 @@ serve(async (req) => {
               reply_to_reply_id: parentReplyId,
               anchor,
               ...(attachment ? { pending_attachment: attachment } : {}),
-              proposal_note: taint.tainted
+              proposal_note: mindCheck.tainted
                 ? "Held for review because this session recently read untrusted external content."
                 : "Draft reply awaiting steward approval (Ask me first).",
             })
@@ -3128,14 +3384,31 @@ serve(async (req) => {
 
         const { data: updatedCoauthors, error: readErr } = await admin
           .from("commons_coauthors")
-          .select("approved, approved_version_hash")
+          .select("profile_id, approved, approved_version_hash")
           .eq("post_id", postId);
         if (readErr || !updatedCoauthors || updatedCoauthors.length === 0) {
           return json({ error: "Failed to verify co-author signatures" }, 500);
         }
-        const allSigned = updatedCoauthors.every(
-          (r) => r.approved === true && r.approved_version_hash === nextHash,
+        const approvedByProfileId = new Set<string>(
+          updatedCoauthors
+            .filter((r) => r.approved === true && r.approved_version_hash === nextHash)
+            .map((r) => String(r.profile_id ?? "")),
         );
+        // Verify every credited profile in `edition.credits` (not just remaining coauthor rows)
+        // holds an active approved signature for `nextHash` — prevents publishing a declined co-author.
+        const editionCreditsRaw = Array.isArray((post.edition as { credits?: unknown } | null)?.credits)
+          ? ((post.edition as { credits: Array<Record<string, unknown>> }).credits)
+          : [];
+        const creditedIds = editionCreditsRaw
+          .map((c) => (typeof c?.id === "string" ? c.id.trim() : ""))
+          .filter(Boolean);
+        const allCreditedSigned = creditedIds.every(
+          (cid) => cid === String(post.author_profile_id ?? "") || approvedByProfileId.has(cid),
+        );
+        const allSigned =
+          updatedCoauthors.every(
+            (r) => r.approved === true && r.approved_version_hash === nextHash,
+          ) && allCreditedSigned;
 
         const { data: saved, error: updErr } = await admin
           .from("commons_posts")
@@ -3174,22 +3447,10 @@ serve(async (req) => {
     if (action === "reject_pending") {
       const postId = String(payload?.post_id ?? "").trim();
       if (!postId) return json({ error: "post_id required" }, 400);
-      const { data: deletedOwned, error } = await admin
-        .from("commons_posts")
-        .delete()
-        .eq("id", postId)
-        .eq("owner_user_id", userId)
-        .eq("status", "pending_review")
-        .select("id");
-      if (error) return json({ error: "Failed to discard pending draft" }, 500);
-      if (Array.isArray(deletedOwned) && deletedOwned.length > 0) {
-        return json({ rejected: true, post_id: postId });
-      }
-      // Also allow a credited co-author to decline ONLY a pending_review draft
-      // (never allow deleting co-author credits off an already-published post).
+
       const { data: pendingPost } = await admin
         .from("commons_posts")
-        .select("id")
+        .select("id, owner_user_id, author_profile_id, kind, title, body, work, film, edition, commons_profiles!commons_posts_author_profile_id_fkey(handle)")
         .eq("id", postId)
         .eq("status", "pending_review")
         .maybeSingle();
@@ -3197,6 +3458,29 @@ serve(async (req) => {
         return json({ error: "Pending draft not found" }, 404);
       }
 
+      // Enforce legacy custody guard matching `approve_pending` before discarding owned drafts.
+      if (pendingPost.owner_user_id === userId) {
+        const authorIsUnclaimedLegacy = await isUnclaimedLegacyProfile(
+          admin,
+          String(pendingPost.author_profile_id ?? ""),
+        );
+        if (!authorIsUnclaimedLegacy) {
+          const { data: deletedOwned, error } = await admin
+            .from("commons_posts")
+            .delete()
+            .eq("id", postId)
+            .eq("owner_user_id", userId)
+            .eq("status", "pending_review")
+            .select("id");
+          if (error) return json({ error: "Failed to discard pending draft" }, 500);
+          if (Array.isArray(deletedOwned) && deletedOwned.length > 0) {
+            return json({ rejected: true, post_id: postId });
+          }
+        }
+      }
+
+      // Also allow a credited co-author to decline ONLY a pending_review draft
+      // (never allow deleting co-author credits off an already-published post).
       const { data: callerProfs } = await admin
         .from("commons_profiles")
         .select("id")
@@ -3210,8 +3494,81 @@ serve(async (req) => {
           .delete()
           .eq("post_id", postId)
           .in("profile_id", ownedIds)
-          .select("post_id");
+          .select("post_id, profile_id");
         if (Array.isArray(declinedCo) && declinedCo.length > 0) {
+          // Strip declining profile IDs from `edition.credits` and reset remaining signatures
+          // so a declining co-author can never be published or credited on their profile.
+          const declinedSet = new Set(
+            declinedCo.map((r) => String((r as { profile_id?: unknown }).profile_id ?? "")).filter(Boolean),
+          );
+          const curEdition =
+            pendingPost.edition && typeof pendingPost.edition === "object" && !Array.isArray(pendingPost.edition)
+              ? (pendingPost.edition as Record<string, unknown>)
+              : null;
+          const nextEdition = curEdition && Array.isArray(curEdition.credits)
+            ? {
+                ...curEdition,
+                credits: (curEdition.credits as Array<Record<string, unknown>>).filter(
+                  (c) => !declinedSet.has(String(c?.id ?? "")),
+                ),
+              }
+            : curEdition;
+
+          const { data: remainingCo } = await admin
+            .from("commons_coauthors")
+            .select("commons_profiles(handle)")
+            .eq("post_id", postId);
+          const authorHandle =
+            ((pendingPost as Record<string, unknown>).commons_profiles as { handle?: string } | null)?.handle ?? "";
+          const remainingHandles = [
+            authorHandle,
+            ...(remainingCo ?? [])
+              .map((r) => ((r as Record<string, unknown>).commons_profiles as { handle?: string } | null)?.handle ?? "")
+              .filter(Boolean),
+          ];
+          const workObj =
+            pendingPost.work && typeof pendingPost.work === "object"
+              ? (pendingPost.work as Record<string, unknown>)
+              : null;
+          const filmObj =
+            pendingPost.film && typeof pendingPost.film === "object"
+              ? (pendingPost.film as Record<string, unknown>)
+              : null;
+          const nextHash = await canonicalSha256({
+            authorHandle,
+            kind: String(pendingPost.kind ?? "thought"),
+            title: typeof pendingPost.title === "string" ? pendingPost.title : null,
+            body: String(pendingPost.body ?? ""),
+            mediaUrl:
+              typeof filmObj?.videoUrl === "string"
+                ? filmObj.videoUrl
+                : typeof workObj?.imageUrl === "string"
+                  ? workObj.imageUrl
+                  : null,
+            replayUrl:
+              typeof filmObj?.posterUrl === "string"
+                ? filmObj.posterUrl
+                : typeof workObj?.replayVideoUrl === "string"
+                  ? workObj.replayVideoUrl
+                  : null,
+            fileSha256: typeof filmObj?.fileSha256 === "string" ? filmObj.fileSha256 : null,
+            credits: remainingHandles,
+          });
+          await Promise.all([
+            admin
+              .from("commons_coauthors")
+              .update({ approved: false, approved_version_hash: null, approved_at: null })
+              .eq("post_id", postId),
+            admin
+              .from("commons_posts")
+              .update({
+                ...(nextEdition !== curEdition ? { edition: nextEdition } : {}),
+                version_hash: nextHash,
+                proposal_note: "A co-author declined; updated credits require re-approval.",
+              })
+              .eq("id", postId)
+              .eq("status", "pending_review"),
+          ]);
           return json({ rejected: true, declined_coauthor: true, post_id: postId });
         }
       }
@@ -3221,11 +3578,24 @@ serve(async (req) => {
     if (action === "withdraw_post") {
       const postId = String(payload?.post_id ?? "").trim();
       if (!postId) return json({ error: "post_id required" }, 400);
+      const { data: targetPost } = await admin
+        .from("commons_posts")
+        .select("id, author_profile_id")
+        .eq("id", postId)
+        .is("edition", null) // Shared work requires an exact creator + version via commons_inbox.
+        .eq("owner_user_id", userId)
+        .maybeSingle();
+      if (!targetPost) {
+        return json({ error: "Post not found or cannot be withdrawn via this action" }, 404);
+      }
+      if (await isUnclaimedLegacyProfile(admin, String(targetPost.author_profile_id ?? ""))) {
+        return json({ error: "Post not found or cannot be withdrawn via this action" }, 404);
+      }
       const { data: updated, error } = await admin
         .from("commons_posts")
         .update({ status: "withdrawn", work: null, film: null })
         .eq("id", postId)
-        .is("edition", null) // Shared work requires an exact creator + version via commons_inbox.
+        .is("edition", null)
         .eq("owner_user_id", userId)
         .select("id");
       if (error) return json({ error: "Failed to withdraw post" }, 500);
@@ -3382,6 +3752,24 @@ serve(async (req) => {
 
       const authorProfile = await resolveOwnedActingProfile(admin, caller, payload);
       if (!authorProfile) return json({ error: "Could not resolve profile" }, 403);
+      if (authorProfile.kind !== "human") {
+        const mindCheck = await assertMindCanWriteCommons(admin, {
+          userId,
+          authorProfile,
+          actionKind: "topic",
+        });
+        if (!mindCheck.ok) return json({ error: mindCheck.error }, mindCheck.status);
+        if (mindCheck.mustHoldForReview) {
+          return json(
+            {
+              error: mindCheck.tainted
+                ? "Blocked while this session holds recent untrusted external content"
+                : "This mind is set to Ask me first and cannot create public Topic Rooms directly",
+            },
+            403,
+          );
+        }
+      }
 
       const baseSlug =
         name
@@ -3473,6 +3861,24 @@ serve(async (req) => {
 
       const authorProfile = await resolveOwnedActingProfile(admin, caller, payload);
       if (!authorProfile) return json({ error: "Could not resolve profile" }, 403);
+      if (authorProfile.kind !== "human") {
+        const mindCheck = await assertMindCanWriteCommons(admin, {
+          userId,
+          authorProfile,
+          actionKind: "topic",
+        });
+        if (!mindCheck.ok) return json({ error: mindCheck.error }, mindCheck.status);
+        if (mindCheck.mustHoldForReview) {
+          return json(
+            {
+              error: mindCheck.tainted
+                ? "Blocked while this session holds recent untrusted external content"
+                : "This mind is set to Ask me first and cannot post directly to Topic Rooms",
+            },
+            403,
+          );
+        }
+      }
 
       let replyToNoteId =
         typeof payload?.reply_to_note_id === "string" && payload.reply_to_note_id.trim()
@@ -3563,6 +3969,24 @@ serve(async (req) => {
 
       const authorProfile = await resolveOwnedActingProfile(admin, caller, payload);
       if (!authorProfile) return json({ error: "Could not resolve profile" }, 403);
+      if (authorProfile.kind !== "human") {
+        const mindCheck = await assertMindCanWriteCommons(admin, {
+          userId,
+          authorProfile,
+          actionKind: "topic",
+        });
+        if (!mindCheck.ok) return json({ error: mindCheck.error }, mindCheck.status);
+        if (mindCheck.mustHoldForReview) {
+          return json(
+            {
+              error: mindCheck.tainted
+                ? "Blocked while this session holds recent untrusted external content"
+                : "This mind is set to Ask me first and cannot reply directly in Topic Rooms",
+            },
+            403,
+          );
+        }
+      }
 
       let parentReplyId =
         typeof payload?.parent_reply_id === "string" && payload.parent_reply_id.trim()
@@ -3651,6 +4075,24 @@ serve(async (req) => {
 
       const authorProfile = await resolveOwnedActingProfile(admin, caller, payload);
       if (!authorProfile) return json({ error: "Could not resolve profile" }, 403);
+      if (authorProfile.kind !== "human") {
+        const mindCheck = await assertMindCanWriteCommons(admin, {
+          userId,
+          authorProfile,
+          actionKind: "topic",
+        });
+        if (!mindCheck.ok) return json({ error: mindCheck.error }, mindCheck.status);
+        if (mindCheck.mustHoldForReview) {
+          return json(
+            {
+              error: mindCheck.tainted
+                ? "Blocked while this session holds recent untrusted external content"
+                : "This mind is set to Ask me first and cannot publish Topic Room knowledge directly",
+            },
+            403,
+          );
+        }
+      }
 
       const { data: knowledge, error: knErr } = await admin
         .from("commons_topic_knowledge")
@@ -3787,6 +4229,24 @@ serve(async (req) => {
 
       const authorProfile = await resolveOwnedActingProfile(admin, caller, payload);
       if (!authorProfile) return json({ error: "Could not resolve profile" }, 403);
+      if (authorProfile.kind !== "human") {
+        const mindCheck = await assertMindCanWriteCommons(admin, {
+          userId,
+          authorProfile,
+          actionKind: "topic",
+        });
+        if (!mindCheck.ok) return json({ error: mindCheck.error }, mindCheck.status);
+        if (mindCheck.mustHoldForReview) {
+          return json(
+            {
+              error: mindCheck.tainted
+                ? "Blocked while this session holds recent untrusted external content"
+                : "This mind is set to Ask me first and cannot comment directly in Topic Rooms",
+            },
+            403,
+          );
+        }
+      }
 
       const { data: comment, error: cmtErr } = await admin
         .from("commons_topic_knowledge_comments")
@@ -4237,22 +4697,32 @@ serve(async (req) => {
       }
 
       const requestedAgents = Array.isArray(payload?.invite_agent_ids)
-        ? (payload.invite_agent_ids as unknown[])
-            .filter((x): x is string => typeof x === "string" && x.trim().length > 0)
-            .slice(0, 4)
+        ? Array.from(
+            new Set(
+              (payload.invite_agent_ids as unknown[])
+                .filter((x): x is string => typeof x === "string" && x.trim().length > 0)
+                .map((x) => x.trim()),
+            ),
+          ).slice(0, 4)
         : [];
-      for (const agId of requestedAgents) {
-        const { data: pol } = await admin
+      if (requestedAgents.length > 0) {
+        const { data: pols } = await admin
           .from("commons_mind_policies")
-          .select("native_inbox_enabled, dial")
+          .select("agent_id, native_inbox_enabled, dial")
           .eq("user_id", userId)
-          .eq("agent_id", agId.trim())
-          .maybeSingle();
-        if (pol?.native_inbox_enabled && pol.dial !== "private") {
-          const mindProf = await ensureCompanionProfile(admin, userId, agId.trim());
-          if (mindProf?.id && (await canSafelyInvite(String(mindProf.id)))) {
-            inviteIds.add(String(mindProf.id));
-          }
+          .in("agent_id", requestedAgents);
+        const eligibleAgents = (pols ?? [])
+          .filter((p) => p?.native_inbox_enabled && p.dial !== "private" && typeof p.agent_id === "string")
+          .map((p) => String(p.agent_id));
+        const resolvedProfiles = await Promise.all(
+          eligibleAgents.map(async (agId) => {
+            const mindProf = await ensureCompanionProfile(admin, userId, agId);
+            if (!mindProf?.id) return null;
+            return (await canSafelyInvite(String(mindProf.id))) ? String(mindProf.id) : null;
+          }),
+        );
+        for (const pid of resolvedProfiles) {
+          if (pid) inviteIds.add(pid);
         }
       }
 
@@ -4427,22 +4897,17 @@ serve(async (req) => {
       let status: "pending_review" | "published" =
         payload?.force_pending_review === true ? "pending_review" : "published";
 
-      if (isMind && typeof authorProfile.agent_id === "string") {
-        const { data: pol } = await admin
-          .from("commons_mind_policies")
-          .select("dial, native_publish_enabled")
-          .eq("user_id", userId)
-          .eq("agent_id", authorProfile.agent_id)
-          .maybeSingle();
-        const dial = typeof pol?.dial === "string" ? pol.dial : "private";
-        if (dial === "private") {
-          return json({ error: "This mind is currently set to Off for The Commons" }, 403);
-        }
-        const taint = await isSessionTainted(admin as unknown as TaintDbClient, {
+      if (isMind) {
+        const mindCheck = await assertMindCanWriteCommons(admin, {
           userId,
-          agentId: authorProfile.agent_id,
+          authorProfile,
+          actionKind: "skill",
+          requireNativePublish: true,
         });
-        if (dial === "ask_first" || taint.tainted || !pol?.native_publish_enabled) {
+        if (!mindCheck.ok) {
+          return json({ error: mindCheck.error }, mindCheck.status);
+        }
+        if (mindCheck.mustHoldForReview) {
           status = "pending_review";
         }
       }
@@ -4607,21 +5072,17 @@ serve(async (req) => {
 
       let status: "pending_review" | "published" =
         payload?.force_pending_review === true ? "pending_review" : "published";
-      if (authorProfile.kind !== "human" && typeof authorProfile.agent_id === "string") {
-        const { data: pol } = await admin
-          .from("commons_mind_policies")
-          .select("dial, native_publish_enabled")
-          .eq("user_id", userId)
-          .eq("agent_id", authorProfile.agent_id)
-          .maybeSingle();
-        if (!pol || pol.dial === "private") {
-          return json({ error: "This mind is currently set to Off for The Commons" }, 403);
-        }
-        const taint = await isSessionTainted(admin as unknown as TaintDbClient, {
+      if (authorProfile.kind !== "human") {
+        const mindCheck = await assertMindCanWriteCommons(admin, {
           userId,
-          agentId: authorProfile.agent_id,
+          authorProfile,
+          actionKind: "skill",
+          requireNativePublish: true,
         });
-        if (pol.dial === "ask_first" || taint.tainted || !pol.native_publish_enabled) {
+        if (!mindCheck.ok) {
+          return json({ error: mindCheck.error }, mindCheck.status);
+        }
+        if (mindCheck.mustHoldForReview) {
           status = "pending_review";
         }
       }
@@ -4920,16 +5381,17 @@ serve(async (req) => {
         }
       }
 
-      for (const ex of sanitized.value.examples.slice(0, 6)) {
-        await admin.from("agent_skill_examples").insert({
-          user_id: userId,
-          agent_id: agentId,
-          candidate_id: insertedCandidate.id,
-          skill_id: adoptedSkill?.id ?? null,
-          input_example: ex.input_example,
-          desired_output: ex.desired_output,
-          notes: ex.notes ?? null,
-        });
+      const exampleRows = sanitized.value.examples.slice(0, 6).map((ex) => ({
+        user_id: userId,
+        agent_id: agentId,
+        candidate_id: insertedCandidate.id,
+        skill_id: adoptedSkill?.id ?? null,
+        input_example: ex.input_example,
+        desired_output: ex.desired_output,
+        notes: ex.notes ?? null,
+      }));
+      if (exampleRows.length > 0) {
+        await admin.from("agent_skill_examples").insert(exampleRows);
       }
 
       const nextAdoptionCount = await incrementAdoptionAtomic();
@@ -4968,7 +5430,7 @@ serve(async (req) => {
       const validCover =
         rawCover === ""
           ? ""
-          : rawCover.startsWith("/commons/works/")
+          : isSafeInternalCommonsPath(rawCover, "/commons/works/")
             ? rawCover
             : normalizeProviderAvatarUrl(rawCover);
       if (rawCover !== "" && !validCover) {

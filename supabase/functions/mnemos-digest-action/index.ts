@@ -14,6 +14,9 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { getCorsHeaders, handleCorsPreflightIfNeeded } from "../_shared/cors.ts";
 import { authenticateUser } from "../_shared/openclaw/auth.ts";
+import { ENGRAM_NO_EMBEDDING_COLUMNS } from "../_shared/mnemos/types.ts";
+
+const DIGEST_ENGRAM_COLUMNS = `${ENGRAM_NO_EMBEDDING_COLUMNS}, digest_id`;
 
 type Action = "confirm" | "reject" | "edit";
 interface Body {
@@ -92,7 +95,7 @@ serve(async (req) => {
     .from("engrams")
     .update(update)
     .eq("id", engram_id)
-    .select("*")
+    .select(DIGEST_ENGRAM_COLUMNS)
     .single();
   if (updErr) return json({ error: updErr.message }, 500, cors);
 
@@ -119,25 +122,26 @@ serve(async (req) => {
     }
   }
 
-  // Activity log breadcrumb
-  await supabase.from("entity_activity_log").insert({
-    user_id: auth.userId,
-    agent_id: engram.agent_id || "luca",
-    activity_type: "mnemos_digest_review",
-    title: `engram ${action}`,
-    summary: (updated.content ?? "").slice(0, 160),
-    content: { engram_id, action, digest_id: engram.digest_id },
-    source: "user",
-  });
-
-  await supabase.from("continuity_events").insert({
-    user_id: auth.userId,
-    agent_id: engram.agent_id || "luca",
-    event_type: action === "reject" ? "digest_rejected" : action === "edit" ? "digest_distilled" : "digest_accepted",
-    subject_type: "engram",
-    subject_id: engram_id,
-    metadata: { action, digest_id: engram.digest_id },
-  });
+  // Activity log + continuity event breadcrumbs in parallel
+  await Promise.all([
+    supabase.from("entity_activity_log").insert({
+      user_id: auth.userId,
+      agent_id: engram.agent_id || "luca",
+      activity_type: "mnemos_digest_review",
+      title: `engram ${action}`,
+      summary: (updated.content ?? "").slice(0, 160),
+      content: { engram_id, action, digest_id: engram.digest_id },
+      source: "user",
+    }),
+    supabase.from("continuity_events").insert({
+      user_id: auth.userId,
+      agent_id: engram.agent_id || "luca",
+      event_type: action === "reject" ? "digest_rejected" : action === "edit" ? "digest_distilled" : "digest_accepted",
+      subject_type: "engram",
+      subject_id: engram_id,
+      metadata: { action, digest_id: engram.digest_id },
+    }),
+  ]);
 
   return json({ ok: true, engram: updated }, 200, cors);
 });

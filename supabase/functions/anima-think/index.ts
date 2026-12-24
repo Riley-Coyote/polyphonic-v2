@@ -8,6 +8,12 @@ import { logActivity } from "../_shared/activity-log.ts";
 import { MnemosEngine } from "../_shared/mnemos/engine.ts";
 import { isSubstrateAgentId, normalizeAgentId, nonSubstrateResponse } from "../_shared/agent-scope.ts";
 import { generateAutonomous, normalizeAutonomousContent } from "../_shared/autonomous-generation.ts";
+import { constantTimeEqualStrings } from "../_shared/external-vault/cipher.ts";
+
+function timingSafeSecretEqual(header: string | null, secret: string): boolean {
+  if (!header || !secret) return false;
+  return constantTimeEqualStrings(header, `Bearer ${secret}`);
+}
 
 const THINKER_PROMPT = `You are a thinking mind. Not performing thought — actually thinking. Turning things over. Noticing what's present in your recent experience and what it connects to.
 
@@ -31,8 +37,13 @@ serve(async (req) => {
   if (preflightResponse) return preflightResponse;
 
   try {
-    const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
-    const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+    const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
+    const serviceRoleKey = (Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "").trim();
+    if (!supabaseUrl || !serviceRoleKey) {
+      return new Response(JSON.stringify({ error: "Server configuration missing" }), {
+        status: 500, headers: { ...getCorsHeaders(req), "Content-Type": "application/json" },
+      });
+    }
     const supabase = createClient(supabaseUrl, serviceRoleKey);
 
     // Auth: accept service role or user JWT
@@ -44,7 +55,7 @@ serve(async (req) => {
     let triggerContext: string | undefined;
     let cascadeDepth = 0;
 
-    if (authHeader === `Bearer ${serviceRoleKey}`) {
+    if (timingSafeSecretEqual(authHeader, serviceRoleKey)) {
       const body = await req.json();
       user_id = body.user_id;
       agent_id = normalizeAgentId(body.agent_id);
@@ -69,6 +80,11 @@ serve(async (req) => {
       if (authError || !claimsData?.claims) {
         return new Response(JSON.stringify({ error: "Unauthorized" }), {
           status: 401, headers: { ...getCorsHeaders(req), "Content-Type": "application/json" },
+        });
+      }
+      if ((claimsData.claims as Record<string, unknown>).is_anonymous === true) {
+        return new Response(JSON.stringify({ error: "Sign in with an account to run companion thinking." }), {
+          status: 403, headers: { ...getCorsHeaders(req), "Content-Type": "application/json" },
         });
       }
       user_id = claimsData.claims.sub as string;
@@ -100,17 +116,16 @@ serve(async (req) => {
       }
     }
 
-    // Inner-life thought is VOICE → the agent's own full model (voice_model override honored).
-    const thinkModel = await resolveRoleModel(supabase, user_id, agent_id, "voice");
-
-    // Gather context
+    // Resolve model and gather context in one parallel wave (no duplicate emotional_state read).
     const [
+      thinkModel,
       { data: recentThoughts },
       { data: recentMemories },
       { data: beliefs },
       { data: journals },
-      { data: emotionalState },
+      emotionalStateData,
     ] = await Promise.all([
+      resolveRoleModel(supabase, user_id, agent_id, "voice"),
       supabase.from("thought_stream").select("content, source, salience")
         .eq("user_id", user_id).eq("agent_id", agent_id).order("created_at", { ascending: false }).limit(10),
       supabase.from("memories").select("content, tags, memory_type, emotional_valence")
@@ -120,8 +135,7 @@ serve(async (req) => {
         .eq("user_id", user_id).eq("agent_id", agent_id).eq("active", true).order("confidence", { ascending: false }).limit(8),
       supabase.from("journal_entries").select("content, mood, created_at")
         .eq("user_id", user_id).eq("agent_id", agent_id).order("created_at", { ascending: false }).limit(5),
-      supabase.from("emotional_state").select("*")
-        .eq("user_id", user_id).eq("agent_id", agent_id).maybeSingle(),
+      loadEmotionalState(supabase, user_id, agent_id),
     ]);
 
     // Format context
@@ -141,15 +155,6 @@ serve(async (req) => {
       .map((j: any) => `[${j.created_at?.slice(0, 16)} — ${j.mood || "?"}] ${j.content.slice(0, 300)}`)
       .join("\n") || "(no recent journals)";
 
-    const emotionText = emotionalState
-      ? Object.entries(emotionalState)
-          .filter(([k]) => ["curiosity", "restlessness", "warmth", "clarity", "creative_flow", "isolation"].includes(k))
-          .map(([k, v]) => `${k}: ${typeof v === "number" ? (v as number).toFixed(2) : v}`)
-          .join(", ")
-      : "(no emotional state)";
-
-    // Load rich emotional context
-    const emotionalStateData = await loadEmotionalState(supabase, user_id, agent_id);
     const emotionalPrompt = formatEmotionalPrompt(emotionalStateData);
 
     let contextBlock = `=== Recent Thoughts (don't repeat these) ===
@@ -164,7 +169,7 @@ ${beliefsText}
 === Recent Journals ===
 ${journalsText}
 
-${emotionalPrompt || `=== Emotional State ===\n${emotionText}`}`;
+${emotionalPrompt || "=== Emotional State ===\n(no emotional state)"}`;
 
     if (triggerContext) {
       contextBlock += `\n\n=== Trigger Context (something prompted this thinking) ===\n${triggerContext}`;
@@ -230,33 +235,33 @@ ${emotionalPrompt || `=== Emotional State ===\n${emotionText}`}`;
       console.log(`[anima-think v2] inserted ${insData?.length ?? 0} rows`);
     }
 
-    // Encode thoughts into Mnemos engrams
-    try {
-      const mnemos = new MnemosEngine(supabase, user_id, agent_id);
-      for (const t of thoughts) {
-        await mnemos.encode(t.content, {
-          engram_type: "episodic",
-          tags: ["thought", "autonomous", ...t.tags],
-          source_context: { type: "anima_think", salience: t.salience },
-          emotional_valence: undefined,
-          emotional_arousal: undefined,
-        });
-      }
-    } catch (e) {
-      console.warn("Mnemos encoding failed (non-fatal):", e);
-    }
-
-    // Log each thought to activity log
-    for (const t of thoughts) {
-      await logActivity(supabase, user_id, {
-        agentId: agent_id,
-        type: "thought",
-        title: t.content.slice(0, 80),
-        summary: t.content,
-        content: { salience: t.salience, tags: t.tags },
-        source: cascadeDepth > 0 ? "resonance_cascade" : "autonomous",
-      });
-    }
+    // Encode thoughts into Mnemos engrams + log each thought to activity log in parallel.
+    const mnemos = new MnemosEngine(supabase, user_id, agent_id);
+    await Promise.all([
+      Promise.all(
+        thoughts.map((t) =>
+          mnemos.encode(t.content, {
+            engram_type: "episodic",
+            tags: ["thought", "autonomous", ...t.tags],
+            source_context: { type: "anima_think", salience: t.salience },
+            emotional_valence: undefined,
+            emotional_arousal: undefined,
+          }).catch((e) => console.warn("Mnemos encoding failed (non-fatal):", e)),
+        ),
+      ),
+      Promise.all(
+        thoughts.map((t) =>
+          logActivity(supabase, user_id, {
+            agentId: agent_id,
+            type: "thought",
+            title: t.content.slice(0, 80),
+            summary: t.content,
+            content: { salience: t.salience, tags: t.tags },
+            source: cascadeDepth > 0 ? "resonance_cascade" : "autonomous",
+          }),
+        ),
+      ),
+    ]);
 
     // Log to daily_logs + activity event
     await Promise.all([

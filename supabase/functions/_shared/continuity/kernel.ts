@@ -23,7 +23,8 @@ import {
   type LoadHypomnemaResult,
 } from "../hypomnema/read.ts";
 import { MnemosEngine } from "../mnemos/engine.ts";
-import type { ActivationResult } from "../mnemos/types.ts";
+import type { ActivationResult, RetrievalOptions } from "../mnemos/types.ts";
+import { embedOne } from "../embeddings.ts";
 import {
   formatSensoryMemoryBlock,
   loadRecalledSensoryMemories,
@@ -324,6 +325,22 @@ export async function loadContinuityPacket(
     summarize: (items) => ({ count: items.length, rendered: items.length }),
   });
 
+  // Deduplicate query embedding across Mnemos lanes and Sensory Memory so each
+  // turn calls the OpenRouter embeddings endpoint at most once for `query`.
+  const queryEmbeddingCache = new Map<
+    string,
+    Promise<{ vector: number[]; model: string } | null>
+  >();
+  const sharedEmbedFn: NonNullable<RetrievalOptions["embed_fn"]> = (key, text) => {
+    const cacheKey = `${key}\0${text}`;
+    let cached = queryEmbeddingCache.get(cacheKey);
+    if (!cached) {
+      cached = embedOne(key, text);
+      queryEmbeddingCache.set(cacheKey, cached);
+    }
+    return cached;
+  };
+
   const mnemosP = loadLayer({
     layer: "mnemos",
     enabled: include.mnemos && query.length > 0,
@@ -336,6 +353,7 @@ export async function loadContinuityPacket(
         query,
         options.apiKey,
         loaders.mnemos,
+        sharedEmbedFn,
       ),
     summarize: (items) => ({ count: items.length, rendered: items.length }),
   });
@@ -358,6 +376,7 @@ export async function loadContinuityPacket(
             apiKey: options.apiKey,
             engramIds,
             nowMs: options.nowMs,
+            embedFn: sharedEmbedFn,
           }),
       summarize: (items) => ({ count: items.length, rendered: items.length }),
     });
@@ -879,6 +898,7 @@ async function loadMemoryArtifacts(
     .select("id, agent_id, content, memory_type, confidence, tags, pinned, is_watchlist, needs_confirmation, summary, is_deleted, created_at, updated_at")
     .eq("user_id", userId)
     .eq("agent_id", agentId)
+    .eq("is_deleted", false)
     .order("pinned", { ascending: false })
     .order("confidence", { ascending: false })
     .order("updated_at", { ascending: false })
@@ -1118,15 +1138,34 @@ export async function loadFunctionalMemories(
   const byId = new Map<string, FunctionalMemory>();
   const genericCatchup = isGenericCatchupQuery(query);
 
-  if (query.trim().length >= 3 && typeof supabase.rpc === "function") {
-    const { data, error } = await supabase.rpc("match_memories", {
-      query_text: query,
-      match_count: effectiveLimit,
-      p_user_id: userId,
-      p_agent_id: agentId,
-    });
-    if (error) throw new Error(`match_memories failed: ${error.message || String(error)}`);
-    for (const row of data || []) {
+  const rpc = typeof supabase.rpc === "function" ? supabase.rpc.bind(supabase) : null;
+  const shouldMatchRpc = query.trim().length >= 3 && rpc !== null;
+  const [matchRes, durableRes] = await Promise.all([
+    shouldMatchRpc
+      ? rpc("match_memories", {
+          query_text: query,
+          match_count: effectiveLimit,
+          p_user_id: userId,
+          p_agent_id: agentId,
+        })
+      : Promise.resolve({ data: null, error: null }),
+    supabase
+      .from("memories")
+      .select("id, content, memory_type, confidence, emotional_valence, emotional_intensity, estimated_date, tags, provenance, created_at, updated_at, pinned, is_watchlist, needs_confirmation, staleness_risk, summary, is_deleted")
+      .eq("user_id", userId)
+      .eq("agent_id", agentId)
+      .eq("is_deleted", false)
+      .order("pinned", { ascending: false })
+      .order("confidence", { ascending: false })
+      .order("updated_at", { ascending: false })
+      .limit(effectiveLimit * 6),
+  ]);
+
+  if (shouldMatchRpc) {
+    if (matchRes.error) {
+      throw new Error(`match_memories failed: ${matchRes.error.message || String(matchRes.error)}`);
+    }
+    for (const row of matchRes.data || []) {
       if (!row?.id || !row?.content) continue;
       const normalized = normalizeFunctionalMemory(row, "match");
       if (shouldIncludeMatchedMemory(normalized, query, genericCatchup)) {
@@ -1135,15 +1174,7 @@ export async function loadFunctionalMemories(
     }
   }
 
-  const { data: durableRows, error: durableError } = await supabase
-    .from("memories")
-    .select("id, content, memory_type, confidence, emotional_valence, emotional_intensity, estimated_date, tags, provenance, created_at, updated_at, pinned, is_watchlist, needs_confirmation, staleness_risk, summary, is_deleted")
-    .eq("user_id", userId)
-    .eq("agent_id", agentId)
-    .order("pinned", { ascending: false })
-    .order("confidence", { ascending: false })
-    .order("updated_at", { ascending: false })
-    .limit(effectiveLimit * 6);
+  const { data: durableRows, error: durableError } = durableRes;
   if (durableError) throw new Error(`durable memories failed: ${durableError.message || String(durableError)}`);
 
   for (const row of durableRows || []) {
@@ -1204,9 +1235,15 @@ async function loadMnemosAssociations(
   agentId: string,
   query: string,
   apiKey?: string | null,
+  embedFn?: RetrievalOptions["embed_fn"],
 ): Promise<ActivationResult[]> {
   const mnemos = new MnemosEngine(supabase as any, userId, agentId);
-  return await mnemos.retrieve(query, { limit: 5, spread_activation: true, api_key: apiKey || undefined });
+  return await mnemos.retrieve(query, {
+    limit: 5,
+    spread_activation: true,
+    api_key: apiKey || undefined,
+    embed_fn: embedFn,
+  });
 }
 
 async function loadMnemosAssociationsForAgents(
@@ -1216,9 +1253,12 @@ async function loadMnemosAssociationsForAgents(
   query: string,
   apiKey?: string | null,
   loader?: ContinuityLoaders["mnemos"],
+  embedFn?: RetrievalOptions["embed_fn"],
 ): Promise<ActivationResult[]> {
   const batches = await Promise.all(agentIds.map((agentId) =>
-    (loader || loadMnemosAssociations)(supabase, userId, agentId, query, apiKey)
+    loader
+      ? loader(supabase, userId, agentId, query, apiKey)
+      : loadMnemosAssociations(supabase, userId, agentId, query, apiKey, embedFn)
   ));
   const byId = new Map<string, ActivationResult>();
   for (const result of batches.flat()) {

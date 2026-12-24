@@ -209,6 +209,12 @@ serve(async (req) => {
         headers: { ...getCorsHeaders(req), "Content-Type": "application/json" },
       });
     }
+    if ((claimsData.claims as Record<string, unknown>).is_anonymous === true) {
+      return new Response(JSON.stringify({ error: "Sign in with an account to extract memories." }), {
+        status: 403,
+        headers: { ...getCorsHeaders(req), "Content-Type": "application/json" },
+      });
+    }
 
     const user_id = claimsData.claims.sub;
     const body = await req.json();
@@ -623,19 +629,25 @@ serve(async (req) => {
         } else {
           memoriesCreated = insertedMemories?.length || 0;
 
-          // Create elaboration connections from dedup
+          // Bulk-create elaboration connections from dedup
           if (insertedMemories) {
+            const elaborationRows = [];
             for (let i = 0; i < dedupedMemories.length; i++) {
               if (dedupedMemories[i]._elaborates_id && insertedMemories[i]) {
-                await supabase.from("memory_connections").insert({
+                elaborationRows.push({
                   source_memory_id: insertedMemories[i].id,
                   target_memory_id: dedupedMemories[i]._elaborates_id,
                   relation_type: "elaborates",
                   strength: 0.8,
                   user_id,
                 });
-                connectionsCreated++;
               }
+            }
+            if (elaborationRows.length > 0) {
+              const { error: elabErr } = await supabase
+                .from("memory_connections")
+                .insert(elaborationRows);
+              if (!elabErr) connectionsCreated += elaborationRows.length;
             }
           }
 
@@ -696,15 +708,16 @@ serve(async (req) => {
         .eq("status", "pending")
         .lt("created_at", fourteenDaysAgo);
 
-      // Step 2: Count remaining pending questions and enforce 3-pending cap
-      const { count: pendingCount } = await supabase
+      // Step 2: Check remaining pending questions with bounded limit (3-pending cap)
+      const { data: pendingRows } = await supabase
         .from("curiosity_questions")
-        .select("id", { count: "exact", head: true })
+        .select("id")
         .eq("user_id", user_id)
         .eq("agent_id", agent_id)
-        .eq("status", "pending");
+        .eq("status", "pending")
+        .limit(3);
 
-      const maxNewQuestions = Math.max(0, 3 - (pendingCount || 0));
+      const maxNewQuestions = Math.max(0, 3 - (pendingRows?.length || 0));
 
       if (maxNewQuestions > 0) {
         // Step 3: Dedup against existing pending/shown questions
@@ -738,29 +751,62 @@ serve(async (req) => {
       }
     }
 
-    // ── Create conflicts ──
+    // ── Create conflicts (batched lookup + single bulk insert) ──
     if (result.conflicts?.length > 0 && existingMemories) {
-      for (const conflict of result.conflicts) {
-        const existingMem = existingMemories.find(
-          (m: any) => m.content === conflict.existing_memory_content
-        );
-        const { data: newMems } = await supabase
+      const existingByContent = new Map<string, string>();
+      for (const m of existingMemories as Array<{ id: string; content?: string }>) {
+        if (m.content && !existingByContent.has(m.content)) {
+          existingByContent.set(m.content, m.id);
+        }
+      }
+      const conflictContents = [
+        ...new Set(
+          (result.conflicts as Array<{ new_memory_content?: string }>)
+            .map((c) => c.new_memory_content)
+            .filter((s): s is string => typeof s === "string" && s.length > 0),
+        ),
+      ];
+      const newByContent = new Map<string, string>();
+      if (conflictContents.length > 0) {
+        const { data: matchedNewMems } = await supabase
           .from("memories")
-          .select("id")
+          .select("id, content")
           .eq("user_id", user_id)
           .eq("agent_id", agent_id)
-          .eq("content", conflict.new_memory_content)
-          .limit(1);
-
-        if (existingMem && newMems?.[0]) {
-          await supabase.from("memory_conflicts").insert({
-            user_id,
-            memory_a_id: existingMem.id,
-            memory_b_id: newMems[0].id,
-            conflict_type: conflict.conflict_type || "contradiction",
-          });
-          conflictsDetected++;
+          .in("content", conflictContents);
+        for (const m of (matchedNewMems ?? []) as Array<{ id: string; content?: string }>) {
+          if (m.content && !newByContent.has(m.content)) {
+            newByContent.set(m.content, m.id);
+          }
         }
+      }
+      const conflictRows = (result.conflicts as Array<{
+        existing_memory_content?: string;
+        new_memory_content?: string;
+        conflict_type?: string;
+      }>)
+        .map((conflict) => {
+          const existingId = conflict.existing_memory_content
+            ? existingByContent.get(conflict.existing_memory_content)
+            : undefined;
+          const newId = conflict.new_memory_content
+            ? newByContent.get(conflict.new_memory_content)
+            : undefined;
+          if (!existingId || !newId) return null;
+          return {
+            user_id,
+            memory_a_id: existingId,
+            memory_b_id: newId,
+            conflict_type: conflict.conflict_type || "contradiction",
+          };
+        })
+        .filter((row): row is NonNullable<typeof row> => row !== null);
+
+      if (conflictRows.length > 0) {
+        const { error: confErr } = await supabase
+          .from("memory_conflicts")
+          .insert(conflictRows);
+        if (!confErr) conflictsDetected += conflictRows.length;
       }
     }
 
@@ -800,30 +846,33 @@ serve(async (req) => {
           /you (should|could|can) .*(try|be|stop|start)/i,
         ];
 
-        for (const mem of insertedMems) {
-          const isPersonaFeedback = personaPatterns.some(p => p.test(mem.content));
-          if (isPersonaFeedback) {
+        const personaUpdates = insertedMems.filter((mem: { content: string }) =>
+          personaPatterns.some((p) => p.test(mem.content)),
+        );
+        await Promise.all(
+          personaUpdates.map((mem: { id: string; tags?: string[] | null }) => {
             const tags = [...(mem.tags || []), "persona_feedback"];
-            await supabase
+            return supabase
               .from("memories")
               .update({ tags })
               .eq("id", mem.id)
               .eq("user_id", user_id)
               .eq("agent_id", agent_id);
-          }
-        }
+          }),
+        );
       }
     }
 
-    // Trigger reflection if memory count is high
-    const { count } = await supabase
+    // Trigger reflection if memory count exceeds 50 (bounded probe instead of exact full count)
+    const { data: reflectionProbe } = await supabase
       .from("memories")
-      .select("id", { count: "exact", head: true })
+      .select("id")
       .eq("user_id", user_id)
       .eq("agent_id", agent_id)
-      .eq("is_deleted", false);
+      .eq("is_deleted", false)
+      .limit(51);
 
-    if (count && count > 50) {
+    if ((reflectionProbe?.length ?? 0) > 50) {
       fetch(`${supabaseUrl}/functions/v1/memory-reflect`, {
         method: "POST",
         headers: {

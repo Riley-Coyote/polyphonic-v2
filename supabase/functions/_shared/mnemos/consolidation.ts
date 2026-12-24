@@ -14,16 +14,17 @@
  * Wave 4, Step 23.
  */
 
-import type {
-  Belief,
-  BeliefSynthesisReport,
-  ConsolidationBeliefInsight,
-  ConsolidationConnectionInsight,
-  ConsolidationEngramInsight,
-  ConsolidationResult,
-  Connection,
-  ConnectionType,
-  Engram,
+import {
+  ENGRAM_NO_EMBEDDING_COLUMNS,
+  type Belief,
+  type BeliefSynthesisReport,
+  type ConsolidationBeliefInsight,
+  type ConsolidationConnectionInsight,
+  type ConsolidationEngramInsight,
+  type ConsolidationResult,
+  type Connection,
+  type ConnectionType,
+  type Engram,
 } from "./types.ts";
 
 import {
@@ -368,6 +369,23 @@ export function buildDurableCandidateDraft(engram: Engram, promotedIds: Set<stri
 // Step 1: Candidate Selection
 // ---------------------------------------------------------------------------
 
+async function mapWithConcurrency<T, R>(
+  items: T[],
+  concurrency: number,
+  fn: (item: T) => Promise<R>,
+): Promise<R[]> {
+  const results = new Array<R>(items.length);
+  let nextIdx = 0;
+  const workers = Array.from({ length: Math.min(concurrency, items.length) }, async () => {
+    while (nextIdx < items.length) {
+      const current = nextIdx++;
+      results[current] = await fn(items[current]);
+    }
+  });
+  await Promise.all(workers);
+  return results;
+}
+
 /**
  * Select engrams accessed within the lookback window.
  * These are the memories "replayed" during consolidation.
@@ -382,7 +400,7 @@ async function selectCandidates(
 
   const { data, error } = await supabase
     .from("engrams")
-    .select("*")
+    .select(ENGRAM_NO_EMBEDDING_COLUMNS)
     .eq("user_id", userId)
     .eq("agent_id", agentId)
     .in("state", ["active", "consolidating"])
@@ -411,7 +429,7 @@ async function selectBeliefCandidates(
   const cutoff = new Date(Date.now() - BELIEF_LOOKBACK_DAYS * 86_400_000).toISOString();
   const { data, error } = await supabase
     .from("engrams")
-    .select("*")
+    .select(ENGRAM_NO_EMBEDDING_COLUMNS)
     .eq("user_id", userId)
     .eq("agent_id", agentId)
     .in("state", ["active", "consolidating"])
@@ -448,21 +466,22 @@ async function analyzePairs(
 ): Promise<NewConnectionCandidate[]> {
   if (candidates.length < 2) return [];
 
-  // Fetch existing connections to avoid duplicates
+  // Fetch existing connections in parallel to avoid duplicates
   const candidateIds = candidates.map((e) => e.id);
-  const { data: existingConns } = await supabase
-    .from("connections")
-    .select("source_id, target_id")
-    .eq("user_id", userId)
-    .eq("agent_id", agentId)
-    .in("source_id", candidateIds);
-
-  const { data: existingConnsReverse } = await supabase
-    .from("connections")
-    .select("source_id, target_id")
-    .eq("user_id", userId)
-    .eq("agent_id", agentId)
-    .in("target_id", candidateIds);
+  const [{ data: existingConns }, { data: existingConnsReverse }] = await Promise.all([
+    supabase
+      .from("connections")
+      .select("source_id, target_id")
+      .eq("user_id", userId)
+      .eq("agent_id", agentId)
+      .in("source_id", candidateIds),
+    supabase
+      .from("connections")
+      .select("source_id, target_id")
+      .eq("user_id", userId)
+      .eq("agent_id", agentId)
+      .in("target_id", candidateIds),
+  ]);
 
   // Build a set of existing pairs for O(1) lookup
   const existingPairs = new Set<string>();
@@ -541,22 +560,22 @@ async function strengthenConnections(
 
   if (error || !connections) return 0;
 
-  for (const conn of connections as Array<{ id: string; weight: number }>) {
-    const newWeight = clamp(
-      conn.weight + CO_ACTIVATION_WEIGHT_BOOST,
-      0,
-      MAX_CONNECTION_WEIGHT
-    );
+  const toUpdate = (connections as Array<{ id: string; weight: number }>)
+    .map((conn) => ({
+      id: conn.id,
+      oldWeight: conn.weight,
+      newWeight: clamp(conn.weight + CO_ACTIVATION_WEIGHT_BOOST, 0, MAX_CONNECTION_WEIGHT),
+    }))
+    .filter((item) => item.newWeight > item.oldWeight);
 
-    if (newWeight <= conn.weight) continue;
-
+  const outcomes = await mapWithConcurrency(toUpdate, 12, async (item) => {
     const { error: updateError } = await supabase
       .from("connections")
-      .update({ weight: newWeight })
-      .eq("id", conn.id);
-
-    if (!updateError) strengthened++;
-  }
+      .update({ weight: item.newWeight })
+      .eq("id", item.id);
+    return !updateError;
+  });
+  strengthened = outcomes.filter(Boolean).length;
 
   return strengthened;
 }
@@ -572,39 +591,64 @@ async function strengthenConnections(
  */
 async function strengthenEngrams(
   supabase: SupabaseClient,
+  userId: string,
   agentId: string,
   candidates: Engram[]
 ): Promise<number> {
-  let strengthened = 0;
+  if (candidates.length === 0) return 0;
 
-  for (const engram of candidates) {
-    // Count connections for this engram
-    const { count, error: countError } = await supabase
+  const candidateIds = candidates.map((e) => e.id);
+  const [outRes, inRes] = await Promise.all([
+    supabase
       .from("connections")
-      .select("id", { count: "exact", head: true })
+      .select("source_id")
+      .eq("user_id", userId)
       .eq("agent_id", agentId)
-      .or(`source_id.eq.${engram.id},target_id.eq.${engram.id}`);
+      .in("source_id", candidateIds),
+    supabase
+      .from("connections")
+      .select("target_id")
+      .eq("user_id", userId)
+      .eq("agent_id", agentId)
+      .in("target_id", candidateIds),
+  ]);
 
-    if (countError || (count ?? 0) < 2) continue;
+  const connectionCounts = new Map<string, number>();
+  for (const row of (outRes.data ?? []) as Array<{ source_id?: string }>) {
+    if (row.source_id) {
+      connectionCounts.set(row.source_id, (connectionCounts.get(row.source_id) ?? 0) + 1);
+    }
+  }
+  for (const row of (inRes.data ?? []) as Array<{ target_id?: string }>) {
+    if (row.target_id) {
+      connectionCounts.set(row.target_id, (connectionCounts.get(row.target_id) ?? 0) + 1);
+    }
+  }
 
-    // Scale boost by connection count (diminishing returns)
-    const connectionBoost = CONSOLIDATION_STRENGTH_BOOST * Math.log2(count ?? 2);
-    const newStrength = clamp(engram.strength + connectionBoost, 0, 1.0);
+  const nowIso = new Date().toISOString();
+  const toStrengthen = candidates
+    .map((engram) => {
+      const count = connectionCounts.get(engram.id) ?? 0;
+      if (count < 2) return null;
+      const connectionBoost = CONSOLIDATION_STRENGTH_BOOST * Math.log2(count);
+      const newStrength = clamp(engram.strength + connectionBoost, 0, 1.0);
+      if (newStrength <= engram.strength) return null;
+      return { id: engram.id, newStrength };
+    })
+    .filter((item): item is { id: string; newStrength: number } => item !== null);
 
-    if (newStrength <= engram.strength) continue;
-
+  const outcomes = await mapWithConcurrency(toStrengthen, 12, async (item) => {
     const { error: updateError } = await supabase
       .from("engrams")
       .update({
-        strength: newStrength,
-        updated_at: new Date().toISOString(),
+        strength: item.newStrength,
+        updated_at: nowIso,
       })
-      .eq("id", engram.id);
+      .eq("id", item.id);
+    return !updateError;
+  });
 
-    if (!updateError) strengthened++;
-  }
-
-  return strengthened;
+  return outcomes.filter(Boolean).length;
 }
 
 // ---------------------------------------------------------------------------
@@ -622,12 +666,16 @@ async function promoteEngrams(
 ): Promise<{ count: number; promotedIds: Set<string>; insights: ConsolidationEngramInsight[] }> {
   const insights: ConsolidationEngramInsight[] = [];
   const promotedIds = new Set<string>();
+  const nowIso = new Date().toISOString();
 
-  for (const engram of candidates) {
-    if (engram.engram_type !== "episodic") continue;
-    if (engram.access_count < PROMOTION_MIN_ACCESSES) continue;
-    if (engram.stability < PROMOTION_MIN_STABILITY) continue;
+  const eligible = candidates.filter(
+    (engram) =>
+      engram.engram_type === "episodic" &&
+      engram.access_count >= PROMOTION_MIN_ACCESSES &&
+      engram.stability >= PROMOTION_MIN_STABILITY,
+  );
 
+  const outcomes = await mapWithConcurrency(eligible, 12, async (engram) => {
     const { error } = await supabase
       .from("engrams")
       .update({
@@ -635,21 +683,23 @@ async function promoteEngrams(
         source_context: {
           ...engram.source_context,
           promoted_from: "episodic",
-          promoted_at: new Date().toISOString(),
+          promoted_at: nowIso,
         },
-        updated_at: new Date().toISOString(),
+        updated_at: nowIso,
       })
       .eq("id", engram.id);
+    return error ? null : engram;
+  });
 
-    if (!error) {
-      promotedIds.add(engram.id);
-      insights.push({
-        id: engram.id,
-        content: compactInsightText(engram.content),
-        engram_type: "semantic",
-        tags: engram.tags,
-      });
-    }
+  for (const engram of outcomes) {
+    if (!engram) continue;
+    promotedIds.add(engram.id);
+    insights.push({
+      id: engram.id,
+      content: compactInsightText(engram.content),
+      engram_type: "semantic",
+      tags: engram.tags,
+    });
   }
 
   return { count: promotedIds.size, promotedIds, insights };
@@ -1133,18 +1183,24 @@ async function reconcileSynthActivation(
     .eq("source", "llm_synthesis")
     .not("auto_activation", "is", null);
 
-  for (const b of (data ?? []) as Array<{ id: string; content: string; confidence: number; active: boolean }>) {
-    const dec = decideAutoActivation({ autoActivate: synth.autoActivate, content: b.content });
-    if (b.active === dec.active) continue; // idempotent — only write on a state change
-    await supabase
+  const toReconcile = ((data ?? []) as Array<{ id: string; content: string; confidence: number; active: boolean }>)
+    .map((b) => ({
+      b,
+      dec: decideAutoActivation({ autoActivate: synth.autoActivate, content: b.content }),
+    }))
+    .filter(({ b, dec }) => b.active !== dec.active);
+
+  const nowIso = new Date().toISOString();
+  await mapWithConcurrency(toReconcile, 10, ({ b, dec }) =>
+    supabase
       .from("beliefs")
       .update({
         active: dec.active,
         auto_activation: autoActivationMarker(dec, b.confidence),
-        updated_at: new Date().toISOString(),
+        updated_at: nowIso,
       })
-      .eq("id", b.id);
-  }
+      .eq("id", b.id),
+  );
 }
 
 async function formBeliefs(
@@ -1542,9 +1598,10 @@ async function persistNewConnections(
   connections: NewConnectionCandidate[],
   candidateById: Map<string, Engram>,
 ): Promise<ConsolidationConnectionInsight[]> {
+  if (connections.length === 0) return [];
   const created: ConsolidationConnectionInsight[] = [];
 
-  for (const conn of connections) {
+  const outcomes = await mapWithConcurrency(connections, 12, async (conn) => {
     const { error } = await supabase
       .from("connections")
       .insert({
@@ -1557,25 +1614,28 @@ async function persistNewConnections(
         weight: conn.weight,
       });
 
-    if (!error) {
-      const source = candidateById.get(conn.sourceId);
-      const target = candidateById.get(conn.targetId);
-      if (source && target) {
-        created.push({
-          source_id: conn.sourceId,
-          target_id: conn.targetId,
-          connection_type: conn.connectionType,
-          weight: conn.weight,
-          source_content: compactInsightText(source.content),
-          target_content: compactInsightText(target.content),
-          shared_tags: source.tags.filter((tag) => target.tags.includes(tag)).slice(0, 6),
-        });
-      }
-      // Supersession (M6): contradicting connections archive the older engram.
-      if (conn.connectionType === "contradicts") {
-        await applySupersession(supabase, conn.sourceId, conn.targetId, "contradicts").catch(() => {});
-      }
+    if (error) return null;
+
+    if (conn.connectionType === "contradicts") {
+      await applySupersession(supabase, conn.sourceId, conn.targetId, "contradicts").catch(() => {});
     }
+
+    const source = candidateById.get(conn.sourceId);
+    const target = candidateById.get(conn.targetId);
+    if (!source || !target) return null;
+    return {
+      source_id: conn.sourceId,
+      target_id: conn.targetId,
+      connection_type: conn.connectionType,
+      weight: conn.weight,
+      source_content: compactInsightText(source.content),
+      target_content: compactInsightText(target.content),
+      shared_tags: source.tags.filter((tag) => target.tags.includes(tag)).slice(0, 6),
+    } satisfies ConsolidationConnectionInsight;
+  });
+
+  for (const item of outcomes) {
+    if (item) created.push(item);
   }
 
   return created;
@@ -1656,17 +1716,21 @@ async function classifyCoOccurrenceConnections(
     const raw = data?.choices?.[0]?.message?.content;
     const parsed = typeof raw === "string" ? JSON.parse(raw) : raw;
     const classifications = Array.isArray(parsed?.classifications) ? parsed.classifications : [];
-    let upgraded = 0;
+    type UpgradeItem = { pair: (typeof batch)[number]; type: string };
+    const upgradeItems: UpgradeItem[] = (classifications as Array<{ index?: unknown; type?: unknown; confidence?: unknown }>)
+      .map((item): UpgradeItem | null => {
+        const index = Number(item?.index);
+        const type = String(item?.type || "");
+        const confidence = Number(item?.confidence ?? 0);
+        const pair = batch.find((candidate) => candidate.index === index);
+        if (!pair || confidence < 0.72 || !CLASSIFIABLE_CONNECTION_TYPES.includes(type as ConnectionType)) {
+          return null;
+        }
+        return { pair, type };
+      })
+      .filter((x: UpgradeItem | null): x is UpgradeItem => x !== null);
 
-    for (const item of classifications) {
-      const index = Number(item?.index);
-      const type = String(item?.type || "");
-      const confidence = Number(item?.confidence ?? 0);
-      const pair = batch.find((candidate) => candidate.index === index);
-      if (!pair || confidence < 0.72 || !CLASSIFIABLE_CONNECTION_TYPES.includes(type as ConnectionType)) {
-        continue;
-      }
-
+    const upgradeOutcomes = await mapWithConcurrency(upgradeItems, 12, async ({ pair, type }) => {
       const { error } = await supabase
         .from("connections")
         .update({ connection_type: type, formed_by: "classifier" })
@@ -1676,9 +1740,9 @@ async function classifyCoOccurrenceConnections(
         .eq("target_id", pair.target_id)
         .eq("connection_type", "co_occurs")
         .eq("formed_by", "heuristic");
-
-      if (!error) upgraded++;
-    }
+      return !error;
+    });
+    const upgraded = upgradeOutcomes.filter(Boolean).length;
 
     return upgraded;
   } catch (err) {
@@ -1815,7 +1879,7 @@ export async function runConsolidation(
   const connectionsStrengthened = await strengthenConnections(supabase, userId, agentId, candidates);
 
   // 5. Strengthen well-connected engrams
-  const engramsStrengthened = await strengthenEngrams(supabase, agentId, candidates);
+  const engramsStrengthened = await strengthenEngrams(supabase, userId, agentId, candidates);
 
   // 6. Promote episodic -> semantic
   const { count: promotions, insights: promotedEngrams } = await promoteEngrams(supabase, candidates);

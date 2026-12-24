@@ -183,16 +183,39 @@ Deno.serve(async (req) => {
     const isRoundtableTurn = body.allow_assistant_trigger === true
       && rawRoundtableTurn >= 1
       && rawRoundtableTurn <= MAX_ROUNDTABLE_TURN;
-    const member = await loadActiveMember(ctx.admin, roomId, ctx.userId);
+    const idempotencyKey = triggerMessageId
+      ? (isRoundtableTurn
+        ? `room:${roomId}:rt:${rawRoundtableTurn}:message:${triggerMessageId}:agent:${agentOwnerUserId}:${agentId}`
+        : `room:${roomId}:message:${triggerMessageId}:agent:${agentOwnerUserId}:${agentId}`)
+      : `room:${roomId}:manual:${ctx.userId}:${agentOwnerUserId}:${agentId}:${clientRequestId}`;
 
-    const { data: agent, error: agentError } = await ctx.admin
-      .from("group_room_agents")
-      .select("*")
-      .eq("room_id", roomId)
-      .eq("owner_user_id", agentOwnerUserId)
-      .eq("agent_id", agentId)
-      .eq("state", "active")
-      .maybeSingle();
+    // Batch independent pre-flight reads (membership, seated agent, trigger message, existing job).
+    const [member, agentRes, triggerRes, existingJobRes] = await Promise.all([
+      loadActiveMember(ctx.admin, roomId, ctx.userId),
+      ctx.admin
+        .from("group_room_agents")
+        .select("*")
+        .eq("room_id", roomId)
+        .eq("owner_user_id", agentOwnerUserId)
+        .eq("agent_id", agentId)
+        .eq("state", "active")
+        .maybeSingle(),
+      triggerMessageId
+        ? ctx.admin
+            .from("group_messages")
+            .select("*")
+            .eq("room_id", roomId)
+            .eq("id", triggerMessageId)
+            .maybeSingle()
+        : Promise.resolve({ data: null, error: null }),
+      ctx.admin
+        .from("group_agent_jobs")
+        .select("*")
+        .eq("idempotency_key", idempotencyKey)
+        .maybeSingle(),
+    ]);
+
+    const { data: agent, error: agentError } = agentRes;
     if (agentError) throw agentError;
     if (!agent) throw new ForbiddenError("That participant is not active in this room.");
 
@@ -201,12 +224,7 @@ Deno.serve(async (req) => {
 
     let triggerMessage: GroupMessageRow | null = null;
     if (triggerMessageId) {
-      const { data, error } = await ctx.admin
-        .from("group_messages")
-        .select("*")
-        .eq("room_id", roomId)
-        .eq("id", triggerMessageId)
-        .maybeSingle();
+      const { data, error } = triggerRes;
       if (error) throw error;
       if (!data || data.state !== "visible") throw new ValidationError("Trigger message was not found.");
       if (
@@ -235,17 +253,7 @@ Deno.serve(async (req) => {
       throw new ValidationError("trigger_message_id or prompt is required.");
     }
 
-    const idempotencyKey = triggerMessageId
-      ? (isRoundtableTurn
-        ? `room:${roomId}:rt:${rawRoundtableTurn}:message:${triggerMessageId}:agent:${agentOwnerUserId}:${agentId}`
-        : `room:${roomId}:message:${triggerMessageId}:agent:${agentOwnerUserId}:${agentId}`)
-      : `room:${roomId}:manual:${ctx.userId}:${agentOwnerUserId}:${agentId}:${clientRequestId}`;
-
-    const { data: existingJob, error: existingJobError } = await ctx.admin
-      .from("group_agent_jobs")
-      .select("*")
-      .eq("idempotency_key", idempotencyKey)
-      .maybeSingle();
+    const { data: existingJob, error: existingJobError } = existingJobRes;
     if (existingJobError) throw existingJobError;
     // Deduplicate in-flight and completed turns, while allowing failed or canceled
     // jobs to be retried cleanly (e.g. after transient upstream hiccups or adding credits).
@@ -445,10 +453,39 @@ Deno.serve(async (req) => {
         return jsonResponse({ job: failed }, corsHeaders);
       }
 
-      const [{ data: members }, { data: agents }, { data: transcriptDesc, error: transcriptError }] = await Promise.all([
+      const triggerAttachmentIds = Array.isArray(triggerMessage?.attachment_ids) ? triggerMessage!.attachment_ids! : [];
+      const [
+        { data: members },
+        { data: agents },
+        { data: transcriptDesc, error: transcriptError },
+        { data: ownerMemSettings },
+        circlePromptBlock,
+        attachmentBundle,
+      ] = await Promise.all([
         ctx.admin.from("group_room_members").select("*").eq("room_id", roomId),
         ctx.admin.from("group_room_agents").select("*").eq("room_id", roomId),
         visibleMessagesQuery(ctx.admin, roomId, member),
+        ctx.admin
+          .from("memory_settings")
+          .select("memory_location")
+          .eq("user_id", agentOwnerUserId)
+          .maybeSingle(),
+        loadCirclePromptBlock(
+          ctx.admin as unknown as CircleDbClient,
+          roomId,
+          agentOwnerUserId,
+          agentId,
+        ).catch((err) => {
+          console.warn("[group-agent-request] circle context load failed:", err);
+          return "";
+        }),
+        buildModelAttachmentContent(
+          ctx.admin,
+          ctx.userId,
+          triggerAttachmentIds,
+          resolvedModel,
+          apiKey,
+        ),
       ]);
       if (transcriptError) throw transcriptError;
 
@@ -478,13 +515,6 @@ Deno.serve(async (req) => {
       const isSoloOwnerRoom = activeHumans.length === 1 && activeHumans[0]?.user_id === agentOwnerUserId;
       // Respect Mac-memory privacy: never read or write cloud memory when the owner
       // stores their Mnemos archive locally on their Mac.
-      const { data: ownerMemSettings } = isSoloOwnerRoom
-        ? await ctx.admin
-            .from("memory_settings")
-            .select("memory_location")
-            .eq("user_id", agentOwnerUserId)
-            .maybeSingle()
-        : { data: null };
       const ownerUsesMacMemory = (ownerMemSettings as { memory_location?: string } | null)?.memory_location === "mac";
       const soloCloudMemoryAllowed = isSoloOwnerRoom && !ownerUsesMacMemory;
       // Only solo owner multi-model rooms read/write private per-mind memory so
@@ -496,19 +526,6 @@ Deno.serve(async (req) => {
           ownMindContinuityBlock = `\nYour own prior reflections (written in your own voice — use quietly only when genuinely helpful):\n${hyp.block}`;
         }
       }
-
-      // If this room is configured as a Recurring Multi-Mind Circle, inject its
-      // charter, this mind's studio role + stance, the last 3 wrapped session
-      // summaries, and room-scoped peer impressions (strictly scoped to roomId).
-      const circlePromptBlock = await loadCirclePromptBlock(
-        ctx.admin as unknown as CircleDbClient,
-        roomId,
-        agentOwnerUserId,
-        agentId,
-      ).catch((err) => {
-        console.warn("[group-agent-request] circle context load failed:", err);
-        return "";
-      });
 
       const roundtableGuidance = isRoundtableTurn
         ? "Roundtable mode is active: you are reacting directly to the previous model or companion in this multi-model room. Engage with their specific point — build on it, challenge a blind spot, or offer a contrasting angle — in a crisp, natural, concise reply without repeating what is already settled."
@@ -555,14 +572,6 @@ Deno.serve(async (req) => {
           ? `Roundtable turn ${rawRoundtableTurn}: respond to ${speakerLabel(triggerMessage, membersByUser, agentsByOwnerAndId)}'s message:\n${triggerMessage.content}`
           : `The trigger was this message:\n${speakerLabel(triggerMessage, membersByUser, agentsByOwnerAndId)}: ${triggerMessage.content}`)
         : `The requester asks:\n${prompt}`;
-      const triggerAttachmentIds = Array.isArray(triggerMessage?.attachment_ids) ? triggerMessage!.attachment_ids! : [];
-      const attachmentBundle = await buildModelAttachmentContent(
-        ctx.admin,
-        ctx.userId,
-        triggerAttachmentIds,
-        resolvedModel,
-        apiKey,
-      );
       const userText = `Room transcript:\n${transcriptBlock || "(No visible prior messages.)"}\n\n${triggerText}${attachmentBundle.promptContext}\n\nRespond in the room now.`;
       const messages: Array<Record<string, unknown>> = [{ role: "system", content: systemPrompt }];
       if (attachmentBundle.cachedAnnotations.length) {

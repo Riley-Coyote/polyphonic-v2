@@ -282,24 +282,33 @@ export async function runDecayCycle(
       }
     }
 
-    for (const u of toUpdate) {
-      const { error: e } = await supabase
-        .from("engrams")
-        .update({
-          strength: u.strength,
-          stability: u.stability,
-          accessibility: u.accessibility,
-          state: u.state,
-          updated_at: now.toISOString(),
-        })
-        .eq("id", u.id);
-      if (e) {
-        console.error(`Decay: failed to update engram ${u.id} — ${e.message}`);
-        continue;
-      }
-      totalDecayed++;
+    const nowIso = now.toISOString();
+    const UPDATE_CONCURRENCY = 15;
+    for (let i = 0; i < toUpdate.length; i += UPDATE_CONCURRENCY) {
+      const chunk = toUpdate.slice(i, i + UPDATE_CONCURRENCY);
+      const results = await Promise.all(
+        chunk.map(async (u) => {
+          const { error: e } = await supabase
+            .from("engrams")
+            .update({
+              strength: u.strength,
+              stability: u.stability,
+              accessibility: u.accessibility,
+              state: u.state,
+              updated_at: nowIso,
+            })
+            .eq("id", u.id);
+          if (e) {
+            console.error(`Decay: failed to update engram ${u.id} — ${e.message}`);
+            return false;
+          }
+          return true;
+        }),
+      );
+      totalDecayed += results.filter(Boolean).length;
     }
 
+    let deletedFromPage = 0;
     if (toArchive.length > 0) {
       const { error: aErr } = await supabase.from("engram_archive").insert(toArchive);
       if (aErr) {
@@ -311,20 +320,29 @@ export async function runDecayCycle(
           console.error(`Decay: failed to delete archived engrams — ${dErr.message}`);
         } else {
           totalArchived += toArchive.length;
+          deletedFromPage = toArchive.length;
         }
-        for (const id of archivedIds) {
-          await supabase
+        await Promise.all([
+          supabase
             .from("connections")
             .delete()
+            .eq("user_id", userId)
             .eq("agent_id", agentId)
-            .or(`source_id.eq.${id},target_id.eq.${id}`);
-        }
+            .in("source_id", archivedIds),
+          supabase
+            .from("connections")
+            .delete()
+            .eq("user_id", userId)
+            .eq("agent_id", agentId)
+            .in("target_id", archivedIds),
+        ]);
       }
     }
 
     totalProcessed += engrams.length;
     if (engrams.length < BATCH_SIZE) break;
-    offset += BATCH_SIZE;
+    // Account for archived rows removed from the current page so pagination never skips rows.
+    offset += Math.max(0, engrams.length - deletedFromPage);
   }
 
   return {

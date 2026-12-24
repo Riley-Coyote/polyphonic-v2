@@ -273,18 +273,24 @@ Deno.serve(async (req) => {
         let syncedItems = 0;
         const errors: Array<{ source_id: string; error: string }> = [];
 
-        for (const source of sources) {
-          try {
-            const outcome = await syncSingleSource(admin, source);
-            syncedSources += 1;
-            syncedItems += outcome.syncedCount;
-          } catch (err) {
-            errors.push({
-              source_id: source.id,
-              error: err instanceof Error ? err.message : "Sync failed",
-            });
+        const CONCURRENCY = 4;
+        let nextIdx = 0;
+        const workers = Array.from({ length: Math.min(CONCURRENCY, sources.length) }, async () => {
+          while (nextIdx < sources.length) {
+            const source = sources[nextIdx++];
+            try {
+              const outcome = await syncSingleSource(admin, source);
+              syncedSources += 1;
+              syncedItems += outcome.syncedCount;
+            } catch (err) {
+              errors.push({
+                source_id: source.id,
+                error: err instanceof Error ? err.message : "Sync failed",
+              });
+            }
           }
-        }
+        });
+        await Promise.all(workers);
         return { claimed: sources.length, synced_sources: syncedSources, synced_items: syncedItems, errors };
       });
       return json(req, { ok: true, ...result });
@@ -356,23 +362,29 @@ Deno.serve(async (req) => {
             .filter((u): u is string => typeof u === "string"),
         );
 
-        const createdSources: TasteSourceRow[] = [];
+        const rowsToInsert = [];
         for (const outline of parsedOpml.feeds) {
           if (existingFeedUrls.has(outline.feedUrl)) continue;
           existingFeedUrls.add(outline.feedUrl);
-          const { data: src } = await admin
+          rowsToInsert.push({
+            user_id: userId,
+            agent_id: agentId,
+            provider: "podcast_rss",
+            label: safeLabel(outline.title, outline.feedUrl.slice(0, 120)),
+            config: { feed_url: outline.feedUrl, site_url: outline.siteUrl, category: outline.category },
+            sync_enabled: true,
+          });
+        }
+
+        let createdSources: TasteSourceRow[] = [];
+        if (rowsToInsert.length > 0) {
+          const { data: inserted } = await admin
             .from("taste_sources")
-            .insert({
-              user_id: userId,
-              agent_id: agentId,
-              provider: "podcast_rss",
-              label: safeLabel(outline.title, outline.feedUrl.slice(0, 120)),
-              config: { feed_url: outline.feedUrl, site_url: outline.siteUrl, category: outline.category },
-              sync_enabled: true,
-            })
-            .select("*")
-            .maybeSingle();
-          if (src) createdSources.push(src as TasteSourceRow);
+            .insert(rowsToInsert)
+            .select("*");
+          if (Array.isArray(inserted)) {
+            createdSources = inserted as TasteSourceRow[];
+          }
         }
 
         return json(req, {

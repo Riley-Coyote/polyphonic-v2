@@ -4,13 +4,25 @@ import { withModelRetry } from "../_shared/modelRetry.ts";
 import { getCorsHeaders, handleCorsPreflightIfNeeded } from "../_shared/cors.ts";
 import { resolveRoleModel } from "../_shared/model-backend.ts";
 import { isSubstrateAgentId, normalizeAgentId, nonSubstrateResponse } from "../_shared/agent-scope.ts";
+import { constantTimeEqualStrings } from "../_shared/external-vault/cipher.ts";
+
+function timingSafeSecretEqual(header: string | null, secret: string): boolean {
+  if (!header || !secret) return false;
+  return constantTimeEqualStrings(header, `Bearer ${secret}`);
+}
 
 serve(async (req) => {
   const preflightResponse = handleCorsPreflightIfNeeded(req);
   if (preflightResponse) return preflightResponse;
 
-  const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
-  const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+  const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
+  const serviceRoleKey = (Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "").trim();
+  if (!supabaseUrl || !serviceRoleKey) {
+    return new Response(JSON.stringify({ error: "Server configuration missing" }), {
+      status: 500,
+      headers: { ...getCorsHeaders(req), "Content-Type": "application/json" },
+    });
+  }
   let openrouterKey: string | null = null;
   const supabase = createClient(supabaseUrl, serviceRoleKey);
 
@@ -27,7 +39,7 @@ serve(async (req) => {
     let user_id: string;
     let bodyData: any = {};
     const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-    if (authHeader === `Bearer ${serviceRoleKey}`) {
+    if (timingSafeSecretEqual(authHeader, serviceRoleKey)) {
       // Internal service call - trust user_id from body
       bodyData = await req.json();
       user_id = bodyData.user_id;
@@ -49,6 +61,12 @@ serve(async (req) => {
       if (authError || !claimsData?.claims) {
         return new Response(JSON.stringify({ error: 'Unauthorized' }), {
           status: 401,
+          headers: { ...getCorsHeaders(req), "Content-Type": "application/json" },
+        });
+      }
+      if ((claimsData.claims as Record<string, unknown>).is_anonymous === true) {
+        return new Response(JSON.stringify({ error: 'Sign in with an account to run memory reflection.' }), {
+          status: 403,
           headers: { ...getCorsHeaders(req), "Content-Type": "application/json" },
         });
       }
@@ -281,22 +299,21 @@ Rules:
 
         const scopedSupersedesIds = (s.supersedes_ids || []).filter((id: string) => visibleMemoryIds.has(id));
         if (newMem && scopedSupersedesIds.length > 0) {
-          // Mark superseded memories
-          for (const oldId of scopedSupersedesIds) {
-            await supabase
+          // Batch-mark superseded memories and set supersedes pointer in parallel
+          await Promise.all([
+            supabase
               .from("memories")
               .update({ superseded_by: newMem.id })
-              .eq("id", oldId)
+              .in("id", scopedSupersedesIds)
               .eq("user_id", user_id)
-              .eq("agent_id", agent_id);
-          }
-          // Set supersedes on the new synthesis (first one)
-          await supabase
-            .from("memories")
-            .update({ supersedes: scopedSupersedesIds[0] })
-            .eq("id", newMem.id)
-            .eq("user_id", user_id)
-            .eq("agent_id", agent_id);
+              .eq("agent_id", agent_id),
+            supabase
+              .from("memories")
+              .update({ supersedes: scopedSupersedesIds[0] })
+              .eq("id", newMem.id)
+              .eq("user_id", user_id)
+              .eq("agent_id", agent_id),
+          ]);
 
           memoriesUpdated += scopedSupersedesIds.length;
         }
@@ -304,73 +321,81 @@ Rules:
       }
     }
 
-    // Apply decay updates + LLM softening at sharpness thresholds
+    // Apply decay updates + LLM softening at sharpness thresholds (bounded concurrency)
     if (result.decay_updates?.length > 0) {
-      for (const d of result.decay_updates) {
-        // Calculate new sharpness from decay factor
-        const newSharpness = d.new_decay_factor; // Use decay as proxy for sharpness
-        const currentMem = memories?.find((m: any) => m.id === d.memory_id);
-        const currentSharpness = currentMem?.sharpness ?? 1.0;
+      const memoryById = new Map<string, any>((memories || []).map((m: any) => [m.id, m]));
+      const decayItems = result.decay_updates as Array<{
+        memory_id: string;
+        new_decay_factor: number;
+        new_relevance: number;
+      }>;
+      const CONCURRENCY = 6;
+      for (let i = 0; i < decayItems.length; i += CONCURRENCY) {
+        const chunk = decayItems.slice(i, i + CONCURRENCY);
+        await Promise.all(
+          chunk.map(async (d) => {
+            const newSharpness = d.new_decay_factor;
+            const currentMem = memoryById.get(d.memory_id);
+            const currentSharpness = currentMem?.sharpness ?? 1.0;
 
-        const update: any = {
-          decay_factor: d.new_decay_factor,
-          relevance_score: d.new_relevance,
-          sharpness: newSharpness,
-        };
+            const update: any = {
+              decay_factor: d.new_decay_factor,
+              relevance_score: d.new_relevance,
+              sharpness: newSharpness,
+            };
 
-        // LLM softening at sharpness thresholds: vivid(1.0) → softened(0.7) → impression(0.4) → archived(0.15)
-        const crossedSoftenThreshold = currentSharpness > 0.7 && newSharpness <= 0.7;
-        const crossedImpressionThreshold = currentSharpness > 0.4 && newSharpness <= 0.4;
-        const crossedArchiveThreshold = currentSharpness > 0.15 && newSharpness <= 0.15;
+            const crossedSoftenThreshold = currentSharpness > 0.7 && newSharpness <= 0.7;
+            const crossedImpressionThreshold = currentSharpness > 0.4 && newSharpness <= 0.4;
+            const crossedArchiveThreshold = currentSharpness > 0.15 && newSharpness <= 0.15;
 
-        if ((crossedSoftenThreshold || crossedImpressionThreshold) && currentMem?.content) {
-          // LLM softening: rewrite memory at lower resolution
-          try {
-            const softenPrompt = crossedImpressionThreshold
-              ? `Reduce this memory to its emotional essence. One or two phrases maximum. What feeling remains when all detail is gone?\n\nThis is not a summary. It's an impression — like catching a scent that reminds you of something you can't quite place.\n\nMemory:\n${currentMem.content}\n\nWrite ONLY the impression. One or two phrases. Nothing else.`
-              : `You are a memory softener. Given a sharp memory, rewrite it at lower resolution.\n\nKeep the emotional tone and core meaning. Remove specific timestamps, exact quotes, and precise details. Replace them with impressions and feelings. The result should feel like a memory that's naturally fading.\n\nCurrent sharpness: ${currentSharpness.toFixed(2)}\nTarget sharpness: ${newSharpness.toFixed(2)}\n\nMemory:\n${currentMem.content}\n\nWrite ONLY the softened version. Nothing else.`;
+            if ((crossedSoftenThreshold || crossedImpressionThreshold) && currentMem?.content) {
+              try {
+                const softenPrompt = crossedImpressionThreshold
+                  ? `Reduce this memory to its emotional essence. One or two phrases maximum. What feeling remains when all detail is gone?\n\nThis is not a summary. It's an impression — like catching a scent that reminds you of something you can't quite place.\n\nMemory:\n${currentMem.content}\n\nWrite ONLY the impression. One or two phrases. Nothing else.`
+                  : `You are a memory softener. Given a sharp memory, rewrite it at lower resolution.\n\nKeep the emotional tone and core meaning. Remove specific timestamps, exact quotes, and precise details. Replace them with impressions and feelings. The result should feel like a memory that's naturally fading.\n\nCurrent sharpness: ${currentSharpness.toFixed(2)}\nTarget sharpness: ${newSharpness.toFixed(2)}\n\nMemory:\n${currentMem.content}\n\nWrite ONLY the softened version. Nothing else.`;
 
-            const softenResponse = await withModelRetry(() => fetch("https://openrouter.ai/api/v1/chat/completions", {
-              method: "POST",
-              headers: {
-                Authorization: `Bearer ${openrouterKey}`,
-                "Content-Type": "application/json",
-              },
-              body: JSON.stringify({
-                model: reflectionModel,
-                messages: [{ role: "user", content: softenPrompt }],
-                temperature: 0.3,
-                max_tokens: 300,
-              }),
-              signal: AbortSignal.timeout(60000),
-            }));
+                const softenResponse = await withModelRetry(() => fetch("https://openrouter.ai/api/v1/chat/completions", {
+                  method: "POST",
+                  headers: {
+                    Authorization: `Bearer ${openrouterKey}`,
+                    "Content-Type": "application/json",
+                  },
+                  body: JSON.stringify({
+                    model: reflectionModel,
+                    messages: [{ role: "user", content: softenPrompt }],
+                    temperature: 0.3,
+                    max_tokens: 300,
+                  }),
+                  signal: AbortSignal.timeout(60000),
+                }));
 
-            if (softenResponse.ok) {
-              const softenData = await softenResponse.json();
-              const softened = softenData.choices?.[0]?.message?.content?.trim();
-              if (softened && softened.length > 10) {
-                update.content = softened;
-                console.log(`[memory-reflect] Softened memory ${d.memory_id} at sharpness ${newSharpness.toFixed(2)}`);
+                if (softenResponse.ok) {
+                  const softenData = await softenResponse.json();
+                  const softened = softenData.choices?.[0]?.message?.content?.trim();
+                  if (softened && softened.length > 10) {
+                    update.content = softened;
+                    console.log(`[memory-reflect] Softened memory ${d.memory_id} at sharpness ${newSharpness.toFixed(2)}`);
+                  }
+                }
+              } catch (softenErr) {
+                console.error("LLM softening error (non-blocking):", softenErr);
               }
             }
-          } catch (softenErr) {
-            console.error("LLM softening error (non-blocking):", softenErr);
-          }
-        }
 
-        if (crossedArchiveThreshold) {
-          // Mark for soft-delete at archive threshold
-          update.is_deleted = true;
-          update.deleted_at = new Date().toISOString();
-        }
+            if (crossedArchiveThreshold) {
+              update.is_deleted = true;
+              update.deleted_at = new Date().toISOString();
+            }
 
-        await supabase
-          .from("memories")
-          .update(update)
-          .eq("id", d.memory_id)
-          .eq("user_id", user_id)
-          .eq("agent_id", agent_id);
-        memoriesUpdated++;
+            await supabase
+              .from("memories")
+              .update(update)
+              .eq("id", d.memory_id)
+              .eq("user_id", user_id)
+              .eq("agent_id", agent_id);
+            memoriesUpdated++;
+          }),
+        );
       }
     }
 
@@ -394,13 +419,14 @@ Rules:
       }
     }
 
-    // Soft-delete redundant memories
+    // Soft-delete redundant memories in a single bulk update
     if (result.soft_delete_ids?.length > 0) {
-      for (const id of result.soft_delete_ids.filter((id: string) => visibleMemoryIds.has(id))) {
+      const validSoftDeleteIds = result.soft_delete_ids.filter((id: string) => visibleMemoryIds.has(id));
+      if (validSoftDeleteIds.length > 0) {
         await supabase
           .from("memories")
           .update({ is_deleted: true, deleted_at: new Date().toISOString() })
-          .eq("id", id)
+          .in("id", validSoftDeleteIds)
           .eq("user_id", user_id)
           .eq("agent_id", agent_id);
       }

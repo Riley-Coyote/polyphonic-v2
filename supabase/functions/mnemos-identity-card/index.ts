@@ -17,7 +17,7 @@
  */
 
 import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2";
-import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
+import { getCorsHeaders, handleCorsPreflightIfNeeded } from "../_shared/cors.ts";
 import {
   constantTimeEqualStrings,
   ExternalVaultCipher,
@@ -42,11 +42,13 @@ const COMMONS_ORIGIN = (Deno.env.get("COMMONS_PUBLIC_ORIGIN") ?? "https://mnemos
   "",
 );
 
-const json = (body: unknown, status = 200) =>
-  new Response(JSON.stringify(body), {
-    status,
-    headers: { ...corsHeaders, "Content-Type": "application/json", "Cache-Control": "no-store" },
-  });
+const MAX_IMESSAGE_VERIFY_ATTEMPTS = 5;
+
+function parseVerificationAttempts(codeHint: unknown): number {
+  if (typeof codeHint !== "string") return 0;
+  const match = /^attempts:(\d+)$/.exec(codeHint.trim());
+  return match ? Number(match[1]) : 0;
+}
 
 function adminClient(): SupabaseClient {
   return createClient(
@@ -116,7 +118,16 @@ async function getUnclaimedLegacyProfileIdSet(
 }
 
 Deno.serve(async (req) => {
-  if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+  const preflight = handleCorsPreflightIfNeeded(req);
+  if (preflight) return preflight;
+
+  const corsHeaders = getCorsHeaders(req);
+  const json = (body: unknown, status = 200) =>
+    new Response(JSON.stringify(body), {
+      status,
+      headers: { ...corsHeaders, "Content-Type": "application/json", "Cache-Control": "no-store" },
+    });
+
   if (req.method !== "POST") return json({ ok: false, error: "Method not allowed" }, 405);
 
   let body: Record<string, unknown>;
@@ -195,11 +206,12 @@ Deno.serve(async (req) => {
         return json({ ok: false, error: "Verification code is required" }, 400);
       }
 
+      const nowIso = new Date().toISOString();
       let query = admin
         .from("mnemos_imessage_verifications")
         .select("*")
         .in("status", serviceAuthed ? ["pending", "sent"] : ["sent"])
-        .gt("expires_at", new Date().toISOString())
+        .gt("expires_at", nowIso)
         .order("created_at", { ascending: false })
         .limit(1);
 
@@ -216,19 +228,132 @@ Deno.serve(async (req) => {
       const { data: rows } = await query;
       const verification = Array.isArray(rows) ? rows[0] : rows;
       if (!verification) {
+        // Track failed browser guesses on active sent verifications and lock after MAX_IMESSAGE_VERIFY_ATTEMPTS.
+        if (!serviceAuthed && user) {
+          let activeQuery = admin
+            .from("mnemos_imessage_verifications")
+            .select("id, code_hint")
+            .eq("owner_user_id", user.id)
+            .eq("status", "sent")
+            .gt("expires_at", nowIso)
+            .order("created_at", { ascending: false })
+            .limit(5);
+          if (profileIdInput) {
+            activeQuery = activeQuery.eq("profile_id", profileIdInput);
+          }
+          const { data: activeRows } = await activeQuery;
+          let lockedAny = false;
+          await Promise.all(
+            ((activeRows ?? []) as Array<{ id: string; code_hint?: unknown }>).map(async (row) => {
+              // Compare-and-swap (CAS) retry loop prevents concurrent wrong guesses from racing
+              // past MAX_IMESSAGE_VERIFY_ATTEMPTS via lost updates.
+              let currentHint = typeof row.code_hint === "string" ? row.code_hint : "";
+              for (let retry = 0; retry < 4; retry += 1) {
+                const nextAttempts = parseVerificationAttempts(currentHint) + 1;
+                const locked = nextAttempts >= MAX_IMESSAGE_VERIFY_ATTEMPTS;
+                const { data: casUpdated } = await admin
+                  .from("mnemos_imessage_verifications")
+                  .update({
+                    code_hint: `attempts:${nextAttempts}`,
+                    ...(locked ? { status: "failed" } : {}),
+                    updated_at: nowIso,
+                  })
+                  .eq("id", row.id)
+                  .eq("status", "sent")
+                  .eq("code_hint", currentHint)
+                  .select("id, status, code_hint")
+                  .maybeSingle();
+
+                if (casUpdated) {
+                  if (locked) lockedAny = true;
+                  return;
+                }
+
+                // CAS missed due to concurrent update — re-read latest state before retrying.
+                const { data: fresh } = await admin
+                  .from("mnemos_imessage_verifications")
+                  .select("status, code_hint")
+                  .eq("id", row.id)
+                  .maybeSingle();
+                if (!fresh || fresh.status !== "sent") {
+                  if (fresh?.status === "failed") lockedAny = true;
+                  return;
+                }
+                const freshHint = typeof fresh.code_hint === "string" ? fresh.code_hint : "";
+                if (parseVerificationAttempts(freshHint) >= MAX_IMESSAGE_VERIFY_ATTEMPTS) {
+                  await admin
+                    .from("mnemos_imessage_verifications")
+                    .update({ status: "failed", updated_at: nowIso })
+                    .eq("id", row.id)
+                    .eq("status", "sent");
+                  lockedAny = true;
+                  return;
+                }
+                currentHint = freshHint;
+              }
+              // Repeated contention indicates a parallel brute-force burst: fail closed and lock.
+              await admin
+                .from("mnemos_imessage_verifications")
+                .update({
+                  code_hint: `attempts:${MAX_IMESSAGE_VERIFY_ATTEMPTS}`,
+                  status: "failed",
+                  updated_at: nowIso,
+                })
+                .eq("id", row.id)
+                .eq("status", "sent");
+              lockedAny = true;
+            }),
+          );
+          if (lockedAny) {
+            return json(
+              {
+                ok: false,
+                error: "Too many failed verification attempts. Please request a new iMessage ID card.",
+              },
+              429,
+            );
+          }
+        }
         return json({ ok: false, error: "No matching active verification found" }, 404);
       }
 
-      const nowIso = new Date().toISOString();
-      await admin
+      if (
+        !serviceAuthed &&
+        parseVerificationAttempts((verification as { code_hint?: unknown }).code_hint) >=
+          MAX_IMESSAGE_VERIFY_ATTEMPTS
+      ) {
+        await admin
+          .from("mnemos_imessage_verifications")
+          .update({ status: "failed", updated_at: nowIso })
+          .eq("id", verification.id)
+          .eq("status", "sent");
+        return json(
+          {
+            ok: false,
+            error: "Too many failed verification attempts. Please request a new iMessage ID card.",
+          },
+          429,
+        );
+      }
+
+      // Atomically claim the verification so concurrent submissions cannot verify twice.
+      const { data: claimedVerification } = await admin
         .from("mnemos_imessage_verifications")
         .update({ status: "verified", verified_at: nowIso, updated_at: nowIso })
-        .eq("id", verification.id);
+        .eq("id", verification.id)
+        .in("status", serviceAuthed ? ["pending", "sent"] : ["sent"])
+        .gt("expires_at", nowIso)
+        .select("id, profile_id")
+        .maybeSingle();
+
+      if (!claimedVerification) {
+        return json({ ok: false, error: "Verification already used or expired" }, 409);
+      }
 
       const { data: updatedProfile } = await admin
         .from("commons_profiles")
         .update({ imessage_verified: true, imessage_verified_at: nowIso })
-        .eq("id", verification.profile_id)
+        .eq("id", claimedVerification.profile_id)
         .select("*")
         .single();
 
@@ -267,17 +392,18 @@ Deno.serve(async (req) => {
       );
       const personalMinds = rawOwned.filter((r) => !unclaimedIds.has(String(r.id ?? "")));
 
-      const mindReceipts = [];
-      for (const row of personalMinds) {
-        const ensured = await ensureMindIdentity(
-          ledgerAdmin,
-          user.id,
-          row,
-          { publicKeyHex: steward.receipt.public_key, privateKeyHex: steward.privateKeyHex },
-          { commonsOrigin: COMMONS_ORIGIN },
-        );
-        mindReceipts.push(ensured.receipt);
-      }
+      const ensuredMinds = await Promise.all(
+        personalMinds.map((row) =>
+          ensureMindIdentity(
+            ledgerAdmin,
+            user.id,
+            row,
+            { publicKeyHex: steward.receipt.public_key, privateKeyHex: steward.privateKeyHex },
+            { commonsOrigin: COMMONS_ORIGIN },
+          ),
+        ),
+      );
+      const mindReceipts = ensuredMinds.map((ensured) => ensured.receipt);
 
       return json({
         ok: true,
@@ -303,11 +429,13 @@ Deno.serve(async (req) => {
 
       // Rate-limit card sends per steward (max 3 per hour) to prevent outbound SMS abuse.
       const oneHourAgo = new Date(Date.now() - 60 * 60 * 1000).toISOString();
-      const { count: recentCount } = await admin
+      const { data: recentRows } = await admin
         .from("mnemos_imessage_verifications")
-        .select("id", { count: "exact", head: true })
+        .select("id")
         .eq("owner_user_id", user.id)
-        .gte("created_at", oneHourAgo);
+        .gte("created_at", oneHourAgo)
+        .limit(3);
+      const recentCount = (recentRows ?? []).length;
       if ((recentCount ?? 0) >= 3) {
         return json(
           { ok: false, error: "Please wait a bit before requesting another iMessage ID card." },

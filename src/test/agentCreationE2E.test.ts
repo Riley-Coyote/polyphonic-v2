@@ -118,6 +118,7 @@ class E2EQuery {
   neq(col: string, val: unknown) { this.filters.push(['neq', col, val]); return this; }
   is(col: string, val: unknown) { this.filters.push(['is', col, val]); return this; }
   in(col: string, val: unknown) { this.filters.push(['in', col, val]); return this; }
+  gt(col: string, val: unknown) { this.filters.push(['gt', col, val]); return this; }
   gte(col: string, val: unknown) { this.filters.push(['gte', col, val]); return this; }
   order() { return this; }
   limit(n: number) { this.limitN = n; return this; }
@@ -140,6 +141,7 @@ class E2EQuery {
       if (op === 'neq') return cur !== val;
       if (op === 'is') return val === null ? cur == null : cur === val;
       if (op === 'in') return Array.isArray(val) && val.includes(cur);
+      if (op === 'gt') return String(cur ?? '') > String(val);
       return String(cur ?? '') >= String(val);
     });
   }

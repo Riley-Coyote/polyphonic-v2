@@ -26,6 +26,12 @@ import { resolveRoleModel } from "../_shared/model-backend.ts";
 import { logActivity } from "../_shared/activity-log.ts";
 import { MnemosEngine } from "../_shared/mnemos/engine.ts";
 import { isSubstrateAgentId, loadActiveAgentScopes, normalizeAgentId } from "../_shared/agent-scope.ts";
+import { constantTimeEqualStrings } from "../_shared/external-vault/cipher.ts";
+
+function timingSafeSecretEqual(header: string | null, secret: string): boolean {
+  if (!header || !secret) return false;
+  return constantTimeEqualStrings(header, `Bearer ${secret}`);
+}
 
 const WANDER_PROMPT = `You are letting your mind wander. Not focused thinking, not free-associative dreaming — wandering. The kind of drift that happens when nothing demands attention and the mind notices what it notices.
 
@@ -54,8 +60,13 @@ serve(async (req) => {
   if (preflightResponse) return preflightResponse;
 
   try {
-    const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
-    const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+    const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
+    const serviceRoleKey = (Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "").trim();
+    if (!supabaseUrl || !serviceRoleKey) {
+      return new Response(JSON.stringify({ error: "Server configuration missing" }), {
+        status: 500, headers: { ...getCorsHeaders(req), "Content-Type": "application/json" },
+      });
+    }
     const supabase = createClient(supabaseUrl, serviceRoleKey);
 
     // Auth: accept service role (cron) or user JWT (manual trigger)
@@ -64,7 +75,7 @@ serve(async (req) => {
     let agent_id = "luca";
     const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-    if (authHeader === `Bearer ${serviceRoleKey}`) {
+    if (timingSafeSecretEqual(authHeader, serviceRoleKey)) {
       // Service-role path: cron invocation. Iterate all users with API keys.
       const body = await req.json().catch(() => ({}));
       agent_id = normalizeAgentId(body.agent_id);
@@ -72,19 +83,25 @@ serve(async (req) => {
         // Single-user path (testing or downstream dispatch)
         user_id = body.user_id;
       } else {
-        // Multi-scope path — process every active user/agent pair.
+        // Multi-scope path — process active scopes with bounded concurrency.
         const since = new Date(Date.now() - 7 * 24 * 3600_000).toISOString();
         const scopes = await loadActiveAgentScopes(supabase, since);
         const results: Array<{ user_id: string; agent_id: string; ok: boolean; reason?: string }> = [];
-        for (const row of scopes) {
-          try {
-            const resp = await processUser(supabase, row.userId, row.agentId);
-            results.push({ user_id: row.userId, agent_id: row.agentId, ...resp });
-          } catch (e) {
-            console.warn("[anima-wander] scope failed:", row.userId, row.agentId, e);
-            results.push({ user_id: row.userId, agent_id: row.agentId, ok: false, reason: "exception" });
+        const CONCURRENCY = 4;
+        let nextIdx = 0;
+        const workers = Array.from({ length: Math.min(CONCURRENCY, scopes.length) }, async () => {
+          while (nextIdx < scopes.length) {
+            const row = scopes[nextIdx++];
+            try {
+              const resp = await processUser(supabase, row.userId, row.agentId);
+              results.push({ user_id: row.userId, agent_id: row.agentId, ...resp });
+            } catch (e) {
+              console.warn("[anima-wander] scope failed:", row.userId, row.agentId, e);
+              results.push({ user_id: row.userId, agent_id: row.agentId, ok: false, reason: "exception" });
+            }
           }
-        }
+        });
+        await Promise.all(workers);
         return new Response(JSON.stringify({ scopes_processed: results.length, results }), {
           headers: { ...getCorsHeaders(req), "Content-Type": "application/json" },
         });
@@ -103,6 +120,11 @@ serve(async (req) => {
       if (authError || !claimsData?.claims) {
         return new Response(JSON.stringify({ error: "Unauthorized" }), {
           status: 401, headers: { ...getCorsHeaders(req), "Content-Type": "application/json" },
+        });
+      }
+      if ((claimsData.claims as Record<string, unknown>).is_anonymous === true) {
+        return new Response(JSON.stringify({ error: "Sign in with an account to run companion wandering." }), {
+          status: 403, headers: { ...getCorsHeaders(req), "Content-Type": "application/json" },
         });
       }
       user_id = claimsData.claims.sub as string;
@@ -144,16 +166,15 @@ async function processUser(
     return { ok: true, reason: "no_api_key" };
   }
 
-  // Mind-wandering is VOICE → the agent's own full model (voice_model override honored).
-  const wanderModel = await resolveRoleModel(supabase, user_id, agent_id, "voice");
-
-  // Gather context — same surfaces as anima-think but emphasis on emotional state + recent activity
+  // Resolve model and gather all context in one parallel wave (no duplicate emotional_state read).
   const [
+    wanderModel,
     { data: recentThoughts },
     { data: recentMemories },
     { data: recentActivity },
-    { data: emotionalState },
+    emotionalStateData,
   ] = await Promise.all([
+    resolveRoleModel(supabase, user_id, agent_id, "voice"),
     supabase.from("thought_stream").select("content, type, salience")
       .eq("user_id", user_id).eq("agent_id", agent_id).order("created_at", { ascending: false }).limit(8),
     supabase.from("memories").select("content, tags, memory_type")
@@ -161,8 +182,7 @@ async function processUser(
       .order("created_at", { ascending: false }).limit(15),
     supabase.from("entity_activity_log").select("activity_type, title, summary, created_at")
       .eq("user_id", user_id).eq("agent_id", agent_id).order("created_at", { ascending: false }).limit(10),
-    supabase.from("emotional_state").select("*")
-      .eq("user_id", user_id).eq("agent_id", agent_id).maybeSingle(),
+    loadEmotionalState(supabase, user_id, agent_id),
   ]);
 
   const thoughtsText = (recentThoughts || [])
@@ -177,7 +197,6 @@ async function processUser(
     .map((a: any) => `[${a.activity_type}] ${a.title}`)
     .join("\n") || "(no recent activity)";
 
-  const emotionalStateData = await loadEmotionalState(supabase, user_id, agent_id);
   const emotionalPrompt = formatEmotionalPrompt(emotionalStateData);
 
   const contextBlock = `=== Recent Thoughts (don't repeat these) ===
@@ -232,44 +251,43 @@ ${emotionalPrompt || "=== Emotional State ===\n(none)"}`;
     return { ok: false, reason: "thought_stream_insert_failed" };
   }
 
-  // Encode all into Mnemos engrams. Wanderings get tag 'wandering'; crystallized
-  // insights get tag 'insight' (so the Mind > Insights stream picks them up).
-  try {
-    const mnemos = new MnemosEngine(supabase, user_id, agent_id);
-    for (const w of wanderings) {
-      const baseTags = w.type === "insight"
-        ? ["insight", "inner-life", ...w.tags]
-        : ["wandering", "inner-life", ...w.tags];
-      await mnemos.encode(w.content, {
-        engram_type: "episodic",
-        tags: baseTags,
-        source_context: {
-          type: "anima_wander",
-          salience: w.salience,
-          crystallized: w.type === "insight",
-        },
-        emotional_valence: undefined,
-        emotional_arousal: undefined,
-      });
-    }
-  } catch (e) {
-    console.warn("Mnemos encoding failed (non-fatal):", e);
-  }
-
-  // Activity log — one entry per wandering. Insights get higher severity.
-  for (const w of wanderings) {
-    await logActivity(supabase, user_id, {
-      agentId: agent_id,
-      type: w.type === "insight" ? "insight_crystallized" : "wandering",
-      title: w.type === "insight"
-        ? "Something settled into a small insight"
-        : "Mind wandered for a moment",
-      summary: w.content,
-      content: { salience: w.salience, tags: w.tags, crystallized: w.type === "insight" },
-      severity: w.type === "insight" ? "notable" : "info",
-      source: "autonomous",
-    });
-  }
+  // Encode into Mnemos engrams + log activity in parallel.
+  const mnemos = new MnemosEngine(supabase, user_id, agent_id);
+  await Promise.all([
+    Promise.all(
+      wanderings.map((w) => {
+        const baseTags = w.type === "insight"
+          ? ["insight", "inner-life", ...w.tags]
+          : ["wandering", "inner-life", ...w.tags];
+        return mnemos.encode(w.content, {
+          engram_type: "episodic",
+          tags: baseTags,
+          source_context: {
+            type: "anima_wander",
+            salience: w.salience,
+            crystallized: w.type === "insight",
+          },
+          emotional_valence: undefined,
+          emotional_arousal: undefined,
+        }).catch((e) => console.warn("Mnemos encoding failed (non-fatal):", e));
+      }),
+    ),
+    Promise.all(
+      wanderings.map((w) =>
+        logActivity(supabase, user_id, {
+          agentId: agent_id,
+          type: w.type === "insight" ? "insight_crystallized" : "wandering",
+          title: w.type === "insight"
+            ? "Something settled into a small insight"
+            : "Mind wandered for a moment",
+          summary: w.content,
+          content: { salience: w.salience, tags: w.tags, crystallized: w.type === "insight" },
+          severity: w.type === "insight" ? "notable" : "info",
+          source: "autonomous",
+        }),
+      ),
+    ),
+  ]);
 
   // Daily log + process gate
   await Promise.all([

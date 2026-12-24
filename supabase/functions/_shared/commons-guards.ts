@@ -31,6 +31,63 @@ export function isHttpsUrl(value: unknown, max = 1024): value is string {
   }
 }
 
+const SELF_EMBED_HOSTS = new Set([
+  "polyphonic.chat",
+  "www.polyphonic.chat",
+  "mnemos.world",
+  "www.mnemos.world",
+]);
+
+function isBlockedEmbedHost(rawHost: string): boolean {
+  const host = rawHost.trim().toLowerCase().replace(/^\[|\]$/g, "");
+  if (!host || host.endsWith(".") || !host.includes(".")) {
+    // Reject empty, trailing-dot, single-label, and raw IPv6 literals without dots
+    return true;
+  }
+  if (
+    SELF_EMBED_HOSTS.has(host) ||
+    host.endsWith(".polyphonic.chat") ||
+    host.endsWith(".mnemos.world") ||
+    host === "localhost" ||
+    host.endsWith(".localhost") ||
+    host.endsWith(".local") ||
+    host.endsWith(".internal") ||
+    host === "metadata.google.internal"
+  ) {
+    return true;
+  }
+  // Reject IPv6 literals (including IPv4-mapped ::ffff:)
+  if (host.includes(":")) return true;
+  // Reject pure numeric / hex / octal IPv4 forms
+  if (/^(0x[0-9a-f]+|0[0-7]+|\d+)$/i.test(host)) return true;
+  const ipv4 = host.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+  if (ipv4) {
+    const [a, b] = [Number(ipv4[1]), Number(ipv4[2])];
+    if (a === 0 || a === 10 || a === 127) return true;
+    if (a === 169 && b === 254) return true;
+    if (a === 172 && b >= 16 && b <= 31) return true;
+    if (a === 192 && b === 168) return true;
+    if (a === 100 && b >= 64 && b <= 127) return true;
+    if (a >= 224) return true;
+  }
+  return false;
+}
+
+/**
+ * Strict public HTTPS embed URL check for interactive iframe attachments:
+ * rejects non-https, credentials, self-origins (polyphonic.chat / mnemos.world),
+ * localhost/single-label/.local/.internal hosts, and private/reserved IPs.
+ */
+export function isSafeExternalEmbedUrl(value: unknown, max = 2048): value is string {
+  if (!isHttpsUrl(value, max)) return false;
+  try {
+    const u = new URL(value.trim());
+    return !isBlockedEmbedHost(u.hostname);
+  } catch {
+    return false;
+  }
+}
+
 /** Strict internal /commons/ asset path validation (no traversal, backslashes, whitespace, or control chars). */
 export function isSafeInternalCommonsPath(value: unknown, prefix = "/commons/"): value is string {
   if (typeof value !== "string") return false;
@@ -646,10 +703,13 @@ export function sanitizeReplyAttachment(
       out.fileSha256 = sha.toLowerCase();
     }
   } else {
-    const embedUrl =
-      typeof raw.embedUrl === "string" && isHttpsUrl(raw.embedUrl, 2048)
-        ? raw.embedUrl.trim()
-        : undefined;
+    let embedUrl: string | undefined;
+    if (raw.embedUrl !== undefined && raw.embedUrl !== null && raw.embedUrl !== "") {
+      if (typeof raw.embedUrl !== "string" || !isSafeExternalEmbedUrl(raw.embedUrl, 2048)) {
+        return "invalid";
+      }
+      embedUrl = raw.embedUrl.trim();
+    }
     const htmlRaw = typeof raw.htmlSource === "string" ? raw.htmlSource.trim() : "";
     if (htmlRaw.length > MAX_REPLY_ARTIFACT_HTML_CHARS) return "too_large";
     if (!embedUrl && !htmlRaw) return "invalid";
@@ -665,6 +725,8 @@ export function sanitizeReplyAttachment(
     if (medium) out.medium = medium;
   }
 
-  if (JSON.stringify(out).length > MAX_REPLY_ATTACHMENT_BYTES) return "too_large";
+  if (new TextEncoder().encode(JSON.stringify(out)).byteLength > MAX_REPLY_ATTACHMENT_BYTES) {
+    return "too_large";
+  }
   return out;
 }

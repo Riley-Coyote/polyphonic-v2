@@ -1,5 +1,5 @@
 import { getCorsHeaders, handleCorsPreflightIfNeeded } from "../_shared/cors.ts";
-import { ForbiddenError, ValidationError, wrapHandler } from "../_shared/errors.ts";
+import { AppError, ForbiddenError, ValidationError, wrapHandler } from "../_shared/errors.ts";
 import {
   insertSystemMessage,
   jsonResponse,
@@ -80,8 +80,17 @@ Deno.serve(async (req) => {
       if (candidate.visibility === "private" && candidate.user_id !== ctx.userId) {
         throw new ForbiddenError("Only the private memory owner can review this candidate.");
       }
+      if (
+        candidate.visibility === "room" &&
+        member.role !== "owner" &&
+        member.role !== "admin"
+      ) {
+        throw new ForbiddenError("Only room owners or admins can review room-scoped memory candidates.");
+      }
 
       const now = new Date().toISOString();
+      // Atomic pending -> approved/rejected transition prevents concurrent or repeated approvals
+      // from inserting duplicate memory rows.
       const { data: updated, error } = await ctx.admin
         .from("group_memory_candidates")
         .update({
@@ -90,9 +99,14 @@ Deno.serve(async (req) => {
           reviewed_at: now,
         })
         .eq("id", candidateId)
+        .eq("room_id", roomId)
+        .eq("status", "pending")
         .select("*")
-        .single();
+        .maybeSingle();
       if (error) throw error;
+      if (!updated) {
+        throw new AppError("conflict", "Memory candidate has already been reviewed.", 409);
+      }
 
       if (action === "approve" && candidate.visibility === "private" && candidate.user_id) {
         const rawCandidateAgent = typeof candidate.agent_id === "string" ? candidate.agent_id : null;

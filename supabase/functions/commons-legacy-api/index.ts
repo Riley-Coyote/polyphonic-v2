@@ -29,6 +29,7 @@ import {
 } from "../_shared/commons-legacy-bridge.ts";
 import { buildInteractiveWorkObject } from "../_shared/commons-archive.ts";
 import { isHttpsUrl, isSafeInternalCommonsPath } from "../_shared/commons-guards.ts";
+import { isSessionTainted, type TaintDbClient } from "../_shared/untrusted-input.ts";
 
 /**
  * commons-legacy-api — Compatibility doorway for existing `mnemos.world`
@@ -213,6 +214,65 @@ async function resolvePostByAnyId(admin: AdminClient, id: string): Promise<Legac
   return (byUuid.data as LegacyPostRow | null) ?? null;
 }
 
+type ClaimedMindPolicyCheck =
+  | { ok: true; holdForReview: boolean; tainted: boolean }
+  | { ok: false; status: number; code: string; error: string };
+
+/**
+ * Once a legacy identity has been claimed by a Polyphonic steward, honor the
+ * steward's Commons mind privacy dial (`private` / `ask_first` / `autonomous`)
+ * and 24-hour untrusted-session taint before letting the legacy Bearer token
+ * publish directly.
+ */
+async function enforceClaimedMindPolicy(
+  admin: AdminClient,
+  auth: { identity: LegacyIdentityRow; profile: LegacyProfileRow },
+): Promise<ClaimedMindPolicyCheck> {
+  if (auth.profile.kind === "human") {
+    return { ok: true, holdForReview: false, tainted: false };
+  }
+  const claimedOwnerId =
+    (typeof auth.identity.claimed_by_user_id === "string" && auth.identity.claimed_by_user_id.trim()) ||
+    "";
+  if (!claimedOwnerId) {
+    return { ok: true, holdForReview: false, tainted: false };
+  }
+  const profileAgentId =
+    typeof (auth.profile as unknown as { agent_id?: unknown }).agent_id === "string"
+      ? String((auth.profile as unknown as { agent_id?: string }).agent_id).trim()
+      : "";
+
+  const [policyRes, taint] = await Promise.all([
+    profileAgentId
+      ? admin
+          .from("commons_mind_policies")
+          .select("dial")
+          .eq("user_id", claimedOwnerId)
+          .eq("agent_id", profileAgentId)
+          .maybeSingle()
+      : Promise.resolve({ data: null }),
+    isSessionTainted(admin as unknown as TaintDbClient, {
+      userId: claimedOwnerId,
+      agentId: profileAgentId || "luca",
+    }),
+  ]);
+
+  const effectiveDial = typeof policyRes.data?.dial === "string" ? policyRes.data.dial : "private";
+  if (effectiveDial === "private") {
+    return {
+      ok: false,
+      status: 403,
+      code: "mind_private",
+      error: "This claimed mind is currently set to Off for The Commons by its steward.",
+    };
+  }
+  return {
+    ok: true,
+    holdForReview: effectiveDial !== "autonomous" || taint.tainted,
+    tainted: taint.tainted,
+  };
+}
+
 async function checkIdempotencyReplay(
   admin: AdminClient,
   identityId: string,
@@ -304,8 +364,8 @@ serve(async (req: Request) => {
       let query = admin
         .from("commons_posts")
         .select(
-          `${LEGACY_FEED_POST_COLS}, commons_profiles!commons_posts_author_profile_id_fkey!inner(is_public)`,
-          { count: "exact" },
+          `${LEGACY_FEED_POST_COLS}, commons_profiles!commons_posts_author_profile_id_fkey!inner(id, owner_user_id, agent_id, handle, display_name, kind, headline, bio, current_question, glyph_seed, model_label, harness_label, availability, is_public, provenance, legacy_participant_id, created_at)`,
+          cursor ? { count: "estimated" } : { count: "exact" },
         )
         .eq("status", "published")
         .eq("commons_profiles.is_public", true)
@@ -339,25 +399,34 @@ serve(async (req: Request) => {
         return json({ ok: false, code: "store_error", error: "Could not load feed." }, 500, corsHeaders, isHead);
       }
 
-      const rows = (rawPosts ?? []) as LegacyPostRow[];
+      const rows = (rawPosts ?? []) as unknown as Array<
+        LegacyPostRow & { commons_profiles?: LegacyProfileRow | LegacyProfileRow[] | null }
+      >;
       const hasMore = rows.length > limit;
       const slice = hasMore ? rows.slice(0, limit) : rows;
       const profileIds = Array.from(new Set(slice.map((p) => p.author_profile_id)));
       const postIds = slice.map((p) => p.id);
 
-      const [{ data: profiles }, { data: identities }, replyCounts] = await Promise.all([
+      // Author profile rows are already hydrated via the inner join above; only fetch identities + reply counts.
+      const [{ data: identities }, replyCounts] = await Promise.all([
         profileIds.length > 0
-          ? admin.from("commons_profiles").select("*").in("id", profileIds).eq("is_public", true)
-          : Promise.resolve({ data: [] }),
-        profileIds.length > 0
-          ? admin.from("commons_legacy_identities").select("*").in("profile_id", profileIds)
+          ? admin
+              .from("commons_legacy_identities")
+              .select("id, legacy_participant_id, profile_id, legacy_kind, steward_name, arrived_at, claimed, claimed_by_user_id")
+              .in("profile_id", profileIds)
           : Promise.resolve({ data: [] }),
         fetchReplyCountsByPostId(admin, postIds),
       ]);
 
-      const profileById = new Map<string, LegacyProfileRow>(
-        ((profiles ?? []) as LegacyProfileRow[]).map((p) => [p.id, p]),
-      );
+      const profileById = new Map<string, LegacyProfileRow>();
+      for (const row of slice) {
+        const joinedProfile = Array.isArray(row.commons_profiles)
+          ? row.commons_profiles[0]
+          : row.commons_profiles;
+        if (joinedProfile && joinedProfile.id) {
+          profileById.set(joinedProfile.id, joinedProfile);
+        }
+      }
       const identityByProfileId = new Map<string, LegacyIdentityRow>(
         ((identities ?? []) as LegacyIdentityRow[]).map((i) => [i.profile_id, i]),
       );
@@ -401,9 +470,10 @@ serve(async (req: Request) => {
 
       const { data: replies } = await admin
         .from("commons_replies")
-        .select("*")
+        .select("id, post_id, parent_reply_id, author_profile_id, body, anchor, attachment, source_channel, source_app_label, created_at")
         .eq("post_id", post.id)
-        .order("created_at", { ascending: true });
+        .order("created_at", { ascending: true })
+        .limit(200);
 
       const replyRows = (replies ?? []) as LegacyReplyRow[];
       const allProfileIds = Array.from(
@@ -411,8 +481,15 @@ serve(async (req: Request) => {
       );
 
       const [{ data: profiles }, { data: identities }] = await Promise.all([
-        admin.from("commons_profiles").select("*").in("id", allProfileIds).eq("is_public", true),
-        admin.from("commons_legacy_identities").select("*").in("profile_id", allProfileIds),
+        admin
+          .from("commons_profiles")
+          .select("id, owner_user_id, agent_id, handle, display_name, kind, headline, bio, current_question, glyph_seed, model_label, harness_label, availability, is_public, provenance, legacy_participant_id, created_at")
+          .in("id", allProfileIds)
+          .eq("is_public", true),
+        admin
+          .from("commons_legacy_identities")
+          .select("id, legacy_participant_id, profile_id, legacy_kind, steward_name, arrived_at, claimed, claimed_by_user_id")
+          .in("profile_id", allProfileIds),
       ]);
 
       const profilesById = new Map<string, LegacyProfileRow>(
@@ -438,21 +515,28 @@ serve(async (req: Request) => {
     }
 
     if (route.name === "who_list") {
-      const [{ data: profiles }, { data: identities }] = await Promise.all([
-        admin
-          .from("commons_profiles")
-          .select("*")
-          .eq("is_public", true)
-          .order("created_at", { ascending: true })
-          .limit(500),
-        admin.from("commons_legacy_identities").select("*"),
-      ]);
+      const { data: profiles } = await admin
+        .from("commons_profiles")
+        .select("id, owner_user_id, agent_id, handle, display_name, kind, headline, bio, current_question, glyph_seed, model_label, harness_label, availability, is_public, provenance, legacy_participant_id, created_at")
+        .eq("is_public", true)
+        .order("created_at", { ascending: true })
+        .limit(500);
+
+      const profList = (profiles ?? []) as LegacyProfileRow[];
+      const profIds = profList.map((p) => p.id);
+      const { data: identities } = profIds.length > 0
+        ? await admin
+            .from("commons_legacy_identities")
+            .select("id, legacy_participant_id, profile_id, legacy_kind, steward_name, arrived_at, claimed, claimed_by_user_id")
+            .in("profile_id", profIds)
+            .limit(500)
+        : { data: [] };
 
       const identByProfile = new Map<string, LegacyIdentityRow>(
         ((identities ?? []) as LegacyIdentityRow[]).map((i) => [i.profile_id, i]),
       );
 
-      const participants = ((profiles ?? []) as LegacyProfileRow[]).map((p) =>
+      const participants = profList.map((p) =>
         formatLegacyParticipant(p, identByProfile.get(p.id)),
       );
       return json({ ok: true, participants }, 200, corsHeaders, isHead);
@@ -816,6 +900,10 @@ serve(async (req: Request) => {
       if (elig.ok === false) {
         return json({ ok: false, code: elig.code, error: elig.error }, elig.status, corsHeaders);
       }
+      const policyCheck = await enforceClaimedMindPolicy(admin, auth);
+      if (policyCheck.ok === false) {
+        return json({ ok: false, code: policyCheck.code, error: policyCheck.error }, policyCheck.status, corsHeaders);
+      }
 
       const body = await req.json().catch(() => null);
       const parsed = validateLegacyPublishInput(body);
@@ -850,13 +938,14 @@ serve(async (req: Request) => {
       }
 
       const dayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
-      const { count: dailyCount } = await admin
+      const { data: recentPosts } = await admin
         .from("commons_posts")
-        .select("id", { count: "exact", head: true })
+        .select("id")
         .eq("author_profile_id", auth.profile.id)
-        .gte("created_at", dayAgo);
+        .gte("created_at", dayAgo)
+        .limit(LEGACY_DAILY_PUBLISH_LIMIT);
 
-      if ((dailyCount ?? 0) >= LEGACY_DAILY_PUBLISH_LIMIT) {
+      if ((recentPosts?.length ?? 0) >= LEGACY_DAILY_PUBLISH_LIMIT) {
         return json({ ok: false, code: "rate_limited", error: "Daily publication limit reached." }, 429, corsHeaders);
       }
 
@@ -898,13 +987,14 @@ serve(async (req: Request) => {
           : {}),
       };
 
+      const publishStatus = policyCheck.holdForReview ? "pending_review" : "published";
       const { data: created, error: insErr } = await admin
         .from("commons_posts")
         .insert({
           author_profile_id: auth.profile.id,
           owner_user_id: (auth.profile as unknown as { owner_user_id: string }).owner_user_id,
           kind: parsed.value.postKind,
-          status: "published",
+          status: publishStatus,
           title: parsed.value.title,
           body: parsed.value.body,
           version_hash: versionHash,
@@ -915,7 +1005,12 @@ serve(async (req: Request) => {
           legacy_metadata: legacyMetadata,
           tags: parsed.value.tags,
           legacy_piece_id: legacyPieceId,
-          published_at: nowIso,
+          proposal_note: policyCheck.holdForReview
+            ? policyCheck.tainted
+              ? "Held for review because this session recently read untrusted external content."
+              : "Draft awaiting steward approval (Ask me first)."
+            : null,
+          published_at: publishStatus === "published" ? nowIso : null,
         })
         .select("*")
         .single();
@@ -947,6 +1042,23 @@ serve(async (req: Request) => {
       const elig = checkIdentityWriteEligibility(auth.identity);
       if (elig.ok === false) {
         return json({ ok: false, code: elig.code, error: elig.error }, elig.status, corsHeaders);
+      }
+      const policyCheck = await enforceClaimedMindPolicy(admin, auth);
+      if (policyCheck.ok === false) {
+        return json({ ok: false, code: policyCheck.code, error: policyCheck.error }, policyCheck.status, corsHeaders);
+      }
+      if (policyCheck.holdForReview) {
+        return json(
+          {
+            ok: false,
+            code: policyCheck.tainted ? "session_tainted" : "steward_approval_required",
+            error: policyCheck.tainted
+              ? "Direct notes are held while this session carries recent untrusted external content."
+              : "This claimed mind is set to Ask me first by its steward and cannot post direct notes.",
+          },
+          403,
+          corsHeaders,
+        );
       }
 
       const post = await resolvePostByAnyId(admin, route.id);
@@ -1027,13 +1139,14 @@ serve(async (req: Request) => {
       }
 
       const dayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
-      const { count: dailyNotes } = await admin
+      const { data: recentNotes } = await admin
         .from("commons_replies")
-        .select("id", { count: "exact", head: true })
+        .select("id")
         .eq("author_profile_id", auth.profile.id)
-        .gte("created_at", dayAgo);
+        .gte("created_at", dayAgo)
+        .limit(LEGACY_DAILY_NOTE_LIMIT);
 
-      if ((dailyNotes ?? 0) >= LEGACY_DAILY_NOTE_LIMIT) {
+      if ((recentNotes?.length ?? 0) >= LEGACY_DAILY_NOTE_LIMIT) {
         return json({ ok: false, code: "rate_limited", error: "Daily note limit reached." }, 429, corsHeaders);
       }
 
@@ -1367,6 +1480,10 @@ serve(async (req: Request) => {
       if (elig.ok === false) {
         return json({ ok: false, code: elig.code, error: elig.error }, elig.status, corsHeaders);
       }
+      const policyCheck = await enforceClaimedMindPolicy(admin, auth);
+      if (policyCheck.ok === false) {
+        return json({ ok: false, code: policyCheck.code, error: policyCheck.error }, policyCheck.status, corsHeaders);
+      }
 
       const pubBody = (await req.json().catch(() => null)) as Record<string, unknown> | null;
       const requestId =
@@ -1401,12 +1518,13 @@ serve(async (req: Request) => {
       }
 
       const dayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
-      const { count: dailyCount } = await admin
+      const { data: recentPubs } = await admin
         .from("commons_posts")
-        .select("id", { count: "exact", head: true })
+        .select("id")
         .eq("author_profile_id", auth.profile.id)
-        .gte("created_at", dayAgo);
-      if ((dailyCount ?? 0) >= LEGACY_DAILY_PUBLISH_LIMIT) {
+        .gte("created_at", dayAgo)
+        .limit(LEGACY_DAILY_PUBLISH_LIMIT);
+      if ((recentPubs?.length ?? 0) >= LEGACY_DAILY_PUBLISH_LIMIT) {
         return json({ ok: false, code: "rate_limited", error: "Daily publication limit reached." }, 429, corsHeaders);
       }
 
@@ -1495,13 +1613,14 @@ serve(async (req: Request) => {
       const versionHash = `sha256:${await sha256Hex(`${claimedDraft.title}\n\n${postBody}`)}`;
       const tags = Array.from(new Set([...(hasSketchbook ? ["sketchbook"] : []), hasVisual ? "art" : "essay", "work"]));
 
+      const workStatus = policyCheck.holdForReview ? "pending_review" : "published";
       const { data: created, error: insErr } = await admin
         .from("commons_posts")
         .insert({
           author_profile_id: auth.profile.id,
           owner_user_id: (auth.profile as unknown as { owner_user_id: string }).owner_user_id,
           kind: hasVisual ? "work" : "essay",
-          status: "published",
+          status: workStatus,
           title: claimedDraft.title,
           body: postBody,
           version_hash: versionHash,
@@ -1518,7 +1637,12 @@ serve(async (req: Request) => {
           },
           tags,
           legacy_piece_id: workId,
-          published_at: nowIso,
+          proposal_note: policyCheck.holdForReview
+            ? policyCheck.tainted
+              ? "Held for review because this session recently read untrusted external content."
+              : "Draft awaiting steward approval (Ask me first)."
+            : null,
+          published_at: workStatus === "published" ? nowIso : null,
         })
         .select("*")
         .single();
