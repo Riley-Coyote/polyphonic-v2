@@ -25,6 +25,7 @@ SELECT is_empty(
         'delete_user_api_key',                  -- acts on auth.uid()
         'mark_activity_seen',                   -- acts on auth.uid()
         'is_handle_owner',                      -- compares with auth.uid()
+        'get_my_handles',                       -- returns only auth.uid()'s handles
         'current_user_token_gate_email_bypass', -- reads the caller's own JWT
         'has_role',                             -- yes/no for RLS policies
         'is_group_room_member',                 -- yes/no for RLS policies

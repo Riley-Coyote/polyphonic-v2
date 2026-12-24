@@ -37,6 +37,7 @@ const REVIEWED_USER_CALLABLE = new Set([
   'delete_user_api_key',
   'mark_activity_seen',
   'is_handle_owner',
+  'get_my_handles',
   'current_user_token_gate_email_bypass',
   'has_role',
   'is_group_room_member',
