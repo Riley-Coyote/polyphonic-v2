@@ -33,8 +33,8 @@ export function rememberOnboardedUser(userId: string | null | undefined): void {
 
 export async function getFirstRunState(userId: string): Promise<FirstRunState> {
   const settled = await Promise.allSettled([
-    supabase.from('threads').select('id', { count: 'exact', head: true }).eq('user_id', userId),
-    supabase.from('messages').select('id', { count: 'exact', head: true }).eq('user_id', userId),
+    supabase.from('threads').select('id').eq('user_id', userId).limit(1),
+    supabase.from('messages').select('id').eq('user_id', userId).limit(1),
     supabase.from('user_settings').select('onboarding_completed_at').eq('user_id', userId).maybeSingle(),
   ]);
 
@@ -59,10 +59,10 @@ export async function getFirstRunState(userId: string): Promise<FirstRunState> {
   // but keep the distinction available for recovery UI and diagnostics.
   if (activityCheckFailed || settingsCheckFailed) return 'unknown';
 
-  const threadCount = threadRes?.count ?? 0;
-  const messageCount = messageRes?.count ?? 0;
+  const hasThreads = Array.isArray(threadRes?.data) && threadRes.data.length > 0;
+  const hasMessages = Array.isArray(messageRes?.data) && messageRes.data.length > 0;
 
-  return threadCount === 0 && messageCount === 0 ? 'first' : 'not_first';
+  return !hasThreads && !hasMessages ? 'first' : 'not_first';
 }
 
 export async function isFirstRun(userId: string): Promise<boolean> {

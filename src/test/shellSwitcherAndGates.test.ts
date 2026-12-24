@@ -16,10 +16,10 @@ const mockState = vi.hoisted(() => ({
   } as Record<string, number>,
   throwTables: new Set<string>(),
   errorTables: new Set<string>(),
-  selectCalls: [] as Array<{ table: string; columns: string; opts?: unknown }>,
+  selectCalls: [] as Array<{ table: string; columns: string; opts?: unknown; limit?: number }>,
 }));
 
-function makeCountBuilder(table: string) {
+function makeCountBuilder(table: string, record: { table: string; columns: string; opts?: unknown; limit?: number }) {
   const resolveResult = () => {
     if (mockState.throwTables.has(table)) {
       return Promise.reject(new Error(`boom:${table}`));
@@ -27,7 +27,10 @@ function makeCountBuilder(table: string) {
     if (mockState.errorTables.has(table)) {
       return Promise.resolve({ count: null, data: null, error: { message: `err:${table}` } });
     }
-    return Promise.resolve({ count: mockState.counts[table] ?? 0, data: null, error: null });
+    const rawCount = mockState.counts[table] ?? 0;
+    const capped = typeof record.limit === 'number' ? Math.min(rawCount, record.limit) : rawCount;
+    const rows = Array.from({ length: capped }, (_, i) => ({ id: `${table}-${i}` }));
+    return Promise.resolve({ count: rawCount, data: rows, error: null });
   };
   const builder: Record<string, unknown> = {};
   const chain = () => builder;
@@ -35,6 +38,10 @@ function makeCountBuilder(table: string) {
   builder.neq = chain;
   builder.is = chain;
   builder.not = chain;
+  builder.limit = (n: number) => {
+    record.limit = n;
+    return builder;
+  };
   builder.maybeSingle = () => {
     if (mockState.throwTables.has(table)) {
       return Promise.reject(new Error(`boom:${table}`));
@@ -62,8 +69,9 @@ vi.mock('@/integrations/supabase/client', () => ({
     },
     from: (table: string) => ({
       select: (columns: string, opts?: unknown) => {
-        mockState.selectCalls.push({ table, columns, opts });
-        return makeCountBuilder(table);
+        const record: { table: string; columns: string; opts?: unknown; limit?: number } = { table, columns, opts };
+        mockState.selectCalls.push(record);
+        return makeCountBuilder(table, record);
       },
       update: (payload: unknown) => {
         mockState.updateCalls.push(payload);
@@ -474,14 +482,27 @@ describe('portraitGateStore thresholds & safety', () => {
     ).toBe(true);
   });
 
-  it('uses head:true count:exact queries and unlocks at >= 25 valid memories', async () => {
+  it('short-circuits on profile/import existence and otherwise uses bounded limit probes', async () => {
+    mockState.counts.psychological_profile = 1;
+    const fastUnlocked = await usePortraitGateStore.getState().check('user-1');
+    expect(fastUnlocked).toBe(true);
+    expect(mockState.selectCalls.map((c) => ({ table: c.table, limit: c.limit, opts: c.opts }))).toEqual([
+      { table: 'psychological_profile', limit: 1, opts: undefined },
+      { table: 'chat_imports', limit: 1, opts: undefined },
+    ]);
+
+    usePortraitGateStore.getState().reset();
+    mockState.counts.psychological_profile = 0;
     mockState.counts.memories = 25;
+    mockState.selectCalls = [];
+
     const unlocked = await usePortraitGateStore.getState().check('user-1');
     expect(unlocked).toBe(true);
     expect(usePortraitGateStore.getState().memoryCount).toBe(25);
     expect(mockState.selectCalls.length).toBe(5);
     for (const call of mockState.selectCalls) {
-      expect(call.opts).toEqual({ count: 'exact', head: true });
+      expect(call.opts).toBeUndefined();
+      expect(typeof call.limit).toBe('number');
     }
   });
 

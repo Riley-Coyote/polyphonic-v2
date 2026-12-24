@@ -24,7 +24,7 @@ async function fetchLightweightMemoryCount(userId: string, agentId: string): Pro
     try {
       const { count, error } = await supabase
         .from('engrams')
-        .select('id', { count: 'exact', head: true })
+        .select('id', { count: 'estimated', head: true })
         .eq('user_id', userId)
         .eq('agent_id', agentId)
         .neq('state', 'archived')

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { ConversationProvider, useConversation } from '@elevenlabs/react';
 import { Mic, MicOff, PhoneOff, RotateCcw, X } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
@@ -404,9 +405,11 @@ function TranscriptCapture({ onLine }: { onLine: (line: TranscriptLine) => void 
 
 export function LiveCallOverlay({ open, agentIdOverride, agentLabel, onClose }: Props) {
   if (!open) return null;
-  return (
+  const content = (
     <ConversationProvider>
       <LiveCallInner agentIdOverride={agentIdOverride} agentLabel={agentLabel} onClose={onClose} />
     </ConversationProvider>
   );
+  if (typeof document === 'undefined') return content;
+  return createPortal(content, document.body);
 }

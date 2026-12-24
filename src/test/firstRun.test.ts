@@ -16,6 +16,7 @@ const dbMock = vi.hoisted(() => ({
     upserts: [] as unknown[],
     profileUpdates: [] as unknown[],
     profileInserts: [] as unknown[],
+    selectCalls: [] as Array<{ table: string; columns: string; opts?: unknown; limit?: number }>,
   },
   from: vi.fn(),
 }));
@@ -28,33 +29,55 @@ vi.mock('@/integrations/supabase/client', () => ({
 
 function setupDbMock() {
   dbMock.from.mockImplementation((table: string) => ({
-    select: vi.fn(() => ({
-      eq: vi.fn(() => {
-        if (table === 'threads') {
-          return Promise.resolve({ count: dbMock.state.threadCount, error: dbMock.state.threadError });
-        }
-        if (table === 'messages') {
-          return Promise.resolve({ count: dbMock.state.messageCount, error: dbMock.state.messageError });
-        }
-        if (table === 'user_settings') {
-          return {
-            maybeSingle: vi.fn(() => Promise.resolve({
-              data: dbMock.state.settingsData,
-              error: dbMock.state.settingsError,
-            })),
-          };
-        }
-        if (table === 'profiles') {
-          return {
-            maybeSingle: vi.fn(() => Promise.resolve({
-              data: dbMock.state.profileData,
-              error: dbMock.state.profileError,
-            })),
-          };
-        }
-        return { maybeSingle: vi.fn(() => Promise.resolve({ data: null, error: null })) };
-      }),
-    })),
+    select: vi.fn((columns: string, opts?: unknown) => {
+      const record: { table: string; columns: string; opts?: unknown; limit?: number } = { table, columns, opts };
+      dbMock.state.selectCalls.push(record);
+      return {
+        eq: vi.fn(() => {
+          if (table === 'threads') {
+            return {
+              limit: vi.fn((n: number) => {
+                record.limit = n;
+                const count = Math.min(n, dbMock.state.threadCount ?? 0);
+                return Promise.resolve({
+                  data: dbMock.state.threadError ? null : Array.from({ length: count }, (_, i) => ({ id: `t-${i}` })),
+                  error: dbMock.state.threadError,
+                });
+              }),
+            };
+          }
+          if (table === 'messages') {
+            return {
+              limit: vi.fn((n: number) => {
+                record.limit = n;
+                const count = Math.min(n, dbMock.state.messageCount ?? 0);
+                return Promise.resolve({
+                  data: dbMock.state.messageError ? null : Array.from({ length: count }, (_, i) => ({ id: `m-${i}` })),
+                  error: dbMock.state.messageError,
+                });
+              }),
+            };
+          }
+          if (table === 'user_settings') {
+            return {
+              maybeSingle: vi.fn(() => Promise.resolve({
+                data: dbMock.state.settingsData,
+                error: dbMock.state.settingsError,
+              })),
+            };
+          }
+          if (table === 'profiles') {
+            return {
+              maybeSingle: vi.fn(() => Promise.resolve({
+                data: dbMock.state.profileData,
+                error: dbMock.state.profileError,
+              })),
+            };
+          }
+          return { maybeSingle: vi.fn(() => Promise.resolve({ data: null, error: null })) };
+        }),
+      };
+    }),
     upsert: vi.fn((payload) => {
       dbMock.state.upserts.push(payload);
       return Promise.resolve({ error: dbMock.state.upsertError });
@@ -90,13 +113,22 @@ describe('first-run onboarding gate', () => {
     dbMock.state.upserts = [];
     dbMock.state.profileUpdates = [];
     dbMock.state.profileInserts = [];
+    dbMock.state.selectCalls = [];
     setupDbMock();
   });
 
-  it('routes a fresh OAuth-created profile into onboarding', async () => {
+  it('routes a fresh OAuth-created profile into onboarding using limit(1) existence checks', async () => {
     const { isFirstRun } = await import('@/lib/firstRun');
 
     await expect(isFirstRun('user-1')).resolves.toBe(true);
+    const activitySelects = dbMock.state.selectCalls.filter(
+      (c) => c.table === 'threads' || c.table === 'messages',
+    );
+    expect(activitySelects).toHaveLength(2);
+    for (const call of activitySelects) {
+      expect(call.opts).toBeUndefined();
+      expect(call.limit).toBe(1);
+    }
   });
 
   it('does not route users who already completed onboarding', async () => {

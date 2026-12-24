@@ -314,7 +314,7 @@ export const useMemoryStore = create<MemoryState>((set, get) => {
     const firstTo = Math.min(ENGRAM_PAGE_SIZE, ENGRAM_MAX_ROWS) - 1;
     const first = await supabase
       .from('engrams')
-      .select(ENGRAM_UI_SELECT, { count: 'exact' })
+      .select(ENGRAM_UI_SELECT)
       .eq('user_id', userId)
       .eq('agent_id', agentId)
       .order('created_at', { ascending: false })
@@ -327,15 +327,35 @@ export const useMemoryStore = create<MemoryState>((set, get) => {
       return { ok: true as const, rows: collected };
     }
 
-    // When PostgREST returns total row count, fan out remaining pages in parallel
-    // (cuts 7 sequential round trips to 2). Otherwise fall back sequentially.
-    if (typeof first.count === 'number' && first.count > ENGRAM_PAGE_SIZE) {
-      const limit = Math.min(first.count, ENGRAM_MAX_ROWS);
+    // Fetch page 2 before fanning out so small/medium archives never issue
+    // speculative empty requests, then parallelize remaining pages in waves of 3
+    // without forcing a full-table COUNT(*) scan.
+    const secondTo = Math.min(ENGRAM_PAGE_SIZE * 2, ENGRAM_MAX_ROWS) - 1;
+    if (ENGRAM_PAGE_SIZE < ENGRAM_MAX_ROWS) {
+      const second = await supabase
+        .from('engrams')
+        .select(ENGRAM_UI_SELECT)
+        .eq('user_id', userId)
+        .eq('agent_id', agentId)
+        .order('created_at', { ascending: false })
+        .range(ENGRAM_PAGE_SIZE, secondTo);
+      if (second.error) return { ok: false as const, error: second.error };
+      const secondBatch = (second.data ?? []) as unknown as Array<Record<string, unknown>>;
+      appendBatch(secondBatch);
+      if (secondBatch.length < ENGRAM_PAGE_SIZE) {
+        return { ok: true as const, rows: collected };
+      }
+    }
+
+    const WAVE_SIZE = 3;
+    for (let waveStart = ENGRAM_PAGE_SIZE * 2; waveStart < ENGRAM_MAX_ROWS; waveStart += ENGRAM_PAGE_SIZE * WAVE_SIZE) {
       const offsets: number[] = [];
-      for (let from = ENGRAM_PAGE_SIZE; from < limit; from += ENGRAM_PAGE_SIZE) {
+      for (let i = 0; i < WAVE_SIZE; i += 1) {
+        const from = waveStart + i * ENGRAM_PAGE_SIZE;
+        if (from >= ENGRAM_MAX_ROWS) break;
         offsets.push(from);
       }
-      const rest = await Promise.all(
+      const pages = await Promise.all(
         offsets.map((from) =>
           supabase
             .from('engrams')
@@ -346,27 +366,16 @@ export const useMemoryStore = create<MemoryState>((set, get) => {
             .range(from, Math.min(from + ENGRAM_PAGE_SIZE, ENGRAM_MAX_ROWS) - 1),
         ),
       );
-      for (const page of rest) {
+      let reachedEnd = false;
+      for (const page of pages) {
         if (page.error) return { ok: false as const, error: page.error };
-        appendBatch((page.data ?? []) as unknown as Array<Record<string, unknown>>);
+        const batch = (page.data ?? []) as unknown as Array<Record<string, unknown>>;
+        appendBatch(batch);
+        if (batch.length < ENGRAM_PAGE_SIZE) {
+          reachedEnd = true;
+        }
       }
-      return { ok: true as const, rows: collected };
-    }
-
-    for (let from = ENGRAM_PAGE_SIZE; from < ENGRAM_MAX_ROWS; from += ENGRAM_PAGE_SIZE) {
-      const to = Math.min(from + ENGRAM_PAGE_SIZE, ENGRAM_MAX_ROWS) - 1;
-      const { data, error } = await supabase
-        .from('engrams')
-        .select(ENGRAM_UI_SELECT)
-        .eq('user_id', userId)
-        .eq('agent_id', agentId)
-        .order('created_at', { ascending: false })
-        .range(from, to);
-
-      if (error) return { ok: false as const, error };
-      const batch = (data ?? []) as unknown as Array<Record<string, unknown>>;
-      appendBatch(batch);
-      if (batch.length < ENGRAM_PAGE_SIZE) break;
+      if (reachedEnd) break;
     }
 
     return { ok: true as const, rows: collected };
@@ -387,7 +396,7 @@ export const useMemoryStore = create<MemoryState>((set, get) => {
     const firstTo = Math.min(CONNECTION_PAGE_SIZE, CONNECTION_MAX_ROWS) - 1;
     const first = await supabase
       .from('connections')
-      .select('*', { count: 'exact' })
+      .select('*')
       .eq('user_id', userId)
       .eq('agent_id', agentId)
       .order('created_at', { ascending: false })
@@ -400,13 +409,32 @@ export const useMemoryStore = create<MemoryState>((set, get) => {
       return { ok: true as const, rows: collected };
     }
 
-    if (typeof first.count === 'number' && first.count > CONNECTION_PAGE_SIZE) {
-      const limit = Math.min(first.count, CONNECTION_MAX_ROWS);
+    const secondTo = Math.min(CONNECTION_PAGE_SIZE * 2, CONNECTION_MAX_ROWS) - 1;
+    if (CONNECTION_PAGE_SIZE < CONNECTION_MAX_ROWS) {
+      const second = await supabase
+        .from('connections')
+        .select('*')
+        .eq('user_id', userId)
+        .eq('agent_id', agentId)
+        .order('created_at', { ascending: false })
+        .range(CONNECTION_PAGE_SIZE, secondTo);
+      if (second.error) return { ok: false as const, error: second.error };
+      const secondBatch = (second.data ?? []) as Connection[];
+      appendBatch(secondBatch);
+      if (secondBatch.length < CONNECTION_PAGE_SIZE) {
+        return { ok: true as const, rows: collected };
+      }
+    }
+
+    const WAVE_SIZE = 3;
+    for (let waveStart = CONNECTION_PAGE_SIZE * 2; waveStart < CONNECTION_MAX_ROWS; waveStart += CONNECTION_PAGE_SIZE * WAVE_SIZE) {
       const offsets: number[] = [];
-      for (let from = CONNECTION_PAGE_SIZE; from < limit; from += CONNECTION_PAGE_SIZE) {
+      for (let i = 0; i < WAVE_SIZE; i += 1) {
+        const from = waveStart + i * CONNECTION_PAGE_SIZE;
+        if (from >= CONNECTION_MAX_ROWS) break;
         offsets.push(from);
       }
-      const rest = await Promise.all(
+      const pages = await Promise.all(
         offsets.map((from) =>
           supabase
             .from('connections')
@@ -417,27 +445,16 @@ export const useMemoryStore = create<MemoryState>((set, get) => {
             .range(from, Math.min(from + CONNECTION_PAGE_SIZE, CONNECTION_MAX_ROWS) - 1),
         ),
       );
-      for (const page of rest) {
+      let reachedEnd = false;
+      for (const page of pages) {
         if (page.error) return { ok: false as const, error: page.error };
-        appendBatch((page.data ?? []) as Connection[]);
+        const batch = (page.data ?? []) as Connection[];
+        appendBatch(batch);
+        if (batch.length < CONNECTION_PAGE_SIZE) {
+          reachedEnd = true;
+        }
       }
-      return { ok: true as const, rows: collected };
-    }
-
-    for (let from = CONNECTION_PAGE_SIZE; from < CONNECTION_MAX_ROWS; from += CONNECTION_PAGE_SIZE) {
-      const to = Math.min(from + CONNECTION_PAGE_SIZE, CONNECTION_MAX_ROWS) - 1;
-      const { data, error } = await supabase
-        .from('connections')
-        .select('*')
-        .eq('user_id', userId)
-        .eq('agent_id', agentId)
-        .order('created_at', { ascending: false })
-        .range(from, to);
-
-      if (error) return { ok: false as const, error };
-      const batch = (data ?? []) as Connection[];
-      appendBatch(batch);
-      if (batch.length < CONNECTION_PAGE_SIZE) break;
+      if (reachedEnd) break;
     }
 
     return { ok: true as const, rows: collected };
