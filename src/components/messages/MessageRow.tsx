@@ -13,7 +13,7 @@ interface Props {
   targets?: Role[];
 }
 
-export default function MessageRow({ role, children, streaming, thinking, targets }: Props) {
+const MessageRow = React.memo(function MessageRow({ role, children, streaming, thinking, targets }: Props) {
   return (
     <article
       className="mc-row"
@@ -30,4 +30,6 @@ export default function MessageRow({ role, children, streaming, thinking, target
       </div>
     </article>
   );
-}
+});
+
+export default MessageRow;

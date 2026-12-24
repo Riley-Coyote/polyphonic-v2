@@ -4,6 +4,8 @@ import { isCommonsPreview } from '@/features/commons/session';
 const DRAFTS_STORAGE_KEY = isCommonsPreview ? 'polyphonic:commons:preview:drafts' : 'polyphonic:drafts:v1';
 const storage = () => isCommonsPreview ? sessionStorage : localStorage;
 const MAX_STORED_DRAFTS = 80;
+const DRAFT_PERSIST_DEBOUNCE_MS = 300;
+const IS_TEST_ENV = import.meta.env?.MODE === 'test';
 
 interface DraftEntry {
   text: string;
@@ -12,33 +14,85 @@ interface DraftEntry {
 
 type DraftMap = Record<string, DraftEntry>;
 
-function readAllDrafts(): DraftMap {
-  try {
-    const raw = storage().getItem(DRAFTS_STORAGE_KEY);
-    if (!raw) return {};
-    const parsed = JSON.parse(raw);
-    return parsed && typeof parsed === 'object' ? (parsed as DraftMap) : {};
-  } catch {
-    return {};
+let cachedDrafts: DraftMap | null = null;
+let cachedRaw: string | null = null;
+let dirty = false;
+let flushTimer: ReturnType<typeof setTimeout> | null = null;
+let flushListenersAttached = false;
+
+function trimDraftMap(map: DraftMap): DraftMap {
+  const entries = Object.entries(map);
+  if (entries.length <= MAX_STORED_DRAFTS) return map;
+  entries.sort((a, b) => (b[1]?.updatedAt ?? 0) - (a[1]?.updatedAt ?? 0));
+  const trimmed: DraftMap = {};
+  for (const [k, v] of entries.slice(0, MAX_STORED_DRAFTS)) {
+    trimmed[k] = v;
   }
+  return trimmed;
 }
 
-function writeAllDrafts(map: DraftMap): void {
+export function flushConversationDrafts(): void {
+  if (flushTimer !== null) {
+    clearTimeout(flushTimer);
+    flushTimer = null;
+  }
+  if (!dirty || cachedDrafts === null) return;
+  dirty = false;
   try {
-    const entries = Object.entries(map);
-    if (entries.length > MAX_STORED_DRAFTS) {
-      entries.sort((a, b) => (b[1]?.updatedAt ?? 0) - (a[1]?.updatedAt ?? 0));
-      const trimmed: DraftMap = {};
-      for (const [k, v] of entries.slice(0, MAX_STORED_DRAFTS)) {
-        trimmed[k] = v;
-      }
-      storage().setItem(DRAFTS_STORAGE_KEY, JSON.stringify(trimmed));
-      return;
-    }
-    storage().setItem(DRAFTS_STORAGE_KEY, JSON.stringify(map));
+    cachedDrafts = trimDraftMap(cachedDrafts);
+    const serialized = JSON.stringify(cachedDrafts);
+    storage().setItem(DRAFTS_STORAGE_KEY, serialized);
+    cachedRaw = serialized;
   } catch {
     // Non-critical cache fallback (private browsing / quota).
   }
+}
+
+function ensureFlushListeners(): void {
+  if (flushListenersAttached || typeof window === 'undefined') return;
+  flushListenersAttached = true;
+  window.addEventListener('pagehide', flushConversationDrafts);
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) flushConversationDrafts();
+    });
+  }
+}
+
+function readAllDrafts(): DraftMap {
+  if (dirty && cachedDrafts !== null) {
+    return cachedDrafts;
+  }
+  try {
+    const raw = storage().getItem(DRAFTS_STORAGE_KEY);
+    if (cachedDrafts !== null && raw === cachedRaw) {
+      return cachedDrafts;
+    }
+    cachedRaw = raw;
+    if (!raw) {
+      cachedDrafts = {};
+      return cachedDrafts;
+    }
+    const parsed = JSON.parse(raw);
+    cachedDrafts = parsed && typeof parsed === 'object' ? (parsed as DraftMap) : {};
+    return cachedDrafts;
+  } catch {
+    cachedDrafts = {};
+    cachedRaw = null;
+    return cachedDrafts;
+  }
+}
+
+function scheduleWriteDrafts(map: DraftMap): void {
+  cachedDrafts = trimDraftMap(map);
+  dirty = true;
+  if (IS_TEST_ENV) {
+    flushConversationDrafts();
+    return;
+  }
+  ensureFlushListeners();
+  if (flushTimer !== null) clearTimeout(flushTimer);
+  flushTimer = setTimeout(flushConversationDrafts, DRAFT_PERSIST_DEBOUNCE_MS);
 }
 
 export function chatDraftKey(threadId: string | null | undefined): string {
@@ -61,12 +115,12 @@ export function writeConversationDraft(key: string | null, text: string): void {
   if (!text.trim()) {
     if (Object.prototype.hasOwnProperty.call(map, key)) {
       delete map[key];
-      writeAllDrafts(map);
+      scheduleWriteDrafts(map);
     }
     return;
   }
   map[key] = { text, updatedAt: Date.now() };
-  writeAllDrafts(map);
+  scheduleWriteDrafts(map);
 }
 
 export function clearConversationDraft(key: string | null): void {
@@ -74,6 +128,6 @@ export function clearConversationDraft(key: string | null): void {
   const map = readAllDrafts();
   if (Object.prototype.hasOwnProperty.call(map, key)) {
     delete map[key];
-    writeAllDrafts(map);
+    scheduleWriteDrafts(map);
   }
 }

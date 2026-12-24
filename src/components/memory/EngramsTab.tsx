@@ -79,7 +79,10 @@ function EngramRow({ engram, selected, onClick }: { engram: Engram; selected: bo
 }
 
 export default function EngramsTab() {
-  const { engrams, loading, selectedEngram, setSelectedEngram } = useMemoryStore();
+  const engrams = useMemoryStore((s) => s.engrams);
+  const loading = useMemoryStore((s) => s.loading);
+  const selectedEngram = useMemoryStore((s) => s.selectedEngram);
+  const setSelectedEngram = useMemoryStore((s) => s.setSelectedEngram);
   const openDrawer = useDrawerStore((s) => s.open);
   const [filter, setFilter] = useState<StreamFilter>('all');
   const [query, setQuery] = useState('');
@@ -107,7 +110,11 @@ export default function EngramsTab() {
       case 'strength': list = [...list].sort((a, b) => b.strength - a.strength); break;
       case 'stability': list = [...list].sort((a, b) => b.stability - a.stability); break;
       case 'access_count': list = [...list].sort((a, b) => b.access_count - a.access_count); break;
-      default: list = [...list].sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+      default: {
+        const decorated = list.map((item) => ({ item, ts: Date.parse(item.created_at) || 0 }));
+        decorated.sort((a, b) => b.ts - a.ts);
+        list = decorated.map((entry) => entry.item);
+      }
     }
     return list;
   }, [engrams, filter, query, sort, typeFilter]);

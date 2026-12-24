@@ -108,6 +108,8 @@ class OrbField {
   readonly supported: boolean;
   private readonly host: HTMLCanvasElement;
   private readonly gl: WebGL2RenderingContext | null = null;
+  private program: WebGLProgram | null = null;
+  private buf: WebGLBuffer | null = null;
   private loc: {
     uRes: WebGLUniformLocation | null;
     uB: WebGLUniformLocation | null;
@@ -176,6 +178,12 @@ class OrbField {
   }
 
   private compile(gl: WebGL2RenderingContext): WebGLProgram | null {
+    if (!gl.isContextLost()) {
+      if (this.buf) gl.deleteBuffer(this.buf);
+      if (this.program) gl.deleteProgram(this.program);
+    }
+    this.buf = null;
+    this.program = null;
     const make = (type: number, src: string) => {
       const sh = gl.createShader(type);
       if (!sh) return null;
@@ -190,11 +198,21 @@ class OrbField {
     const vs = make(gl.VERTEX_SHADER, ORB_VS);
     const fs = make(gl.FRAGMENT_SHADER, ORB_FS);
     const program = vs && fs ? gl.createProgram() : null;
-    if (!vs || !fs || !program) return null;
+    if (!vs || !fs || !program) {
+      if (vs) gl.deleteShader(vs);
+      if (fs) gl.deleteShader(fs);
+      if (program) gl.deleteProgram(program);
+      return null;
+    }
     gl.attachShader(program, vs);
     gl.attachShader(program, fs);
     gl.linkProgram(program);
-    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return null;
+    gl.deleteShader(vs);
+    gl.deleteShader(fs);
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+      gl.deleteProgram(program);
+      return null;
+    }
     gl.useProgram(program);
     const buf = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, buf);
@@ -202,6 +220,8 @@ class OrbField {
     const p = gl.getAttribLocation(program, 'p');
     gl.enableVertexAttribArray(p);
     gl.vertexAttribPointer(p, 2, gl.FLOAT, false, 0, 0);
+    this.program = program;
+    this.buf = buf;
     this.loc = {
       uRes: gl.getUniformLocation(program, 'uRes'),
       uB: gl.getUniformLocation(program, 'uB'),

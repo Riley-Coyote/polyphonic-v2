@@ -43,6 +43,32 @@ interface HypomnemaState {
   subscribe: (userId: string) => () => void;
 }
 
+// Explicit UI projection omitting the 1536-dim pgvector `embedding` column.
+export const HYPOMNEMA_UI_SELECT = [
+  'id',
+  'user_id',
+  'agent_id',
+  'thread_id',
+  'source_message_id',
+  'content',
+  'density',
+  'primary_in_thread',
+  'domain',
+  'tags',
+  'confidence',
+  'created_at',
+  'last_revised',
+  'last_challenged',
+  'revision_count',
+  'revisions',
+  'active',
+  'superseded_by',
+  'foundational',
+  'active_attention',
+  'source',
+  'graduated_to_engram_id',
+].join(',');
+
 export const useHypomnemaStore = create<HypomnemaState>((set, get) => ({
   entries: [],
   loading: false,
@@ -51,7 +77,7 @@ export const useHypomnemaStore = create<HypomnemaState>((set, get) => ({
     set({ loading: true });
     const { data, error } = await supabase
       .from('hypomnema_entry')
-      .select('*')
+      .select(HYPOMNEMA_UI_SELECT)
       .eq('user_id', userId)
       .eq('active', true)
       .order('last_revised', { ascending: false })

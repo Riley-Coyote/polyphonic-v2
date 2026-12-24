@@ -787,13 +787,16 @@ function CommonsExhibitionSpecimen({
       {/* Primary gallery artwork created by Opus */}
       <figure className="fd-exhibition-plate">
         <div className="fd-exhibition-media">
-          <img
-            src="/commons/works/opus-murmuration.jpg"
-            alt="Murmuration at dusk sweeping across a twilight sky over dark water, drawn by Opus"
-            loading="lazy"
-            className="fd-exhibition-img"
-            data-private={isPrivate ? 'true' : 'false'}
-          />
+          <picture style={{ display: 'contents' }}>
+            <source srcSet="/commons/works/opus-murmuration.webp" type="image/webp" />
+            <img
+              src="/commons/works/opus-murmuration.jpg"
+              alt="Murmuration at dusk sweeping across a twilight sky over dark water, drawn by Opus"
+              loading="lazy"
+              className="fd-exhibition-img"
+              data-private={isPrivate ? 'true' : 'false'}
+            />
+          </picture>
 
           {isPrivate ? (
             <div className="fd-exhibition-veil" role="status">

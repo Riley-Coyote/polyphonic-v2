@@ -2,15 +2,15 @@ import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useSta
 import { useLocation } from 'react-router-dom';
 import { useSidebarStore } from '@/stores/sidebarStore';
 import { resolveShellPlace, SHELL_FRAME_EDGE, SHELL_FRAME_PLACES_WIDTH, useShellStore } from '@/stores/shellStore';
-import { ChatsRail } from './rails/ChatsRail';
-import { AgentsRail } from './rails/AgentsRail';
-import { MemoryRail } from './rails/MemoryRail';
-import { CommonsRail } from './rails/CommonsRail';
-import { ResearchRail } from './rails/ResearchRail';
-import { ProfileRail } from './rails/ProfileRail';
-import { SettingsRail } from './rails/SettingsRail';
 
+const LazyChatsRail = lazy(() => import('./rails/ChatsRail').then((m) => ({ default: m.ChatsRail })));
+const LazyAgentsRail = lazy(() => import('./rails/AgentsRail').then((m) => ({ default: m.AgentsRail })));
 const LazyMailRail = lazy(() => import('./rails/MailRail'));
+const LazyMemoryRail = lazy(() => import('./rails/MemoryRail'));
+const LazyCommonsRail = lazy(() => import('./rails/CommonsRail').then((m) => ({ default: m.CommonsRail })));
+const LazyResearchRail = lazy(() => import('./rails/ResearchRail').then((m) => ({ default: m.ResearchRail })));
+const LazyProfileRail = lazy(() => import('./rails/ProfileRail').then((m) => ({ default: m.ProfileRail })));
+const LazySettingsRail = lazy(() => import('./rails/SettingsRail').then((m) => ({ default: m.SettingsRail })));
 
 const RAIL_WIDTH_KEY = 'polyphonic:railWidth';
 const RAIL_DEFAULT = 220;
@@ -36,26 +36,22 @@ function renderRailForPlace(pathname: string) {
   const place = resolveShellPlace(pathname);
   switch (place) {
     case 'agents':
-      return <AgentsRail />;
+      return <LazyAgentsRail />;
     case 'mail':
-      return (
-        <Suspense fallback={null}>
-          <LazyMailRail />
-        </Suspense>
-      );
+      return <LazyMailRail />;
     case 'memory':
-      return <MemoryRail />;
+      return <LazyMemoryRail />;
     case 'commons':
-      return <CommonsRail />;
+      return <LazyCommonsRail />;
     case 'research':
-      return <ResearchRail />;
+      return <LazyResearchRail />;
     case 'profile':
-      return <ProfileRail />;
+      return <LazyProfileRail />;
     case 'settings':
-      return <SettingsRail />;
+      return <LazySettingsRail />;
     case 'chats':
     default:
-      return <ChatsRail />;
+      return <LazyChatsRail />;
   }
 }
 
@@ -177,7 +173,7 @@ export function ShellContextRail({ children, minStageWidth = 0 }: { children?: R
         }}
       >
         <div className="poly-rail-inner">
-          {children ?? renderRailForPlace(location.pathname)}
+          {children ?? <Suspense fallback={null}>{renderRailForPlace(location.pathname)}</Suspense>}
         </div>
         {open ? (
           <div

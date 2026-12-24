@@ -207,8 +207,15 @@ async function readInvokeError(error: unknown, fallback = 'Request failed'): Pro
   return base;
 }
 
+// Tracks rooms with an active `subscribeRoom` channel so `subscribeAllRooms`
+// doesn't double-write `messagesByRoom[roomId]` and race unsigned attachments.
+const activeRoomSubscriptions = new Map<string, number>();
+
 function sortRooms(rooms: GroupRoom[]): GroupRoom[] {
-  return [...rooms].sort((a, b) => new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime());
+  if (rooms.length <= 1) return [...rooms];
+  const decorated = rooms.map((room) => ({ room, ts: Date.parse(room.updated_at) || 0 }));
+  decorated.sort((a, b) => b.ts - a.ts);
+  return decorated.map((item) => item.room);
 }
 
 function getClientMessageId(message: GroupMessage): string | null {
@@ -229,16 +236,14 @@ function sortMessages(messages: GroupMessage[]): GroupMessage[] {
     if (cid && !isOptimisticMessage(message)) persistedClientIds.add(cid);
     byId.set(message.id, message);
   }
-  const deduped: GroupMessage[] = [];
+  const deduped: Array<{ message: GroupMessage; ts: number }> = [];
   for (const message of byId.values()) {
     const cid = getClientMessageId(message);
     if (isOptimisticMessage(message) && cid && persistedClientIds.has(cid)) continue;
-    deduped.push(message);
+    deduped.push({ message, ts: Date.parse(message.created_at) || 0 });
   }
-  return deduped.sort((a, b) => {
-    const dt = new Date(a.created_at).getTime() - new Date(b.created_at).getTime();
-    return dt !== 0 ? dt : a.id.localeCompare(b.id);
-  });
+  deduped.sort((a, b) => (a.ts !== b.ts ? a.ts - b.ts : a.message.id.localeCompare(b.message.id)));
+  return deduped.map((item) => item.message);
 }
 
 function upsertGroupMessage(items: GroupMessage[], incomingRaw: GroupMessage): GroupMessage[] {
@@ -283,7 +288,9 @@ function upsertGroupMessage(items: GroupMessage[], incomingRaw: GroupMessage): G
 function sortJobs(jobs: GroupAgentJob[]): GroupAgentJob[] {
   const byId = new Map<string, GroupAgentJob>();
   for (const job of jobs) byId.set(job.id, job);
-  return [...byId.values()].sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime());
+  const decorated = [...byId.values()].map((job) => ({ job, ts: Date.parse(job.created_at) || 0 }));
+  decorated.sort((a, b) => a.ts - b.ts);
+  return decorated.map((item) => item.job);
 }
 
 function normalizeMessage(message: GroupMessage): GroupMessage {
@@ -604,6 +611,7 @@ export const useGroupRoomStore = create<GroupRoomState>((set, get) => ({
   },
 
   subscribeRoom: (roomId) => {
+    activeRoomSubscriptions.set(roomId, (activeRoomSubscriptions.get(roomId) ?? 0) + 1);
     let wasDegraded = false;
     const channel = supabase
       .channel(`group-room:${roomId}:${Date.now()}`)
@@ -739,6 +747,9 @@ export const useGroupRoomStore = create<GroupRoomState>((set, get) => ({
         }
       });
     return () => {
+      const nextCount = (activeRoomSubscriptions.get(roomId) ?? 1) - 1;
+      if (nextCount <= 0) activeRoomSubscriptions.delete(roomId);
+      else activeRoomSubscriptions.set(roomId, nextCount);
       set({ realtimeDegraded: false });
       void supabase.removeChannel(channel);
     };
@@ -752,6 +763,7 @@ export const useGroupRoomStore = create<GroupRoomState>((set, get) => ({
         if (payload.eventType === 'DELETE') {
           const oldRow = payload.old as { id?: string; room_id?: string } | null;
           if (!oldRow?.id || !oldRow?.room_id) return;
+          if (activeRoomSubscriptions.has(oldRow.room_id)) return;
           if (!get().rooms.some((r) => r.id === oldRow.room_id)) return;
           set((state) => ({
             messagesByRoom: {
@@ -765,12 +777,20 @@ export const useGroupRoomStore = create<GroupRoomState>((set, get) => ({
         if (!incoming?.id || !incoming?.room_id) return;
         const knownRooms = get().rooms;
         if (!knownRooms.some((r) => r.id === incoming.room_id)) return;
-        const normalized = normalizeMessage(incoming);
+        const roomHandledByActiveSub = activeRoomSubscriptions.has(incoming.room_id);
+        if (roomHandledByActiveSub && payload.eventType !== 'INSERT') return;
+        const normalized = roomHandledByActiveSub ? null : normalizeMessage(incoming);
         set((state) => ({
-          messagesByRoom: {
-            ...state.messagesByRoom,
-            [incoming.room_id]: sortMessages(upsertGroupMessage(state.messagesByRoom[incoming.room_id] ?? [], normalized)),
-          },
+          ...(normalized
+            ? {
+                messagesByRoom: {
+                  ...state.messagesByRoom,
+                  [incoming.room_id]: sortMessages(
+                    upsertGroupMessage(state.messagesByRoom[incoming.room_id] ?? [], normalized),
+                  ),
+                },
+              }
+            : {}),
           rooms: payload.eventType === 'INSERT'
             ? sortRooms(
                 state.rooms.map((r) =>

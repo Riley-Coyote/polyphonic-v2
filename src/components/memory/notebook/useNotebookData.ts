@@ -97,9 +97,12 @@ export function mergeJournalAndThoughtStream(
     });
   }
   if (extras.length === 0) return journals;
-  return [...journals, ...extras].sort(
-    (a, b) => (Date.parse(b.created_at ?? '') || 0) - (Date.parse(a.created_at ?? '') || 0),
-  );
+  const decorated = [...journals, ...extras].map((entry) => ({
+    entry,
+    ts: Date.parse(entry.created_at ?? '') || 0,
+  }));
+  decorated.sort((a, b) => b.ts - a.ts);
+  return decorated.map((item) => item.entry);
 }
 
 interface ExtraCloudTables {
@@ -154,7 +157,54 @@ interface NotebookExtrasStore {
 }
 
 const inflight = new Map<string, Promise<void>>();
+const inflightControllers = new Map<string, AbortController>();
+let activeExtrasKey: string | null = null;
 const CACHE_TTL_MS = 30_000;
+
+// Deduplicate simultaneous `loadCognitive` & `loadCandidates` calls when
+// `MemoryRail` and `MnemosNotebookShell` both mount `useNotebookData()`.
+const inflightCognitive = new Map<string, Promise<void>>();
+const cognitiveFetchedAt = new Map<string, number>();
+const inflightCandidates = new Map<string, Promise<void>>();
+const candidatesFetchedAt = new Map<string, number>();
+
+// Shared last-adapted NotebookBundle cache so `MemoryRail` and
+// `MnemosNotebookShell` never run `adaptCloudNotebook` twice for identical inputs.
+interface SharedBundleCacheEntry {
+  deps: readonly unknown[];
+  bundle: NotebookBundle;
+}
+const sharedBundleCache = new Map<string, SharedBundleCacheEntry>();
+
+function getOrComputeSharedBundle(
+  cacheKeyStr: string,
+  deps: readonly unknown[],
+  compute: () => NotebookBundle,
+): NotebookBundle {
+  const prev = sharedBundleCache.get(cacheKeyStr);
+  if (
+    prev &&
+    prev.deps.length === deps.length &&
+    prev.deps.every((val, idx) => Object.is(val, deps[idx]))
+  ) {
+    return prev.bundle;
+  }
+  const bundle = compute();
+  if (sharedBundleCache.size > 6) {
+    const oldest = sharedBundleCache.keys().next().value;
+    if (oldest !== undefined) sharedBundleCache.delete(oldest);
+  }
+  sharedBundleCache.set(cacheKeyStr, { deps, bundle });
+  return bundle;
+}
+
+function withSignal<T>(builder: T, signal: AbortSignal): T {
+  const candidate = builder as { abortSignal?: (s: AbortSignal) => T } | null;
+  if (candidate && typeof candidate.abortSignal === 'function') {
+    return candidate.abortSignal(signal);
+  }
+  return builder;
+}
 
 const cacheKey = (userId: string, agentId: string) => `${userId}:${agentId}`;
 
@@ -173,103 +223,160 @@ export const useNotebookExtrasStore = create<NotebookExtrasStore>((set, get) => 
     const pending = inflight.get(key);
     if (pending && !force) return pending;
 
+    // Abort superseded agent loads when switching minds rapidly.
+    if (activeExtrasKey && activeExtrasKey !== key) {
+      inflightControllers.get(activeExtrasKey)?.abort();
+      inflightControllers.delete(activeExtrasKey);
+    }
+    if (force) {
+      inflightControllers.get(key)?.abort();
+    }
+    const controller = new AbortController();
+    inflightControllers.set(key, controller);
+    activeExtrasKey = key;
+    const { signal } = controller;
+
     const job = (async () => {
       set({ loadingKey: key });
       const supabase = await getSupabase();
+      if (signal.aborted) return;
       const results = await Promise.allSettled([
-        supabase
-          .from('engrams')
-          .select('id', { count: 'exact', head: true })
-          .eq('user_id', userId)
-          .eq('agent_id', agentId)
-          .eq('state', 'archived'),
-        supabase
-          .from('mnemos_softening_proposals')
-          .select('id, engram_id, original_content, proposed_content, reason, status, model, created_at, updated_at, accepted_at, applied_at')
-          .eq('user_id', userId)
-          .eq('agent_id', agentId)
-          .order('created_at', { ascending: false })
-          .limit(120),
-        supabase
-          .from('curiosity_questions')
-          .select('id, question, context, status, created_at, content_hidden_at, content_integrity_status')
-          .eq('user_id', userId)
-          .eq('agent_id', agentId)
-          .order('created_at', { ascending: false })
-          .limit(120),
-        supabase
-          .from('mnemos_belief_review_queue')
-          .select('id, content, confidence, held_reason, held_at, created_at')
-          .eq('user_id', userId)
-          .eq('agent_id', agentId)
-          .limit(80),
-        supabase
-          .from('observer_notes')
-          .select('id, content, kind, pinned, created_at')
-          .eq('user_id', userId)
-          .eq('agent_id', agentId)
-          .order('created_at', { ascending: false })
-          .limit(120),
-        supabase
-          .from('hypomnema_entry')
-          .select('id, content, active, foundational, superseded_by, tags, meta, created_at, last_revised')
-          .eq('user_id', userId)
-          .eq('agent_id', agentId)
-          .order('created_at', { ascending: false })
-          .limit(80),
-        supabase
-          .from('mnemos_digests')
-          .select('id, digest_date, generated_at, finalized_at, engram_count, reviewed_count, status, summary, created_at')
-          .eq('user_id', userId)
-          .eq('agent_id', agentId)
-          .order('generated_at', { ascending: false })
-          .limit(60),
-        supabase
-          .from('group_memory_candidates')
-          .select('id, room_id, agent_id, content, status, created_at, metadata')
-          .eq('user_id', userId)
-          .eq('status', 'approved')
-          .order('created_at', { ascending: false })
-          .limit(120),
-        supabase
-          .from('continuity_turn_traces')
-          .select('id, created_at, context_summary, write_summary')
-          .eq('user_id', userId)
-          .eq('agent_id', agentId)
-          .order('created_at', { ascending: false })
-          .limit(80),
-        supabase
-          .from('memory_events')
-          .select('id, type, content, created_at')
-          .eq('user_id', userId)
-          .eq('agent_id', agentId)
-          .order('created_at', { ascending: false })
-          .limit(100),
-        supabase
-          .from('memory_settings')
-          .select('memory_location, mnemos_enabled, consolidation_enabled, dream_frequency, decay_rate, softening_enabled, softening_dry_run, last_consolidated_at')
-          .eq('user_id', userId)
-          .maybeSingle(),
+        withSignal(
+          supabase
+            .from('engrams')
+            .select('id', { count: 'estimated', head: true })
+            .eq('user_id', userId)
+            .eq('agent_id', agentId)
+            .eq('state', 'archived'),
+          signal,
+        ),
+        withSignal(
+          supabase
+            .from('mnemos_softening_proposals')
+            .select('id, engram_id, original_content, proposed_content, reason, status, model, created_at, updated_at, accepted_at, applied_at')
+            .eq('user_id', userId)
+            .eq('agent_id', agentId)
+            .order('created_at', { ascending: false })
+            .limit(120),
+          signal,
+        ),
+        withSignal(
+          supabase
+            .from('curiosity_questions')
+            .select('id, question, context, status, created_at, content_hidden_at, content_integrity_status')
+            .eq('user_id', userId)
+            .eq('agent_id', agentId)
+            .order('created_at', { ascending: false })
+            .limit(120),
+          signal,
+        ),
+        withSignal(
+          supabase
+            .from('mnemos_belief_review_queue')
+            .select('id, content, confidence, held_reason, held_at, created_at')
+            .eq('user_id', userId)
+            .eq('agent_id', agentId)
+            .limit(80),
+          signal,
+        ),
+        withSignal(
+          supabase
+            .from('observer_notes')
+            .select('id, content, kind, pinned, created_at')
+            .eq('user_id', userId)
+            .eq('agent_id', agentId)
+            .order('created_at', { ascending: false })
+            .limit(120),
+          signal,
+        ),
+        withSignal(
+          supabase
+            .from('hypomnema_entry')
+            .select('id, content, active, foundational, superseded_by, tags, meta, created_at, last_revised')
+            .eq('user_id', userId)
+            .eq('agent_id', agentId)
+            .order('created_at', { ascending: false })
+            .limit(80),
+          signal,
+        ),
+        withSignal(
+          supabase
+            .from('mnemos_digests')
+            .select('id, digest_date, generated_at, finalized_at, engram_count, reviewed_count, status, summary, created_at')
+            .eq('user_id', userId)
+            .eq('agent_id', agentId)
+            .order('generated_at', { ascending: false })
+            .limit(60),
+          signal,
+        ),
+        withSignal(
+          supabase
+            .from('group_memory_candidates')
+            .select('id, room_id, agent_id, content, status, created_at, metadata')
+            .eq('user_id', userId)
+            .eq('status', 'approved')
+            .order('created_at', { ascending: false })
+            .limit(120),
+          signal,
+        ),
+        withSignal(
+          supabase
+            .from('continuity_turn_traces')
+            .select('id, created_at, context_summary, write_summary')
+            .eq('user_id', userId)
+            .eq('agent_id', agentId)
+            .order('created_at', { ascending: false })
+            .limit(80),
+          signal,
+        ),
+        withSignal(
+          supabase
+            .from('memory_events')
+            .select('id, type, content, created_at')
+            .eq('user_id', userId)
+            .eq('agent_id', agentId)
+            .order('created_at', { ascending: false })
+            .limit(100),
+          signal,
+        ),
+        withSignal(
+          supabase
+            .from('memory_settings')
+            .select('memory_location, mnemos_enabled, consolidation_enabled, dream_frequency, decay_rate, softening_enabled, softening_dry_run, last_consolidated_at')
+            .eq('user_id', userId)
+            .maybeSingle(),
+          signal,
+        ),
         loadMacStatus(userId),
-        supabase
-          .from('chat_imports')
-          .select('id', { count: 'exact', head: true })
-          .eq('user_id', userId),
-        supabase
-          .from('journal_entries')
-          .select('id, content, mood, trigger_type, source_context, created_at, content_hidden_at, content_integrity_status')
-          .eq('user_id', userId)
-          .eq('agent_id', agentId)
-          .order('created_at', { ascending: false })
-          .limit(120),
-        supabase
-          .from('thought_stream')
-          .select('id, content, type, source, trigger, created_at, content_hidden_at, content_integrity_status')
-          .eq('user_id', userId)
-          .eq('agent_id', agentId)
-          .order('created_at', { ascending: false })
-          .limit(80),
+        withSignal(
+          supabase
+            .from('chat_imports')
+            .select('id', { count: 'estimated', head: true })
+            .eq('user_id', userId),
+          signal,
+        ),
+        withSignal(
+          supabase
+            .from('journal_entries')
+            .select('id, content, mood, trigger_type, source_context, created_at, content_hidden_at, content_integrity_status')
+            .eq('user_id', userId)
+            .eq('agent_id', agentId)
+            .order('created_at', { ascending: false })
+            .limit(120),
+          signal,
+        ),
+        withSignal(
+          supabase
+            .from('thought_stream')
+            .select('id, content, type, source, trigger, created_at, content_hidden_at, content_integrity_status')
+            .eq('user_id', userId)
+            .eq('agent_id', agentId)
+            .order('created_at', { ascending: false })
+            .limit(80),
+          signal,
+        ),
       ]);
+      if (signal.aborted) return;
 
       const dataOf = <T,>(idx: number, fallback: T): T => {
         const res = results[idx];
@@ -322,6 +429,12 @@ export const useNotebookExtrasStore = create<NotebookExtrasStore>((set, get) => 
       await job;
     } finally {
       if (inflight.get(key) === job) inflight.delete(key);
+      if (inflightControllers.get(key) === controller) {
+        inflightControllers.delete(key);
+      }
+      if (signal.aborted) {
+        set((state) => (state.loadingKey === key ? { loadingKey: null } : state));
+      }
     }
   },
 
@@ -462,8 +575,24 @@ export function useNotebookData({
     if (overrideBundle || skipFetch || !userId) return;
     void loadAllMemory(userId, agentId);
     if (lightweight) return;
-    void loadCognitive(userId, agentId);
-    void loadCandidates(userId, agentId);
+    const scopeKey = cacheKey(userId, agentId);
+    const now = Date.now();
+    const cogFresh = now - (cognitiveFetchedAt.get(scopeKey) ?? 0) < CACHE_TTL_MS;
+    if (!cogFresh && !inflightCognitive.has(scopeKey)) {
+      const p = Promise.resolve(loadCognitive(userId, agentId)).finally(() => {
+        if (inflightCognitive.get(scopeKey) === p) inflightCognitive.delete(scopeKey);
+        cognitiveFetchedAt.set(scopeKey, Date.now());
+      });
+      inflightCognitive.set(scopeKey, p);
+    }
+    const candFresh = now - (candidatesFetchedAt.get(scopeKey) ?? 0) < CACHE_TTL_MS;
+    if (!candFresh && !inflightCandidates.has(scopeKey)) {
+      const p = Promise.resolve(loadCandidates(userId, agentId)).finally(() => {
+        if (inflightCandidates.get(scopeKey) === p) inflightCandidates.delete(scopeKey);
+        candidatesFetchedAt.set(scopeKey, Date.now());
+      });
+      inflightCandidates.set(scopeKey, p);
+    }
     void fetchExtras(userId, agentId, false);
   }, [
     agentId,
@@ -483,10 +612,13 @@ export function useNotebookData({
       await loadAllMemory(userId, agentId, true);
       return;
     }
+    const scopeKey = cacheKey(userId, agentId);
+    cognitiveFetchedAt.delete(scopeKey);
+    candidatesFetchedAt.delete(scopeKey);
     await Promise.all([
       loadAllMemory(userId, agentId, true),
-      loadCognitive(userId, agentId),
-      loadCandidates(userId, agentId),
+      loadCognitive(userId, agentId).finally(() => cognitiveFetchedAt.set(scopeKey, Date.now())),
+      loadCandidates(userId, agentId).finally(() => candidatesFetchedAt.set(scopeKey, Date.now())),
       fetchExtras(userId, agentId, true),
     ]);
   }, [
@@ -500,6 +632,11 @@ export function useNotebookData({
     userId,
   ]);
 
+  const personLabel =
+    (user?.user_metadata?.full_name as string | undefined)?.trim() ||
+    (user?.user_metadata?.name as string | undefined)?.trim() ||
+    null;
+
   const cloudBundle = useMemo<NotebookBundle>(() => {
     const scopedEngrams = memoryMatchesAgent ? engrams : [];
     const scopedConnections = memoryMatchesAgent ? connections : [];
@@ -507,6 +644,23 @@ export function useNotebookData({
     const scopedLegacyMemories = memoryMatchesAgent ? legacyMemories : [];
     const scopedJournalEntries = cognitiveMatchesAgent ? journalEntries : [];
     const scopedActivityLog = cognitiveMatchesAgent ? activityLog : [];
+    const bundleDeps: readonly unknown[] = [
+      agentId,
+      agentName,
+      userId,
+      personLabel,
+      scopedEngrams,
+      scopedConnections,
+      scopedBeliefs,
+      scopedLegacyMemories,
+      scopedJournalEntries,
+      scopedActivityLog,
+      candidates,
+      extras,
+      localArchivedIds,
+      localEdits,
+    ];
+    return getOrComputeSharedBundle(`${userId ?? 'anon'}:${agentId}`, bundleDeps, () => {
     const scopedCandidatesCount = candidates.filter(
       (c) => (c.agent_id || 'luca') === agentId && c.status === 'pending',
     ).length;
@@ -607,11 +761,6 @@ export function useNotebookData({
       content_integrity_status: m.content_integrity_status ?? null,
     }));
 
-    const personLabel =
-      (user?.user_metadata?.full_name as string | undefined)?.trim() ||
-      (user?.user_metadata?.name as string | undefined)?.trim() ||
-      null;
-
     const adapted = adaptCloudNotebook({
       identity: {
         agentId,
@@ -662,6 +811,7 @@ export function useNotebookData({
     }
 
     return adapted;
+    });
   }, [
     activityLog,
     agentId,
@@ -677,8 +827,7 @@ export function useNotebookData({
     localArchivedIds,
     localEdits,
     memoryMatchesAgent,
-    user?.user_metadata?.full_name,
-    user?.user_metadata?.name,
+    personLabel,
     userId,
   ]);
 

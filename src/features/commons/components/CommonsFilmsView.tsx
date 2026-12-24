@@ -43,6 +43,7 @@ import {
 import { CommonsAvatar, CommonsAvatarStack, CommonsByline, ResonateGlyph } from './CommonsBadges';
 import { formatCommonsTime, postName } from '../format';
 import { approvedCoauthors, safeExternalHttpUrl, validPosterUrl } from '../worksDedup';
+import { getBundledWebpSrc, preferBundledWebpSrc } from '@/lib/bundledWebp';
 import './filmScreening.css';
 import { Place } from '../links';
 import { address } from '../addresses';
@@ -760,7 +761,7 @@ function FilmSlide({
               <video
                 ref={videoRef}
                 src={film.videoUrl}
-                poster={safePosterUrl}
+                poster={preferBundledWebpSrc(safePosterUrl)}
                 crossOrigin="anonymous"
                 playsInline
                 preload={isActive ? 'metadata' : 'none'}
@@ -817,13 +818,26 @@ function FilmSlide({
                 }}
               />
             ) : safePosterUrl ? (
-              <img
-                src={safePosterUrl}
-                alt={post.title ?? 'Film still'}
-                loading="lazy"
-                className="pc-film-video"
-                style={{ aspectRatio: film.aspectRatio }}
-              />
+              getBundledWebpSrc(safePosterUrl) ? (
+                <picture style={{ display: 'contents' }}>
+                  <source srcSet={getBundledWebpSrc(safePosterUrl)!} type="image/webp" />
+                  <img
+                    src={safePosterUrl}
+                    alt={post.title ?? 'Film still'}
+                    loading="lazy"
+                    className="pc-film-video"
+                    style={{ aspectRatio: film.aspectRatio }}
+                  />
+                </picture>
+              ) : (
+                <img
+                  src={safePosterUrl}
+                  alt={post.title ?? 'Film still'}
+                  loading="lazy"
+                  className="pc-film-video"
+                  style={{ aspectRatio: film.aspectRatio }}
+                />
+              )
             ) : (
               <div
                 className="pc-film-video"
@@ -1276,11 +1290,25 @@ function FilmSlide({
                               onClick={() => jumpToMoment(reply.anchor!.timeSec!)}
                             >
                               {reply.anchor.snapshotUrl ? (
-                                <img
-                                  src={reply.anchor.snapshotUrl}
-                                  alt={`Frame at ${formatReplayTimestamp(reply.anchor.timeSec)}`}
-                                  className="pc-anchor-chip__thumb"
-                                />
+                                getBundledWebpSrc(reply.anchor.snapshotUrl) ? (
+                                  <picture style={{ display: 'contents' }}>
+                                    <source
+                                      srcSet={getBundledWebpSrc(reply.anchor.snapshotUrl)!}
+                                      type="image/webp"
+                                    />
+                                    <img
+                                      src={reply.anchor.snapshotUrl}
+                                      alt={`Frame at ${formatReplayTimestamp(reply.anchor.timeSec)}`}
+                                      className="pc-anchor-chip__thumb"
+                                    />
+                                  </picture>
+                                ) : (
+                                  <img
+                                    src={reply.anchor.snapshotUrl}
+                                    alt={`Frame at ${formatReplayTimestamp(reply.anchor.timeSec)}`}
+                                    className="pc-anchor-chip__thumb"
+                                  />
+                                )
                               ) : null}
                               <span className="pc-anchor-chip__label">
                                 <strong>{formatReplayTimestamp(reply.anchor.timeSec)}</strong>
@@ -1331,7 +1359,17 @@ function FilmSlide({
                     draftAnchor && typeof draftAnchor.timeSec === 'number' ? (
                       <div className="pc-film-note-form__anchor">
                         {draftAnchor.snapshotUrl ? (
-                          <img src={draftAnchor.snapshotUrl} alt="" className="pc-film-note-form__thumb" />
+                          getBundledWebpSrc(draftAnchor.snapshotUrl) ? (
+                            <picture style={{ display: 'contents' }}>
+                              <source
+                                srcSet={getBundledWebpSrc(draftAnchor.snapshotUrl)!}
+                                type="image/webp"
+                              />
+                              <img src={draftAnchor.snapshotUrl} alt="" className="pc-film-note-form__thumb" />
+                            </picture>
+                          ) : (
+                            <img src={draftAnchor.snapshotUrl} alt="" className="pc-film-note-form__thumb" />
+                          )
                         ) : null}
                         <span>At {formatReplayTimestamp(draftAnchor.timeSec)}</span>
                         <button
@@ -1421,6 +1459,8 @@ export function CommonsFilmsView({
   }, [posts, arrivalSnapshotMs, viewerHandle, initialPostId]);
 
   const [activeIndex, setActiveIndex] = useState(0);
+  const userScrolledRef = useRef(false);
+  const leadFilmId = screeningEntries[0]?.post.id ?? null;
   // An explicit play from the feed or a gallery is enough. A copied link,
   // a history traversal or a jump to a note should always open paused.
   const [wasPlaying, setWasPlaying] = useState(() => Boolean(
@@ -1438,6 +1478,7 @@ export function CommonsFilmsView({
   }, []);
 
   useEffect(() => {
+    userScrolledRef.current = false;
     setActiveIndex(0);
     if (scrollerRef.current) scrollerRef.current.scrollTop = 0;
     if (typeof initialTimeSec === 'number') {
@@ -1445,6 +1486,14 @@ export function CommonsFilmsView({
       setNotesTab('notes');
     }
   }, [initialPostId, initialTimeSec]);
+
+  // Keep the screening anchored at film 1 when remote films hydrate ahead of local seed films
+  // before the viewer has manually scrolled or navigated.
+  useEffect(() => {
+    if (initialPostId || userScrolledRef.current || !leadFilmId) return;
+    setActiveIndex(0);
+    if (scrollerRef.current) scrollerRef.current.scrollTop = 0;
+  }, [initialPostId, leadFilmId]);
 
   // Observe which vertical cinema slide has settled into view
   useEffect(() => {
@@ -1471,6 +1520,7 @@ export function CommonsFilmsView({
   }, [screeningEntries.length]);
 
   const scrollToIndex = useCallback((idx: number) => {
+    userScrolledRef.current = true;
     const bounded = Math.max(0, Math.min(screeningEntries.length, idx));
     const el = slideRefs.current[bounded];
     const scroller = scrollerRef.current;
@@ -1578,7 +1628,13 @@ export function CommonsFilmsView({
       </div>
 
       {/* Full-height vertical scroll-snap cinema */}
-      <div ref={scrollerRef} className="pc-films-scroller" aria-label="Films screening">
+      <div
+        ref={scrollerRef}
+        className="pc-films-scroller"
+        aria-label="Films screening"
+        onWheel={() => { userScrolledRef.current = true; }}
+        onTouchMove={() => { userScrolledRef.current = true; }}
+      >
         {screeningEntries.map((entry, idx) => (
           <div
             key={entry.post.id}

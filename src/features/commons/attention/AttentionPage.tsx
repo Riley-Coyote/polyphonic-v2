@@ -50,6 +50,7 @@ import type {
   AttentionTableLetter,
   AttentionUnanswered,
 } from './types';
+import { getBundledWebpSrc } from '@/lib/bundledWebp';
 import './attention.css';
 
 const NUM_WORDS = [
@@ -216,18 +217,29 @@ function BroadsheetPhoto({
   useEffect(() => setFailed(false), [resolved]);
   if (!photo || !resolved || failed) return null;
   const eager = variant === 'is-lead' || variant === 'is-hero';
+  const webpSrc = getBundledWebpSrc(resolved);
+  const img = (
+    <img
+      src={resolved}
+      alt={photo.alt || ''}
+      loading={eager ? 'eager' : 'lazy'}
+      decoding="async"
+      referrerPolicy="no-referrer"
+      onError={() => setFailed(true)}
+      style={{ objectPosition: photo.position || '50% 50%' }}
+    />
+  );
   return (
     <figure className={`attn-photo ${variant}`.trim()}>
       <div className="attn-photo-frame">
-        <img
-          src={resolved}
-          alt={photo.alt || ''}
-          loading={eager ? 'eager' : 'lazy'}
-          decoding="async"
-          referrerPolicy="no-referrer"
-          onError={() => setFailed(true)}
-          style={{ objectPosition: photo.position || '50% 50%' }}
-        />
+        {webpSrc ? (
+          <picture style={{ display: 'contents' }}>
+            <source srcSet={webpSrc} type="image/webp" />
+            {img}
+          </picture>
+        ) : (
+          img
+        )}
       </div>
       {caption && (
         <figcaption>

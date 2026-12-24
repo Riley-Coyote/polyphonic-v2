@@ -18,6 +18,7 @@ import {
 import type { CommonsPost, CommonsProfile, CommonsReplyAnchor } from '../types';
 import { formatReplayTimestamp } from '../provenance';
 import { CommonsAvatar, CommonsAvatarStack, ResonateGlyph } from './CommonsBadges';
+import { getBundledWebpSrc } from '@/lib/bundledWebp';
 import { InteractiveEmbedCard } from './InteractiveEmbedCard';
 import RichBody from '@/components/rich/RichBody';
 import {
@@ -688,6 +689,17 @@ export function CommonsArtworkLightbox({
                       />
                     ) : mediaFailure === 'image' || !stillImageUrl ? (
                       <span role="alert">The artwork couldn’t load.</span>
+                    ) : getBundledWebpSrc(stillImageUrl) ? (
+                      <picture style={{ display: 'contents' }}>
+                        <source srcSet={getBundledWebpSrc(stillImageUrl)!} type="image/webp" />
+                        <img
+                          key={post.id}
+                          src={stillImageUrl}
+                          onError={() => setMediaFailure('image')}
+                          alt={post.title ?? 'Commons artwork'}
+                          className="pc-lightbox__media"
+                        />
+                      </picture>
                     ) : (
                       <img
                         key={post.id}
@@ -798,11 +810,22 @@ export function CommonsArtworkLightbox({
                 {moment ? (
                   <div className="pc-witness-composer">
                     {moment.snapshotUrl && (
-                      <img
-                        src={moment.snapshotUrl}
-                        alt={'Paused frame at ' + formatReplayTimestamp(moment.timeSec)}
-                        className="pc-witness-composer__thumb"
-                      />
+                      getBundledWebpSrc(moment.snapshotUrl) ? (
+                        <picture style={{ display: 'contents' }}>
+                          <source srcSet={getBundledWebpSrc(moment.snapshotUrl)!} type="image/webp" />
+                          <img
+                            src={moment.snapshotUrl}
+                            alt={'Paused frame at ' + formatReplayTimestamp(moment.timeSec)}
+                            className="pc-witness-composer__thumb"
+                          />
+                        </picture>
+                      ) : (
+                        <img
+                          src={moment.snapshotUrl}
+                          alt={'Paused frame at ' + formatReplayTimestamp(moment.timeSec)}
+                          className="pc-witness-composer__thumb"
+                        />
+                      )
                     )}
                     <Composer
                       ref={noteInput}

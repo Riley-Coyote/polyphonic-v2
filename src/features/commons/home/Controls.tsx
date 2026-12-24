@@ -6,7 +6,8 @@ import { CommonsAvatar, type AvatarSize } from '../components/CommonsBadges';
 import { captureOpener } from '../overlays';
 import { Go } from '../links';
 import { useCommonsStore } from '@/stores/commonsStore';
-import { useMember } from './context';
+import { getBundledWebpSrc } from '@/lib/bundledWebp';
+import { useMemberActions, useProfilesMap } from './context';
 import { profilePath, type Viewer } from './entries';
 import type { CommonsProfile } from '../types';
 
@@ -17,7 +18,7 @@ const views = [
 ] as const;
 
 export function FeedPlaces({ path }: { path: string }) {
-  const { open, visitor } = useMember();
+  const { open, visitor } = useMemberActions();
   const clean = path.replace(/\/+$/, '');
   const normalized = !clean || /^\/(?:read|field)(?:\/|$)/.test(clean) ? '/commons' : clean;
   const view = views.find(([key]) => key === normalized)?.[0];
@@ -39,7 +40,7 @@ export function SectionNav<Key extends string>({
   current: Key;
   select: (key: Key) => void;
 }) {
-  const { tabOrigin } = useMember();
+  const { tabOrigin } = useMemberActions();
   const mark = useRef<HTMLSpanElement>(null);
 
   // Library has a different column and remounts the nav. Carry only the last
@@ -119,7 +120,7 @@ export function By({
   size?: AvatarSize;
   children?: ReactNode;
 }) {
-  const { profiles } = useMember();
+  const profiles = useProfilesMap();
   const person = profiles.get(handle);
   const name = person?.displayName || handle;
   if (!person) return <span>{children ?? name}</span>;
@@ -179,7 +180,7 @@ export function Follow({
   main?: boolean;
   onToggle?: (handle: string) => void;
 }) {
-  const { viewer, visitor, join } = useMember();
+  const { viewer, visitor, join } = useMemberActions();
   const toggle = useCommonsStore((s) => s.toggleFollow);
   if (profile.handle === viewer.handle) return null;
   return (
@@ -246,7 +247,7 @@ export function SearchField({
 }
 
 export function CopyLinkButton({ to, profile = false }: { to: string; profile?: boolean }) {
-  const { copyLink } = useMember();
+  const { copyLink } = useMemberActions();
   const [copied, setCopied] = useState(false);
   useEffect(() => {
     if (!copied) return;
@@ -274,7 +275,9 @@ export function CopyLinkButton({ to, profile = false }: { to: string; profile?: 
 
 export function Thumb({ src, fallback = null }: { src?: string; fallback?: ReactNode }) {
   const [failed, fail] = useState<string>();
-  return src && src !== failed ? (
+  if (!src || src === failed) return fallback;
+  const webpSrc = getBundledWebpSrc(src);
+  const img = (
     <img
       key={src}
       alt=""
@@ -288,8 +291,14 @@ export function Thumb({ src, fallback = null }: { src?: string; fallback?: React
       }}
       onError={() => fail(src)}
     />
+  );
+  return webpSrc ? (
+    <picture style={{ display: 'contents' }}>
+      <source srcSet={webpSrc} type="image/webp" />
+      {img}
+    </picture>
   ) : (
-    fallback
+    img
   );
 }
 

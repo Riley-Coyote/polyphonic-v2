@@ -165,8 +165,19 @@ interface MemoryFilters {
   search: string;
 }
 
+function countActiveEngrams(engrams: readonly Engram[]): number {
+  let count = 0;
+  for (const e of engrams) {
+    if (e.state !== 'archived' && e.content_integrity_status !== 'rejected') {
+      count += 1;
+    }
+  }
+  return count;
+}
+
 interface MemoryState {
   engrams: Engram[];
+  activeEngramCount: number;
   connections: Connection[];
   beliefs: Belief[];
   memories: Memory[];
@@ -479,6 +490,7 @@ export const useMemoryStore = create<MemoryState>((set, get) => {
 
   return ({
   engrams: [],
+  activeEngramCount: 0,
   connections: [],
   beliefs: [],
   memories: [],
@@ -511,7 +523,7 @@ export const useMemoryStore = create<MemoryState>((set, get) => {
       return;
     }
     clearLoadError('engrams');
-    set({ engrams: res.rows });
+    set({ engrams: res.rows, activeEngramCount: countActiveEngrams(res.rows) });
   },
 
   loadConnections: async (userId, agentId = 'luca') => {
@@ -555,6 +567,7 @@ export const useMemoryStore = create<MemoryState>((set, get) => {
         saveAgentSnapshot(key, cached);
         set({
           engrams: cached.engrams,
+          activeEngramCount: countActiveEngrams(cached.engrams),
           connections: cached.connections,
           beliefs: cached.beliefs,
           memories: cached.memories,
@@ -575,6 +588,7 @@ export const useMemoryStore = create<MemoryState>((set, get) => {
       if (get().loadedKey && get().loadedKey !== key) {
         set({
           engrams: [],
+          activeEngramCount: 0,
           connections: [],
           beliefs: [],
           memories: [],
@@ -618,6 +632,7 @@ export const useMemoryStore = create<MemoryState>((set, get) => {
         if (engRes.ok) {
           delete nextErrors.engrams;
           patch.engrams = engRes.rows;
+          patch.activeEngramCount = countActiveEngrams(engRes.rows);
         } else {
           const msg = formatLoadError(engRes.error);
           console.warn(`[memoryStore] engrams load failed: ${msg}`);
@@ -673,16 +688,14 @@ export const useMemoryStore = create<MemoryState>((set, get) => {
   upsertEngram: (e) => {
     const list = get().engrams;
     const i = list.findIndex((x) => x.id === e.id);
-    if (i === -1) set({ engrams: [e, ...list] });
-    else {
-      const next = list.slice();
-      next[i] = { ...next[i], ...e };
-      set({ engrams: next });
-    }
+    const next = i === -1 ? [e, ...list] : list.slice();
+    if (i !== -1) next[i] = { ...next[i], ...e };
+    set({ engrams: next, activeEngramCount: countActiveEngrams(next) });
     syncCurrentSnapshot(get());
   },
   removeEngram: (id) => {
-    set({ engrams: get().engrams.filter((e) => e.id !== id) });
+    const next = get().engrams.filter((e) => e.id !== id);
+    set({ engrams: next, activeEngramCount: countActiveEngrams(next) });
     syncCurrentSnapshot(get());
   },
   upsertEngramInScope: (scopeKey, e) => {

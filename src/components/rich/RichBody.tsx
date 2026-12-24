@@ -257,6 +257,7 @@ function RichInlineImage({ src, alt }: { src: string; alt: string }) {
           alt={alt}
           loading="lazy"
           decoding="async"
+          referrerPolicy="no-referrer"
           onLoad={() => setLoaded(true)}
           onError={() => setErrored(true)}
         />
@@ -298,7 +299,9 @@ function InkFadeSpan({
   return (
     <span
       {...props}
+      role="button"
       tabIndex={0}
+      aria-pressed={warm}
       data-ink-fade={calmMode ? 'settled-calm' : freshFade ? 'fresh' : 'settled'}
       data-ink-fade-warm={warm ? 'true' : undefined}
       onClick={() => setWarm((prev) => !prev)}
@@ -345,7 +348,10 @@ function RichBody({
     [contentRef],
   );
 
-  const renderSource = suppressArtifactFences ? stripPromotedArtifactFences(source) : source;
+  const renderSource = React.useMemo(
+    () => (suppressArtifactFences ? stripPromotedArtifactFences(source) : source),
+    [suppressArtifactFences, source],
+  );
   const { text: closedText, openBlockIndex } = streaming
     ? autoCloseFence(renderSource)
     : { text: renderSource, openBlockIndex: null as number | null };
@@ -353,6 +359,10 @@ function RichBody({
     () => (closedText.includes('$') ? protectMathInMarkdown(closedText) : closedText),
     [closedText],
   );
+
+  const hasInkMarkup =
+    effectiveLivingInk &&
+    (Boolean(inkHeard && inkHeard.length > 0) || /\((?:ink|color):/i.test(text));
 
   const managedStreaming = streamWordSpans === undefined;
   const holds = React.useMemo(() => inkMayHold(text), [text]);
@@ -386,20 +396,20 @@ function RichBody({
       : undefined;
   }, [inkHeard, plainMode, wordSpans]);
 
-  // Attach Living Ink & room-light observers ONCE per host mount while Living Ink is enabled.
-  // Both engines maintain their own MutationObserver to pick up newly streamed spans cleanly;
-  // detaching/re-attaching on every streaming `text` chunk stripped `data-ink-painted` 20x/sec
-  // and caused visible color flickering mid-stream.
+  // Attach Living Ink & room-light observers ONCE per host mount only when the
+  // content actually carries Living Ink or heard-echo markup (zero observer cost
+  // on plain Markdown messages/posts). Per-host MutationObservers pick up newly
+  // streamed spans cleanly without detaching mid-stream.
   React.useEffect(() => {
     const host = containerRef.current;
-    if (!host || !effectiveLivingInk) return undefined;
+    if (!host || !hasInkMarkup) return undefined;
     const detachLiving = attachLivingInk(host);
     const detachLight = attachInkLight(host);
     return () => {
       detachLiving?.();
       detachLight?.();
     };
-  }, [effectiveLivingInk]);
+  }, [hasInkMarkup]);
 
   // Keep streaming/code flags in refs so `markdownComponents` stays 100% reference-stable
   // across streaming token updates (preventing React from unmounting/remounting every `<span>`).
@@ -510,6 +520,7 @@ function RichBody({
           <img
             src={src}
             alt={alt ?? ''}
+            referrerPolicy="no-referrer"
             onError={(e) => {
               const el = e.target as HTMLImageElement;
               const parent = el.parentElement;

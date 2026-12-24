@@ -43,12 +43,11 @@ export function groupThreadsByDate(threads: Thread[]): ThreadGroup[] {
   // (only if they end up populated, we'll filter at the end)
   const canonical = ['today', 'yesterday', 'prev7', 'prev30'];
 
-  const sorted = [...threads].sort(
-    (a, b) => new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime(),
-  );
+  const sorted = threads
+    .map((thread) => ({ thread, ts: Date.parse(thread.updated_at) || 0 }))
+    .sort((a, b) => b.ts - a.ts);
 
-  for (const thread of sorted) {
-    const ts = new Date(thread.updated_at).getTime();
+  for (const { thread, ts } of sorted) {
     const dayStart = startOfDay(new Date(ts));
 
     if (dayStart === today) {

@@ -1,18 +1,15 @@
 import { lazy } from 'react';
 import type { FeatureSlotBundle } from '../types';
+import { teamFRoutes } from '../routes';
 
 const KnowledgeVaultsPanel = lazy(() => import('@/features/vaults/KnowledgeVaultsPanel'));
 const KnowledgeVaultsConnectedSection = lazy(
   () => import('@/features/vaults/KnowledgeVaultsConnectedSection'),
 );
-const KnowledgeVaultsSettingsPage = lazy(
-  () => import('@/features/vaults/KnowledgeVaultsSettingsPage'),
-);
 const DailyRhythmPanel = lazy(() => import('@/features/rhythm/DailyRhythmPanel'));
 const DailyRhythmConnectedSection = lazy(
   () => import('@/features/rhythm/DailyRhythmConnectedSection'),
 );
-const DailyRhythmSettingsPage = lazy(() => import('@/features/rhythm/DailyRhythmSettingsPage'));
 
 /** Team F frontend slot (Knowledge Vaults & Daily Rhythm). Register strictly via React.lazy(). */
 export const teamFSlot: FeatureSlotBundle = {
@@ -47,18 +44,5 @@ export const teamFSlot: FeatureSlotBundle = {
       component: DailyRhythmConnectedSection,
     },
   ],
-  routes: [
-    {
-      id: 'knowledge-vaults-route',
-      path: '/settings/vaults',
-      shellPlace: 'settings',
-      component: KnowledgeVaultsSettingsPage,
-    },
-    {
-      id: 'daily-rhythm-route',
-      path: '/settings/rhythm',
-      shellPlace: 'settings',
-      component: DailyRhythmSettingsPage,
-    },
-  ],
+  routes: teamFRoutes,
 };

@@ -38,6 +38,7 @@ type Field = {
 };
 
 const hosts = new Map<HTMLElement, number>();
+const hostObservers = new Map<HTMLElement, MutationObserver>();
 const fields = new Map<HTMLElement, Field>();
 const births = new Map<string, number>();
 const gestures = new Map<HTMLElement, string>();
@@ -52,7 +53,7 @@ const QUERIES = ["(prefers-reduced-motion: reduce)", "(forced-colors: active)"];
 
 let frame = 0;
 let timer: ReturnType<typeof setTimeout> | undefined;
-let mutations: MutationObserver | undefined;
+let rootMutations: MutationObserver | undefined;
 let intersections: IntersectionObserver | undefined;
 let media: (MediaQueryList | undefined)[] = [];
 const sleeping = new Set<HTMLElement>();
@@ -180,29 +181,27 @@ function groundOf(element: HTMLElement): RGB {
   );
 }
 
-function refresh(): void {
+function refreshHost(host: HTMLElement): void {
+  const scope = scopeOf(host);
   const found = new Map<HTMLElement, string>();
   const next = new Map<HTMLElement, string>();
-  for (const host of hosts.keys()) {
-    const scope = scopeOf(host);
-    let index = 0;
-    for (const el of host.querySelectorAll<HTMLElement>(FIELD))
-      found.set(el, `${scope}:${index++}`);
-    index = 0;
-    for (const el of host.querySelectorAll<HTMLElement>(GESTURE))
-      next.set(
-        el,
-        inkGestureKey(
-          scope,
-          index++,
-          el.textContent ?? "",
-          el.dataset.expressionMotion ?? "",
-          el.dataset.expressionPressure ?? "",
-        ),
-      );
-  }
+  let index = 0;
+  for (const el of host.querySelectorAll<HTMLElement>(FIELD))
+    found.set(el, `${scope}:${index++}`);
+  index = 0;
+  for (const el of host.querySelectorAll<HTMLElement>(GESTURE))
+    next.set(
+      el,
+      inkGestureKey(
+        scope,
+        index++,
+        el.textContent ?? "",
+        el.dataset.expressionMotion ?? "",
+        el.dataset.expressionPressure ?? "",
+      ),
+    );
   for (const el of gestures.keys())
-    if (!next.has(el)) {
+    if (host.contains(el) && !next.has(el)) {
       gestures.delete(el);
       if (!found.has(el)) {
         sleeping.delete(el);
@@ -217,7 +216,7 @@ function refresh(): void {
     intersections?.observe(el);
   }
   for (const [el, field] of fields)
-    if (!found.has(el)) {
+    if (host.contains(el) && !found.has(el)) {
       plain(field);
       fields.delete(el);
       if (!next.has(el)) {
@@ -225,14 +224,14 @@ function refresh(): void {
         intersections?.unobserve(el);
       }
     }
-  for (const [el, scope] of found) {
+  for (const [el, fieldScope] of found) {
     const stops = (el.dataset.inkField ?? "")
       .split("~")
       .map(parseExpressionColor);
     if (!stops.length || stops.length > 6 || stops.some((s) => !s)) continue;
     const seed = Number(el.dataset.inkFieldSeed);
     if (!Number.isFinite(seed) || seed < 0 || seed >= 1) continue;
-    const key = `${scope}:${el.dataset.inkFieldSeed}:${el.dataset.inkField}:${el.textContent?.length}`;
+    const key = `${fieldScope}:${el.dataset.inkFieldSeed}:${el.dataset.inkField}:${el.textContent?.length}`;
     const born = births.get(key) ?? Date.now();
     births.set(key, born);
     if (births.size > 1000) {
@@ -265,7 +264,64 @@ function refresh(): void {
     });
     intersections?.observe(el);
   }
-  wake();
+  if (fields.size > 0 || gestures.size > 0) wake();
+  else stop();
+}
+
+function observeHost(host: HTMLElement): void {
+  if (typeof MutationObserver !== "function" || hostObservers.has(host)) return;
+  const observer = new MutationObserver((records) => {
+    const relevant = records.some((record) => {
+      if (record.attributeName === "style") {
+        const target = record.target as HTMLElement;
+        if (ignoredStyle(record.oldValue) === ignoredStyle(target.getAttribute("style"))) {
+          return false;
+        }
+        // Entrance opacity/blur is the stream's own 60 Hz work, not a reason
+        // to remeasure or speed up this 12 Hz pigment clock.
+        if (target.hasAttribute?.("data-md-stream-word")) {
+          return false;
+        }
+      }
+      return true;
+    });
+    if (relevant) {
+      refreshHost(host);
+    }
+  });
+  observer.observe(host, {
+    childList: true,
+    characterData: true,
+    subtree: true,
+    attributes: true,
+    attributeOldValue: true,
+    attributeFilter: [
+      "class",
+      "style",
+      "hidden",
+      "data-ink-answered",
+      "data-md-stream-effect",
+      "data-ink-field",
+      "data-ink-field-seed",
+      "data-ink-field-axis",
+    ],
+  });
+  const rowAncestor = host.closest<HTMLElement>("[data-message-id], .msg-row");
+  if (rowAncestor && rowAncestor !== host) {
+    observer.observe(rowAncestor, {
+      subtree: false,
+      attributes: true,
+      attributeFilter: ["data-ink-answered", "hidden", "class", "style"],
+    });
+  }
+  hostObservers.set(host, observer);
+}
+
+function unobserveHost(host: HTMLElement): void {
+  const observer = hostObservers.get(host);
+  if (!observer) return;
+  observer.disconnect();
+  hostObservers.delete(host);
 }
 
 function scanHost(host: HTMLElement): void {
@@ -635,65 +691,17 @@ function listen(): void {
           invalidate();
         })
       : undefined;
-  mutations = new MutationObserver((records) => {
-    const hasActiveInk = fields.size > 0 || gestures.size > 0;
-    const relevant = records.some((record) => {
-      if (
-        record.attributeName === "style" &&
-        ignoredStyle(record.oldValue) ===
-          ignoredStyle((record.target as HTMLElement).getAttribute("style"))
-      )
-        return false;
-      // Entrance opacity/blur is the stream's own 60 Hz work, not a reason
-      // to remeasure or speed up this 12 Hz pigment clock.
-      if (
-        record.attributeName === "style" &&
-        (record.target as HTMLElement).hasAttribute("data-md-stream-word")
-      )
-        return false;
-      for (const host of hosts.keys()) {
-        if (host.contains(record.target)) return true;
-        if (
-          record.target.contains(host) &&
-          (hasActiveInk ||
-            record.attributeName === "data-ink-answered" ||
-            record.attributeName === "data-md-stream-effect" ||
-            record.attributeName === "hidden")
-        ) {
-          return true;
-        }
-      }
-      return false;
+  if (typeof MutationObserver === "function") {
+    // Watch theme & living-ink-mode flips on <html> without subtree overhead.
+    rootMutations = new MutationObserver(() => {
+      if (fields.size > 0 || gestures.size > 0) appearance();
     });
-    if (relevant) {
-      refresh();
-      // A theme switch must not wait for the slower resting tick to regain
-      // reading contrast. Ordinary hover/stream changes retain their cadence.
-      if (
-        (fields.size > 0 || gestures.size > 0) &&
-        records.some((record) => record.target === document.documentElement)
-      )
-        appearance();
-    }
-  });
-  mutations.observe(document.documentElement, {
-    childList: true,
-    characterData: true,
-    subtree: true,
-    attributes: true,
-    attributeOldValue: true,
-    attributeFilter: [
-      "class",
-      "style",
-      "hidden",
-      "data-ink-answered",
-      "data-living-ink-mode",
-      "data-md-stream-effect",
-      "data-ink-field",
-      "data-ink-field-seed",
-      "data-ink-field-axis",
-    ],
-  });
+    rootMutations.observe(document.documentElement, {
+      subtree: false,
+      attributes: true,
+      attributeFilter: ["class", "data-living-ink-mode", "data-theme", "data-luca-theme"],
+    });
+  }
 }
 
 /** One shared, visibility-aware clock for every real Markdown surface. */
@@ -709,7 +717,10 @@ export function attachLivingInk(
   if (!hosts.size) listen();
   const prevCount = hosts.get(host) ?? 0;
   hosts.set(host, prevCount + 1);
-  if (prevCount === 0) scanHost(host);
+  if (prevCount === 0) {
+    observeHost(host);
+    scanHost(host);
+  }
   let attached = true;
   return () => {
     if (!attached) return;
@@ -718,13 +729,16 @@ export function attachLivingInk(
     if (remaining) hosts.set(host, remaining);
     else {
       hosts.delete(host);
+      unobserveHost(host);
       pruneHost(host);
     }
     if (hosts.size) return;
     stop();
-    mutations?.disconnect();
+    rootMutations?.disconnect();
+    rootMutations = undefined;
+    for (const observer of hostObservers.values()) observer.disconnect();
+    hostObservers.clear();
     intersections?.disconnect();
-    mutations = undefined;
     intersections = undefined;
     fields.clear();
     gestures.clear();

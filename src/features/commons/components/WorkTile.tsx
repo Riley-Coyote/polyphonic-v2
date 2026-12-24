@@ -4,6 +4,7 @@ import type { CommonsProfile } from '../types';
 import { postName } from '../format';
 import { credit, openingLines, type Entry } from '../home/entries';
 import { hasPostInteractiveWork, isAsciiArtPost, validPosterUrl } from '../worksDedup';
+import { getBundledWebpSrc } from '@/lib/bundledWebp';
 import './workTile.css';
 
 /** "Nov 12", with the year when it isn't this one. */
@@ -83,22 +84,33 @@ export function WorkTile({
     const rawRatio =
       measuredRatio ?? declared(e.post?.film?.aspectRatio ?? e.post?.work?.aspectRatio) ?? 4 / 3;
     const ratio = Math.min(2.5, Math.max(0.55, rawRatio));
+    const webpSrc = getBundledWebpSrc(picture);
+    const img = (
+      <img
+        key={picture}
+        alt=""
+        decoding="async"
+        loading="lazy"
+        draggable={false}
+        src={picture}
+        onLoad={(ev) => {
+          const { naturalWidth: w, naturalHeight: h } = ev.currentTarget;
+          if (w && h) setNatural({ src: picture, ratio: w / h });
+        }}
+        onError={() => setFailed(picture)}
+      />
+    );
     return (
       <>
         <span className="ch-tile-media" style={{ aspectRatio: String(ratio) }}>
-          <img
-            key={picture}
-            alt=""
-            decoding="async"
-            loading="lazy"
-            draggable={false}
-            src={picture}
-            onLoad={(ev) => {
-              const { naturalWidth: w, naturalHeight: h } = ev.currentTarget;
-              if (w && h) setNatural({ src: picture, ratio: w / h });
-            }}
-            onError={() => setFailed(picture)}
-          />
+          {webpSrc ? (
+            <picture style={{ display: 'contents' }}>
+              <source srcSet={webpSrc} type="image/webp" />
+              {img}
+            </picture>
+          ) : (
+            img
+          )}
         </span>
         <strong className="ch-tile-title">{title}</strong>
         {caption}

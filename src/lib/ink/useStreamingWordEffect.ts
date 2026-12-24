@@ -151,17 +151,30 @@ export function useStreamingWordEffect(
       const current = animation;
       if (!root || !current) return true;
 
+      const schedule = scheduleRef.current;
       if (staleRef.current || wordsRef.current.length === 0) {
-        wordsRef.current = Array.from(
+        const prevCount = wordsRef.current.length;
+        const nextWords = Array.from(
           root.querySelectorAll<HTMLElement>(STREAMING_WORD_SELECTOR),
         );
+        wordsRef.current = nextWords;
         staleRef.current = false;
-        rescanRef.current = true;
+        const assigned = schedule.assignedCount();
+        // Only rescan from index 0 if the word list shrank, hasn't started yet,
+        // or an already-assigned prefix shifted (e.g. emphasis closing mid-stream).
+        const checkIdx = Math.min(assigned, nextWords.length) - 1;
+        const tailUnchanged =
+          assigned > 0 &&
+          nextWords.length >= prevCount &&
+          checkIdx >= 0 &&
+          schedule.assignedAtMs(checkIdx, nextWords[checkIdx]?.textContent ?? "") !== null;
+        rescanRef.current = !tailUnchanged;
       }
       const words = wordsRef.current;
-      const schedule = scheduleRef.current;
 
-      const from = rescanRef.current ? 0 : schedule.assignedCount();
+      const from = rescanRef.current
+        ? 0
+        : Math.max(0, schedule.assignedCount() - 1);
       rescanRef.current = false;
       for (let i = from; i < words.length; i += 1) {
         const word = words[i];

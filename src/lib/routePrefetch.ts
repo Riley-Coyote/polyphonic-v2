@@ -77,6 +77,7 @@ export function prefetchRoute(path: string) {
 }
 
 export function prefetchCoreSettingsRoutes() {
+  if (isConstrainedClient()) return;
   scheduleIdle(() => {
     for (const path of coreSettingsPaths) {
       prefetchRoute(path);
@@ -102,8 +103,16 @@ const heavyPrimaryNavPaths = [
 
 function isConstrainedClient() {
   if (typeof window === 'undefined') return true;
-  const nav = navigator as Navigator & { connection?: { saveData?: boolean } };
-  return window.matchMedia('(max-width: 767px)').matches || Boolean(nav.connection?.saveData);
+  const nav = navigator as Navigator & {
+    connection?: { saveData?: boolean; effectiveType?: string };
+  };
+  const effectiveType = nav.connection?.effectiveType ?? '';
+  const slowConnection = /(?:^|-)2g$|^3g$/i.test(effectiveType);
+  return (
+    window.matchMedia('(max-width: 767px)').matches ||
+    Boolean(nav.connection?.saveData) ||
+    slowConnection
+  );
 }
 
 export function prefetchPrimaryNavRoutes(options: { includeHeavy?: boolean } = {}) {

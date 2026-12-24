@@ -6,6 +6,7 @@ import { AlpinePaintingCanvas } from '@/components/frontdoor/AlpinePaintingCanva
 import PolyphonicMark from '@/components/PolyphonicMark';
 import { AuthCard, AuthCardEyebrow, AuthCardSubtitle, AuthCardTitle } from '@/components/auth/AuthCard';
 import { useShellVersionStore } from '@/stores/shellVersionStore';
+import '@/styles/connector.css';
 import '@/styles/shell-public.css';
 import { supabase } from '@/integrations/supabase/client';
 import { isAnonymousUser } from '@/lib/accessTier';

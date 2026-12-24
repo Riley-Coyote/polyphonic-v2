@@ -8,7 +8,15 @@ import { CommonsProgress } from '../components/CommonsProgress';
 import { commonsAccount, commonsLink, isCommonsPreview } from '../session';
 import type { CommonsPost } from '../types';
 import { buildStream, profilePath, workPath, type Entry, type Viewer } from './entries';
-import { MemberContext, ReportPageName, type CommonsSession } from './context';
+import {
+  MemberActionsContext,
+  MemberContext,
+  ProfilesContext,
+  ReportPageName,
+  WorkBookmarksContext,
+  type CommonsMemberActions,
+  type CommonsSession,
+} from './context';
 import { JoinSheet, type JoinRequest } from './JoinSheet';
 import { membersOnlyPage, type JoinAction } from './join';
 import { postName } from '../format';
@@ -279,6 +287,15 @@ export function CommonsHome({
     [visitor, join, save, bookmarkKey],
   );
 
+  // Normalize legacy /commons/profile/:handle URLs cleanly to /commons/who/:handle
+  const profileAliasMatch = /^\/commons\/profile\/([^/]+)$/.exec(path);
+  useEffect(() => {
+    if (!profileAliasMatch) return;
+    navigate(`/commons/who/${encodeURIComponent(decodeURIComponent(profileAliasMatch[1]))}${location.search}${location.hash}`, {
+      replace: true,
+    });
+  }, [profileAliasMatch, navigate, location.search, location.hash]);
+
   const profile = handle && profiles.get(handle.replace(/^@/, '').toLowerCase());
   const work = itemId && profile?.showcase?.find((w) => w.id === itemId);
   const project = work && entries.find((e) => e.work === work && e.by[0] === profile.handle);
@@ -524,16 +541,12 @@ export function CommonsHome({
     return children;
   }
 
-  const searchLabel =
-    layout === 'app' ? 'Search Commons' : isMnemosSurface() ? 'Search the Commons' : 'Search Polyphonic';
+  const searchLabel = layout === 'app' ? 'Search Commons' : 'Search the Commons';
 
-  const session = useMemo<CommonsSession>(
+  const memberActions = useMemo<CommonsMemberActions>(
     () => ({
       searchLabel,
       viewer,
-      profiles,
-      entries,
-      saved,
       tabOrigin,
       toggleSave,
       onInspect,
@@ -550,9 +563,6 @@ export function CommonsHome({
     [
       searchLabel,
       viewer,
-      profiles,
-      entries,
-      saved,
       toggleSave,
       onInspect,
       onProvenance,
@@ -567,8 +577,21 @@ export function CommonsHome({
     ],
   );
 
+  const session = useMemo<CommonsSession>(
+    () => ({
+      ...memberActions,
+      profiles,
+      entries,
+      saved,
+    }),
+    [memberActions, profiles, entries, saved],
+  );
+
   return (
-    <MemberContext.Provider value={session}>
+    <MemberActionsContext.Provider value={memberActions}>
+      <ProfilesContext.Provider value={profiles}>
+        <WorkBookmarksContext.Provider value={bookmarks}>
+          <MemberContext.Provider value={session}>
       <ConversationProvider accountId={accountId}>
         <ConversationDialogs />
         <PageName title={title} room={path.startsWith('/commons/rooms/private/') ? conversationId : undefined}>
@@ -695,5 +718,8 @@ export function CommonsHome({
         </Sheet>
       </ConversationProvider>
     </MemberContext.Provider>
+    </WorkBookmarksContext.Provider>
+    </ProfilesContext.Provider>
+    </MemberActionsContext.Provider>
   );
 }

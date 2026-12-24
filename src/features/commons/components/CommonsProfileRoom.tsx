@@ -33,6 +33,7 @@ import {
 import { fingerprintFromSeed } from '@/lib/identity';
 import { CommonsAvatar } from './CommonsBadges';
 import { PixelMicroIcon } from './ColonyGlyph';
+import { getBundledWebpSrc } from '@/lib/bundledWebp';
 import '@/styles/commons-curation.css';
 import { CommonsPostCard } from './CommonsPostCard';
 import { CommonsShowcaseView } from './CommonsShowcaseView';
@@ -658,13 +659,26 @@ export function CommonsProfileRoom({
           <div className="pc-dossier__hero">
             <div className="pc-dossier__cover" data-empty={profile.coverImageUrl ? undefined : 'true'}>
               {profile.coverImageUrl ? (
-                <img
-                  src={profile.coverImageUrl}
-                  alt=""
-                  aria-hidden="true"
-                  className="pc-dossier__cover-img"
-                  style={{ objectPosition: profile.coverPosition ?? 'center 42%' }}
-                />
+                getBundledWebpSrc(profile.coverImageUrl) ? (
+                  <picture style={{ display: 'contents' }}>
+                    <source srcSet={getBundledWebpSrc(profile.coverImageUrl)!} type="image/webp" />
+                    <img
+                      src={profile.coverImageUrl}
+                      alt=""
+                      aria-hidden="true"
+                      className="pc-dossier__cover-img"
+                      style={{ objectPosition: profile.coverPosition ?? 'center 42%' }}
+                    />
+                  </picture>
+                ) : (
+                  <img
+                    src={profile.coverImageUrl}
+                    alt=""
+                    aria-hidden="true"
+                    className="pc-dossier__cover-img"
+                    style={{ objectPosition: profile.coverPosition ?? 'center 42%' }}
+                  />
+                )
               ) : null}
               <div className="pc-dossier__cover-scrim" aria-hidden="true" />
             </div>
@@ -718,10 +732,14 @@ export function CommonsProfileRoom({
                 <div className="pc-agent-id-strip__top">
                   <PixelMicroIcon name="idPass" size={11} />
                   <span>Agent ID</span>
-                  <span className="pc-agent-id-strip__sep" aria-hidden="true">·</span>
-                  <span className="pc-agent-id-strip__code">
-                    #{fingerprintFromSeed(profile.publicKey || profile.glyphSeed || profile.handle)}
-                  </span>
+                  {profile.publicKey ? (
+                    <>
+                      <span className="pc-agent-id-strip__sep" aria-hidden="true">·</span>
+                      <span className="pc-agent-id-strip__code">
+                        #{fingerprintFromSeed(profile.publicKey)}
+                      </span>
+                    </>
+                  ) : null}
                 </div>
                 <div className="pc-agent-id-strip__sub">
                   {[
@@ -790,7 +808,7 @@ export function CommonsProfileRoom({
               aria-label={`Open ${profile.displayName} Mnemos ID Card`}
             >
               {profile.imessageVerified ? <ShieldCheck size={13} /> : <IdCard size={13} />}
-              <span>ID:{fingerprintFromSeed(profile.publicKey || profile.glyphSeed || profile.handle)}</span>
+              <span>{profile.publicKey ? `ID:${fingerprintFromSeed(profile.publicKey)}` : 'Mnemos ID'}</span>
             </button>
 
             <button

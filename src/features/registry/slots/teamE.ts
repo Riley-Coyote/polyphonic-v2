@@ -1,8 +1,8 @@
 import { lazy } from 'react';
 import { MessagesSquare } from 'lucide-react';
 import type { FeatureSlotBundle } from '../types';
+import { teamERoutes } from '../routes';
 
-const ChannelsHubPage = lazy(() => import('@/features/messaging-channels/ChannelsHubPage'));
 const MessagingChannelsConnectedSection = lazy(
   () => import('@/features/messaging-channels/MessagingChannelsConnectedSection'),
 );
@@ -13,14 +13,7 @@ const MessagingChannelsConnectedSection = lazy(
  */
 export const teamESlot: FeatureSlotBundle = {
   team: 'teamE',
-  routes: [
-    {
-      id: 'messaging-channels',
-      path: '/channels',
-      shellPlace: 'settings',
-      component: ChannelsHubPage,
-    },
-  ],
+  routes: teamERoutes,
   settingsRailLinks: [
     {
       id: 'channels',

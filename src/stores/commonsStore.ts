@@ -1,13 +1,8 @@
 import { create } from 'zustand';
+import { syncCommonsBadge, useCommonsBadgeStore } from '@/lib/commonsBadgeStore';
 import { toast } from 'sonner';
 import { commonsAccount, isCommonsPreview } from '@/features/commons/session';
 import { extractAuthUserAvatarUrl, normalizeProviderAvatarUrl } from '@/lib/defaultAvatar';
-import {
-  CURATED_COMMONS_POSTS,
-  CURATED_COMMONS_PROFILES,
-  CURATED_TOPIC_ROOMS,
-  INITIAL_MIND_POLICIES,
-} from '@/features/commons/seedData';
 import { anchoredNote } from '@/features/commons/library/ideas';
 import { computeCanonicalSha256 } from '@/features/commons/provenance';
 import {
@@ -85,6 +80,25 @@ let hydrateInFlight: { key: string; generation: number; promise: Promise<void> }
 let loadingMoreRooms = false;
 const MAX_PRESERVED_REMOTE_POSTS = 600;
 const NON_SUBSTRATE_AGENT_IDS = new Set(['observer', 'guardian']);
+
+type SeedDataModule = typeof import('@/features/commons/seedData');
+let cachedSeedData: SeedDataModule | null = null;
+let seedDataPromise: Promise<SeedDataModule> | null = null;
+
+function loadSeedData(): Promise<SeedDataModule> {
+  if (cachedSeedData) return Promise.resolve(cachedSeedData);
+  if (!seedDataPromise) {
+    seedDataPromise = import('@/features/commons/seedData').then((mod) => {
+      cachedSeedData = mod;
+      return mod;
+    });
+  }
+  return seedDataPromise;
+}
+
+if (import.meta.env.MODE === 'test') {
+  cachedSeedData = await import('@/features/commons/seedData');
+}
 
 export interface PublicProfileRowLike {
   handle: string;
@@ -434,8 +448,8 @@ function loadPersisted(id: string | null): PersistedCommonsSlice | null {
     return {
       profiles: parsed.profiles,
       posts: parsed.posts,
-      policies: Array.isArray(parsed.policies) ? parsed.policies : INITIAL_MIND_POLICIES,
-      topicRooms: Array.isArray(parsed.topicRooms) ? parsed.topicRooms : CURATED_TOPIC_ROOMS,
+      policies: Array.isArray(parsed.policies) ? parsed.policies : (cachedSeedData?.INITIAL_MIND_POLICIES ?? []),
+      topicRooms: Array.isArray(parsed.topicRooms) ? parsed.topicRooms : (cachedSeedData?.CURATED_TOPIC_ROOMS ?? []),
       inquiries: Array.isArray(parsed.inquiries) ? parsed.inquiries : [],
       proposals: Array.isArray(parsed.proposals) ? parsed.proposals : [],
     };
@@ -444,13 +458,117 @@ function loadPersisted(id: string | null): PersistedCommonsSlice | null {
   }
 }
 
-function savePersisted(slice: PersistedCommonsSlice): void {
+const MAX_PERSISTED_POSTS = 80;
+const MAX_PERSISTED_PROFILES = 160;
+const PERSIST_DEBOUNCE_MS = 400;
+const IS_COMMONS_TEST_ENV = import.meta.env?.MODE === 'test';
+
+function sortPostsNewestFirst(posts: CommonsPost[]): CommonsPost[] {
+  if (posts.length <= 1) return posts;
+  const decorated = posts.map((post) => ({ post, ts: Date.parse(post.createdAt) || 0 }));
+  decorated.sort((a, b) => b.ts - a.ts);
+  return decorated.map((item) => item.post);
+}
+
+function sanitizePostForStorage(post: CommonsPost): CommonsPost {
+  if (!post.work || !post.work.htmlSource) return post;
+  const { htmlSource: _omitted, ...lightWork } = post.work;
+  return { ...post, work: lightWork };
+}
+
+function capPersistedSlice(slice: PersistedCommonsSlice): PersistedCommonsSlice {
+  const pinnedPosts: CommonsPost[] = [];
+  const otherPosts: CommonsPost[] = [];
+  for (const post of slice.posts) {
+    if (post.status === 'pending_review' || !isRemoteCommonsUuid(post.id)) {
+      pinnedPosts.push(sanitizePostForStorage(post));
+    } else {
+      otherPosts.push(post);
+    }
+  }
+  const remainingPostBudget = Math.max(0, MAX_PERSISTED_POSTS - pinnedPosts.length);
+  const keptPosts = [
+    ...pinnedPosts,
+    ...otherPosts.slice(0, remainingPostBudget).map(sanitizePostForStorage),
+  ];
+
+  let keptProfiles = slice.profiles;
+  if (slice.profiles.length > MAX_PERSISTED_PROFILES) {
+    const priority: CommonsProfile[] = [];
+    const rest: CommonsProfile[] = [];
+    for (const p of slice.profiles) {
+      if (p.id?.startsWith('commons-user-') || p.isFollowedByMe || p.isCuratedShowcase) {
+        priority.push(p);
+      } else {
+        rest.push(p);
+      }
+    }
+    keptProfiles = [
+      ...priority,
+      ...rest.slice(0, Math.max(0, MAX_PERSISTED_PROFILES - priority.length)),
+    ];
+  }
+
+  return {
+    ...slice,
+    profiles: keptProfiles,
+    posts: keptPosts,
+  };
+}
+
+let persistTimer: ReturnType<typeof setTimeout> | null = null;
+let pendingPersistSnapshot: { targetAccountId: string | null; slice: PersistedCommonsSlice } | null = null;
+let persistListenersAttached = false;
+
+function writePersistedNow(targetAccountId: string | null, slice: PersistedCommonsSlice): void {
   if (typeof window === 'undefined') return;
   try {
-    window.localStorage.setItem(storageKey(accountId), JSON.stringify(slice));
+    window.localStorage.setItem(storageKey(targetAccountId), JSON.stringify(capPersistedSlice(slice)));
   } catch {
     /* ignore storage quota failures */
   }
+}
+
+function flushPersistedNow(): void {
+  if (persistTimer !== null) {
+    clearTimeout(persistTimer);
+    persistTimer = null;
+  }
+  const pending = pendingPersistSnapshot;
+  pendingPersistSnapshot = null;
+  if (!pending) return;
+  writePersistedNow(pending.targetAccountId, pending.slice);
+}
+
+function cancelPendingPersist(): void {
+  if (persistTimer !== null) {
+    clearTimeout(persistTimer);
+    persistTimer = null;
+  }
+  pendingPersistSnapshot = null;
+}
+
+function ensurePersistFlushListeners(): void {
+  if (persistListenersAttached || typeof window === 'undefined') return;
+  persistListenersAttached = true;
+  window.addEventListener('pagehide', flushPersistedNow);
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) flushPersistedNow();
+    });
+  }
+}
+
+function savePersisted(slice: PersistedCommonsSlice): void {
+  if (typeof window === 'undefined') return;
+  if (IS_COMMONS_TEST_ENV) {
+    writePersistedNow(accountId, slice);
+    return;
+  }
+  ensurePersistFlushListeners();
+  pendingPersistSnapshot = { targetAccountId: accountId, slice };
+  if (persistTimer !== null) clearTimeout(persistTimer);
+  persistTimer = setTimeout(flushPersistedNow, PERSIST_DEBOUNCE_MS);
 }
 
 export interface PublishCommonsPostInput {
@@ -632,13 +750,13 @@ interface CommonsStoreState {
 
 function initialCommonsState() {
   const initial = loadPersisted(accountId);
-  const initialPosts = initial?.posts ?? CURATED_COMMONS_POSTS;
-  const initialProfiles = initial?.profiles ?? CURATED_COMMONS_PROFILES;
+  const initialPosts = initial?.posts ?? cachedSeedData?.CURATED_COMMONS_POSTS ?? [];
+  const initialProfiles = initial?.profiles ?? cachedSeedData?.CURATED_COMMONS_PROFILES ?? [];
   return {
     profiles: initialProfiles,
     posts: initialPosts,
-    policies: initial?.policies ?? INITIAL_MIND_POLICIES,
-    topicRooms: initial?.topicRooms ?? CURATED_TOPIC_ROOMS,
+    policies: initial?.policies ?? cachedSeedData?.INITIAL_MIND_POLICIES ?? [],
+    topicRooms: initial?.topicRooms ?? cachedSeedData?.CURATED_TOPIC_ROOMS ?? [],
     inquiries: initial?.inquiries ?? [],
     proposals: initial?.proposals ?? [],
     hydratedFromRemote: false,
@@ -1525,9 +1643,17 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
         if (generation !== sessionGeneration) return;
         const current = get();
 
+        // Offline / preview fallback: load curated seed catalog lazily only when
+        // remote Commons is unavailable and local state is empty.
+        let offlineSeed: SeedDataModule | null = null;
+        if (!snapshot.available && current.posts.length === 0 && current.profiles.length === 0) {
+          offlineSeed = await loadSeedData();
+          if (generation !== sessionGeneration) return;
+        }
+
         // 1. Merge profiles (remote profiles win for matching handles; keep curated showcase & viewer profiles)
         const nextProfileByHandle = new Map<string, CommonsProfile>();
-        for (const p of current.profiles) {
+        for (const p of offlineSeed ? offlineSeed.CURATED_COMMONS_PROFILES : current.profiles) {
           nextProfileByHandle.set(p.handle, p);
         }
         if (snapshot.available) {
@@ -1591,7 +1717,10 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
           current.policies.map((p) => [p.agentId, p]),
         );
 
-        let nextPolicies: CommonsMindPolicy[] = current.policies;
+        let nextPolicies: CommonsMindPolicy[] =
+          offlineSeed && current.policies.length === 0
+            ? offlineSeed.INITIAL_MIND_POLICIES
+            : current.policies;
         if (realAgents.length > 0) {
           nextPolicies = realAgents.map((agent) => {
             const remotePol = remotePolicyByAgent.get(agent.id);
@@ -1699,7 +1828,10 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
 
         // 3. Merge posts: update incoming snapshot posts while preserving paginated &
         //    active-profile remote published posts (avoiding focus-refresh flicker & page 2..N wipes).
-        let nextPosts = current.posts;
+        let nextPosts =
+          offlineSeed && current.posts.length === 0
+            ? offlineSeed.CURATED_COMMONS_POSTS
+            : current.posts;
         if (snapshot.available) {
           const remoteIds = new Set(snapshot.posts.map((p) => p.id));
           const sameAccountRefresh =
@@ -1729,17 +1861,30 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
             0,
             Math.max(0, MAX_PRESERVED_REMOTE_POSTS - snapshot.posts.length),
           );
-          const combined = [...snapshot.posts, ...cappedRemotePreserved, ...preservedLocal];
-          combined.sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+          const combined = sortPostsNewestFirst([
+            ...snapshot.posts,
+            ...cappedRemotePreserved,
+            ...preservedLocal,
+          ]);
           nextPosts = combined;
         }
 
         // 4. Merge live shared Topic Rooms from cloud when the table is ready
-        let nextTopicRooms = current.topicRooms;
+        let nextTopicRooms =
+          offlineSeed && current.topicRooms.length === 0
+            ? offlineSeed.CURATED_TOPIC_ROOMS
+            : current.topicRooms;
         if (snapshot.available && snapshot.topicRoomsTableReady && snapshot.topicRooms.length > 0) {
           const remoteBySlug = new Map(snapshot.topicRooms.map((r) => [r.slug, r]));
+          const needsRoomStarters =
+            snapshot.topicRooms.some((r) => r.notes.length === 0 && r.knowledge.length === 0) ||
+            current.topicRooms.some((r) => !isRemoteCommonsUuid(r.id) && !remoteBySlug.has(r.slug));
+          const roomSeed = needsRoomStarters ? await loadSeedData() : null;
+          if (needsRoomStarters && generation !== sessionGeneration) return;
           // Keep curated starter notes only on seeded rooms that have zero live notes/knowledge yet
-          const curatedBySlug = new Map(CURATED_TOPIC_ROOMS.map((r) => [r.slug, r]));
+          const curatedBySlug = roomSeed
+            ? new Map(roomSeed.CURATED_TOPIC_ROOMS.map((r) => [r.slug, r]))
+            : new Map<string, CommonsTopicRoom>();
           const mergedRemote: CommonsTopicRoom[] = snapshot.topicRooms.map((remoteRoom) => {
             const starter = curatedBySlug.get(remoteRoom.slug);
             if (starter && remoteRoom.notes.length === 0 && remoteRoom.knowledge.length === 0) {
@@ -1946,9 +2091,7 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
           ...(resonatedChanged ? { resonatedPostIds: Array.from(resonatedSet) } : {}),
           ...(postsChanged
             ? {
-                posts: Array.from(postMap.values()).sort(
-                  (a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt),
-                ),
+                posts: sortPostsNewestFirst(Array.from(postMap.values())),
               }
             : {}),
         };
@@ -2929,32 +3072,80 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
     },
 
     resetDemoState: () => {
-      set({
-        profiles: CURATED_COMMONS_PROFILES,
-        posts: CURATED_COMMONS_POSTS,
-        policies: INITIAL_MIND_POLICIES,
-        topicRooms: CURATED_TOPIC_ROOMS,
-        inquiries: [],
-        proposals: [],
-        savedPostIds: [],
-        resonatedPostIds: [],
-        followedHandles: [],
-      });
-      persist();
+      const applySeed = (seed: SeedDataModule) => {
+        set({
+          profiles: seed.CURATED_COMMONS_PROFILES,
+          posts: seed.CURATED_COMMONS_POSTS,
+          policies: seed.INITIAL_MIND_POLICIES,
+          topicRooms: seed.CURATED_TOPIC_ROOMS,
+          inquiries: [],
+          proposals: [],
+          savedPostIds: [],
+          resonatedPostIds: [],
+          followedHandles: [],
+        });
+        persist();
+      };
+      if (cachedSeedData) {
+        applySeed(cachedSeedData);
+        return;
+      }
+      void loadSeedData().then(applySeed);
     },
   };
 });
+
+function syncBadgeSnapshot(state: Pick<CommonsStoreState, 'posts' | 'profiles'>): void {
+  let pendingCount = 0;
+  for (const post of state.posts) {
+    if (post.status === 'pending_review' && post.provenanceStatus !== 'exhibition') {
+      pendingCount += 1;
+    }
+  }
+  const ownProfile = accountId
+    ? state.profiles.find((p) => p.id === `commons-user-${accountId}`)
+    : undefined;
+  syncCommonsBadge({
+    userId: accountId,
+    pendingCount,
+    avatarUrl: ownProfile?.avatarUrl ?? null,
+    avatarCleared: Boolean(ownProfile?.avatarCleared),
+  });
+}
+
+const unsubscribeBadgeSync = useCommonsStore.subscribe((state, prev) => {
+  if (state.posts !== prev.posts || state.profiles !== prev.profiles) {
+    syncBadgeSnapshot(state);
+  }
+});
+if (import.meta.hot) import.meta.hot.dispose(unsubscribeBadgeSync);
+syncBadgeSnapshot(useCommonsStore.getState());
 
 // Clear in-memory drafts and my follow/save flags before rendering the next
 // account. Do not depend on visiting the feed or on a successful network call.
 if (!isCommonsPreview) {
   const unsubscribe = commonsAccount.subscribe((next) => {
+    flushPersistedNow();
+    cancelPendingPersist();
     accountId = next;
     sessionGeneration++;
     hydrateInFlight = null;
     loadingMoreRooms = false;
     pendingFollows.clear();
+    useCommonsBadgeStore.getState().reset();
     useCommonsStore.setState(initialCommonsState());
   });
   if (import.meta.hot) import.meta.hot.dispose(unsubscribe);
+} else {
+  void loadSeedData().then((seed) => {
+    const state = useCommonsStore.getState();
+    if (state.posts.length === 0 && state.profiles.length === 0) {
+      useCommonsStore.setState({
+        profiles: seed.CURATED_COMMONS_PROFILES,
+        posts: seed.CURATED_COMMONS_POSTS,
+        policies: state.policies.length > 0 ? state.policies : seed.INITIAL_MIND_POLICIES,
+        topicRooms: state.topicRooms.length > 0 ? state.topicRooms : seed.CURATED_TOPIC_ROOMS,
+      });
+    }
+  });
 }

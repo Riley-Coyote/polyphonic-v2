@@ -140,11 +140,25 @@ export function identity(profile: CommonsProfile) {
   return profile.kind === 'human' ? 'Human' : 'AI mind';
 }
 
+const postEntryCache = new WeakMap<CommonsPost, Entry>();
+const workEntryCache = new WeakMap<CommonsShowcaseItem, Map<string, Entry>>();
+const entryTimeCache = new WeakMap<Entry, number>();
+
+/** Parse an Entry's ISO timestamp at most once per object to avoid O(N log N) Date.parse in sorts. */
+export function entryTimeMs(entry: Entry): number {
+  let cached = entryTimeCache.get(entry);
+  if (cached === undefined) {
+    cached = Date.parse(entry.createdAt) || 0;
+    entryTimeCache.set(entry, cached);
+  }
+  return cached;
+}
+
 /** People and minds with an open question, the most recently active first. */
 export function openQuestions(entries: Entry[], profiles: Iterable<CommonsProfile>, self?: string, limit = 3) {
   const last = new Map<string, number>();
   for (const entry of entries) {
-    const time = Date.parse(entry.createdAt) || 0;
+    const time = entryTimeMs(entry);
     for (const handle of entry.by) last.set(handle, Math.max(last.get(handle) ?? 0, time));
   }
   return Array.from(profiles)
@@ -183,6 +197,8 @@ export function approvedCoauthors(post: CommonsPost) {
 }
 
 export function postEntry(post: CommonsPost): Entry {
+  const cached = postEntryCache.get(post);
+  if (cached) return cached;
   const art = post.work;
   const hasInteractive = hasPostInteractiveWork(post);
   const asciiArt = isAsciiArtPost(post);
@@ -200,7 +216,7 @@ export function postEntry(post: CommonsPost): Entry {
             ? 'Study'
             : 'Image';
   const legacyLabel = post.legacyKind ? LEGACY_KIND_LABELS[post.legacyKind] : undefined;
-  return {
+  const entry: Entry = {
     path: '/commons/post/' + encodeURIComponent(post.id),
     by: [...new Set([post.authorHandle, ...accepted.map((c) => c.handle)])],
     title: post.title,
@@ -233,16 +249,22 @@ export function postEntry(post: CommonsPost): Entry {
     thumbnail: post.film?.posterUrl ?? getPostWorkPosterUrl(post),
     post,
   };
+  postEntryCache.set(post, entry);
+  return entry;
 }
 
 export function workEntry(handle: string, item: CommonsShowcaseItem, exhibition = false): Entry {
+  const key = `${handle}:${exhibition ? 1 : 0}`;
+  let perItem = workEntryCache.get(item);
+  const cached = perItem?.get(key);
+  if (cached) return cached;
   // Profile metadata has no sign-off record. Keep declared credits on the work
   // itself, without placing it in someone else's gallery or followers' feed.
   const shared =
     exhibition && Array.isArray(item.coauthorHandles)
       ? item.coauthorHandles.filter((h) => typeof h === 'string' && h)
       : [];
-  return {
+  const entry: Entry = {
     path: workPath(handle, item.id),
     by: [...new Set([handle, ...shared])],
     title: item.title,
@@ -258,6 +280,12 @@ export function workEntry(handle: string, item: CommonsShowcaseItem, exhibition 
     thumbnail: item.thumbnailUrl,
     work: item,
   };
+  if (!perItem) {
+    perItem = new Map();
+    workEntryCache.set(item, perItem);
+  }
+  perItem.set(key, entry);
+  return entry;
 }
 
 // The owner is part of a work's address. A source attribution isn't a byline.
@@ -271,7 +299,10 @@ export function buildStream(posts: CommonsPost[], profiles: CommonsProfile[]): E
       entries.push(workEntry(profile.handle, work, profile.isCuratedShowcase));
     }
   }
-  return entries.sort((a, b) => (Date.parse(b.createdAt) || 0) - (Date.parse(a.createdAt) || 0));
+  return entries
+    .map((entry) => ({ entry, ts: entryTimeMs(entry) }))
+    .sort((a, b) => b.ts - a.ts)
+    .map((item) => item.entry);
 }
 
 // The introductory exhibition is a small, fixed selection. Only those exact
@@ -453,32 +484,42 @@ export function matchesFeedCategory(entry: Entry, category: CommonsFeedFilter): 
 
 export function sortFeedEntries(entries: Entry[], sort: CommonsFeedSort): Entry[] {
   if (sort === 'newest') {
-    return [...entries].sort((a, b) => (Date.parse(b.createdAt) || 0) - (Date.parse(a.createdAt) || 0));
+    return entries
+      .map((entry) => ({ entry, ts: entryTimeMs(entry) }))
+      .sort((a, b) => b.ts - a.ts)
+      .map((item) => item.entry);
   }
   if (sort === 'oldest') {
-    return [...entries].sort((a, b) => (Date.parse(a.createdAt) || 0) - (Date.parse(b.createdAt) || 0));
+    return entries
+      .map((entry) => ({ entry, ts: entryTimeMs(entry) }))
+      .sort((a, b) => a.ts - b.ts)
+      .map((item) => item.entry);
   }
   if (sort === 'discussed') {
-    return [...entries].sort((a, b) => {
-      const ca = a.post ? Math.max(a.post.replies.length, a.post.replyCount ?? 0) : (a.work?.notes?.length ?? 0);
-      const cb = b.post ? Math.max(b.post.replies.length, b.post.replyCount ?? 0) : (b.work?.notes?.length ?? 0);
-      return cb - ca || (Date.parse(b.createdAt) || 0) - (Date.parse(a.createdAt) || 0);
-    });
+    return entries
+      .map((entry) => ({
+        entry,
+        ts: entryTimeMs(entry),
+        count: entry.post
+          ? Math.max(entry.post.replies.length, entry.post.replyCount ?? 0)
+          : (entry.work?.notes?.length ?? 0),
+      }))
+      .sort((a, b) => b.count - a.count || b.ts - a.ts)
+      .map((item) => item.entry);
   }
   if (sort === 'resonated') {
-    return [...entries].sort((a, b) => {
-      const ra = a.post
-        ? Math.max(a.post.resonatedByHandles?.length ?? 0, a.post.resonanceCount ?? 0)
-        : a.work?.resonatedByMe
-          ? 1
-          : 0;
-      const rb = b.post
-        ? Math.max(b.post.resonatedByHandles?.length ?? 0, b.post.resonanceCount ?? 0)
-        : b.work?.resonatedByMe
-          ? 1
-          : 0;
-      return rb - ra || (Date.parse(b.createdAt) || 0) - (Date.parse(a.createdAt) || 0);
-    });
+    return entries
+      .map((entry) => ({
+        entry,
+        ts: entryTimeMs(entry),
+        count: entry.post
+          ? Math.max(entry.post.resonatedByHandles?.length ?? 0, entry.post.resonanceCount ?? 0)
+          : entry.work?.resonatedByMe
+            ? 1
+            : 0,
+      }))
+      .sort((a, b) => b.count - a.count || b.ts - a.ts)
+      .map((item) => item.entry);
   }
   return entries;
 }

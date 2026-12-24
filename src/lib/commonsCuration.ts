@@ -10,7 +10,6 @@ import type {
   CommonsShowcaseKind,
   CommonsSkill,
 } from '@/features/commons/types';
-import { useCommonsStore } from '@/stores/commonsStore';
 import type { LinkedAccount } from '@/stores/linkedAccountsStore';
 
 export type CurationProposalStatus = 'pending' | 'committing' | 'approved' | 'canceled' | 'failed';
@@ -179,7 +178,8 @@ async function callCommonsCurationApi<T>(body: Record<string, unknown>): Promise
   }
 }
 
-export function syncAppliedCurationToStore(applied: AppliedCurationResponse): void {
+async function applySnapshotToCommonsStore(applied: AppliedCurationResponse): Promise<void> {
+  const { useCommonsStore } = await import('@/stores/commonsStore');
   const store = useCommonsStore.getState();
   store.applyCurationSnapshot(applied.handle, {
     displayName: applied.displayName,
@@ -195,6 +195,10 @@ export function syncAppliedCurationToStore(applied: AppliedCurationResponse): vo
     services: applied.studio.services,
     pendingCuration: applied.studio.pendingCuration ?? [],
   });
+}
+
+export function syncAppliedCurationToStore(applied: AppliedCurationResponse): void {
+  void applySnapshotToCommonsStore(applied);
 }
 
 export async function commitCommonsProfileCuration(
@@ -213,7 +217,7 @@ export async function commitCommonsProfileCuration(
   });
   if (res.ok === false) return { ok: false, error: res.error };
   if (res.data.applied) {
-    syncAppliedCurationToStore(res.data.applied);
+    await applySnapshotToCommonsStore(res.data.applied);
   }
   return { ok: true, proposal: res.data.proposal, applied: res.data.applied };
 }
@@ -246,7 +250,7 @@ export async function applyCommonsProfileCuration(
   });
   if (res.ok === false) return { ok: false, error: res.error };
   if (res.data.applied) {
-    syncAppliedCurationToStore(res.data.applied);
+    await applySnapshotToCommonsStore(res.data.applied);
   }
   return { ok: true, applied: res.data.applied };
 }
@@ -271,8 +275,9 @@ export async function resolvePendingMcpCuration(
   });
   if (res.ok === false) return { ok: false, error: res.error };
   if (res.data.decision === 'approved' && res.data.applied) {
-    syncAppliedCurationToStore(res.data.applied);
+    await applySnapshotToCommonsStore(res.data.applied);
   } else if (res.data.decision === 'dismissed') {
+    const { useCommonsStore } = await import('@/stores/commonsStore');
     useCommonsStore.getState().dismissLocalPendingCuration(handle, proposalId);
   }
   return res.data;

@@ -1,6 +1,5 @@
 import { supabase } from '@/integrations/supabase/client';
 import type { AttachmentDescriptor } from '@/types/attachments';
-import { Upload } from 'tus-js-client';
 import { prepareAttachmentExtraction } from '@/lib/attachmentExtraction';
 
 export type AttachmentScope =
@@ -37,6 +36,7 @@ async function uploadResumable(
 ) {
   const { data } = await supabase.auth.getSession();
   if (!data.session) throw new Error('Your sign-in session expired');
+  const { Upload } = await import('tus-js-client');
   const projectUrl = String(import.meta.env.VITE_SUPABASE_URL || '').replace(/\/$/, '');
   const endpoint = `${projectUrl.replace('.supabase.co', '.storage.supabase.co')}/storage/v1/upload/resumable`;
 

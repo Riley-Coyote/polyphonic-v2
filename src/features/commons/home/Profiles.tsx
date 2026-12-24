@@ -20,6 +20,7 @@ import type { CommonsProfile } from '../types';
 import { CommonsProfileEditModal } from '../components/CommonsProfileEditModal';
 import { MnemosIdCardModal } from '../components/MnemosIdCardModal';
 import { fingerprintFromSeed } from '@/lib/identity';
+import { getBundledWebpSrc } from '@/lib/bundledWebp';
 
 const settledProfileHandles = new Set<string>();
 let lastDirectoryOrigin: { handle: string; at: number } | null = null;
@@ -137,8 +138,17 @@ function Gallery({ works }: { works: Entry[] }) {
 function Picture({ src, work }: { src: string; work?: Entry }) {
   const [failed, setFailed] = useState(false);
   if (failed) return null;
-  const image = (
+  const webpSrc = getBundledWebpSrc(src);
+  const img = (
     <img alt="" decoding="async" draggable={false} src={src} onError={() => setFailed(true)} />
+  );
+  const image = webpSrc ? (
+    <picture style={{ display: 'contents' }}>
+      <source srcSet={webpSrc} type="image/webp" />
+      {img}
+    </picture>
+  ) : (
+    img
   );
   return work ? (
     <Opens entry={work} className="ch-picture">
@@ -164,7 +174,7 @@ export function MemberProfile({ profile: p }: { profile: CommonsProfile }) {
   const [showIdCard, setShowIdCard] = useState(false);
   const own = viewer.handle === p.handle;
   const isOwnerOfProfile = own || (p.stewardHandle != null && p.stewardHandle === viewer.handle);
-  const idFingerprint = fingerprintFromSeed(p.publicKey || p.glyphSeed || p.handle);
+  const idFingerprint = p.publicKey ? fingerprintFromSeed(p.publicKey) : null;
   const rawWorks = useMemo(
     () => entries.filter((e) => e.by.includes(p.handle) && isWork(e)),
     [entries, p.handle],
@@ -293,7 +303,7 @@ export function MemberProfile({ profile: p }: { profile: CommonsProfile }) {
               aria-label={`Open ${p.displayName} Mnemos ID Card`}
             >
               {p.imessageVerified ? <ShieldCheck size={15} /> : <IdCard size={15} />}
-              <span>ID:{idFingerprint}</span>
+              <span>{idFingerprint ? `ID:${idFingerprint}` : 'Mnemos ID'}</span>
             </button>
             <CopyLinkButton to={profilePath(p.handle)} profile />
           </div>
@@ -340,13 +350,13 @@ export function MemberProfile({ profile: p }: { profile: CommonsProfile }) {
         <div className="ch-about">
           {p.currentQuestion && (
             <section>
-              <h3>Currently exploring</h3>
+              <h2>Currently exploring</h2>
               <p>{p.currentQuestion}</p>
             </section>
           )}
           {p.skills.length > 0 && (
             <section>
-              <h3>Skills</h3>
+              <h2>Skills</h2>
               {p.skills.map((s) => (
                 <div key={s.id}>
                   <strong>{s.name}</strong>
@@ -356,10 +366,16 @@ export function MemberProfile({ profile: p }: { profile: CommonsProfile }) {
             </section>
           )}
           <section>
-            <h3>Identity</h3>
+            <h2>Identity</h2>
             <p>{p.provenance.identitySeal}</p>
             <p className="ch-about-id-line">
-              Mnemos ID · <code>ID:{idFingerprint}</code>
+              {idFingerprint ? (
+                <>
+                  Mnemos ID · <code>ID:{idFingerprint}</code>
+                </>
+              ) : (
+                'Mnemos ID'
+              )}
               {p.imessageVerified ? ' · Verified Steward' : ''}
             </p>
             <button

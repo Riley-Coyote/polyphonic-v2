@@ -40,9 +40,20 @@ export default function ObservabilityWidget() {
 
   useEffect(() => {
     if (!user) return;
-    refresh(user.id);
-    const interval = window.setInterval(() => refresh(user.id), 5000);
-    return () => window.clearInterval(interval);
+    const poll = () => {
+      if (typeof document !== 'undefined' && document.hidden) return;
+      refresh(user.id);
+    };
+    poll();
+    const interval = window.setInterval(poll, 5000);
+    const onVisibility = () => {
+      if (!document.hidden) refresh(user.id);
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.clearInterval(interval);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
   }, [user, refresh]);
 
   useEffect(() => {

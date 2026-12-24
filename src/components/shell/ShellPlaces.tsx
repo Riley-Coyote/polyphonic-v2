@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { extractAuthUserAvatarUrl } from '@/lib/defaultAvatar';
 import {
@@ -27,8 +27,7 @@ import { usePaletteStore } from '@/stores/paletteStore';
 import { useDrawerStore } from '@/stores/drawerStore';
 import { useNotificationStore, selectPendingInitiationsCount } from '@/stores/notificationStore';
 import { useMemoryCandidatesStore } from '@/stores/memoryCandidatesStore';
-import { useCommonsStore } from '@/stores/commonsStore';
-import { isMemberDraft } from '@/features/commons/home/entries';
+import { useCommonsBadgeStore } from '@/lib/commonsBadgeStore';
 import { selectMailAttentionCount, useMailClientStore } from '@/stores/mailClientStore';
 import { useThemeStore } from '@/stores/themeStore';
 import { useInterfaceModeStore } from '@/stores/interfaceModeStore';
@@ -86,11 +85,17 @@ export function ShellPlaces({ navigation }: { navigation?: ShellNavigation }) {
   const closeDrawer = useDrawerStore((s) => s.close);
   const pendingNotifications = useNotificationStore(selectPendingInitiationsCount);
   const candidateCount = useMemoryCandidatesStore((s) => s.items.length);
-  const commonsPendingCount = useCommonsStore(
-    (s) => s.posts.filter(isMemberDraft).length,
-  );
+  const commonsPendingCount = useCommonsBadgeStore((s) => s.pendingCount);
+  const badgeAvatarUrl = useCommonsBadgeStore((s) => s.avatarUrl);
+  const badgeAvatarCleared = useCommonsBadgeStore((s) => s.avatarCleared);
+  const hydrateCommonsBadge = useCommonsBadgeStore((s) => s.hydrateFromStorage);
   const mailAttentionCount = useMailClientStore(selectMailAttentionCount);
   const mailLoaded = useMailClientStore((s) => s.loaded);
+  const accountMenuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    hydrateCommonsBadge(user?.id ?? null);
+  }, [hydrateCommonsBadge, user?.id]);
 
   // Quietly hydrate mailbox counts once after sign-in using a lazy import
   // so the Mail rail badge dot appears without adding to the eager bundle.
@@ -110,13 +115,57 @@ export function ShellPlaces({ navigation }: { navigation?: ShellNavigation }) {
       active = false;
     };
   }, [user?.id, mailLoaded, navigation]);
-  const ownProfile = useCommonsStore((s) =>
-    user?.id ? s.profiles.find((p) => p.id === `commons-user-${user.id}`) : undefined,
-  );
   const [avatarFailedUrl, setAvatarFailedUrl] = useState<string | null>(null);
-  const avatarUrl = ownProfile?.avatarCleared
+  const avatarUrl = badgeAvatarCleared
     ? null
-    : (ownProfile?.avatarUrl || extractAuthUserAvatarUrl(user?.user_metadata));
+    : (badgeAvatarUrl || extractAuthUserAvatarUrl(user?.user_metadata));
+
+  const handleAccountMenuKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>) => {
+    const container = accountMenuRef.current;
+    if (!container) return;
+    const target = e.target as HTMLElement | null;
+
+    // Horizontal arrows navigate inside the Depth segmented control.
+    const segGroup = target?.closest<HTMLElement>('.luca-avatar-menu__seg');
+    if (segGroup && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+      const segButtons = Array.from(segGroup.querySelectorAll<HTMLButtonElement>('button:not(:disabled)'));
+      const segIdx = target ? segButtons.indexOf(target as HTMLButtonElement) : -1;
+      if (segIdx !== -1 && segButtons.length > 0) {
+        e.preventDefault();
+        const delta = e.key === 'ArrowRight' ? 1 : -1;
+        segButtons[(segIdx + delta + segButtons.length) % segButtons.length]?.focus();
+      }
+      return;
+    }
+
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp' && e.key !== 'Home' && e.key !== 'End') return;
+    const focusables = Array.from(
+      container.querySelectorAll<HTMLButtonElement>(
+        'button.luca-avatar-menu__item:not(:disabled), .luca-avatar-menu__seg button[aria-pressed="true"]:not(:disabled)',
+      ),
+    );
+    if (focusables.length === 0) return;
+
+    // If focus sits on a non-pressed segment button, treat the segment row as the current stop.
+    const currentStop =
+      segGroup
+        ? focusables.find((el) => segGroup.contains(el)) ?? null
+        : (target as HTMLButtonElement | null);
+    const idx = currentStop ? focusables.indexOf(currentStop) : -1;
+
+    e.preventDefault();
+    if (e.key === 'Home') {
+      focusables[0]?.focus();
+      return;
+    }
+    if (e.key === 'End') {
+      focusables[focusables.length - 1]?.focus();
+      return;
+    }
+    const delta = e.key === 'ArrowDown' ? 1 : -1;
+    const nextIdx = idx === -1 ? (delta > 0 ? 0 : focusables.length - 1) : (idx + delta + focusables.length) % focusables.length;
+    focusables[nextIdx]?.focus();
+  };
 
   const resolvedDark = useThemeStore((s) => s.resolvedDark);
   const toggleAppearance = useThemeStore((s) => s.toggleAppearance);
@@ -307,10 +356,14 @@ export function ShellPlaces({ navigation }: { navigation?: ShellNavigation }) {
             </button>
           </PopoverTrigger>
           <PopoverContent
+            ref={accountMenuRef}
             side="right"
             align="end"
             sideOffset={10}
             className="luca-avatar-menu p-1.5 border-0"
+            role="menu"
+            aria-label="Account menu"
+            onKeyDown={handleAccountMenuKeyDown}
           >
             <div className="luca-avatar-menu__head">
               <div className="luca-avatar-menu__email">
@@ -323,6 +376,7 @@ export function ShellPlaces({ navigation }: { navigation?: ShellNavigation }) {
 
             <button
               type="button"
+              role="menuitem"
               className="luca-avatar-menu__item"
               onClick={() => {
                 toggleAppearance();
@@ -355,6 +409,7 @@ export function ShellPlaces({ navigation }: { navigation?: ShellNavigation }) {
 
             <button
               type="button"
+              role="menuitem"
               className="luca-avatar-menu__item"
               onClick={() => {
                 setMenuOpen(false);
@@ -367,6 +422,7 @@ export function ShellPlaces({ navigation }: { navigation?: ShellNavigation }) {
 
             <button
               type="button"
+              role="menuitem"
               className="luca-avatar-menu__item"
               onClick={() => {
                 setMenuOpen(false);
@@ -379,6 +435,7 @@ export function ShellPlaces({ navigation }: { navigation?: ShellNavigation }) {
 
             <button
               type="button"
+              role="menuitem"
               className="luca-avatar-menu__item"
               onClick={() => {
                 setMenuOpen(false);
@@ -391,6 +448,7 @@ export function ShellPlaces({ navigation }: { navigation?: ShellNavigation }) {
 
             <button
               type="button"
+              role="menuitem"
               className="luca-avatar-menu__item"
               onClick={() => {
                 setMenuOpen(false);
@@ -403,6 +461,7 @@ export function ShellPlaces({ navigation }: { navigation?: ShellNavigation }) {
 
             <button
               type="button"
+              role="menuitem"
               className="luca-avatar-menu__item"
               data-testid="shell-switch-classic"
               onClick={() => {
@@ -419,6 +478,7 @@ export function ShellPlaces({ navigation }: { navigation?: ShellNavigation }) {
                 <div className="luca-avatar-menu__sep" />
                 <button
                   type="button"
+                  role="menuitem"
                   className="luca-avatar-menu__item"
                   data-danger="true"
                   onClick={() => {

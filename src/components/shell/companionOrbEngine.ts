@@ -475,6 +475,18 @@ interface Uniforms {
   uWhite: WebGLUniformLocation | null;
 }
 
+function detectSoftwareWebGL2(gl: WebGL2RenderingContext): boolean {
+  try {
+    const debugExt = gl.getExtension('WEBGL_debug_renderer_info');
+    const renderer = debugExt
+      ? String(gl.getParameter(debugExt.UNMASKED_RENDERER_WEBGL) ?? '')
+      : String(gl.getParameter(gl.RENDERER) ?? '');
+    return /swiftshader|llvmpipe|softpipe|software/i.test(renderer);
+  } catch {
+    return false;
+  }
+}
+
 export class CompanionOrbRenderer {
   readonly ink: InkSimulation;
   readonly supported: boolean;
@@ -484,37 +496,76 @@ export class CompanionOrbRenderer {
   private readonly shaders: WebGLShader[] = [];
   private readonly buffer: WebGLBuffer | null = null;
   private readonly uniforms: Uniforms = { uRes: null, uB: null, uS: null, uSS: null, uWhite: null };
+  private readonly softwareGpu: boolean = false;
   private raf = 0;
   private seen = true;
+  private scrolling = false;
+  private scrollTimer: ReturnType<typeof setTimeout> | null = null;
   private lastTime = 0;
   private acc = 0;
   private io: IntersectionObserver | null = null;
   private ro: ResizeObserver | null = null;
   private narrowMql: MediaQueryList | null = null;
+  private reducedMql: MediaQueryList | null = null;
   private isNarrow = false;
+  private reducedMotion = false;
+  private readonly stillOption: boolean;
   private readonly onNarrowChange: () => void;
+  private readonly onReducedChange: () => void;
   private readonly onContextLost: (e: Event) => void;
   private readonly onVisibility: () => void;
+  private readonly onScroll: () => void;
   private disposed = false;
 
   constructor(canvas: HTMLCanvasElement, { seed = 7, still = false, warm = 40 }: OrbOptions = {}) {
     this.canvas = canvas;
     this.ink = new InkSimulation(seed);
+    this.stillOption = still;
     this.isNarrow = typeof window !== 'undefined' && typeof window.matchMedia === 'function'
       ? window.matchMedia('(max-width: 768px)').matches
       : typeof window !== 'undefined' && window.innerWidth <= 768;
+    this.reducedMotion = typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      : false;
     this.onNarrowChange = () => {
       if (this.narrowMql) this.isNarrow = this.narrowMql.matches;
     };
-    this.onContextLost = (e: Event) => {
-      e.preventDefault();
-      if (this.raf) {
-        cancelAnimationFrame(this.raf);
-        this.raf = 0;
+    this.onReducedChange = () => {
+      const next = Boolean(this.reducedMql?.matches);
+      if (this.reducedMotion === next) return;
+      this.reducedMotion = next;
+      const effectiveStill = this.stillOption || this.reducedMotion;
+      this.canvas.dataset.orb = effectiveStill ? 'still' : 'live';
+      if (effectiveStill) {
+        this.cancelRaf();
+        this.draw();
+      } else if (this.canAnimate()) {
+        this.loop();
       }
     };
+    this.onContextLost = (e: Event) => {
+      e.preventDefault();
+      this.cancelRaf();
+    };
     this.onVisibility = () => {
-      if (!this.disposed && !document.hidden && this.seen && !this.raf) this.loop();
+      if (document.hidden) {
+        this.cancelRaf();
+      } else if (this.canAnimate()) {
+        this.loop();
+      }
+    };
+    this.onScroll = () => {
+      if (this.disposed || this.stillOption || this.reducedMotion) return;
+      if (!this.scrolling) {
+        this.scrolling = true;
+        this.cancelRaf();
+      }
+      if (this.scrollTimer !== null) clearTimeout(this.scrollTimer);
+      this.scrollTimer = setTimeout(() => {
+        this.scrollTimer = null;
+        this.scrolling = false;
+        if (this.canAnimate()) this.loop();
+      }, 140);
     };
 
     let gl: WebGL2RenderingContext | null = null;
@@ -574,6 +625,7 @@ export class CompanionOrbRenderer {
     gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
 
     this.gl = gl;
+    this.softwareGpu = detectSoftwareWebGL2(gl);
     this.program = program;
     this.shaders = [vs, fs];
     this.buffer = buffer;
@@ -585,15 +637,23 @@ export class CompanionOrbRenderer {
       uWhite: gl.getUniformLocation(program, 'uWhite'),
     };
     this.supported = true;
-    canvas.dataset.orb = still ? 'still' : 'live';
+    const effectiveStill = still || this.reducedMotion;
+    canvas.dataset.orb = effectiveStill ? 'still' : 'live';
     canvas.addEventListener('webglcontextlost', this.onContextLost, false);
     if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
       this.narrowMql = window.matchMedia('(max-width: 768px)');
       this.isNarrow = this.narrowMql.matches;
       this.narrowMql.addEventListener?.('change', this.onNarrowChange);
+      if (!still) {
+        this.reducedMql = window.matchMedia('(prefers-reduced-motion: reduce)');
+        this.reducedMotion = this.reducedMql.matches;
+        this.reducedMql.addEventListener?.('change', this.onReducedChange);
+      }
     }
 
-    for (let i = 0; i < warm * 120; i++) this.ink.step(1 / 120);
+    // Settle convection using a 1/20s warm step (well within stability limits; 6x fewer steps).
+    const warmSteps = Math.max(0, Math.round(Math.min(warm, 20) * 20));
+    for (let i = 0; i < warmSteps; i++) this.ink.step(1 / 20);
     this.size();
     this.draw();
 
@@ -603,7 +663,9 @@ export class CompanionOrbRenderer {
         const prevW = this.canvas.width;
         const prevH = this.canvas.height;
         this.size();
-        if (still && (this.canvas.width !== prevW || this.canvas.height !== prevH)) this.draw();
+        if ((this.stillOption || this.reducedMotion) && (this.canvas.width !== prevW || this.canvas.height !== prevH)) {
+          this.draw();
+        }
       });
       this.ro.observe(canvas);
     }
@@ -617,19 +679,44 @@ export class CompanionOrbRenderer {
         (entries) => {
           if (this.disposed) return;
           this.seen = entries[0]?.isIntersecting ?? true;
-          if (this.seen && !document.hidden && !this.raf) this.loop();
+          if (!this.seen) {
+            this.cancelRaf();
+          } else if (this.canAnimate()) {
+            this.loop();
+          }
         },
         { rootMargin: '10%' },
       );
       this.io.observe(canvas);
     }
     document.addEventListener('visibilitychange', this.onVisibility);
-    if (!document.hidden) this.loop();
+    document.addEventListener('scroll', this.onScroll, { passive: true, capture: true });
+    if (this.canAnimate()) this.loop();
+  }
+
+  private cancelRaf(): void {
+    if (this.raf) {
+      cancelAnimationFrame(this.raf);
+      this.raf = 0;
+    }
+  }
+
+  private canAnimate(): boolean {
+    return (
+      !this.disposed &&
+      !this.stillOption &&
+      !this.reducedMotion &&
+      !this.scrolling &&
+      this.seen &&
+      !document.hidden &&
+      !this.raf
+    );
   }
 
   private size(): void {
     const rect = this.canvas.getBoundingClientRect();
-    const dpr = Math.min(2, Math.max(1.5, (typeof window !== 'undefined' ? window.devicePixelRatio : 2) || 2));
+    const rawDpr = (typeof window !== 'undefined' ? window.devicePixelRatio : 2) || 2;
+    const dpr = this.softwareGpu ? 1 : Math.min(2, Math.max(1.5, rawDpr));
     const cssW = rect.width || this.canvas.clientWidth || 44;
     const cssH = rect.height || this.canvas.clientHeight || 44;
     const w = Math.max(2, Math.round(cssW * dpr));
@@ -641,12 +728,13 @@ export class CompanionOrbRenderer {
   }
 
   private loop(): void {
+    if (this.disposed || this.stillOption || this.reducedMotion || this.scrolling) return;
     this.lastTime = performance.now();
     let lastDraw = this.lastTime;
     const tick = (now: number) => {
       this.raf = 0;
-      if (this.disposed || !this.seen || document.hidden) return;
-      const minInterval = this.isNarrow ? 32 : 24;
+      if (this.disposed || this.reducedMotion || this.scrolling || !this.seen || document.hidden) return;
+      const minInterval = this.softwareGpu ? 50 : this.isNarrow ? 32 : 24;
       if (now - lastDraw >= minInterval) {
         const dt = Math.min(0.1, Math.max(0, (now - this.lastTime) / 1000));
         this.acc += dt;
@@ -670,7 +758,10 @@ export class CompanionOrbRenderer {
     gl.uniform2f(this.uniforms.uRes, this.canvas.width, this.canvas.height);
     gl.uniform4fv(this.uniforms.uB, this.ink.blobs());
     gl.uniform3fv(this.uniforms.uS, this.ink.stretch());
-    gl.uniform1i(this.uniforms.uSS, !this.isNarrow && Math.min(this.canvas.width, this.canvas.height) < 160 ? 2 : 1);
+    gl.uniform1i(
+      this.uniforms.uSS,
+      !this.softwareGpu && !this.isNarrow && Math.min(this.canvas.width, this.canvas.height) < 160 ? 2 : 1,
+    );
     gl.uniform1f(this.uniforms.uWhite, 1 - 0.45 * this.ink.dusk);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
@@ -681,12 +772,16 @@ export class CompanionOrbRenderer {
     this.ro?.disconnect();
     this.narrowMql?.removeEventListener?.('change', this.onNarrowChange);
     this.narrowMql = null;
+    this.reducedMql?.removeEventListener?.('change', this.onReducedChange);
+    this.reducedMql = null;
     this.canvas.removeEventListener('webglcontextlost', this.onContextLost, false);
-    if (this.raf) {
-      cancelAnimationFrame(this.raf);
-      this.raf = 0;
+    this.cancelRaf();
+    if (this.scrollTimer !== null) {
+      clearTimeout(this.scrollTimer);
+      this.scrollTimer = null;
     }
     document.removeEventListener('visibilitychange', this.onVisibility);
+    document.removeEventListener('scroll', this.onScroll, true);
     if (this.gl) {
       if (!this.gl.isContextLost()) {
         if (this.buffer) this.gl.deleteBuffer(this.buffer);

@@ -5,12 +5,9 @@ import type { CommonsPost, CommonsProfile } from '../types';
 import type { Entry, Viewer } from './entries';
 import type { JoinAction } from './join';
 
-export interface CommonsSession {
+export interface CommonsMemberActions {
   searchLabel: string;
   viewer: Viewer;
-  profiles: Map<string, CommonsProfile>;
-  entries: Entry[];
-  saved: Set<string>;
   tabOrigin: MutableRefObject<{ target: string; mark: DOMRect; keyboard: boolean } | null>;
   toggleSave: (entry: Entry) => void;
   onInspect: (post: CommonsPost, at?: number, trigger?: HTMLElement) => void;
@@ -26,7 +23,20 @@ export interface CommonsSession {
   /** Ask a visitor to join, naming what they tried. `next` is where signing in returns them. */
   join: (action: JoinAction, next?: string) => void;
 }
+
+export interface CommonsSession extends CommonsMemberActions {
+  profiles: Map<string, CommonsProfile>;
+  entries: Entry[];
+  saved: Set<string>;
+}
+
 export const MemberContext = createContext<CommonsSession | null>(null);
+/** Stable actions & viewer identity decoupled from `entries` and `saved` so feed cards stay memoized. */
+export const MemberActionsContext = createContext<CommonsMemberActions | null>(null);
+/** Public profile lookup map decoupled from post/feed mutations. */
+export const ProfilesContext = createContext<Map<string, CommonsProfile> | null>(null);
+/** Local showcase work bookmarks decoupled from post `savedByMe` updates. */
+export const WorkBookmarksContext = createContext<Set<string> | null>(null);
 export const DiscussInChat = createContext<((entry: Entry) => void) | null>(null);
 /** A page whose name arrives with its own data (an invitation's room) reports it here. */
 export const ReportPageName = createContext<((name: string | undefined) => void) | null>(null);
@@ -36,6 +46,21 @@ export function useMember() {
   const session = useContext(MemberContext);
   if (!session) throw new Error('No Commons session');
   return session;
+}
+export function useMemberActions(): CommonsMemberActions {
+  const actions = useContext(MemberActionsContext);
+  if (!actions) throw new Error('No Commons session');
+  return actions;
+}
+export function useProfilesMap(): Map<string, CommonsProfile> {
+  const profiles = useContext(ProfilesContext);
+  if (!profiles) throw new Error('No Commons session');
+  return profiles;
+}
+export function useWorkBookmarks(): Set<string> {
+  const bookmarks = useContext(WorkBookmarksContext);
+  if (!bookmarks) throw new Error('No Commons session');
+  return bookmarks;
 }
 
 // Only the bundled scene can run automatically. Member work is opened deliberately.

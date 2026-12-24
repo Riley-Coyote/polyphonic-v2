@@ -26,7 +26,10 @@ import { teamFSlot } from './slots/teamF';
 import { teamGSlot } from './slots/teamG';
 import { teamHSlot } from './slots/teamH';
 
+import { normalizeShellRoutePrefix } from './routes';
+
 export type * from './types';
+export { normalizeShellRoutePrefix };
 
 export const FEATURE_SLOT_BUNDLES: readonly FeatureSlotBundle[] = [
   teamASlot,
@@ -45,11 +48,6 @@ function byOrder<T extends { order?: number }>(items: T[]): T[] {
 
 export const FEATURE_ROUTES: readonly FeatureRouteSlot[] =
   FEATURE_SLOT_BUNDLES.flatMap((b) => b.routes ?? []);
-
-export function normalizeShellRoutePrefix(routePath: string): string {
-  const staticPart = routePath.split(/\/[:*]/)[0].replace(/\/+$/, '');
-  return staticPart;
-}
 
 export const FEATURE_SHELL_PLACES: readonly ShellPlaceMatchSlot[] = [
   ...FEATURE_SLOT_BUNDLES.flatMap((b) => b.shellPlaces ?? []).map((entry) => ({

@@ -69,12 +69,13 @@ export function inkLightAlong(
 }
 
 const hosts = new Map<HTMLElement, number>();
+const hostObservers = new Map<HTMLElement, MutationObserver>();
 // null means geometry needs checking; false means intersection has put it asleep.
 const words = new Map<HTMLElement, boolean | null>();
 let light: InkLight | null = null;
 let frame = 0;
 let lastFrameMs = 0;
-let mutations: MutationObserver | null = null;
+let rootMutations: MutationObserver | null = null;
 let intersections: IntersectionObserver | null = null;
 let media: MediaQueryList[] = [];
 
@@ -118,15 +119,13 @@ function pruneHost(host: HTMLElement): void {
   if (words.size === 0) stop();
 }
 
-function refresh(): void {
+function refreshHost(host: HTMLElement): void {
   const next = new Set<HTMLElement>();
-  for (const host of hosts.keys()) {
-    for (const word of host.querySelectorAll<HTMLElement>(WET_WORD_SELECTOR)) {
-      if (!word.closest(SUPPRESSED_SELECTOR)) next.add(word);
-    }
+  for (const word of host.querySelectorAll<HTMLElement>(WET_WORD_SELECTOR)) {
+    if (!word.closest(SUPPRESSED_SELECTOR)) next.add(word);
   }
   for (const word of words.keys()) {
-    if (next.has(word)) continue;
+    if (!host.contains(word) || next.has(word)) continue;
     intersections?.unobserve(word);
     words.delete(word);
   }
@@ -136,6 +135,57 @@ function refresh(): void {
     intersections?.observe(word);
   }
   wake();
+}
+
+function observeHost(host: HTMLElement): void {
+  if (typeof MutationObserver !== "function" || hostObservers.has(host)) return;
+  const observer = new MutationObserver((records) => {
+    const relevant = records.some((record) => {
+      if (record.attributeName === "style") {
+        const target = record.target as HTMLElement;
+        // Stream word opacity/blur updates run at 60 Hz and never change wet-word membership.
+        if (target.hasAttribute?.("data-md-stream-word")) return false;
+        if (withoutLight(record.oldValue) === withoutLight(target.getAttribute("style"))) {
+          return false;
+        }
+      }
+      return true;
+    });
+    if (relevant) {
+      refreshHost(host);
+      recheck();
+    }
+  });
+  observer.observe(host, {
+    childList: true,
+    subtree: true,
+    attributes: true,
+    attributeOldValue: true,
+    attributeFilter: [
+      "class",
+      "style",
+      "hidden",
+      "data-ink-answered",
+      "data-md-stream-effect",
+      "data-expression-wet-word",
+    ],
+  });
+  const rowAncestor = host.closest<HTMLElement>("[data-message-id], .msg-row");
+  if (rowAncestor && rowAncestor !== host) {
+    observer.observe(rowAncestor, {
+      subtree: false,
+      attributes: true,
+      attributeFilter: ["data-ink-answered", "hidden", "class", "style"],
+    });
+  }
+  hostObservers.set(host, observer);
+}
+
+function unobserveHost(host: HTMLElement): void {
+  const observer = hostObservers.get(host);
+  if (!observer) return;
+  observer.disconnect();
+  hostObservers.delete(host);
 }
 
 /** Read eligibility and clipping, sharing ancestor reads across all wet words. */
@@ -309,51 +359,16 @@ function listen(): void {
       wake();
     });
   }
-  mutations = new MutationObserver((records) => {
-    const relevant = records.some((record) => {
-      // Painting must not schedule itself through the observer.
-      if (
-        record.attributeName === "style" &&
-        withoutLight(record.oldValue) ===
-          withoutLight((record.target as HTMLElement).getAttribute("style"))
-      )
-        return false;
-      for (const host of hosts.keys()) {
-        if (host.contains(record.target)) return true;
-        // Ancestor attribute changes only matter when wet words exist (or when
-        // suppressing/showing via hidden/data-md-stream-effect/data-ink-answered).
-        if (
-          record.target.contains(host) &&
-          (words.size > 0 ||
-            record.attributeName === "data-ink-answered" ||
-            record.attributeName === "data-md-stream-effect" ||
-            record.attributeName === "hidden")
-        ) {
-          return true;
-        }
-      }
-      return false;
+  if (typeof MutationObserver === "function") {
+    rootMutations = new MutationObserver(() => {
+      if (words.size > 0) recheck();
     });
-    if (relevant) {
-      refresh();
-      recheck();
-    }
-  });
-  mutations.observe(document.documentElement, {
-    childList: true,
-    subtree: true,
-    attributes: true,
-    attributeOldValue: true,
-    attributeFilter: [
-      "class",
-      "style",
-      "hidden",
-      "data-ink-answered",
-      "data-living-ink-mode",
-      "data-md-stream-effect",
-      "data-expression-wet-word",
-    ],
-  });
+    rootMutations.observe(document.documentElement, {
+      subtree: false,
+      attributes: true,
+      attributeFilter: ["class", "data-living-ink-mode", "data-theme", "data-luca-theme"],
+    });
+  }
 }
 
 function onPointerMove(event: PointerEvent): void {
@@ -385,7 +400,10 @@ export function attachInkLight(
   if (hosts.size === 0) listen();
   const prevCount = hosts.get(host) ?? 0;
   hosts.set(host, prevCount + 1);
-  if (prevCount === 0) scanHost(host);
+  if (prevCount === 0) {
+    observeHost(host);
+    scanHost(host);
+  }
   let attached = true;
   return () => {
     if (!attached) return;
@@ -394,12 +412,15 @@ export function attachInkLight(
     if (remaining) hosts.set(host, remaining);
     else {
       hosts.delete(host);
+      unobserveHost(host);
       pruneHost(host);
     }
     if (hosts.size > 0) return;
     stop();
-    mutations?.disconnect();
-    mutations = null;
+    rootMutations?.disconnect();
+    rootMutations = null;
+    for (const observer of hostObservers.values()) observer.disconnect();
+    hostObservers.clear();
     intersections?.disconnect();
     intersections = null;
     words.clear();

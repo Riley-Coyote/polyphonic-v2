@@ -8,6 +8,7 @@ import { PaymentTestModeBanner } from "@/components/PaymentTestModeBanner";
 import { AuthCard, AuthCardEyebrow, AuthCardSubtitle, AuthCardTitle } from "@/components/auth/AuthCard";
 import { useDocumentTitle } from "@/hooks/useDocumentTitle";
 import { useShellVersionStore } from "@/stores/shellVersionStore";
+import "@/styles/connector.css";
 import { supabase } from "@/integrations/supabase/client";
 import { getStripeEnvironmentSafe, getStripeSafe } from "@/lib/stripe";
 import { billingErrorReason } from "@/lib/billingErrors";

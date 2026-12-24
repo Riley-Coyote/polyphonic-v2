@@ -1,36 +1,8 @@
 /* Self-hosted Polyphonic Desktop typography (already vendored in public/beta/assets/fonts/).
- * Matches desktop's Instrument Sans (UI chrome), Inter (reading & chat with cv05 tailed l),
- * Fragment Mono (rail eyebrows & metadata), JetBrains Mono (code fallback), and Doto. */
-
-@font-face {
-  font-family: 'Instrument Sans';
-  src: url('/beta/assets/fonts/instrument-sans.woff2') format('woff2');
-  font-style: normal;
-  font-weight: 400 700;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: 'Instrument Sans Fallback';
-  src: local('Arial'), local('ArialMT');
-  font-style: normal;
-  font-weight: 400 500;
-  size-adjust: 104%;
-  ascent-override: 93.3%;
-  descent-override: 24%;
-  line-gap-override: 0%;
-}
-
-@font-face {
-  font-family: 'Instrument Sans Fallback';
-  src: local('Arial Bold'), local('Arial-BoldMT');
-  font-style: normal;
-  font-weight: 600 700;
-  size-adjust: 98.2%;
-  ascent-override: 98.8%;
-  descent-override: 25.5%;
-  line-gap-override: 0%;
-}
+ * Matches desktop's Inter (reading & chat with cv05 tailed l),
+ * Fragment Mono (rail eyebrows & metadata), JetBrains Mono (code fallback), and Doto.
+ * Note: Instrument Sans is no longer referenced by active surfaces and was removed
+ * along with eager font preloads to keep Slow 4G critical-path bandwidth free. */
 
 @font-face {
   font-family: 'Inter';
@@ -98,6 +70,30 @@
   font-style: italic;
   font-weight: 200 800;
   font-display: swap;
+}
+
+/* Metric-matched fallback for Newsreader so editorial headlines hold identical
+ * line height and width before the webfont finishes swapping (0.000 CLS). */
+@font-face {
+  font-family: 'Newsreader Fallback';
+  src: local('Georgia'), local('Times New Roman');
+  font-style: normal;
+  font-weight: 200 800;
+  size-adjust: 97.4%;
+  ascent-override: 95.8%;
+  descent-override: 25.4%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: 'Newsreader Fallback';
+  src: local('Georgia Italic'), local('Times New Roman Italic');
+  font-style: italic;
+  font-weight: 200 800;
+  size-adjust: 97.4%;
+  ascent-override: 95.8%;
+  descent-override: 25.4%;
+  line-gap-override: 0%;
 }
 
 @font-face {

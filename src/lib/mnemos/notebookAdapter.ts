@@ -329,10 +329,11 @@ function extractRecalledLog(
   traces: readonly CloudTurnTraceRow[],
   validIds: ReadonlySet<string>,
 ): NotebookRecalled[] {
-  const pairs: NotebookRecalled[] = [];
+  const pairs: Array<{ pair: NotebookRecalled; ts: number }> = [];
   for (const trace of traces) {
     const at = strOrNull(trace.created_at);
     if (!at) continue;
+    const ts = Date.parse(at) || 0;
     const ctx = obj(trace.context_summary);
     const ids = [
       ...strings(ctx.recalled_engram_ids),
@@ -340,10 +341,11 @@ function extractRecalledLog(
       ...strings(ctx.recalled_ids),
     ];
     for (const id of ids) {
-      if (validIds.has(id)) pairs.push([id, at]);
+      if (validIds.has(id)) pairs.push({ pair: [id, at], ts });
     }
   }
-  return pairs.sort((a, b) => Date.parse(a[1]) - Date.parse(b[1]));
+  pairs.sort((a, b) => a.ts - b.ts);
+  return pairs.map((item) => item.pair);
 }
 
 /**
@@ -570,7 +572,7 @@ export function adaptCloudNotebook(input: CloudNotebookInput): NotebookBundle {
   }
 
   // 6. Journal entries
-  const journal: NotebookJournal[] = [];
+  const journalRows: Array<{ entry: NotebookJournal; ts: number }> = [];
   for (const entry of input.journal_entries ?? []) {
     if (!entry.content || isHiddenOrRejected(entry as unknown as Loose)) continue;
     const trigger = str(entry.trigger_type);
@@ -580,18 +582,21 @@ export function adaptCloudNotebook(input: CloudNotebookInput): NotebookBundle {
       ? 'between_sessions'
       : 'in_session';
     const ctx = obj(entry.source_context);
-    journal.push({
-      id: entry.id,
-      at: strOrNull(entry.created_at),
-      text: entry.content,
-      mood: str(entry.mood),
-      written,
-      model: str(ctx.model) || ownModel,
+    const at = strOrNull(entry.created_at);
+    journalRows.push({
+      entry: {
+        id: entry.id,
+        at,
+        text: entry.content,
+        mood: str(entry.mood),
+        written,
+        model: str(ctx.model) || ownModel,
+      },
+      ts: Date.parse(at ?? '') || 0,
     });
   }
-  journal.sort(
-    (a, b) => (Date.parse(b.at ?? '') || 0) - (Date.parse(a.at ?? '') || 0),
-  );
+  journalRows.sort((a, b) => b.ts - a.ts);
+  const journal: NotebookJournal[] = journalRows.map((row) => row.entry);
 
   // 7. Observer notes (read-only observations in Cloud mode)
   const notes: NotebookNote[] = (input.observer_notes ?? [])
@@ -612,7 +617,7 @@ export function adaptCloudNotebook(input: CloudNotebookInput): NotebookBundle {
     }));
 
   // 8. Handoffs ("Carrying forward") from active `hypomnema_entry`
-  const handoffs: NotebookHandoff[] = [];
+  const handoffRows: Array<{ item: NotebookHandoff; ts: number }> = [];
   for (const h of input.hypomnema_entry ?? []) {
     if (!h.content || h.active === false || h.superseded_by) continue;
     const meta = obj(h.meta);
@@ -622,17 +627,20 @@ export function adaptCloudNotebook(input: CloudNotebookInput): NotebookBundle {
       h.foundational === true ||
       tags.includes('handoff');
     if (!isHandoff) continue;
-    handoffs.push({
-      id: h.id,
-      text: h.content,
-      at: strOrNull(h.last_revised ?? h.created_at),
-      model: str(meta.model) || ownModel,
-      foundational: h.foundational === true,
+    const at = strOrNull(h.last_revised ?? h.created_at);
+    handoffRows.push({
+      item: {
+        id: h.id,
+        text: h.content,
+        at,
+        model: str(meta.model) || ownModel,
+        foundational: h.foundational === true,
+      },
+      ts: Date.parse(at ?? '') || 0,
     });
   }
-  handoffs.sort(
-    (a, b) => (Date.parse(b.at ?? '') || 0) - (Date.parse(a.at ?? '') || 0),
-  );
+  handoffRows.sort((a, b) => b.ts - a.ts);
+  const handoffs: NotebookHandoff[] = handoffRows.map((row) => row.item);
 
   // 9. Hours (past cloud dream / consolidation / digest runs — honest record, never fake launchd)
   const hours: NotebookHour[] = [];

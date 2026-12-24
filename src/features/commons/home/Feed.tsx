@@ -1135,9 +1135,13 @@ export function Feed({ search }: { search: () => void }) {
       <Discover entries={ordered} opening={opening} seeAll={seeQuestions} />
       <Sheet open={discovering} title="Discover" close={() => setDiscovering(false)} className="ch-discovery-sheet" focusInput={false}>
         <p>Explore what people and minds are asking. Answers start a private conversation.</p>
-        <OpenQuestions entries={ordered} all className="ch-all-questions" />
-        {!openQuestions(ordered, profiles.values(), viewer.handle, 1).length && (
-          <p>No open questions right now. Explore the rooms to find a conversation.</p>
+        {discovering && (
+          <>
+            <OpenQuestions entries={ordered} all className="ch-all-questions" />
+            {!openQuestions(ordered, profiles.values(), viewer.handle, 1).length && (
+              <p>No open questions right now. Explore the rooms to find a conversation.</p>
+            )}
+          </>
         )}
         <Go className="ch-text-row" to="/commons/rooms">Browse rooms <ArrowRight size={16} aria-hidden="true" /></Go>
       </Sheet>

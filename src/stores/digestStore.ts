@@ -8,6 +8,35 @@
  */
 import { create } from 'zustand';
 import { supabase } from '@/integrations/supabase/client';
+import { ENGRAM_UI_SELECT } from '@/stores/memoryStore';
+
+// Explicit UI projection reusing ENGRAM_UI_SELECT + digest review metadata (never fetches 1536-dim `embedding`).
+const DIGEST_ENGRAM_SELECT = [
+  ENGRAM_UI_SELECT,
+  'digest_id',
+  'reviewed_at',
+  'reviewed_by',
+  'review_decision',
+  'digest_suggestion_action',
+  'digest_suggestion_reason',
+  'digest_suggestion_confidence',
+  'digest_suggested_by',
+  'digest_suggestion_model',
+  'digest_suggestion_generated_at',
+].join(',');
+
+const DIGEST_ROW_SELECT = [
+  'id',
+  'user_id',
+  'agent_id',
+  'digest_date',
+  'generated_at',
+  'finalized_at',
+  'engram_count',
+  'reviewed_count',
+  'status',
+  'summary',
+].join(',');
 
 export interface DigestRow {
   id: string;
@@ -91,7 +120,7 @@ export const useDigestStore = create<DigestState>((set, get) => ({
     const today = new Date().toISOString().slice(0, 10);
     const initialRes = await supabase
       .from('mnemos_digests')
-      .select('*')
+      .select(DIGEST_ROW_SELECT)
       .eq('user_id', userId)
       .eq('agent_id', agentId)
       .eq('digest_date', today)
@@ -102,7 +131,7 @@ export const useDigestStore = create<DigestState>((set, get) => ({
       return;
     }
 
-    let digest = initialRes.data;
+    let digest = initialRes.data as unknown as DigestRow | null;
 
     // Build on-demand if no digest yet for today
     if (!digest) {
@@ -119,7 +148,7 @@ export const useDigestStore = create<DigestState>((set, get) => ({
         }
         const rebuiltRes = await supabase
           .from('mnemos_digests')
-          .select('*')
+          .select(DIGEST_ROW_SELECT)
           .eq('user_id', userId)
           .eq('agent_id', agentId)
           .eq('digest_date', today)
@@ -128,7 +157,7 @@ export const useDigestStore = create<DigestState>((set, get) => ({
           set({ digest: null, engrams: [], loading: false, error: rebuiltRes.error.message });
           return;
         }
-        digest = rebuiltRes.data;
+        digest = rebuiltRes.data as unknown as DigestRow | null;
       } catch (e) {
         console.error('[digestStore] build failed', e);
         set({
@@ -148,7 +177,7 @@ export const useDigestStore = create<DigestState>((set, get) => ({
 
     const { data: engrams, error } = await supabase
       .from('engrams')
-      .select('*')
+      .select(DIGEST_ENGRAM_SELECT)
       .eq('digest_id', digest.id)
       .eq('agent_id', agentId)
       .order('surprise_score', { ascending: false });
@@ -158,8 +187,8 @@ export const useDigestStore = create<DigestState>((set, get) => ({
       return;
     }
     set({
-      digest: digest as DigestRow,
-      engrams: ((engrams ?? []) as DigestEngram[]).filter(
+      digest,
+      engrams: ((engrams ?? []) as unknown as DigestEngram[]).filter(
         (engram) => !engram.content_hidden_at && engram.content_integrity_status !== 'rejected',
       ),
       loading: false,

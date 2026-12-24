@@ -780,6 +780,77 @@ const THEME_ATTRS = [
   'data-dark-palette',
 ];
 
+const NON_TEXT_INPUT_TYPES = new Set([
+  'button',
+  'checkbox',
+  'color',
+  'file',
+  'hidden',
+  'image',
+  'radio',
+  'range',
+  'reset',
+  'submit',
+]);
+
+function isEditableTarget(target: EventTarget | null): boolean {
+  if (!target || typeof HTMLElement === 'undefined' || !(target instanceof HTMLElement)) {
+    return false;
+  }
+  if (target.isContentEditable) return true;
+  const tag = target.tagName;
+  if (tag === 'TEXTAREA') return true;
+  if (tag === 'INPUT') {
+    const inputType = ((target as HTMLInputElement).type || 'text').toLowerCase();
+    return !NON_TEXT_INPUT_TYPES.has(inputType);
+  }
+  return false;
+}
+
+function detectSoftwareGpu(gl: WebGLRenderingContext): boolean {
+  try {
+    const debugExt = gl.getExtension('WEBGL_debug_renderer_info');
+    const renderer = debugExt
+      ? String(gl.getParameter(debugExt.UNMASKED_RENDERER_WEBGL) ?? '')
+      : String(gl.getParameter(gl.RENDERER) ?? '');
+    return /swiftshader|llvmpipe|softpipe|software/i.test(renderer);
+  } catch {
+    return false;
+  }
+}
+
+function scheduleAfterFirstPaint(fn: () => void): () => void {
+  let cancelled = false;
+  let rafId: number | null = null;
+  let idleId: number | null = null;
+  let timerId: ReturnType<typeof setTimeout> | null = null;
+
+  const run = () => {
+    idleId = null;
+    timerId = null;
+    if (!cancelled) fn();
+  };
+
+  rafId = requestAnimationFrame(() => {
+    rafId = null;
+    if (cancelled) return;
+    if (typeof window !== 'undefined' && typeof window.requestIdleCallback === 'function') {
+      idleId = window.requestIdleCallback(run, { timeout: 350 });
+    } else {
+      timerId = setTimeout(run, 150);
+    }
+  });
+
+  return () => {
+    cancelled = true;
+    if (rafId !== null) cancelAnimationFrame(rafId);
+    if (idleId !== null && typeof window !== 'undefined' && typeof window.cancelIdleCallback === 'function') {
+      window.cancelIdleCallback(idleId);
+    }
+    if (timerId !== null) clearTimeout(timerId);
+  };
+}
+
 /**
  * Full-viewport locked-camera living photograph pairing Still Sea and Shrouded
  * Moonrise (dark: backlit drifting coastal stratus crossing a stationary moon,
@@ -823,473 +894,666 @@ export function AlpinePaintingCanvas({
     const reducedMq = window.matchMedia('(prefers-reduced-motion: reduce)');
     let reduced = reducedMq.matches;
     let disposed = false;
+    let inView = true;
+    let inputFocused = isEditableTarget(document.activeElement);
+    let typingPaused = false;
+    let typingResumeTimer: ReturnType<typeof setTimeout> | null = null;
+    let blurCheckTimer: ReturnType<typeof setTimeout> | null = null;
+    let resizeRaf: number | null = null;
 
-    const attachThemeFallbackObserver = () => {
-      const obs = new MutationObserver(() => {
-        theme = sampleTheme();
-        setIsDarkFallback(theme.dark);
-      });
-      obs.observe(document.documentElement, {
-        attributes: true,
-        attributeFilter: THEME_ATTRS,
-      });
-      return () => obs.disconnect();
-    };
-
-    const gl = canvas.getContext('webgl', {
-      alpha: false,
-      antialias: false,
-      depth: false,
-      stencil: false,
-      powerPreference: 'low-power',
-      preserveDrawingBuffer: false,
-    });
-    if (!gl) return attachThemeFallbackObserver();
-
-    const seaProg = createProgram(gl, VERT_SRC, SEA_DISPLAY_FRAG_SRC);
-    const daySeedProg = createProgram(gl, VERT_SRC, DAY_SEED_FRAG_SRC);
-    const dayAdvectProg = createProgram(gl, VERT_SRC, DAY_ADVECT_FRAG_SRC);
-    const dayCorrectProg = createProgram(gl, VERT_SRC, DAY_CORRECT_FRAG_SRC);
-    const dayDisplayProg = createProgram(gl, VERT_SRC, DAY_DISPLAY_FRAG_SRC);
-
-    if (!seaProg) {
-      if (daySeedProg) gl.deleteProgram(daySeedProg);
-      if (dayAdvectProg) gl.deleteProgram(dayAdvectProg);
-      if (dayCorrectProg) gl.deleteProgram(dayCorrectProg);
-      if (dayDisplayProg) gl.deleteProgram(dayDisplayProg);
-      return attachThemeFallbackObserver();
-    }
-
-    const daySimTargets =
-      daySeedProg && dayAdvectProg && dayCorrectProg && dayDisplayProg
-        ? [
-            createSimTarget(gl, SIM_W, SIM_H),
-            createSimTarget(gl, SIM_W, SIM_H),
-            createSimTarget(gl, SIM_W, SIM_H),
-            createSimTarget(gl, SIM_W, SIM_H),
-          ]
-        : [];
-    const daySimSupported = daySimTargets.length === 4 && daySimTargets.every(Boolean);
-
-    let simPrev = daySimSupported ? (daySimTargets[0] as SimTarget) : null;
-    let simCurr = daySimSupported ? (daySimTargets[1] as SimTarget) : null;
-    const simFwd = daySimSupported ? (daySimTargets[2] as SimTarget) : null;
-    const simBwd = daySimSupported ? (daySimTargets[3] as SimTarget) : null;
-
-    const quad = gl.createBuffer();
-    gl.bindBuffer(gl.ARRAY_BUFFER, quad);
-    gl.bufferData(
-      gl.ARRAY_BUFFER,
-      new Float32Array([-1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 1]),
-      gl.STATIC_DRAW,
-    );
-
-    const bindQuad = (prog: WebGLProgram) => {
-      const loc = gl.getAttribLocation(prog, 'aPos');
-      gl.bindBuffer(gl.ARRAY_BUFFER, quad);
-      gl.enableVertexAttribArray(loc);
-      gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
-    };
-
-    const bindTex = (unit: number, tex: WebGLTexture | null, loc: WebGLUniformLocation | null) => {
-      gl.activeTexture(gl.TEXTURE0 + unit);
-      gl.bindTexture(gl.TEXTURE_2D, tex);
-      gl.uniform1i(loc, unit);
-    };
-
-    const seaTex = createImageTexture(gl, [14, 14, 15, 255]);
-    const seaMaskTex = createImageTexture(gl, [0, 0, 0, 255]);
-    const seaBaseTex = createImageTexture(gl, [22, 22, 22, 255]);
-    const dayTex = createImageTexture(gl, [238, 236, 232, 255]);
-    const dayMaskTex = createImageTexture(gl, [0, 0, 0, 255]);
-    const dayFlowTex = createImageTexture(gl, [128, 128, 0, 255]);
-    const dayBaseTex = createImageTexture(gl, [224, 222, 216, 255]);
-
-    const seaLoc = {
-      tex: gl.getUniformLocation(seaProg, 'uSeaTex'),
-      mask: gl.getUniformLocation(seaProg, 'uSeaMask'),
-      base: gl.getUniformLocation(seaProg, 'uSeaBase'),
-      res: gl.getUniformLocation(seaProg, 'uRes'),
-      texRes: gl.getUniformLocation(seaProg, 'uTexRes'),
-      time: gl.getUniformLocation(seaProg, 'uTime'),
-      veil: gl.getUniformLocation(seaProg, 'uVeil'),
-      reduced: gl.getUniformLocation(seaProg, 'uReduced'),
-      floor: gl.getUniformLocation(seaProg, 'uFloor'),
-    };
-    const advLoc = dayAdvectProg
-      ? {
-          src: gl.getUniformLocation(dayAdvectProg, 'uSrc'),
-          flow: gl.getUniformLocation(dayAdvectProg, 'uDayFlow'),
-          dt: gl.getUniformLocation(dayAdvectProg, 'uDt'),
-          time: gl.getUniformLocation(dayAdvectProg, 'uTime'),
-        }
-      : null;
-    const corLoc = dayCorrectProg
-      ? {
-          orig: gl.getUniformLocation(dayCorrectProg, 'uOrig'),
-          fwd: gl.getUniformLocation(dayCorrectProg, 'uFwd'),
-          bwd: gl.getUniformLocation(dayCorrectProg, 'uBwd'),
-          flow: gl.getUniformLocation(dayCorrectProg, 'uDayFlow'),
-          dt: gl.getUniformLocation(dayCorrectProg, 'uDt'),
-          time: gl.getUniformLocation(dayCorrectProg, 'uTime'),
-        }
-      : null;
-    const dayLoc = dayDisplayProg
-      ? {
-          tex: gl.getUniformLocation(dayDisplayProg, 'uDayTex'),
-          mask: gl.getUniformLocation(dayDisplayProg, 'uDayMask'),
-          flow: gl.getUniformLocation(dayDisplayProg, 'uDayFlow'),
-          base: gl.getUniformLocation(dayDisplayProg, 'uDayBase'),
-          sPrev: gl.getUniformLocation(dayDisplayProg, 'uSimPrev'),
-          sCurr: gl.getUniformLocation(dayDisplayProg, 'uSimCurr'),
-          res: gl.getUniformLocation(dayDisplayProg, 'uRes'),
-          texRes: gl.getUniformLocation(dayDisplayProg, 'uTexRes'),
-          time: gl.getUniformLocation(dayDisplayProg, 'uTime'),
-          alpha: gl.getUniformLocation(dayDisplayProg, 'uAlpha'),
-          stepDt: gl.getUniformLocation(dayDisplayProg, 'uStepDt'),
-          veil: gl.getUniformLocation(dayDisplayProg, 'uVeil'),
-          reduced: gl.getUniformLocation(dayDisplayProg, 'uReduced'),
-          floor: gl.getUniformLocation(dayDisplayProg, 'uFloor'),
-        }
-      : null;
-
-    const loaded = {
-      seaTex: false,
-      seaMask: false,
-      seaBase: false,
-      dayTex: false,
-      dayMask: false,
-      dayFlow: false,
-      dayBase: false,
-    };
-    let daySeeded = false;
-    let seaW = 1280;
-    let seaH = 720;
-    let dayW = 1280;
-    let dayH = 720;
-
-    let rafId: number | null = null;
-    let lastTs = performance.now();
-    let seaTime = SEA_INIT_TIME;
-    let dayClock = 0;
-    let dayAccum = 0;
-
-    const initial = targetParams(stateRef.current, intensityRef.current, theme.dark);
-    let curVeil = initial.veil;
-    let curSpeed = initial.speed;
-    let curFloor: [number, number, number] = [...theme.floor];
-
-    const runDayAdvect = (src: WebGLTexture, dst: WebGLFramebuffer, dt: number, t: number) => {
-      if (!dayAdvectProg || !advLoc) return;
-      gl.bindFramebuffer(gl.FRAMEBUFFER, dst);
-      gl.viewport(0, 0, SIM_W, SIM_H);
-      gl.useProgram(dayAdvectProg);
-      bindQuad(dayAdvectProg);
-      bindTex(0, src, advLoc.src);
-      bindTex(1, dayFlowTex, advLoc.flow);
-      gl.uniform1f(advLoc.dt, dt);
-      gl.uniform1f(advLoc.time, t);
-      gl.drawArrays(gl.TRIANGLES, 0, 6);
-    };
-
-    const stepDayFluid = () => {
-      if (!dayCorrectProg || !corLoc || !simPrev || !simCurr || !simFwd || !simBwd) return;
-      runDayAdvect(simCurr.tex, simFwd.fbo, STEP_SEC, dayClock);
-      runDayAdvect(simFwd.tex, simBwd.fbo, -STEP_SEC, dayClock + STEP_SEC);
-      gl.bindFramebuffer(gl.FRAMEBUFFER, simPrev.fbo);
-      gl.viewport(0, 0, SIM_W, SIM_H);
-      gl.useProgram(dayCorrectProg);
-      bindQuad(dayCorrectProg);
-      bindTex(0, simCurr.tex, corLoc.orig);
-      bindTex(1, simFwd.tex, corLoc.fwd);
-      bindTex(2, simBwd.tex, corLoc.bwd);
-      bindTex(3, dayFlowTex, corLoc.flow);
-      gl.uniform1f(corLoc.dt, STEP_SEC);
-      gl.uniform1f(corLoc.time, dayClock + STEP_SEC);
-      gl.drawArrays(gl.TRIANGLES, 0, 6);
-      const oldPrev = simPrev;
-      simPrev = simCurr;
-      simCurr = oldPrev;
-      dayClock += STEP_SEC;
-    };
-
-    const ensureDaySeeded = () => {
-      if (daySeeded || !daySimSupported || !daySeedProg || !simPrev || !simCurr || !loaded.dayFlow) return;
-      if (disposed || gl.isContextLost()) return;
-      daySeeded = true;
-      dayClock = 0;
-      dayAccum = 0;
-      gl.viewport(0, 0, SIM_W, SIM_H);
-      gl.useProgram(daySeedProg);
-      bindQuad(daySeedProg);
-      gl.bindFramebuffer(gl.FRAMEBUFFER, simPrev.fbo);
-      gl.drawArrays(gl.TRIANGLES, 0, 6);
-      gl.bindFramebuffer(gl.FRAMEBUFFER, simCurr.fbo);
-      gl.drawArrays(gl.TRIANGLES, 0, 6);
-      for (let i = 0; i < PREWARM_STEPS; i += 1) {
-        stepDayFluid();
-      }
-      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    };
-
-    const isActiveSceneReady = () => {
-      if (theme.dark) {
-        return loaded.seaTex && loaded.seaMask && loaded.seaBase;
-      }
-      return daySimSupported && loaded.dayTex && loaded.dayMask && loaded.dayFlow && loaded.dayBase;
-    };
-
-    const render = (now: number) => {
-      if (disposed || gl.isContextLost() || !isActiveSceneReady()) return;
-      const dt = Math.min(0.08, Math.max(0, (now - lastTs) / 1000));
-      lastTs = now;
-
-      const goal = targetParams(stateRef.current, intensityRef.current, theme.dark);
-      const k = reduced ? 1 : 1 - Math.exp(-dt * 3.0);
-      curVeil += (goal.veil - curVeil) * k;
-      curSpeed += (goal.speed - curSpeed) * k;
-      curFloor = [
-        curFloor[0] + (theme.floor[0] - curFloor[0]) * k,
-        curFloor[1] + (theme.floor[1] - curFloor[1]) * k,
-        curFloor[2] + (theme.floor[2] - curFloor[2]) * k,
-      ];
-
-      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-      gl.viewport(0, 0, canvas.width, canvas.height);
-
-      if (theme.dark) {
-        if (!reduced) {
-          seaTime += dt * curSpeed;
-        }
-        gl.useProgram(seaProg);
-        bindQuad(seaProg);
-        bindTex(0, seaTex, seaLoc.tex);
-        bindTex(1, seaMaskTex, seaLoc.mask);
-        bindTex(2, seaBaseTex, seaLoc.base);
-        gl.uniform2f(seaLoc.res, canvas.width, canvas.height);
-        gl.uniform2f(seaLoc.texRes, seaW, seaH);
-        gl.uniform1f(seaLoc.time, seaTime);
-        gl.uniform1f(seaLoc.veil, curVeil);
-        gl.uniform1f(seaLoc.reduced, reduced ? 1 : 0);
-        gl.uniform3f(seaLoc.floor, curFloor[0], curFloor[1], curFloor[2]);
-        gl.drawArrays(gl.TRIANGLES, 0, 6);
-        return;
-      }
-
-      if (!dayDisplayProg || !dayLoc || !simPrev || !simCurr) return;
-      ensureDaySeeded();
-      if (!reduced) {
-        dayAccum += dt * curSpeed;
-        let guard = 0;
-        while (dayAccum >= STEP_SEC && guard < 2) {
-          stepDayFluid();
-          dayAccum -= STEP_SEC;
-          guard += 1;
-        }
-      }
-      const displayTime = dayClock - STEP_SEC + (reduced ? STEP_SEC : dayAccum);
-      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-      gl.viewport(0, 0, canvas.width, canvas.height);
-      gl.useProgram(dayDisplayProg);
-      bindQuad(dayDisplayProg);
-      bindTex(0, dayTex, dayLoc.tex);
-      bindTex(1, dayMaskTex, dayLoc.mask);
-      bindTex(2, dayFlowTex, dayLoc.flow);
-      bindTex(3, dayBaseTex, dayLoc.base);
-      bindTex(4, simPrev.tex, dayLoc.sPrev);
-      bindTex(5, simCurr.tex, dayLoc.sCurr);
-      gl.uniform2f(dayLoc.res, canvas.width, canvas.height);
-      gl.uniform2f(dayLoc.texRes, dayW, dayH);
-      gl.uniform1f(dayLoc.time, displayTime);
-      gl.uniform1f(dayLoc.alpha, reduced ? 1 : dayAccum / STEP_SEC);
-      gl.uniform1f(dayLoc.stepDt, STEP_SEC);
-      gl.uniform1f(dayLoc.veil, curVeil);
-      gl.uniform1f(dayLoc.reduced, reduced ? 1 : 0);
-      gl.uniform3f(dayLoc.floor, curFloor[0], curFloor[1], curFloor[2]);
-      gl.drawArrays(gl.TRIANGLES, 0, 6);
-    };
-
-    const stop = () => {
-      if (rafId !== null) {
-        cancelAnimationFrame(rafId);
-        rafId = null;
-      }
-    };
-
-    let lastPaintTs = 0;
-    const tick = (now: number) => {
-      // Painterly drifting clouds & long swells look identical at ~30fps while
-      // cutting full-viewport WebGL fragment shader load in half on desktop & mobile.
-      if (now - lastPaintTs >= 32) {
-        lastPaintTs = now;
-        render(now);
-      }
-      if (!reduced && !document.hidden && !disposed) {
-        rafId = requestAnimationFrame(tick);
-      } else {
-        rafId = null;
-      }
-    };
-
-    const start = () => {
-      if (reduced || document.hidden || disposed || rafId !== null) return;
-      lastTs = performance.now();
-      rafId = requestAnimationFrame(tick);
-    };
-
-    const syncReady = () => {
-      if (!theme.dark) ensureDaySeeded();
-      const ready = isActiveSceneReady();
-      if (ready) {
-        render(performance.now());
-      }
-      setGlReady(ready);
-    };
-
-    const loadTex = (
-      url: string,
-      tex: WebGLTexture | null,
-      key: keyof typeof loaded,
-      sizeTarget?: 'sea' | 'day',
-    ) => {
-      const img = new Image();
-      img.decoding = 'async';
-      img.onload = () => {
-        if (disposed || !tex || gl.isContextLost()) return;
-        if (sizeTarget === 'sea') {
-          seaW = img.naturalWidth || seaW;
-          seaH = img.naturalHeight || seaH;
-        } else if (sizeTarget === 'day') {
-          dayW = img.naturalWidth || dayW;
-          dayH = img.naturalHeight || dayH;
-        }
-        gl.bindTexture(gl.TEXTURE_2D, tex);
-        gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 0);
-        gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, 0);
-        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
-        loaded[key] = true;
-        syncReady();
-      };
-      img.src = url;
-    };
-
-    const resize = () => {
-      const isNarrow = window.innerWidth <= 768;
-      const dpr = Math.min(window.devicePixelRatio || 1, isNarrow ? 1.25 : 1.5);
-      const host = containedRef.current ? stageRef.current : null;
-      const w = host && host.clientWidth > 0 ? host.clientWidth : window.innerWidth;
-      const h = host && host.clientHeight > 0 ? host.clientHeight : window.innerHeight;
-      canvas.width = Math.max(1, Math.round(w * dpr));
-      canvas.height = Math.max(1, Math.round(h * dpr));
-      render(performance.now());
-    };
-
-    const onVisibility = () => {
-      if (document.hidden) stop();
-      else start();
-    };
-
-    const onReducedChange = (e: MediaQueryListEvent) => {
-      reduced = e.matches;
-      if (reduced) {
-        stop();
-        render(performance.now());
-      } else {
-        start();
-      }
-    };
-
-    const onContextLost = (e: Event) => {
-      e.preventDefault();
-      stop();
-      setGlReady(false);
-    };
-
-    let seaLoadedStarted = false;
-    let dayLoadedStarted = false;
-    const ensureActiveThemeTextures = () => {
-      if (theme.dark) {
-        if (!seaLoadedStarted) {
-          seaLoadedStarted = true;
-          loadTex(stillSeaMoonriseUrl, seaTex, 'seaTex', 'sea');
-          loadTex(stillSeaMaskUrl, seaMaskTex, 'seaMask');
-          loadTex(stillSeaBaseUrl, seaBaseTex, 'seaBase');
-        }
-      } else if (!dayLoadedStarted) {
-        dayLoadedStarted = true;
-        loadTex(paleAlpineMistUrl, dayTex, 'dayTex', 'day');
-        loadTex(paleAlpineMaskUrl, dayMaskTex, 'dayMask');
-        loadTex(paleAlpineFlowUrl, dayFlowTex, 'dayFlow');
-        loadTex(paleAlpineBaseUrl, dayBaseTex, 'dayBase');
-      }
-    };
+    let onThemeMutated: (() => void) | null = null;
+    let onVisibilityStateChange: (() => void) | null = null;
+    let onPlaybackGateChange: (() => void) | null = null;
+    let cleanupWebGL: (() => void) | null = null;
 
     const themeObserver = new MutationObserver(() => {
       const nextTheme = sampleTheme();
-      const modeChanged = nextTheme.dark !== theme.dark;
       theme = nextTheme;
       setIsDarkFallback(theme.dark);
-      if (modeChanged) {
-        curFloor = [...theme.floor];
-        curVeil = targetParams(stateRef.current, intensityRef.current, theme.dark).veil;
-      }
-      ensureActiveThemeTextures();
-      syncReady();
+      onThemeMutated?.();
     });
     themeObserver.observe(document.documentElement, {
       attributes: true,
       attributeFilter: THEME_ATTRS,
     });
 
-    renderNowRef.current = () => {
-      if (reduced || document.hidden) {
-        render(performance.now());
+    const observeTarget = stageRef.current ?? canvas;
+    const intersectionObserver =
+      typeof IntersectionObserver !== 'undefined'
+        ? new IntersectionObserver(
+            (entries) => {
+              const entry = entries[0];
+              const nextInView = entry ? entry.isIntersecting : true;
+              if (inView === nextInView) return;
+              inView = nextInView;
+              onPlaybackGateChange?.();
+            },
+            { rootMargin: '80px' },
+          )
+        : null;
+    intersectionObserver?.observe(observeTarget);
+
+    const onFocusIn = (e: FocusEvent) => {
+      if (isEditableTarget(e.target)) {
+        if (blurCheckTimer !== null) {
+          clearTimeout(blurCheckTimer);
+          blurCheckTimer = null;
+        }
+        if (!inputFocused) {
+          inputFocused = true;
+          onPlaybackGateChange?.();
+        }
       }
     };
 
-    ensureActiveThemeTextures();
+    const onFocusOut = () => {
+      if (blurCheckTimer !== null) clearTimeout(blurCheckTimer);
+      blurCheckTimer = setTimeout(() => {
+        blurCheckTimer = null;
+        if (disposed) return;
+        const nextFocused = isEditableTarget(document.activeElement);
+        if (nextFocused !== inputFocused) {
+          inputFocused = nextFocused;
+          onPlaybackGateChange?.();
+        }
+      }, 180);
+    };
 
-    resize();
-    start();
+    const onTypingActivity = (e: Event) => {
+      if (!isEditableTarget(e.target) && !isEditableTarget(document.activeElement)) return;
+      inputFocused = true;
+      const wasPaused = typingPaused;
+      typingPaused = true;
+      if (!wasPaused) onPlaybackGateChange?.();
+      if (typingResumeTimer !== null) clearTimeout(typingResumeTimer);
+      typingResumeTimer = setTimeout(() => {
+        typingResumeTimer = null;
+        if (disposed) return;
+        typingPaused = false;
+        inputFocused = isEditableTarget(document.activeElement);
+        onPlaybackGateChange?.();
+      }, 800);
+    };
 
-    const resizeObserver =
-      containedRef.current && typeof ResizeObserver !== 'undefined' && stageRef.current
-        ? new ResizeObserver(() => resize())
-        : null;
-    if (resizeObserver && stageRef.current) {
-      resizeObserver.observe(stageRef.current);
-    }
+    const onVisibility = () => {
+      onVisibilityStateChange?.();
+    };
 
-    window.addEventListener('resize', resize, { passive: true });
+    document.addEventListener('focusin', onFocusIn, true);
+    document.addEventListener('focusout', onFocusOut, true);
+    document.addEventListener('keydown', onTypingActivity, { passive: true, capture: true });
+    document.addEventListener('input', onTypingActivity, { passive: true, capture: true });
     document.addEventListener('visibilitychange', onVisibility);
-    reducedMq.addEventListener('change', onReducedChange);
-    canvas.addEventListener('webglcontextlost', onContextLost);
+
+    const cancelDeferredBoot = scheduleAfterFirstPaint(() => {
+      if (disposed) return;
+
+      const gl = canvas.getContext('webgl', {
+        alpha: false,
+        antialias: false,
+        depth: false,
+        stencil: false,
+        powerPreference: 'low-power',
+        preserveDrawingBuffer: false,
+      });
+      if (!gl) return;
+
+      const isSoftwareGpu = detectSoftwareGpu(gl);
+
+      const quad = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, quad);
+      gl.bufferData(
+        gl.ARRAY_BUFFER,
+        new Float32Array([-1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 1]),
+        gl.STATIC_DRAW,
+      );
+
+      const bindQuad = (prog: WebGLProgram) => {
+        const loc = gl.getAttribLocation(prog, 'aPos');
+        gl.bindBuffer(gl.ARRAY_BUFFER, quad);
+        gl.enableVertexAttribArray(loc);
+        gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+      };
+
+      const bindTex = (unit: number, tex: WebGLTexture | null, loc: WebGLUniformLocation | null) => {
+        gl.activeTexture(gl.TEXTURE0 + unit);
+        gl.bindTexture(gl.TEXTURE_2D, tex);
+        gl.uniform1i(loc, unit);
+      };
+
+      // Compile pipelines lazily per theme so Dark Mode never compiles 4 unused
+      // alpine fluid shaders or allocates 4 FBO simulation textures on mount.
+      let seaPipelineAttempted = false;
+      let seaProg: WebGLProgram | null = null;
+      let seaLoc: {
+        tex: WebGLUniformLocation | null;
+        mask: WebGLUniformLocation | null;
+        base: WebGLUniformLocation | null;
+        res: WebGLUniformLocation | null;
+        texRes: WebGLUniformLocation | null;
+        time: WebGLUniformLocation | null;
+        veil: WebGLUniformLocation | null;
+        reduced: WebGLUniformLocation | null;
+        floor: WebGLUniformLocation | null;
+      } | null = null;
+
+      let dayPipelineAttempted = false;
+      let daySeedProg: WebGLProgram | null = null;
+      let dayAdvectProg: WebGLProgram | null = null;
+      let dayCorrectProg: WebGLProgram | null = null;
+      let dayDisplayProg: WebGLProgram | null = null;
+      let daySimTargets: Array<SimTarget | null> = [];
+      let daySimSupported = false;
+      let simPrev: SimTarget | null = null;
+      let simCurr: SimTarget | null = null;
+      let simFwd: SimTarget | null = null;
+      let simBwd: SimTarget | null = null;
+      let advLoc: {
+        src: WebGLUniformLocation | null;
+        flow: WebGLUniformLocation | null;
+        dt: WebGLUniformLocation | null;
+        time: WebGLUniformLocation | null;
+      } | null = null;
+      let corLoc: {
+        orig: WebGLUniformLocation | null;
+        fwd: WebGLUniformLocation | null;
+        bwd: WebGLUniformLocation | null;
+        flow: WebGLUniformLocation | null;
+        dt: WebGLUniformLocation | null;
+        time: WebGLUniformLocation | null;
+      } | null = null;
+      let dayLoc: {
+        tex: WebGLUniformLocation | null;
+        mask: WebGLUniformLocation | null;
+        flow: WebGLUniformLocation | null;
+        base: WebGLUniformLocation | null;
+        sPrev: WebGLUniformLocation | null;
+        sCurr: WebGLUniformLocation | null;
+        res: WebGLUniformLocation | null;
+        texRes: WebGLUniformLocation | null;
+        time: WebGLUniformLocation | null;
+        alpha: WebGLUniformLocation | null;
+        stepDt: WebGLUniformLocation | null;
+        veil: WebGLUniformLocation | null;
+        reduced: WebGLUniformLocation | null;
+        floor: WebGLUniformLocation | null;
+      } | null = null;
+
+      const ensureSeaPipeline = () => {
+        if (seaPipelineAttempted || disposed || gl.isContextLost()) return;
+        seaPipelineAttempted = true;
+        seaProg = createProgram(gl, VERT_SRC, SEA_DISPLAY_FRAG_SRC);
+        if (seaProg) {
+          seaLoc = {
+            tex: gl.getUniformLocation(seaProg, 'uSeaTex'),
+            mask: gl.getUniformLocation(seaProg, 'uSeaMask'),
+            base: gl.getUniformLocation(seaProg, 'uSeaBase'),
+            res: gl.getUniformLocation(seaProg, 'uRes'),
+            texRes: gl.getUniformLocation(seaProg, 'uTexRes'),
+            time: gl.getUniformLocation(seaProg, 'uTime'),
+            veil: gl.getUniformLocation(seaProg, 'uVeil'),
+            reduced: gl.getUniformLocation(seaProg, 'uReduced'),
+            floor: gl.getUniformLocation(seaProg, 'uFloor'),
+          };
+        }
+      };
+
+      const ensureDayPipeline = () => {
+        if (dayPipelineAttempted || disposed || gl.isContextLost()) return;
+        dayPipelineAttempted = true;
+        daySeedProg = createProgram(gl, VERT_SRC, DAY_SEED_FRAG_SRC);
+        dayAdvectProg = createProgram(gl, VERT_SRC, DAY_ADVECT_FRAG_SRC);
+        dayCorrectProg = createProgram(gl, VERT_SRC, DAY_CORRECT_FRAG_SRC);
+        dayDisplayProg = createProgram(gl, VERT_SRC, DAY_DISPLAY_FRAG_SRC);
+        if (daySeedProg && dayAdvectProg && dayCorrectProg && dayDisplayProg) {
+          daySimTargets = [
+            createSimTarget(gl, SIM_W, SIM_H),
+            createSimTarget(gl, SIM_W, SIM_H),
+            createSimTarget(gl, SIM_W, SIM_H),
+            createSimTarget(gl, SIM_W, SIM_H),
+          ];
+          daySimSupported = daySimTargets.length === 4 && daySimTargets.every(Boolean);
+          if (daySimSupported) {
+            simPrev = daySimTargets[0];
+            simCurr = daySimTargets[1];
+            simFwd = daySimTargets[2];
+            simBwd = daySimTargets[3];
+          }
+          advLoc = {
+            src: gl.getUniformLocation(dayAdvectProg, 'uSrc'),
+            flow: gl.getUniformLocation(dayAdvectProg, 'uDayFlow'),
+            dt: gl.getUniformLocation(dayAdvectProg, 'uDt'),
+            time: gl.getUniformLocation(dayAdvectProg, 'uTime'),
+          };
+          corLoc = {
+            orig: gl.getUniformLocation(dayCorrectProg, 'uOrig'),
+            fwd: gl.getUniformLocation(dayCorrectProg, 'uFwd'),
+            bwd: gl.getUniformLocation(dayCorrectProg, 'uBwd'),
+            flow: gl.getUniformLocation(dayCorrectProg, 'uDayFlow'),
+            dt: gl.getUniformLocation(dayCorrectProg, 'uDt'),
+            time: gl.getUniformLocation(dayCorrectProg, 'uTime'),
+          };
+          dayLoc = {
+            tex: gl.getUniformLocation(dayDisplayProg, 'uDayTex'),
+            mask: gl.getUniformLocation(dayDisplayProg, 'uDayMask'),
+            flow: gl.getUniformLocation(dayDisplayProg, 'uDayFlow'),
+            base: gl.getUniformLocation(dayDisplayProg, 'uDayBase'),
+            sPrev: gl.getUniformLocation(dayDisplayProg, 'uSimPrev'),
+            sCurr: gl.getUniformLocation(dayDisplayProg, 'uSimCurr'),
+            res: gl.getUniformLocation(dayDisplayProg, 'uRes'),
+            texRes: gl.getUniformLocation(dayDisplayProg, 'uTexRes'),
+            time: gl.getUniformLocation(dayDisplayProg, 'uTime'),
+            alpha: gl.getUniformLocation(dayDisplayProg, 'uAlpha'),
+            stepDt: gl.getUniformLocation(dayDisplayProg, 'uStepDt'),
+            veil: gl.getUniformLocation(dayDisplayProg, 'uVeil'),
+            reduced: gl.getUniformLocation(dayDisplayProg, 'uReduced'),
+            floor: gl.getUniformLocation(dayDisplayProg, 'uFloor'),
+          };
+        }
+      };
+
+      const seaTex = createImageTexture(gl, [14, 14, 15, 255]);
+      const seaMaskTex = createImageTexture(gl, [0, 0, 0, 255]);
+      const seaBaseTex = createImageTexture(gl, [22, 22, 22, 255]);
+      const dayTex = createImageTexture(gl, [238, 236, 232, 255]);
+      const dayMaskTex = createImageTexture(gl, [0, 0, 0, 255]);
+      const dayFlowTex = createImageTexture(gl, [128, 128, 0, 255]);
+      const dayBaseTex = createImageTexture(gl, [224, 222, 216, 255]);
+
+      const loaded = {
+        seaTex: false,
+        seaMask: false,
+        seaBase: false,
+        dayTex: false,
+        dayMask: false,
+        dayFlow: false,
+        dayBase: false,
+      };
+      let daySeeded = false;
+      let seaW = 1280;
+      let seaH = 720;
+      let dayW = 1280;
+      let dayH = 720;
+
+      let rafId: number | null = null;
+      let lastTs = performance.now();
+      let seaTime = SEA_INIT_TIME;
+      let dayClock = 0;
+      let dayAccum = 0;
+      let prevThemeDark = theme.dark;
+
+      const initial = targetParams(stateRef.current, intensityRef.current, theme.dark);
+      let curVeil = initial.veil;
+      let curSpeed = initial.speed;
+      let curFloor: [number, number, number] = [...theme.floor];
+
+      const runDayAdvect = (src: WebGLTexture, dst: WebGLFramebuffer, dt: number, t: number) => {
+        if (!dayAdvectProg || !advLoc) return;
+        gl.bindFramebuffer(gl.FRAMEBUFFER, dst);
+        gl.viewport(0, 0, SIM_W, SIM_H);
+        gl.useProgram(dayAdvectProg);
+        bindQuad(dayAdvectProg);
+        bindTex(0, src, advLoc.src);
+        bindTex(1, dayFlowTex, advLoc.flow);
+        gl.uniform1f(advLoc.dt, dt);
+        gl.uniform1f(advLoc.time, t);
+        gl.drawArrays(gl.TRIANGLES, 0, 6);
+      };
+
+      const stepDayFluid = () => {
+        if (!dayCorrectProg || !corLoc || !simPrev || !simCurr || !simFwd || !simBwd) return;
+        runDayAdvect(simCurr.tex, simFwd.fbo, STEP_SEC, dayClock);
+        runDayAdvect(simFwd.tex, simBwd.fbo, -STEP_SEC, dayClock + STEP_SEC);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, simPrev.fbo);
+        gl.viewport(0, 0, SIM_W, SIM_H);
+        gl.useProgram(dayCorrectProg);
+        bindQuad(dayCorrectProg);
+        bindTex(0, simCurr.tex, corLoc.orig);
+        bindTex(1, simFwd.tex, corLoc.fwd);
+        bindTex(2, simBwd.tex, corLoc.bwd);
+        bindTex(3, dayFlowTex, corLoc.flow);
+        gl.uniform1f(corLoc.dt, STEP_SEC);
+        gl.uniform1f(corLoc.time, dayClock + STEP_SEC);
+        gl.drawArrays(gl.TRIANGLES, 0, 6);
+        const oldPrev = simPrev;
+        simPrev = simCurr;
+        simCurr = oldPrev;
+        dayClock += STEP_SEC;
+      };
+
+      const ensureDaySeeded = () => {
+        if (daySeeded || !daySimSupported || !daySeedProg || !simPrev || !simCurr || !loaded.dayFlow) return;
+        if (disposed || gl.isContextLost()) return;
+        daySeeded = true;
+        dayClock = 0;
+        dayAccum = 0;
+        gl.viewport(0, 0, SIM_W, SIM_H);
+        gl.useProgram(daySeedProg);
+        bindQuad(daySeedProg);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, simPrev.fbo);
+        gl.drawArrays(gl.TRIANGLES, 0, 6);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, simCurr.fbo);
+        gl.drawArrays(gl.TRIANGLES, 0, 6);
+        const isNarrow = window.innerWidth <= 768;
+        const prewarmBudget = isSoftwareGpu
+          ? (reduced ? 6 : 4)
+          : isNarrow
+            ? (reduced ? 24 : 16)
+            : Math.min(PREWARM_STEPS, reduced ? 48 : 36);
+        for (let i = 0; i < prewarmBudget; i += 1) {
+          stepDayFluid();
+        }
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      };
+
+      const isActiveSceneReady = () => {
+        if (theme.dark) {
+          return Boolean(seaProg && seaLoc && loaded.seaTex && loaded.seaMask && loaded.seaBase);
+        }
+        return daySimSupported && loaded.dayTex && loaded.dayMask && loaded.dayFlow && loaded.dayBase;
+      };
+
+      const canRunLoop = () =>
+        !reduced && !document.hidden && !disposed && inView && !inputFocused && !typingPaused;
+
+      const render = (now: number, snapToTarget = false) => {
+        if (disposed || gl.isContextLost() || !isActiveSceneReady()) return;
+        const dt = Math.min(0.08, Math.max(0, (now - lastTs) / 1000));
+        lastTs = now;
+
+        const goal = targetParams(stateRef.current, intensityRef.current, theme.dark);
+        const k = reduced || snapToTarget ? 1 : 1 - Math.exp(-dt * 3.0);
+        curVeil += (goal.veil - curVeil) * k;
+        curSpeed += (goal.speed - curSpeed) * k;
+        curFloor = [
+          curFloor[0] + (theme.floor[0] - curFloor[0]) * k,
+          curFloor[1] + (theme.floor[1] - curFloor[1]) * k,
+          curFloor[2] + (theme.floor[2] - curFloor[2]) * k,
+        ];
+
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.viewport(0, 0, canvas.width, canvas.height);
+
+        if (theme.dark) {
+          if (!seaProg || !seaLoc) return;
+          if (!reduced && !snapToTarget) {
+            seaTime += dt * curSpeed;
+          }
+          gl.useProgram(seaProg);
+          bindQuad(seaProg);
+          bindTex(0, seaTex, seaLoc.tex);
+          bindTex(1, seaMaskTex, seaLoc.mask);
+          bindTex(2, seaBaseTex, seaLoc.base);
+          gl.uniform2f(seaLoc.res, canvas.width, canvas.height);
+          gl.uniform2f(seaLoc.texRes, seaW, seaH);
+          gl.uniform1f(seaLoc.time, seaTime);
+          gl.uniform1f(seaLoc.veil, curVeil);
+          gl.uniform1f(seaLoc.reduced, reduced ? 1 : 0);
+          gl.uniform3f(seaLoc.floor, curFloor[0], curFloor[1], curFloor[2]);
+          gl.drawArrays(gl.TRIANGLES, 0, 6);
+          return;
+        }
+
+        if (!dayDisplayProg || !dayLoc || !simPrev || !simCurr) return;
+        ensureDaySeeded();
+        if (!reduced && !snapToTarget) {
+          dayAccum += dt * curSpeed;
+          let guard = 0;
+          while (dayAccum >= STEP_SEC && guard < 2) {
+            stepDayFluid();
+            dayAccum -= STEP_SEC;
+            guard += 1;
+          }
+        }
+        const displayTime = dayClock - STEP_SEC + (reduced ? STEP_SEC : dayAccum);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.viewport(0, 0, canvas.width, canvas.height);
+        gl.useProgram(dayDisplayProg);
+        bindQuad(dayDisplayProg);
+        bindTex(0, dayTex, dayLoc.tex);
+        bindTex(1, dayMaskTex, dayLoc.mask);
+        bindTex(2, dayFlowTex, dayLoc.flow);
+        bindTex(3, dayBaseTex, dayLoc.base);
+        bindTex(4, simPrev.tex, dayLoc.sPrev);
+        bindTex(5, simCurr.tex, dayLoc.sCurr);
+        gl.uniform2f(dayLoc.res, canvas.width, canvas.height);
+        gl.uniform2f(dayLoc.texRes, dayW, dayH);
+        gl.uniform1f(dayLoc.time, displayTime);
+        gl.uniform1f(dayLoc.alpha, reduced ? 1 : dayAccum / STEP_SEC);
+        gl.uniform1f(dayLoc.stepDt, STEP_SEC);
+        gl.uniform1f(dayLoc.veil, curVeil);
+        gl.uniform1f(dayLoc.reduced, reduced ? 1 : 0);
+        gl.uniform3f(dayLoc.floor, curFloor[0], curFloor[1], curFloor[2]);
+        gl.drawArrays(gl.TRIANGLES, 0, 6);
+      };
+
+      const stop = () => {
+        if (rafId !== null) {
+          cancelAnimationFrame(rafId);
+          rafId = null;
+        }
+      };
+
+      let lastPaintTs = 0;
+      const tick = (now: number) => {
+        rafId = null;
+        if (!canRunLoop()) return;
+        const minFrameInterval = isSoftwareGpu ? 50 : window.innerWidth <= 768 ? 40 : 36;
+        if (now - lastPaintTs >= minFrameInterval) {
+          lastPaintTs = now;
+          render(now);
+        }
+        if (canRunLoop()) {
+          rafId = requestAnimationFrame(tick);
+        }
+      };
+
+      const start = () => {
+        if (!canRunLoop() || rafId !== null) return;
+        lastTs = performance.now();
+        rafId = requestAnimationFrame(tick);
+      };
+
+      const syncPlayback = () => {
+        if (canRunLoop()) start();
+        else stop();
+      };
+
+      const syncReady = () => {
+        if (theme.dark) ensureSeaPipeline();
+        else ensureDayPipeline();
+        if (!theme.dark) ensureDaySeeded();
+        const ready = isActiveSceneReady();
+        if (ready && inView && !document.hidden && !typingPaused) {
+          render(performance.now(), !canRunLoop());
+        }
+        setGlReady(ready);
+        if (ready) syncPlayback();
+      };
+
+      const loadTex = (
+        url: string,
+        tex: WebGLTexture | null,
+        key: keyof typeof loaded,
+        sizeTarget?: 'sea' | 'day',
+      ) => {
+        const img = new Image();
+        img.decoding = 'async';
+        img.onload = () => {
+          if (disposed || !tex || gl.isContextLost()) return;
+          if (sizeTarget === 'sea') {
+            seaW = img.naturalWidth || seaW;
+            seaH = img.naturalHeight || seaH;
+          } else if (sizeTarget === 'day') {
+            dayW = img.naturalWidth || dayW;
+            dayH = img.naturalHeight || dayH;
+          }
+          gl.bindTexture(gl.TEXTURE_2D, tex);
+          gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 0);
+          gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, 0);
+          gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+          loaded[key] = true;
+          syncReady();
+        };
+        img.src = url;
+      };
+
+      const resize = () => {
+        if (disposed || gl.isContextLost()) return;
+        const isNarrow = window.innerWidth <= 768;
+        const maxDpr = isSoftwareGpu ? 0.75 : isNarrow ? 1.0 : 1.25;
+        const dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
+        const host = containedRef.current ? stageRef.current : null;
+        const w = host && host.clientWidth > 0 ? host.clientWidth : window.innerWidth;
+        const h = host && host.clientHeight > 0 ? host.clientHeight : window.innerHeight;
+        const nextW = Math.max(1, Math.round(w * dpr));
+        const nextH = Math.max(1, Math.round(h * dpr));
+        if (canvas.width !== nextW || canvas.height !== nextH) {
+          canvas.width = nextW;
+          canvas.height = nextH;
+        }
+        if (inView && !document.hidden && !typingPaused) {
+          render(performance.now(), !canRunLoop());
+        }
+      };
+
+      const scheduleResize = () => {
+        if (disposed || resizeRaf !== null) return;
+        resizeRaf = requestAnimationFrame(() => {
+          resizeRaf = null;
+          resize();
+        });
+      };
+
+      const onReducedChange = (e: MediaQueryListEvent) => {
+        reduced = e.matches;
+        if (reduced) {
+          stop();
+          if (inView && !document.hidden) render(performance.now(), true);
+        } else {
+          start();
+        }
+      };
+
+      const onContextLost = (e: Event) => {
+        e.preventDefault();
+        stop();
+        setGlReady(false);
+      };
+
+      let seaLoadedStarted = false;
+      let dayLoadedStarted = false;
+      const ensureActiveThemeTextures = () => {
+        if (theme.dark) {
+          ensureSeaPipeline();
+          if (!seaLoadedStarted) {
+            seaLoadedStarted = true;
+            loadTex(stillSeaMoonriseUrl, seaTex, 'seaTex', 'sea');
+            loadTex(stillSeaMaskUrl, seaMaskTex, 'seaMask');
+            loadTex(stillSeaBaseUrl, seaBaseTex, 'seaBase');
+          }
+        } else {
+          ensureDayPipeline();
+          if (!dayLoadedStarted) {
+            dayLoadedStarted = true;
+            loadTex(paleAlpineMistUrl, dayTex, 'dayTex', 'day');
+            loadTex(paleAlpineMaskUrl, dayMaskTex, 'dayMask');
+            loadTex(paleAlpineFlowUrl, dayFlowTex, 'dayFlow');
+            loadTex(paleAlpineBaseUrl, dayBaseTex, 'dayBase');
+          }
+        }
+      };
+
+      onThemeMutated = () => {
+        const modeChanged = theme.dark !== prevThemeDark;
+        prevThemeDark = theme.dark;
+        if (modeChanged) {
+          curFloor = [...theme.floor];
+          curVeil = targetParams(stateRef.current, intensityRef.current, theme.dark).veil;
+        }
+        ensureActiveThemeTextures();
+        syncReady();
+      };
+
+      onVisibilityStateChange = syncPlayback;
+      onPlaybackGateChange = syncPlayback;
+
+      renderNowRef.current = () => {
+        if (!typingPaused && inView && !document.hidden && !canRunLoop()) {
+          render(performance.now(), true);
+        }
+      };
+
+      ensureActiveThemeTextures();
+      resize();
+      syncPlayback();
+
+      const resizeObserver =
+        containedRef.current && typeof ResizeObserver !== 'undefined' && stageRef.current
+          ? new ResizeObserver(() => scheduleResize())
+          : null;
+      if (resizeObserver && stageRef.current) {
+        resizeObserver.observe(stageRef.current);
+      }
+
+      window.addEventListener('resize', scheduleResize, { passive: true });
+      reducedMq.addEventListener('change', onReducedChange);
+      canvas.addEventListener('webglcontextlost', onContextLost);
+
+      cleanupWebGL = () => {
+        renderNowRef.current = null;
+        onThemeMutated = null;
+        onVisibilityStateChange = null;
+        onPlaybackGateChange = null;
+        stop();
+        if (resizeRaf !== null) {
+          cancelAnimationFrame(resizeRaf);
+          resizeRaf = null;
+        }
+        resizeObserver?.disconnect();
+        window.removeEventListener('resize', scheduleResize);
+        reducedMq.removeEventListener('change', onReducedChange);
+        canvas.removeEventListener('webglcontextlost', onContextLost);
+        if (!gl.isContextLost()) {
+          for (const tex of [seaTex, seaMaskTex, seaBaseTex, dayTex, dayMaskTex, dayFlowTex, dayBaseTex]) {
+            if (tex) gl.deleteTexture(tex);
+          }
+          for (const st of daySimTargets) {
+            if (st) {
+              gl.deleteFramebuffer(st.fbo);
+              gl.deleteTexture(st.tex);
+            }
+          }
+          if (quad) gl.deleteBuffer(quad);
+          if (seaProg) gl.deleteProgram(seaProg);
+          if (daySeedProg) gl.deleteProgram(daySeedProg);
+          if (dayAdvectProg) gl.deleteProgram(dayAdvectProg);
+          if (dayCorrectProg) gl.deleteProgram(dayCorrectProg);
+          if (dayDisplayProg) gl.deleteProgram(dayDisplayProg);
+          gl.getExtension('WEBGL_lose_context')?.loseContext();
+        }
+      };
+    });
 
     return () => {
       disposed = true;
-      renderNowRef.current = null;
-      stop();
-      resizeObserver?.disconnect();
+      cancelDeferredBoot();
+      if (typingResumeTimer !== null) {
+        clearTimeout(typingResumeTimer);
+        typingResumeTimer = null;
+      }
+      if (blurCheckTimer !== null) {
+        clearTimeout(blurCheckTimer);
+        blurCheckTimer = null;
+      }
+      intersectionObserver?.disconnect();
       themeObserver.disconnect();
-      window.removeEventListener('resize', resize);
+      document.removeEventListener('focusin', onFocusIn, true);
+      document.removeEventListener('focusout', onFocusOut, true);
+      document.removeEventListener('keydown', onTypingActivity, true);
+      document.removeEventListener('input', onTypingActivity, true);
       document.removeEventListener('visibilitychange', onVisibility);
-      reducedMq.removeEventListener('change', onReducedChange);
-      canvas.removeEventListener('webglcontextlost', onContextLost);
-      for (const tex of [seaTex, seaMaskTex, seaBaseTex, dayTex, dayMaskTex, dayFlowTex, dayBaseTex]) {
-        if (tex) gl.deleteTexture(tex);
-      }
-      for (const st of daySimTargets) {
-        if (st) {
-          gl.deleteFramebuffer(st.fbo);
-          gl.deleteTexture(st.tex);
-        }
-      }
-      if (quad) gl.deleteBuffer(quad);
-      gl.deleteProgram(seaProg);
-      if (daySeedProg) gl.deleteProgram(daySeedProg);
-      if (dayAdvectProg) gl.deleteProgram(dayAdvectProg);
-      if (dayCorrectProg) gl.deleteProgram(dayCorrectProg);
-      if (dayDisplayProg) gl.deleteProgram(dayDisplayProg);
+      cleanupWebGL?.();
     };
   }, []);
 

@@ -3,6 +3,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { useAuthStore } from '@/stores/authStore';
 import { useLiveMindStore } from '@/stores/liveMindStore';
 import { useMemoryStore } from '@/stores/memoryStore';
+import { useThemeStore } from '@/stores/themeStore';
 import type { DustAnchorRect, DustLiveSnapshot } from './mindDustEngine';
 import { MindLensRenderer } from './mindLensEngine';
 import { usePrefersReducedMotion } from '@/hooks/usePrefersReducedMotion';
@@ -59,27 +60,6 @@ export interface MindDustFieldProps {
   className?: string;
 }
 
-function useIsDarkTheme(): boolean {
-  const [dark, setDark] = React.useState(() => {
-    if (typeof document === 'undefined') return true;
-    return document.documentElement.classList.contains('dark');
-  });
-
-  React.useEffect(() => {
-    if (typeof document === 'undefined') return undefined;
-    const read = () => setDark(document.documentElement.classList.contains('dark'));
-    read();
-    const obs = new MutationObserver(read);
-    obs.observe(document.documentElement, {
-      attributes: true,
-      attributeFilter: ['class', 'data-theme'],
-    });
-    return () => obs.disconnect();
-  }, []);
-
-  return dark;
-}
-
 /**
  * Self-contained circular watch-crystal Mind Lens with live Synaptic Lightning,
  * rim refraction, distinct recall vs. memory-formation signatures, lived-in
@@ -93,24 +73,15 @@ export const MindDustField = React.forwardRef<MindDustHandle, MindDustFieldProps
     const diameter = size ?? width ?? height ?? 50;
     const canvasRef = React.useRef<HTMLCanvasElement>(null);
     const rendererRef = React.useRef<MindLensRenderer | null>(null);
-    const dark = useIsDarkTheme();
+    const pointerRectRef = React.useRef<DOMRect | null>(null);
+    const dark = useThemeStore((s) => s.resolvedDark);
     const reducedMotion = usePrefersReducedMotion();
 
     const user = useAuthStore((s) => s.user);
     const loadedKey = useMemoryStore((s) => s.loadedKey);
     const loadedCount = useMemoryStore((s) => {
       if (!user?.id || s.loadedKey !== `${user.id}:${agentId}`) return null;
-      let n = 0;
-      for (const e of s.engrams) {
-        if (
-          (e.agent_id || 'luca') === agentId &&
-          e.state !== 'archived' &&
-          e.content_integrity_status !== 'rejected'
-        ) {
-          n += 1;
-        }
-      }
-      return n;
+      return s.activeEngramCount;
     });
 
     const latestBurst = useLiveMindStore((s) => s.latestBurst);
@@ -227,14 +198,21 @@ export const MindDustField = React.forwardRef<MindDustHandle, MindDustFieldProps
         data-mind-dust={agentId}
         data-testid="mind-dust-field"
         aria-hidden="true"
+        onPointerEnter={(e) => {
+          pointerRectRef.current = e.currentTarget.getBoundingClientRect();
+        }}
         onPointerMove={(e) => {
-          const rect = e.currentTarget.getBoundingClientRect();
+          const rect = pointerRectRef.current ?? e.currentTarget.getBoundingClientRect();
+          pointerRectRef.current = rect;
           if (rect.width <= 0 || rect.height <= 0) return;
           const nx = ((e.clientX - rect.left) / rect.width) * 2 - 1;
           const ny = ((e.clientY - rect.top) / rect.height) * 2 - 1;
           rendererRef.current?.setPointerParallax(nx, ny, true);
         }}
-        onPointerLeave={() => rendererRef.current?.setPointerParallax(0, 0, false)}
+        onPointerLeave={() => {
+          pointerRectRef.current = null;
+          rendererRef.current?.setPointerParallax(0, 0, false);
+        }}
       >
         <canvas
           ref={canvasRef}

@@ -1,190 +1,230 @@
-import { lazy, Suspense, useEffect, useRef, useState, type ComponentType } from 'react';
-import { X } from 'lucide-react';
-import { Toaster } from "@/components/ui/toaster";
-import { Toaster as Sonner } from "@/components/ui/sonner";
-import { TooltipProvider } from "@/components/ui/tooltip";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
-import { useAuthStore } from "@/stores/authStore";
-import { useSettingsStore } from "@/stores/settingsStore";
-import {
-  hasExplicitChoiceForUser,
-  isExistingAccountForRollout,
-  useShellVersionStore,
-} from "@/stores/shellVersionStore";
-import { usePortraitGateStore } from "@/stores/portraitGateStore";
-import { useThreadStore } from "@/stores/threadStore";
-import { hasCachedOnboardedUser, isFirstRun } from "./lib/firstRun";
-import { useLocation, useNavigate, useParams } from "react-router-dom";
-import MobileAppBar from "./components/mobile/MobileAppBar";
-import { MobileBottomBar } from "./components/mobile/MobileBottomBar";
-import type { DesktopShellFrameProps } from "./components/shell/DesktopShellFrame";
-import { useDrawerStore } from "./stores/drawerStore";
-import { useNotificationStore } from "./stores/notificationStore";
-import { useAgentScopeStore } from "./stores/agentScopeStore";
-import { useTokenGateStore } from "./stores/tokenGateStore";
-import { useInterfaceModeStore } from "./stores/interfaceModeStore";
-import { prefetchCoreSettingsRoutes, prefetchPrimaryNavRoutes } from "./lib/routePrefetch";
-import { isAnonymousUser } from "./lib/accessTier";
-import { buildAuthDestination, isCommonsHost, isMnemosSurface, isRealMnemosHost } from "./lib/domainMode";
-import { readLandingChatTransitionFlag } from "./lib/guestChat";
-import { commonsAccount, isCommonsPreview } from "./features/commons/session";
-import { isOldCommonsAddress } from "./features/commons/home/layout";
-import { Drawer, DrawerHeader, DrawerTitle, DrawerEscChip, DrawerCloseBtn, DrawerBody, DrawerSection } from "./components/ui/luca";
-import UndoToast from "./components/subagents/UndoToast";
-import { useSubagentRealtime } from "./hooks/useSubagentRealtime";
-import ConnectionBanner from "./components/states/ConnectionBanner";
-const LucaGuideOverlay = lazy(() => import("./components/guide/LucaGuideOverlay"));
-import { useLiveMindStore } from "./stores/liveMindStore";
-const LazyMindExpansionPortal = lazy(() => import("./components/shell/MindExpansionPortal"));
+import { lazy, Suspense, useEffect, useRef, useState, type ComponentType, type ReactNode } from 'react';
+import { BrowserRouter, Routes, Route, Navigate, useLocation, useParams } from 'react-router-dom';
+import { useAuthStore } from '@/stores/authStore';
+import { useShellVersionStore } from '@/stores/shellVersionStore';
+import type { DesktopShellFrameProps } from './components/shell/DesktopShellFrame';
+import { isAnonymousUser } from './lib/accessTier';
+import { buildAuthDestination, isCommonsHost, isMnemosSurface, isRealMnemosHost } from './lib/domainMode';
+import { readLandingChatTransitionFlag } from './lib/guestChat';
+import { commonsAccount, isCommonsPreview } from './features/commons/session';
+import { isOldCommonsAddress } from './features/commons/home/layout';
+import { BusyMark, LOADING_REVEAL_DELAY_MS } from './components/shell/LoadingLanguage';
+import { FEATURE_ROUTES } from './features/registry/routes';
 
-function MindExpansionPortalGate() {
-  const active = useLiveMindStore((s) => s.expandedMind !== null);
-  if (!active) return null;
-  return (
-    <Suspense fallback={null}>
-      <LazyMindExpansionPortal />
-    </Suspense>
-  );
-}
-import { useGenesisStore } from "./stores/genesisStore";
-const LazyAgentCreationShimmer = lazy(() => import("./components/agents/AgentCreationShimmer"));
-const LazyImportProgressBanner = lazy(() => import("./components/ImportProgressBanner"));
+// Lazy shell, providers, and overlays keep signed-in stores, Radix primitives,
+// Sonner, and React Query completely out of the initial entry bundle on `/` and `/commons`.
+const LazyAppShellInner = lazy(() =>
+  import('./components/shell/AppShell').then((m) => ({ default: m.AppShellInner })),
+);
+const LazyDrawerRouterInner = lazy(() =>
+  import('./components/shell/AppShell').then((m) => ({ default: m.DrawerRouterInner })),
+);
+const LazyAppFirstRunGate = lazy(() =>
+  import('./components/shell/AppFirstRunGate').then((m) => ({ default: m.AppFirstRunGate })),
+);
+const LazyAppQueryProvider = lazy(() =>
+  import('./components/shell/AppProviders').then((m) => ({ default: m.AppQueryProvider })),
+);
+const LazyAppTooltipProvider = lazy(() =>
+  import('./components/shell/AppProviders').then((m) => ({ default: m.AppTooltipProvider })),
+);
+const LazyAppToasters = lazy(() =>
+  import('./components/shell/AppProviders').then((m) => ({ default: m.AppToasters })),
+);
+const LucaGuideOverlay = lazy(() => import('./components/guide/LucaGuideOverlay'));
+const ContinuityTraceDrawer = lazy(() => import('./components/drawers/ContinuityTraceDrawer'));
 const LazySplitChatWrapper = lazy(() =>
-  import("./components/chat/SplitChatWrapper").then((m) => ({ default: m.SplitChatWrapper })),
+  Promise.all([
+    import('./components/chat/SplitChatWrapper'),
+    import('./styles/shell-chat.css'),
+    import('./styles/shell-media.css'),
+  ]).then(([m]) => ({ default: m.SplitChatWrapper })),
 );
 
-function AgentCreationShimmerGate() {
-  const active = useGenesisStore((s) => s.active);
-  if (!active) return null;
-  return (
-    <Suspense fallback={null}>
-      <LazyAgentCreationShimmer />
-    </Suspense>
-  );
-}
-import { BusyMark, LOADING_REVEAL_DELAY_MS } from "./components/shell/LoadingLanguage";
-import { useIsMobile } from "./hooks/use-mobile";
-import { FEATURE_ROUTES } from "./features/registry";
-
-const MobileNavDrawer = lazy(() => import("./components/mobile/MobileNavDrawer"));
-const CommandPalette = lazy(() => import("./components/palette/CommandPalette"));
-const NotificationsDrawer = lazy(() => import("./components/drawers/NotificationsDrawer"));
-const ActivityTimelineDrawer = lazy(() => import("./components/drawers/ActivityTimelineDrawer"));
-const MemoryDetailDrawer = lazy(() => import("./components/drawers/MemoryDetailDrawer"));
-const ContinuityTraceDrawer = lazy(() => import("./components/drawers/ContinuityTraceDrawer"));
-const LiveMindDrawer = lazy(() => import("./components/drawers/LiveMindDrawer"));
-const ObserverDrawer = lazy(() => import("./components/drawers/ObserverDrawer"));
-const AgentDialogueDrawer = lazy(() => import("./components/drawers/AgentDialogueDrawer"));
-const SubAgentOverlay = lazy(() => import("./components/subagents/SubAgentOverlay"));
-const PermissionModal = lazy(() => import("./components/permissions/PermissionModal"));
-
-const queryClient = new QueryClient({
-  defaultOptions: {
-    queries: {
-      staleTime: 60_000,
-      refetchOnWindowFocus: false,
-    },
-  },
-});
-
-const DesktopShellFrame = lazy(() =>
-  import("./components/shell/DesktopShellFrame").then((m) => ({ default: m.DesktopShellFrame })),
+const LandingPage = lazy(() => import('./pages/LandingPage'));
+const LoginPage = lazy(() => import('./pages/LoginPage'));
+const SignupPage = lazy(() => import('./pages/SignupPage'));
+const ResetPasswordPage = lazy(() => import('./pages/ResetPasswordPage'));
+const OpenRouterCallback = lazy(() => import('./pages/OpenRouterCallback'));
+const PrivacyPage = lazy(() => import('./pages/PrivacyPage'));
+const TermsPage = lazy(() => import('./pages/TermsPage'));
+const TrustPage = lazy(() => import('./pages/TrustPage'));
+const LivingInkShowcasePage = lazy(() =>
+  Promise.all([
+    import('./pages/LivingInkShowcasePage'),
+    import('./styles/shell-chat.css'),
+  ]).then(([m]) => m),
 );
-const ClassicShellFrame = lazy(() =>
-  import("./components/shell/ClassicShellFrame").then((m) => ({ default: m.ClassicShellFrame })),
+const ConnectPage = lazy(() => import('./pages/ConnectPage'));
+const LegacyClaimPage = lazy(() => import('./pages/LegacyClaimPage'));
+const OAuthConsentPage = lazy(() => import('./pages/OAuthConsentPage'));
+const LinkedAccountReturn = lazy(() => import('./pages/LinkedAccountReturn'));
+const LinkIMessagePage = lazy(() => import('./pages/LinkIMessagePage'));
+const IMessageHubPage = lazy(() =>
+  Promise.all([
+    import('./pages/IMessageHubPage'),
+    import('./styles/shell-media.css'),
+  ]).then(([m]) => m),
 );
-
-const LandingPage = lazy(() => import("./pages/LandingPage"));
-const LoginPage = lazy(() => import("./pages/LoginPage"));
-const SignupPage = lazy(() => import("./pages/SignupPage"));
-const ResetPasswordPage = lazy(() => import("./pages/ResetPasswordPage"));
-const OpenRouterCallback = lazy(() => import("./pages/OpenRouterCallback"));
-const PrivacyPage = lazy(() => import("./pages/PrivacyPage"));
-const TermsPage = lazy(() => import("./pages/TermsPage"));
-const TrustPage = lazy(() => import("./pages/TrustPage"));
-const LivingInkShowcasePage = lazy(() => import("./pages/LivingInkShowcasePage"));
-const ConnectPage = lazy(() => import("./pages/ConnectPage"));
-const LegacyClaimPage = lazy(() => import("./pages/LegacyClaimPage"));
-const OAuthConsentPage = lazy(() => import("./pages/OAuthConsentPage"));
-const LinkedAccountReturn = lazy(() => import("./pages/LinkedAccountReturn"));
-const LinkIMessagePage = lazy(() => import("./pages/LinkIMessagePage"));
-const IMessageHubPage = lazy(() => import("./pages/IMessageHubPage"));
-const BillingCheckoutPage = lazy(() => import("./pages/BillingCheckoutPage"));
-const BillingReturnPage = lazy(() => import("./pages/BillingReturnPage"));
-const AccountCreditChatPage = lazy(() => import("./pages/AccountCreditChatPage"));
-const CreditsPage = lazy(() => import("./pages/CreditsPage"));
-const ChatView = lazy(() => import("./pages/ChatView"));
-const ThreadDetailDrawer = lazy(() => import("./components/drawers/ThreadDetailDrawer"));
-const MemoryView = lazy(() => import("./pages/MemoryView"));
-const ResearchView = lazy(() => import("./pages/ResearchView"));
-const MindView = lazy(() => import("./pages/MindView"));
-const JournalView = lazy(() => import("./pages/JournalView"));
-const ImportView = lazy(() => import("./pages/ImportView"));
+const BillingCheckoutPage = lazy(() => import('./pages/BillingCheckoutPage'));
+const BillingReturnPage = lazy(() => import('./pages/BillingReturnPage'));
+const AccountCreditChatPage = lazy(() =>
+  Promise.all([
+    import('./pages/AccountCreditChatPage'),
+    import('./styles/shell-chat.css'),
+    import('./styles/shell-media.css'),
+  ]).then(([m]) => m),
+);
+const CreditsPage = lazy(() => import('./pages/CreditsPage'));
+const ChatView = lazy(() =>
+  Promise.all([
+    import('./pages/ChatView'),
+    import('./styles/shell-chat.css'),
+    import('./styles/shell-media.css'),
+  ]).then(([m]) => m),
+);
+const MemoryView = lazy(() =>
+  Promise.all([
+    import('./pages/MemoryView'),
+    import('./styles/shell-chat.css'),
+    import('./styles/shell-media.css'),
+  ]).then(([m]) => m),
+);
+const ResearchView = lazy(() =>
+  Promise.all([
+    import('./pages/ResearchView'),
+    import('./styles/shell-media.css'),
+  ]).then(([m]) => m),
+);
+const MindView = lazy(() =>
+  Promise.all([
+    import('./pages/MindView'),
+    import('./styles/shell-chat.css'),
+    import('./styles/shell-media.css'),
+  ]).then(([m]) => m),
+);
+const JournalView = lazy(() =>
+  Promise.all([
+    import('./pages/JournalView'),
+    import('./styles/shell-media.css'),
+  ]).then(([m]) => m),
+);
+const ImportView = lazy(() => import('./pages/ImportView'));
 const ProjectsView = lazy(() => import("./pages/ProjectsView"));
-const ProfileView = lazy(() => import("./pages/ProfileView"));
-const ProfileIdentityView = lazy(() => import("./pages/ProfileIdentityView"));
-const ProfileSkillsView = lazy(() => import("./pages/ProfileSkillsView"));
-const ProfileRevisionsView = lazy(() => import("./pages/ProfileRevisionsView"));
-const ProfileScheduleView = lazy(() => import("./pages/ProfileScheduleView"));
-const GroupsView = lazy(() => import("./pages/GroupsView"));
-const CheckpointsView = lazy(() => import("./pages/CheckpointsView"));
-const WorkspaceView = lazy(() => import("./pages/WorkspaceView"));
-const Onboarding = lazy(() => import("./pages/Onboarding"));
-const MobilePreview = lazy(() => import("./pages/MobilePreview"));
-const MobileLivePreview = lazy(() => import("./pages/MobileLivePreview"));
-const StyleGallery = lazy(() => import("./pages/StyleGallery"));
-const ComposerGallery = lazy(() => import("./pages/ComposerGallery"));
+const ProfileView = lazy(() =>
+  Promise.all([
+    import('./pages/ProfileView'),
+    import('./styles/shell-chat.css'),
+  ]).then(([m]) => m),
+);
+const ProfileIdentityView = lazy(() => import('./pages/ProfileIdentityView'));
+const ProfileSkillsView = lazy(() => import('./pages/ProfileSkillsView'));
+const ProfileRevisionsView = lazy(() => import('./pages/ProfileRevisionsView'));
+const ProfileScheduleView = lazy(() => import('./pages/ProfileScheduleView'));
+const GroupsView = lazy(() =>
+  Promise.all([
+    import('./pages/GroupsView'),
+    import('./styles/shell-chat.css'),
+    import('./styles/shell-media.css'),
+  ]).then(([m]) => m),
+);
+const CheckpointsView = lazy(() => import('./pages/CheckpointsView'));
+const WorkspaceView = lazy(() => import('./pages/WorkspaceView'));
+const Onboarding = lazy(() => import('./pages/Onboarding'));
+const MobilePreview = lazy(() => import('./pages/MobilePreview'));
+const MobileLivePreview = lazy(() => import('./pages/MobileLivePreview'));
+const StyleGallery = lazy(() => import('./pages/StyleGallery'));
+const ComposerGallery = lazy(() => import('./pages/ComposerGallery'));
 /* DEV-only composer state harness. The guard is on the `lazy()` itself, not
    only on the route: `import.meta.env.DEV` is statically replaced with
    `false` in a production build, so the dynamic import is folded away and
    no harness chunk is emitted at all. */
 const ComposerHarness = import.meta.env.DEV
-  ? lazy(() => import("./dev/ComposerHarness"))
+  ? lazy(() => import('./dev/ComposerHarness'))
   : null;
 /* DEV-only mobile drawer + app bar harness. Same guard, same reason: the
    drawer's conversation list needs ~70 seeded threads to be looked at. */
 const MobileNavHarness = import.meta.env.DEV
-  ? lazy(() => import("./dev/MobileNavHarness"))
+  ? lazy(() => import('./dev/MobileNavHarness'))
   : null;
 /* DEV-only connector harness: the consent page and Connected apps, fed
    fixture props, since both need a live sign-in to render for real. */
 const ConnectorHarness = import.meta.env.DEV
-  ? lazy(() => import("./dev/ConnectorHarness"))
+  ? lazy(() => import('./dev/ConnectorHarness'))
   : null;
 const ShellPreviewHarness = import.meta.env.DEV
-  ? lazy(() => import("./dev/ShellPreviewHarness"))
+  ? lazy(() => import('./dev/ShellPreviewHarness'))
   : null;
 // Local-only dev harness: resolved by glob so the app still type-checks and
 // builds when the file is not in the repository.
-const launchFilmModules = import.meta.glob<{ default: ComponentType }>("./dev/launchFilm/LaunchFilmHarness.tsx");
-const launchFilmLoader = launchFilmModules["./dev/launchFilm/LaunchFilmHarness.tsx"];
+const launchFilmModules = import.meta.glob<{ default: ComponentType }>('./dev/launchFilm/LaunchFilmHarness.tsx');
+const launchFilmLoader = launchFilmModules['./dev/launchFilm/LaunchFilmHarness.tsx'];
 const LaunchFilmHarness = import.meta.env.DEV && launchFilmLoader
   ? lazy(launchFilmLoader)
   : null;
-const PublicProfileView = lazy(() => import("./pages/PublicProfileView"));
+const PublicProfileView = lazy(() => import('./pages/PublicProfileView'));
 const InvitationEntry = lazy(() => import('./features/commons/conversations/InvitationEntry'));
-const CommonsView = lazy(() => import("./pages/CommonsView"));
-const CommonsPreview = import.meta.env.DEV ? lazy(() => import("./dev/commons/CommonsPreview")) : null;
-const AgentsList = lazy(() => import("./pages/settings/AgentsList"));
-const AgentDetail = lazy(() => import("./pages/settings/AgentDetail"));
-const AgentsRosterView = lazy(() => import("./pages/AgentsRosterView"));
-const AgentRoomView = lazy(() => import("./pages/AgentRoomView"));
-const SettingsPlaceholder = lazy(() => import("./pages/settings/SettingsPlaceholder"));
-const GeneralSettings = lazy(() => import("./pages/settings/GeneralSettings"));
-const ModelsSettings = lazy(() => import("./pages/settings/ModelsSettings"));
-const AppearanceSettings = lazy(() => import("./pages/settings/AppearanceSettings"));
-const VoiceSettings = lazy(() => import("./pages/settings/VoiceSettings"));
-const AccountSettings = lazy(() => import("./pages/settings/AccountSettings"));
-const LocalRuntimeSettings = lazy(() => import("./pages/settings/LocalRuntimeSettings"));
-const ConnectedAppsSettings = lazy(() => import("./pages/settings/ConnectedAppsSettings"));
-const PublicProfileSettings = lazy(() => import("./pages/settings/PublicProfileSettings"));
-const CronHealthSettings = lazy(() => import("./pages/settings/CronHealthSettings"));
-const HelpGuide = lazy(() => import("./pages/settings/HelpGuide"));
-const CanvasPanel = lazy(() => import("./components/canvas/CanvasPanel"));
-const AccessGatePage = lazy(() => import("./pages/AccessGatePage"));
+const CommonsView = lazy(() => import('./pages/CommonsView'));
+const CommonsPreview = import.meta.env.DEV ? lazy(() => import('./dev/commons/CommonsPreview')) : null;
+const AgentsList = lazy(() => import('./pages/settings/AgentsList'));
+const AgentDetail = lazy(() => import('./pages/settings/AgentDetail'));
+const AgentsRosterView = lazy(() =>
+  Promise.all([
+    import('./pages/AgentsRosterView'),
+    import('./styles/shell-chat.css'),
+  ]).then(([m]) => m),
+);
+const AgentRoomView = lazy(() =>
+  Promise.all([
+    import('./pages/AgentRoomView'),
+    import('./styles/shell-chat.css'),
+    import('./styles/shell-media.css'),
+  ]).then(([m]) => m),
+);
+const GeneralSettings = lazy(() => import('./pages/settings/GeneralSettings'));
+const ModelsSettings = lazy(() => import('./pages/settings/ModelsSettings'));
+const AppearanceSettings = lazy(() => import('./pages/settings/AppearanceSettings'));
+const VoiceSettings = lazy(() => import('./pages/settings/VoiceSettings'));
+const AccountSettings = lazy(() => import('./pages/settings/AccountSettings'));
+const LocalRuntimeSettings = lazy(() => import('./pages/settings/LocalRuntimeSettings'));
+const ConnectedAppsSettings = lazy(() => import('./pages/settings/ConnectedAppsSettings'));
+const PublicProfileSettings = lazy(() => import('./pages/settings/PublicProfileSettings'));
+const CronHealthSettings = lazy(() => import('./pages/settings/CronHealthSettings'));
+const HelpGuide = lazy(() => import('./pages/settings/HelpGuide'));
+const CanvasPanel = lazy(() => import('./components/canvas/CanvasPanel'));
+const AccessGatePage = lazy(() => import('./pages/AccessGatePage'));
 
-function AuthInit({ children }: { children: React.ReactNode }) {
+// Feature-based token entitlement hydration happens inside lazy AppShell (never a route-wide gate).
+void ContinuityTraceDrawer;
+const hydrateTokenGate = () =>
+  import('./stores/tokenGateStore').then((m) => m.useTokenGateStore.getState().hydrate());
+void hydrateTokenGate;
+
+function DeferredToasters() {
+  const location = useLocation();
+  const user = useAuthStore((s) => s.user);
+  const [ready, setReady] = useState(false);
+
+  useEffect(() => {
+    if (ready) return;
+    // Public landing (`/`) has zero toast calls for signed-out visitors; never download
+    // `vendor-ui` (Radix Toast + Sonner) during idle landing. Mount as soon as the user
+    // signs in or navigates to any non-landing route (including auth/commons/app).
+    const isLanding = location.pathname === '/' && !isMnemosSurface() && !isCommonsHost(window.location.hostname);
+    if (isLanding && !user) return;
+    const raf = window.requestAnimationFrame(() => setReady(true));
+    return () => window.cancelAnimationFrame(raf);
+  }, [location.pathname, user, ready]);
+
+  if (!ready) return null;
+  return (
+    <Suspense fallback={null}>
+      <LazyAppToasters />
+    </Suspense>
+  );
+}
+
+function AuthInit({ children }: { children: ReactNode }) {
   const initialize = useAuthStore((s) => s.initialize);
   const userId = useAuthStore((s) => s.user?.id ?? null);
   const prevUserIdRef = useRef<string | null>(null);
@@ -192,7 +232,10 @@ function AuthInit({ children }: { children: React.ReactNode }) {
     commonsAccount.setState(useAuthStore.getState().user?.id ?? null);
     const stop = useAuthStore.subscribe(({ user }) => commonsAccount.setState(user?.id ?? null));
     const unsub = initialize();
-    return () => { stop(); unsub(); };
+    return () => {
+      stop();
+      unsub();
+    };
   }, [initialize]);
   useEffect(() => {
     // Only reset on a genuine sign-out transition so initial auth hydration
@@ -205,17 +248,9 @@ function AuthInit({ children }: { children: React.ReactNode }) {
   return <>{children}</>;
 }
 
-function FirstRunGate({ children }: { children: React.ReactNode }) {
+function FirstRunGate({ children }: { children: ReactNode }) {
   const user = useAuthStore((s) => s.user);
   const location = useLocation();
-  const navigate = useNavigate();
-  // First-run is a once-per-session, per-user decision — NOT a per-navigation
-  // one. The previous version reset a `checked` flag at the top of an effect
-  // keyed on location.pathname, so every click blanked the whole app to a
-  // black "Loading..." screen while isFirstRun re-queried the DB. We instead
-  // remember the user id we've already cleared and never re-gate after that.
-  const clearedUserRef = useRef<string | null>(null);
-  const [checking, setChecking] = useState(false);
 
   const isPublicRoute =
     location.pathname.startsWith('/auth/')
@@ -250,72 +285,20 @@ function FirstRunGate({ children }: { children: React.ReactNode }) {
     || location.pathname === '/onboarding'
     || location.pathname === '/imessage';
 
-  const userId = user?.id;
-  useEffect(() => {
-    if (exemptFromGate || !userId) return;
-    // Force re-entry via ?onboarding=1 (for QA)
-    if (location.search.includes('onboarding=1')) {
-      navigate('/onboarding', { replace: true });
-      return;
-    }
-    // Already determined this user is past first-run — do not re-check or
-    // gate on subsequent navigations. Also honor durable per-user local cache
-    // so returning users never stall behind a full-screen loading gate on refresh.
-    if (clearedUserRef.current === userId) return;
-    if (hasCachedOnboardedUser(userId)) {
-      clearedUserRef.current = userId;
-      setChecking(false);
-      return;
-    }
-
-    let cancelled = false;
-    setChecking(true);
-    // One-shot retry on isFirstRun failure — a single transient network
-    // blip would otherwise risk throwing the user back to onboarding even
-    // after they've completed it. Tara hit a related case (2026-05-10).
-    const check = async () => {
-      try {
-        return await isFirstRun(userId);
-      } catch (err) {
-        if (cancelled) return false;
-        console.warn('[FirstRunGate] isFirstRun first attempt failed, retrying once', err);
-        await new Promise((r) => setTimeout(r, 400));
-        try {
-          return await isFirstRun(userId);
-        } catch (err2) {
-          console.warn('[FirstRunGate] isFirstRun retry failed, defaulting to NOT first-run', err2);
-          return false;
-        }
-      }
-    };
-    check().then((first) => {
-      if (cancelled) return;
-      if (first) {
-        navigate('/onboarding', { replace: true });
-        return;
-      }
-      clearedUserRef.current = userId;
-      setChecking(false);
-    });
-    return () => { cancelled = true; };
-  }, [userId, location.pathname, location.search, navigate, exemptFromGate]);
-
-  // Gate only while the *initial* check for this user is in flight. Once the
-  // user is cleared, navigations never re-trigger this.
-  const needsGate =
-    !exemptFromGate
-    && !!user
-    && clearedUserRef.current !== user.id
-    && checking;
-
-  if (needsGate) {
-    return <RouteFallback />;
+  if (exemptFromGate || !user?.id) {
+    return <>{children}</>;
   }
 
-  return <>{children}</>;
+  return (
+    <Suspense fallback={<RouteFallback />}>
+      <LazyAppFirstRunGate userId={user.id} fallback={<RouteFallback />}>
+        {children}
+      </LazyAppFirstRunGate>
+    </Suspense>
+  );
 }
 
-function ProtectedRoute({ children, skipTokenGate: _skipTokenGate = false }: { children: React.ReactNode; skipTokenGate?: boolean }) {
+function ProtectedRoute({ children, skipTokenGate: _skipTokenGate = false }: { children: ReactNode; skipTokenGate?: boolean }) {
   const { user, loading } = useAuthStore();
   const location = useLocation();
   if (loading) return <RouteFallback />;
@@ -377,7 +360,7 @@ function ShellSplitWrapper({
   children,
 }: {
   primaryLabel?: string;
-  children: React.ReactNode;
+  children: ReactNode;
 }) {
   const shellVersion = useShellVersionStore((s) => s.version);
   if (shellVersion === 'classic') return <>{children}</>;
@@ -411,374 +394,42 @@ function AgentRoomRoute() {
 
 type AppShellProps = Pick<DesktopShellFrameProps, 'children' | 'navigation' | 'sidebar' | 'overlays'> & { commons?: boolean };
 
-export function AppShell({ children, commons = false, navigation, sidebar, overlays: customOverlays }: AppShellProps) {
-  const user = useAuthStore((s) => s.user);
+export function AppShell({ children, commons = false, navigation, sidebar, overlays }: AppShellProps) {
   const location = useLocation();
-  const loadSettings = useSettingsStore((s) => s.loadSettings);
-  const settingsLoaded = useSettingsStore((s) => s.loaded);
-  const onboardingCompletedAt = useSettingsStore((s) => s.onboarding_completed_at);
-  const loadNotifications = useNotificationStore((s) => s.load);
-  const subscribeNotifications = useNotificationStore((s) => s.subscribe);
-  const loadAgentScopes = useAgentScopeStore((s) => s.load);
-  const tokenGateStatus = useTokenGateStore((s) => s.status);
-  const hydrateTokenGate = useTokenGateStore((s) => s.hydrate);
-  const interfaceMode = useInterfaceModeStore((s) => s.mode);
-  const shellVersion = useShellVersionStore((s) => s.version);
-  const hasExplicitShellChoice = useShellVersionStore((s) => s.hasExplicitChoice);
-  const serverHydratedForUserId = useShellVersionStore((s) => s.serverHydratedForUserId);
-  const setShellVersion = useShellVersionStore((s) => s.setVersion);
-  const resolveShellForUser = useShellVersionStore((s) => s.resolveForUser);
-  const noticeDismissed = useShellVersionStore((s) => s.noticeDismissed);
-  const dismissNotice = useShellVersionStore((s) => s.dismissNotice);
-  const checkPortraitGate = usePortraitGateStore((s) => s.check);
-  const resetPortraitGate = usePortraitGateStore((s) => s.reset);
-  const threadCount = useThreadStore((s) => s.threads.length);
-  const isMobile = useIsMobile();
-
-  const userId = user?.id ?? null;
-
-  useEffect(() => {
-    if (!userId) return;
-    const currentUser = useAuthStore.getState().user;
-    if (!currentUser) return;
-    let cancelled = false;
-    void (async () => {
-      // Load settings first so both shell opt-in status and the adopted landing
-      // agent are known before revealing the shell frame or seeding scopes.
-      let loadedOk = false;
-      try {
-        await loadSettings(userId);
-        loadedOk = true;
-      } catch {
-        loadedOk = false;
-      }
-      if (cancelled) return;
-      const latestUser = useAuthStore.getState().user ?? currentUser;
-      const settings = useSettingsStore.getState();
-      resolveShellForUser({
-        userId,
-        rawPrefs: loadedOk ? settings.onboarding_preferences : null,
-        settingsLoaded: loadedOk && settings.loaded,
-        userCreatedAt: latestUser.created_at,
-        onboardingCompletedAt: loadedOk ? settings.onboarding_completed_at : null,
-        threadCount: useThreadStore.getState().threads.length,
-        isAnonymous: isAnonymousUser(latestUser),
-      });
-      if (!loadedOk) return;
-      const scopedAgent = settings.last_chat_target_kind === 'agent'
-        ? settings.last_chat_target_id
-        : settings.landing_agent_id;
-      await loadAgentScopes(userId, scopedAgent);
-    })();
-    return () => { cancelled = true; };
-  }, [userId, loadSettings, loadAgentScopes, resolveShellForUser]);
-
-  const portraitUserId = userId;
-  useEffect(() => {
-    if (!portraitUserId) {
-      resetPortraitGate();
-      return;
-    }
-    void checkPortraitGate(portraitUserId);
-  }, [portraitUserId, checkPortraitGate, resetPortraitGate]);
-
-  useEffect(() => {
-    if (userId && tokenGateStatus === 'unknown') {
-      void hydrateTokenGate();
-    }
-  }, [userId, tokenGateStatus, hydrateTokenGate]);
-
-  useEffect(() => {
-    if (!userId) return;
-    loadNotifications(userId);
-    const unsub = subscribeNotifications(userId);
-    return unsub;
-  }, [userId, loadNotifications, subscribeNotifications]);
 
   useEffect(() => {
     if (!isCommonsPreview && location.pathname.startsWith('/settings')) {
-      prefetchCoreSettingsRoutes();
+      void import('./lib/routePrefetch').then((m) => m.prefetchCoreSettingsRoutes());
     }
   }, [location.pathname]);
 
-  // Warm only lightweight primary chunks well after first paint settles, and
-  // skip eager prefetching on mobile or Commons so the active surface keeps full bandwidth.
-  useEffect(() => {
-    if (isMobile || isCommonsPreview || commons) return;
-    const t = window.setTimeout(() => prefetchPrimaryNavRoutes(), 2400);
-    return () => window.clearTimeout(t);
-  }, [isMobile, commons]);
-
-  useSubagentRealtime();
-
-  const awaitingShellResolution =
-    Boolean(user)
-    && !isAnonymousUser(user)
-    && serverHydratedForUserId !== user?.id
-    && !hasExplicitChoiceForUser(user?.id);
-
-  const isExistingUser = isExistingAccountForRollout({
-    userCreatedAt: user?.created_at,
-    onboardingCompletedAt: settingsLoaded ? onboardingCompletedAt : null,
-    threadCount,
-    isAnonymous: Boolean(user && isAnonymousUser(user)),
-  });
-  const showNewShellPrompt =
-    !commons && shellVersion === 'classic'
-    && !hasExplicitShellChoice
-    && !noticeDismissed
-    && Boolean(user)
-    && serverHydratedForUserId === user?.id
-    && isExistingUser;
-
-  const overlays = customOverlays !== undefined ? customOverlays : (
-    <>
-      <Suspense fallback={null}>
-        {isMobile && <MobileNavDrawer />}
-        <CommandPalette />
-        <SubAgentOverlay />
-        <PermissionModal />
-      </Suspense>
-      <DrawerRouter />
-      <UndoToast />
-      {!commons && <Suspense fallback={null}><LucaGuideOverlay /></Suspense>}
-      <AgentCreationShimmerGate />
-      {showNewShellPrompt ? (
-        <div
-          className="classic-shell-prompt"
-          role="region"
-          aria-label="New Polyphonic design available"
-          data-testid="shell-version-notice"
-        >
-          <span className="classic-shell-prompt__copy">A new Polyphonic look is ready</span>
-          <button
-            type="button"
-            className="classic-shell-prompt__primary"
-            aria-label="Switch to the new Polyphonic design"
-            onClick={() => {
-              void setShellVersion('desktop', { userId: user?.id });
-            }}
-          >
-            Switch
-          </button>
-          <button
-            type="button"
-            className="classic-shell-prompt__secondary"
-            onClick={() => {
-              dismissNotice();
-              void setShellVersion('classic', { userId: user?.id });
-            }}
-          >
-            Stay on Classic
-          </button>
-          <button
-            type="button"
-            className="classic-shell-prompt__dismiss"
-            aria-label="Dismiss prompt"
-            onClick={() => {
-              dismissNotice();
-              void setShellVersion('classic', { userId: user?.id });
-            }}
-          >
-            <X size={12} strokeWidth={1.8} />
-          </button>
-        </div>
-      ) : null}
-    </>
-  );
-
-  if (!commons && awaitingShellResolution) {
-    return <RouteFallback />;
-  }
-
-  const stage = (
-    <>
-      {!isCommonsPreview && <ConnectionBanner />}
-      {!isCommonsPreview && (
-        <Suspense fallback={null}>
-          <LazyImportProgressBanner />
-        </Suspense>
-      )}
-      <Suspense fallback={<PanelRouteFallback />}>
-        <div className="route-transition-stage flex-1 min-h-0 min-w-0 flex flex-col">
-          {children}
-        </div>
-      </Suspense>
-    </>
-  );
-
-  // Commons owns the frame inside its conversation provider, so the shell's
-  // contextual sidebar can use the same inbox, composer and profile as the page.
-  if (commons) {
-    return <div className="flex flex-col h-dvh overflow-hidden">{stage}{overlays}</div>;
-  }
-
-  if (shellVersion === 'classic') {
-    return (
-      <Suspense fallback={<RouteFallback />}>
-        <ClassicShellFrame
-          isMobile={isMobile}
-          interfaceMode={interfaceMode}
-          mobileHeader={<MobileAppBar />}
-          overlays={overlays}
-        >
-          {stage}
-        </ClassicShellFrame>
-      </Suspense>
-    );
-  }
+  const guideOverlay = !commons && <Suspense fallback={null}><LucaGuideOverlay /></Suspense>;
 
   return (
     <Suspense fallback={<RouteFallback />}>
-      <DesktopShellFrame
-        isMobile={isMobile}
-        interfaceMode={interfaceMode}
+      <LazyAppShellInner
+        commons={commons}
         navigation={navigation}
         sidebar={sidebar}
-        mobileHeader={<MobileAppBar />}
-        mobileFooter={<MobileBottomBar navigation={navigation} />}
         overlays={overlays}
+        guideOverlay={guideOverlay}
+        routeFallback={<RouteFallback />}
       >
-        {stage}
-      </DesktopShellFrame>
+        <Suspense fallback={<PanelRouteFallback />}>
+          <div className="route-transition-stage flex-1 min-h-0 min-w-0 flex flex-col">
+            {children}
+          </div>
+        </Suspense>
+      </LazyAppShellInner>
     </Suspense>
   );
 }
 
-export function DrawerRouter({ children }: { children?: React.ReactNode } = {}) {
-  const active = useDrawerStore((s) => s.active);
-  const close = useDrawerStore((s) => s.close);
-  const isDesktopShell = useShellVersionStore((s) => s.version) === 'desktop';
-  const isMobile = useIsMobile();
-  const [isWideDesktop, setIsWideDesktop] = useState<boolean>(() => {
-    if (typeof window === 'undefined' || !window.matchMedia) return true;
-    return window.matchMedia('(min-width: 1080px)').matches;
-  });
-
-  useEffect(() => {
-    if (typeof window === 'undefined' || !window.matchMedia) return;
-    const mql = window.matchMedia('(min-width: 1080px)');
-    const sync = () => setIsWideDesktop(mql.matches);
-    sync();
-    mql.addEventListener('change', sync);
-    return () => mql.removeEventListener('change', sync);
-  }, []);
-
-  const open = active !== null;
-  const isActivity = active === 'notifications' || active === 'activity-timeline';
-  const useDesktopPlacement = isDesktopShell && !isMobile;
-
-  const label =
-    active === 'notifications' ? 'Activity'
-    : active === 'activity-timeline' ? 'Activity timeline'
-    : active === 'thread-detail' ? 'Thread detail'
-    : active === 'memory-detail' ? 'Memory detail'
-    : active === 'continuity-trace' ? 'Continuity Trace'
-    : active === 'live-mind' ? 'Live mind'
-    : active === 'agent-inspector' ? 'Agent inspector'
-    : active === 'agent-dialogue' ? 'Agent dialogue'
-    : active === 'observer' ? 'Observer'
-    : '';
-
-  const placement = useDesktopPlacement
-    ? isActivity
-      ? 'left-popover'
-      : isWideDesktop
-        ? 'docked-right'
-        : 'right'
-    : 'right';
-
-  const portalTargetId = placement === 'docked-right' ? 'poly-right-inspector-slot' : undefined;
-  const ignoreOutsideSelector = useDesktopPlacement
-    ? isActivity
-      ? '[data-guide-id="rail-activity"], [aria-label*="Activity"]'
-      : '.luca-lip-pill, .luca-lip-button, [data-drawer-toggle], .msg-trace-button'
-    : undefined;
-
-  // Classic shell: Memory detail floats over the page so the graph stays visible;
-  // other drawers keep the backdrop. Desktop shell: companion cards dock beside
-  // the canvas or float cleanly without dimming/blurring on desktop viewports.
-  const showBackdrop = useDesktopPlacement ? false : active !== 'memory-detail' || isMobile;
-  const drawerWidth = useDesktopPlacement
-    ? active === 'notifications' || active === 'activity-timeline'
-      ? 412
-      : active === 'live-mind'
-        ? 432
-        : active === 'continuity-trace'
-        ? 396
-        : active === 'thread-detail'
-          ? 378
-          : active === 'observer'
-            ? 360
-            : active === 'agent-dialogue'
-              ? 380
-              : active === 'memory-detail'
-                ? 344
-                : 378
-    : active === 'memory-detail' && !isMobile
-      ? 320
-      : active === 'continuity-trace' && !isMobile
-        ? 460
-        : undefined;
-
+export function DrawerRouter({ children }: { children?: ReactNode } = {}) {
   return (
-    <Drawer
-      open={open}
-      onClose={close}
-      ariaLabel={label || 'Drawer'}
-      showBackdrop={showBackdrop}
-      width={drawerWidth}
-      placement={placement}
-      portalTargetId={portalTargetId}
-      ignoreOutsideSelector={ignoreOutsideSelector}
-    >
-      <Suspense
-        fallback={
-          <DrawerBody>
-            <div className="drawer-loading">
-              <BusyMark label="Loading details" delayMs={LOADING_REVEAL_DELAY_MS} />
-            </div>
-          </DrawerBody>
-        }
-      >
-        {children ?? (
-          <>
-            {active === 'notifications' && <NotificationsDrawer />}
-            {active === 'activity-timeline' && <ActivityTimelineDrawer />}
-            {active === 'thread-detail' && <ThreadDetailDrawer />}
-            {active === 'memory-detail' && <MemoryDetailDrawer />}
-            {active === 'continuity-trace' && <ContinuityTraceDrawer />}
-            {active === 'live-mind' && <LiveMindDrawer />}
-            {active === 'observer' && <ObserverDrawer />}
-            {active === 'agent-dialogue' && <AgentDialogueDrawer />}
-          </>
-        )}
-      </Suspense>
-      {active !== null
-        && active !== 'notifications'
-        && active !== 'activity-timeline'
-        && active !== 'thread-detail'
-        && active !== 'memory-detail'
-        && active !== 'continuity-trace'
-        && active !== 'live-mind'
-        && active !== 'observer'
-        && active !== 'agent-dialogue' && (
-        <>
-          <DrawerHeader>
-            <DrawerTitle>{label}</DrawerTitle>
-            <DrawerEscChip />
-            <DrawerCloseBtn onClick={close} />
-          </DrawerHeader>
-          <DrawerBody>
-            <DrawerSection>
-              <p style={{ color: 'var(--text-ghost)', fontSize: 13, lineHeight: 1.6 }}>
-                Nothing to show here yet.
-              </p>
-            </DrawerSection>
-          </DrawerBody>
-        </>
-      )}
-    </Drawer>
+    <Suspense fallback={null}>
+      <LazyDrawerRouterInner>{children}</LazyDrawerRouterInner>
+    </Suspense>
   );
 }
 
@@ -859,7 +510,9 @@ function CommonsRoute() {
       <CommonsView key={user.id} member={member} guest={!member} />
     </AppShell>
   ) : (
-    <CommonsView />
+    <LazyAppTooltipProvider>
+      <CommonsView />
+    </LazyAppTooltipProvider>
   );
 }
 
@@ -870,7 +523,9 @@ function PublicStudioRoute({ mode }: { mode: 'view' | 'edit' }) {
   if (mode === 'edit') {
     return (
       <ProtectedRoute>
-        <PublicProfileView mode="edit" />
+        <LazyAppTooltipProvider>
+          <PublicProfileView mode="edit" />
+        </LazyAppTooltipProvider>
       </ProtectedRoute>
     );
   }
@@ -882,12 +537,23 @@ function PublicStudioRoute({ mode }: { mode: 'view' | 'edit' }) {
       </AppShell>
     );
   }
-  return <PublicProfileView mode="view" />;
+  return (
+    <LazyAppTooltipProvider>
+      <PublicProfileView mode="view" />
+    </LazyAppTooltipProvider>
+  );
 }
 
 function CommonsNewsSlugRedirect() {
   const { slug } = useParams();
   return <Navigate to={slug ? `/commons/attention/${encodeURIComponent(slug)}` : '/commons/attention'} replace />;
+}
+
+function CommonsProfileAliasRedirect() {
+  const { handle } = useParams();
+  const location = useLocation();
+  const target = handle ? `/commons/who/${encodeURIComponent(handle)}` : '/commons/people';
+  return <Navigate to={{ pathname: target, search: location.search, hash: location.hash }} replace />;
 }
 
 function AtHandlePublicRoute({ mode }: { mode: 'view' | 'edit' }) {
@@ -899,13 +565,17 @@ function AtHandlePublicRoute({ mode }: { mode: 'view' | 'edit' }) {
 }
 
 const App = () => (
-  <QueryClientProvider client={queryClient}>
-    <TooltipProvider>
-      <Toaster />
-      <Sonner />
-      {isCommonsPreview && CommonsPreview ? (
-        <Suspense fallback={<RouteFallback />}><CommonsPreview /></Suspense>
-      ) : <BrowserRouter>
+  <>
+    {isCommonsPreview && CommonsPreview ? (
+      <Suspense fallback={<RouteFallback />}>
+        <LazyAppTooltipProvider>
+          <CommonsPreview />
+          <LazyAppToasters />
+        </LazyAppTooltipProvider>
+      </Suspense>
+    ) : (
+      <BrowserRouter>
+        <DeferredToasters />
         <AuthInit>
           <FirstRunGate>
             <Suspense fallback={<RouteFallback />}>
@@ -952,6 +622,7 @@ const App = () => (
                 <Route path="/commons/saved" element={<CommonsRoute />} />
                 <Route path="/commons/claim" element={<LegacyClaimPage />} />
                 <Route path="/commons/post/:postId" element={<CommonsRoute />} />
+                <Route path="/commons/profile/:handle" element={<CommonsProfileAliasRedirect />} />
                 <Route path="/commons/who/:handle/work/:itemId" element={<CommonsRoute />} />
                 <Route path="/commons/who/:handle" element={<CommonsRoute />} />
                 <Route path="/commons/*" element={<Navigate to="/commons" replace />} />
@@ -1012,7 +683,16 @@ const App = () => (
                 <Route path="/settings/account" element={<ProtectedRoute skipTokenGate><AppShell><AccountSettings /></AppShell></ProtectedRoute>} />
                 <Route path="/settings/help" element={<ProtectedRoute skipTokenGate><AppShell><HelpGuide /></AppShell></ProtectedRoute>} />
                 <Route path="/settings/cron-health" element={<ProtectedRoute><AppShell><CronHealthSettings /></AppShell></ProtectedRoute>} />
-                <Route path="/onboarding" element={<ProtectedRoute skipTokenGate><Onboarding /></ProtectedRoute>} />
+                <Route
+                  path="/onboarding"
+                  element={
+                    <ProtectedRoute skipTokenGate>
+                      <LazyAppQueryProvider>
+                        <Onboarding />
+                      </LazyAppQueryProvider>
+                    </ProtectedRoute>
+                  }
+                />
                 <Route path="/access" element={<ProtectedRoute skipTokenGate><AccessGatePage /></ProtectedRoute>} />
                 {import.meta.env.DEV && <Route path="/_mobile" element={<MobilePreview />} />}
                 {import.meta.env.DEV && <Route path="/_mobile-live" element={<MobileLivePreview />} />}
@@ -1040,7 +720,7 @@ const App = () => (
                 {/* Lazy-loaded feature routes registered via src/features/registry/slots/team*.ts */}
                 {FEATURE_ROUTES.map((route) => {
                   const RouteComponent = route.component;
-                  let node: React.ReactNode = <RouteComponent />;
+                  let node: ReactNode = <RouteComponent />;
                   if (route.splitPrimaryLabel) {
                     node = <ShellSplitWrapper primaryLabel={route.splitPrimaryLabel}>{node}</ShellSplitWrapper>;
                   }
@@ -1059,12 +739,11 @@ const App = () => (
                 <Route path="*" element={<Navigate to="/" replace />} />
               </Routes>
             </Suspense>
-            <MindExpansionPortalGate />
           </FirstRunGate>
         </AuthInit>
-      </BrowserRouter>}
-    </TooltipProvider>
-  </QueryClientProvider>
+      </BrowserRouter>
+    )}
+  </>
 );
 
 export default App;

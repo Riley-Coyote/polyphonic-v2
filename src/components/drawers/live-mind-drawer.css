@@ -229,7 +229,7 @@
   background: transparent;
   border: 0;
   border-radius: 7px;
-  color: hsl(var(--mn-ink-muted));
+  color: hsl(var(--mn-ink) / 0.62);
   cursor: pointer;
   display: inline-flex;
   height: 26px;
@@ -1008,10 +1008,14 @@
   transition: background-color 140ms ease;
 }
 
-.poly-live-mind-cluster-chip:hover,
+.poly-live-mind-cluster-chip:hover {
+  background: hsl(var(--mn-ink) / 0.11);
+}
+
 .poly-live-mind-cluster-chip:focus-visible {
   background: hsl(var(--mn-ink) / 0.11);
-  outline: none;
+  outline: 2px solid hsl(var(--mn-ink) / 0.72);
+  outline-offset: 2px;
 }
 
 .poly-live-mind-cluster-count {
@@ -1032,10 +1036,9 @@
   transform: translate3d(0, 7px, 0);
   filter: blur(2.4px);
   transition:
-    opacity 540ms cubic-bezier(0.16, 1, 0.3, 1),
-    transform 580ms cubic-bezier(0.16, 1, 0.3, 1),
-    filter 480ms cubic-bezier(0.16, 1, 0.3, 1);
-  will-change: opacity, transform, filter;
+    opacity 280ms cubic-bezier(0.16, 1, 0.3, 1),
+    transform 300ms cubic-bezier(0.16, 1, 0.3, 1),
+    filter 260ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .poly-live-mind-thought[data-revealed='true'] {
@@ -1067,15 +1070,15 @@
 }
 
 .poly-live-mind-thought-btn:hover,
-.poly-live-mind-thought-btn:focus-visible,
 .poly-live-mind-thought[data-active='true'] .poly-live-mind-thought-btn {
   color: hsl(var(--mn-ink));
-  outline: none;
 }
 
 .poly-live-mind-thought-btn:focus-visible {
   border-radius: 6px;
-  box-shadow: 0 0 0 1.5px hsl(var(--mn-ink) / 0.35);
+  color: hsl(var(--mn-ink));
+  outline: 2px solid hsl(var(--mn-ink) / 0.72);
+  outline-offset: 2px;
 }
 
 .poly-live-mind-spark {

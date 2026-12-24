@@ -86,7 +86,6 @@ export function MemoriesRoom({
 }: MemoriesRoomProps) {
   const { life, memories, legacyMemories } = bundle;
   const nowDate = useVisibleMinute();
-  const nowMs = nowDate.getTime();
 
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<MemoryFilter>('all');
@@ -100,15 +99,17 @@ export function MemoriesRoom({
   const moreRef = useRef<HTMLDivElement | null>(null);
   const rowRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
   const [isWide, setIsWide] = useState(true);
-
+  // Keep visit/heat arrangement anchored to mount / data changes instead of the
+  // 60-second relative-time ticker (`nowDate`), so idle views never re-sort all memories every minute.
   const arrangeCtx = useMemo(() => {
+    const bucketNowMs = Date.now();
     const since =
       bundle.source === 'sample'
         ? 0
-        : visitOf(life.identity.agentId || 'luca', nowMs, browserVisitStore);
-    const heat = heatOf(life.hours, nowMs);
+        : visitOf(life.identity.agentId || 'luca', bucketNowMs, browserVisitStore);
+    const heat = heatOf(life.hours, bucketNowMs);
     return { since, heat, model: life.identity.model };
-  }, [bundle.source, life.hours, life.identity.agentId, life.identity.model, nowMs]);
+  }, [bundle.source, life.hours, life.identity.agentId, life.identity.model]);
 
   const chips = useMemo(
     () => visibleFiltersFor(memories.memories, arrangeCtx, filter, query),

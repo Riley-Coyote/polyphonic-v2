@@ -84,6 +84,17 @@ function getAgentDisplayName(agentId: string | null | undefined, names: Map<stri
   return agentId.charAt(0).toUpperCase() + agentId.slice(1);
 }
 
+// Shared WeakMap cache so 80+ mounted MessageItems share a single agent-name Map.
+const agentNameMapCache = new WeakMap<readonly { id: string; name: string }[], Map<string, string>>();
+function getSharedAgentNameMap(agents: readonly { id: string; name: string }[]): Map<string, string> {
+  let cached = agentNameMapCache.get(agents);
+  if (!cached) {
+    cached = new Map(agents.map((a) => [a.id, a.name]));
+    agentNameMapCache.set(agents, cached);
+  }
+  return cached;
+}
+
 // Stable empty array reference so the artifact selector returns the same
 // value across renders when there are no artifacts for this thread —
 // keeps React.memo on MessageItem effective.
@@ -154,11 +165,32 @@ function MessageItemImpl({
   const showTimestamps = useSettingsStore((s) => s.show_timestamps);
   const agents = useAgentSettingsStore((s) => s.agents);
   const currentThreadId = useThreadStore((s) => s.currentThreadId);
-  const currentThread = useThreadStore((s) =>
-    s.currentThreadId
-      ? (s.threadsById?.[s.currentThreadId] ?? s.threads.find((t) => t.id === s.currentThreadId) ?? null)
-      : null,
-  );
+  // Select only primitive thread fields so `loadThreads()` object refreshes never
+  // force all 80+ mounted MessageItem rows to re-render.
+  const threadRuntimeModeRaw = useThreadStore((s) => {
+    if (!s.currentThreadId) return null;
+    const t = s.threadsById?.[s.currentThreadId] ?? s.threads.find((x) => x.id === s.currentThreadId);
+    return t?.runtime_mode ?? null;
+  });
+  const threadSelectedModel = useThreadStore((s) => {
+    if (!s.currentThreadId) return null;
+    const t = s.threadsById?.[s.currentThreadId] ?? s.threads.find((x) => x.id === s.currentThreadId);
+    return t?.selected_model ?? null;
+  });
+  const threadHasMultipleParticipants = useThreadStore((s) => {
+    if (!s.currentThreadId) return false;
+    const t = s.threadsById?.[s.currentThreadId] ?? s.threads.find((x) => x.id === s.currentThreadId);
+    const ids = t?.participating_agent_ids;
+    if (!ids || ids.length <= 1) return false;
+    const seen = new Set<string>();
+    for (const id of ids) {
+      if (id) {
+        seen.add(id);
+        if (seen.size > 1) return true;
+      }
+    }
+    return false;
+  });
   const computedMultipleVoices = useThreadStore((s) => {
     if (hasMultipleAssistantVoicesProp !== undefined) return false;
     const seen = new Set<string>();
@@ -269,10 +301,7 @@ function MessageItemImpl({
     }
   }, [msgContent, markCopied]);
 
-  const agentNameById = useMemo(
-    () => new Map(agents.map((a) => [a.id, a.name])),
-    [agents],
-  );
+  const agentNameById = getSharedAgentNameMap(agents);
 
   const handleEditMediaItem = useCallback((item: MediaLightboxItem, prompt: string) => {
     if (!item.storagePath) return;
@@ -313,11 +342,34 @@ function MessageItemImpl({
     onOpen: toggleTapbackOpen,
   });
 
+  const msgId = msg?.id;
+  const msgCreatedAt = msg?.created_at;
+  const attachedArtifacts = useMemo(() => {
+    if (!msgId || !msgCreatedAt || threadArtifacts.length === 0) return EMPTY_ARTIFACTS;
+    const mT = Date.parse(msgCreatedAt);
+    const nextT = nextCreatedAt ? Date.parse(nextCreatedAt) : Number.POSITIVE_INFINITY;
+    let matched: typeof threadArtifacts | null = null;
+    for (const artifact of threadArtifacts) {
+      let include = false;
+      if (artifact.source_message_id === msgId) {
+        include = true;
+      } else if (!artifact.source_message_id) {
+        const aT = Date.parse(artifact.created_at);
+        if (mT <= aT && aT < nextT) include = true;
+      }
+      if (include) {
+        if (!matched) matched = [];
+        matched.push(artifact);
+      }
+    }
+    return matched ?? EMPTY_ARTIFACTS;
+  }, [msgId, msgCreatedAt, nextCreatedAt, threadArtifacts]);
+
   if (!msg) return null;
 
   const msgMeta = ((msg as { metadata?: Record<string, unknown> | null }).metadata || {});
   const isGuestTurn = msgMeta.guest_turn === true;
-  const threadRuntimeMode = normalizeThreadRuntimeMode(currentThread?.runtime_mode, 'agent');
+  const threadRuntimeMode = normalizeThreadRuntimeMode(threadRuntimeModeRaw, 'agent');
   const isModelMindReply = msg.role === 'assistant' && isModelMindId(msg.agent);
   const isModelReply =
     msg.role === 'assistant'
@@ -328,36 +380,23 @@ function MessageItemImpl({
       || (typeof msgMeta.target_label === 'string' && msgMeta.target_label.trim()
         ? msgMeta.target_label.trim()
         : isModelReply
-        ? getChatModelLabel((msg.model as string | null) || currentThread?.selected_model || null)
+        ? getChatModelLabel((msg.model as string | null) || threadSelectedModel || null)
         : msg.agent === 'guardian'
           ? 'Observer'
           : getAgentDisplayName(msg.agent, agentNameById));
   const assistantHarness = harnessIdFromRuntimeId(
-    (msg.model as string | null) || currentThread?.selected_model || msg.agent || assistantLabel,
+    (msg.model as string | null) || threadSelectedModel || msg.agent || assistantLabel,
   );
   const showHarnessLogo =
     isDesktopShell && msg.role === 'assistant' && harnessHasLogo(assistantHarness);
-  const uniqueParticipants = new Set(
-    (currentThread?.participating_agent_ids ?? []).filter(Boolean),
-  );
   const isMultiAgentChat =
     isGuestTurn
-    || uniqueParticipants.size > 1
+    || threadHasMultipleParticipants
     || hasMultipleAssistantVoices
     || msg.agent === 'guardian'
     || msg.agent === 'observer';
   const omitDesktopAssistantHead =
     isDesktopShell && msg.role === 'assistant' && !isMultiAgentChat;
-
-  const attachedArtifacts = threadArtifacts.filter((artifact) => {
-    if (artifact.source_message_id === msg.id) return true;
-    if (artifact.source_message_id) return false;
-    const aT = new Date(artifact.created_at).getTime();
-    const mT = new Date(msg.created_at).getTime();
-    if (mT > aT) return false;
-    if (nextCreatedAt && new Date(nextCreatedAt).getTime() <= aT) return false;
-    return true;
-  });
 
   const isUserMsg = msg.role === 'user';
   const isSendFailed = isUserMsg && msgMeta.send_failed === true;

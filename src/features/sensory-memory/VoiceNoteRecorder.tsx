@@ -277,8 +277,19 @@ export function VoiceNoteRecorder({ disabled = false, trayHostRef }: VoiceNoteRe
       mediaRecorderRef.current = recorder;
 
       // Live monochrome amplitude bars via Web Audio AnalyserNode
+      // Under prefers-reduced-motion: render calm static bars with zero rAF churn.
+      const prefersReducedMotion =
+        typeof window !== 'undefined' &&
+        typeof window.matchMedia === 'function' &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
       const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-      if (AudioCtx) {
+      if (prefersReducedMotion) {
+        setWaveBars(
+          Array.from({ length: WAVE_BAR_COUNT }, (_, i) =>
+            Math.max(22, Math.min(72, Math.round(34 + Math.sin(i * 0.9) * 24 + (i % 2) * 8))),
+          ),
+        );
+      } else if (AudioCtx) {
         try {
           const ctx = new AudioCtx();
           audioCtxRef.current = ctx;
@@ -288,6 +299,10 @@ export function VoiceNoteRecorder({ disabled = false, trayHostRef }: VoiceNoteRe
           source.connect(analyser);
           const data = new Uint8Array(analyser.frequencyBinCount);
           const tick = () => {
+            if (document.hidden) {
+              rafRef.current = requestAnimationFrame(tick);
+              return;
+            }
             analyser.getByteFrequencyData(data);
             const nextBars: number[] = [];
             for (let i = 0; i < WAVE_BAR_COUNT; i += 1) {

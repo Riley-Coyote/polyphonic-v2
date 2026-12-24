@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
     <meta name="theme-color" content="#000000" />
     <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#000000" />
+    <meta name="referrer" content="strict-origin-when-cross-origin" />
     <meta name="color-scheme" content="dark light" />
     <meta name="application-name" content="Polyphonic" />
     <meta name="apple-mobile-web-app-title" content="Polyphonic" />
@@ -17,14 +18,12 @@
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
     <link rel="manifest" href="/site.webmanifest" />
     <link rel="canonical" href="https://polyphonic.chat/" />
-    <link rel="preload" href="/beta/assets/fonts/instrument-sans.woff2" as="font" type="font/woff2" crossorigin />
-    <link rel="preload" href="/beta/assets/fonts/inter.woff2" as="font" type="font/woff2" crossorigin />
-    <link rel="preload" href="/beta/assets/fonts/fragment-mono.woff2" as="font" type="font/woff2" crossorigin />
 
-    <!-- Warm the artifact-canvas runtime CDNs via lightweight DNS/TLS preconnect
-         without eagerly prefetching the multi-megabyte Babel bundle on landing/Commons. -->
-    <link rel="preconnect" href="https://esm.sh" crossorigin />
-    <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
+    <!-- Warm the primary backend origin hit on every route (auth, Commons, chat)
+         instead of unused artifact-canvas CDNs or blocking non-critical fonts. -->
+    <link rel="preconnect" href="https://kknchdnrujzheulqzowv.supabase.co" crossorigin />
+    <link rel="dns-prefetch" href="https://esm.sh" />
+    <link rel="dns-prefetch" href="https://cdn.jsdelivr.net" />
     <link rel="dns-prefetch" href="https://cdn.tailwindcss.com" />
 
     <title>Polyphonic</title>
@@ -212,7 +211,9 @@
           root.classList.add(isDark ? 'dark' : 'light');
           root.style.colorScheme = isDark ? 'dark' : 'light';
           if (cached.theme) root.setAttribute('data-luca-theme', cached.theme);
-          if (cached.bg) root.style.backgroundColor = 'hsl(' + cached.bg + ')';
+          if (typeof cached.bg === 'string' && /^[\d.%\s,/]+$/.test(cached.bg)) {
+            root.style.backgroundColor = 'hsl(' + cached.bg + ')';
+          }
         } catch (e) {
           document.documentElement.classList.add('dark');
         }

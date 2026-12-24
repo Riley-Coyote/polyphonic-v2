@@ -63,6 +63,10 @@ export default defineConfig((): UserConfig => ({
 
           if (pkg.startsWith("@supabase/")) return "vendor-supabase";
 
+          // Isolate tslib helpers (~2 KB) so Radix/UI chunks never acquire a static
+          // import edge into the 210 KB vendor-supabase chunk.
+          if (pkg.startsWith("tslib/")) return "vendor-tslib";
+
           if (
             id.includes("/react-markdown/") ||
             id.includes("/remark-") ||
@@ -77,7 +81,16 @@ export default defineConfig((): UserConfig => ({
           }
 
           if (id.includes("/recharts/") || id.includes("/d3-")) return "vendor-charts";
-          if (id.includes("/@radix-ui/") || id.includes("/cmdk/") || id.includes("/vaul/")) return "vendor-ui";
+
+          // Radix/cmdk/vaul are no longer statically imported by App.tsx or LandingPage,
+          // so keeping them coalesced avoids 25+ micro-chunk RTTs on Slow 4G in app/Commons
+          // while staying 100% excluded from initial `/` & entry preloads.
+          if (id.includes("/@radix-ui/") || id.includes("/cmdk/") || id.includes("/vaul/")) {
+            return "vendor-ui";
+          }
+
+          // Keep lucide-react coalesced in one gzip-efficient chunk (16.7 KiB gz) to avoid
+          // 80+ micro-chunk HTTP requests on Slow 4G and prevent circular chunk TDZ issues.
           if (id.includes("/lucide-react/")) return "vendor-icons";
 
           return undefined;

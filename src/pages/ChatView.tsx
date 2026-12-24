@@ -778,6 +778,24 @@ interface ChatViewProps {
   compact?: CompactChat;
 }
 
+function CompactChatRender({
+  compact,
+  isStreaming,
+  changing,
+  baseProps,
+}: {
+  compact: CompactChat;
+  isStreaming: boolean;
+  changing: boolean;
+  baseProps: Omit<Parameters<CompactChat['render']>[0], 'response'>;
+}) {
+  const compactStreamingContent = useStreamBufferStore((s) => s.content);
+  return compact.render({
+    ...baseProps,
+    response: isStreaming && !changing ? compactStreamingContent : '',
+  });
+}
+
 export default function ChatView({ preview, compact }: ChatViewProps = {}) {
   const local = import.meta.env.DEV ? preview : undefined;
   const { threadId: routeThreadId } = useParams();
@@ -873,7 +891,6 @@ export default function ChatView({ preview, compact }: ChatViewProps = {}) {
   const messages = useThreadStore((s) => s.messages);
   const currentThreadId = useThreadStore((s) => s.currentThreadId);
   const isStreaming = useThreadStore((s) => s.isStreaming);
-  const compactStreamingContent = useStreamBufferStore((s) => (compact ? s.content : ''));
   const threads = useThreadStore((s) => s.threads);
   const loadMessages = useThreadStore((s) => s.loadMessages);
   const loadOlderMessages = useThreadStore((s) => s.loadOlderMessages);
@@ -4554,14 +4571,20 @@ export default function ChatView({ preview, compact }: ChatViewProps = {}) {
     applyInputWithCaret(nextValue, nextCaret);
   };
 
-  const palettePlacement: 'top' | 'bottom' = (() => {
-    if (hasActiveThread || isMobile) return 'top';
+  const [palettePlacement, setPalettePlacement] = useState<'top' | 'bottom'>('bottom');
+  useLayoutEffect(() => {
+    if (hasActiveThread || isMobile) {
+      setPalettePlacement('top');
+      return;
+    }
+    if (!paletteOpen) return;
     const rect = textareaRef.current?.getBoundingClientRect();
     if (rect && typeof window !== 'undefined' && window.innerHeight - rect.bottom < 280) {
-      return 'top';
+      setPalettePlacement('top');
+    } else {
+      setPalettePlacement('bottom');
     }
-    return 'bottom';
-  })();
+  }, [paletteOpen, hasActiveThread, isMobile]);
 
   const desktopComposerPalette = activeTrigger ? (
     <ComposerTokenPalette
@@ -5132,8 +5155,37 @@ export default function ChatView({ preview, compact }: ChatViewProps = {}) {
     if (next) setFocused(true);
     else if (!alcoveOpen) setFocused(false);
   };
-  const activeStreamBody = (isStreaming ? useStreamBufferStore.getState().content : '') || lingeringStream || '';
-  const activeStreamNorm = normalizeStreamComparableContent(activeStreamBody);
+  const activeStreamNorm = useMemo(() => {
+    if (!isStreaming && !lingeringStream) return '';
+    const activeStreamBody = (isStreaming ? useStreamBufferStore.getState().content : '') || lingeringStream || '';
+    return normalizeStreamComparableContent(activeStreamBody);
+  }, [isStreaming, lingeringStream]);
+  const orphanArtifacts = useMemo(() => {
+    if (threadArtifacts.length === 0) return [];
+    const firstT = messages.length > 0 ? new Date(messages[0].created_at).getTime() : null;
+    return threadArtifacts.filter((artifact) => {
+      if (artifact.source_message_id) return false;
+      if (firstT === null) return true;
+      return new Date(artifact.created_at).getTime() < firstT;
+    });
+  }, [threadArtifacts, messages]);
+  const visibleMessageDayGroups = useMemo(() => {
+    const completedId = completedStreamMessageIdRef.current;
+    return messageDayGroups
+      .map((group) => ({
+        ...group,
+        visibleEntries: group.entries.filter(({ msg, index: i }) => !shouldHideStreamingMirrorMessage({
+          message: msg,
+          isLast: i === messages.length - 1,
+          isStreaming,
+          lingeringStream,
+          activeStreamNorm,
+          activeMessageAgent,
+          completedStreamMessageId: completedId,
+        })),
+      }))
+      .filter((group) => group.visibleEntries.length > 0);
+  }, [messageDayGroups, messages.length, isStreaming, lingeringStream, activeStreamNorm, activeMessageAgent]);
   const splitEnabled = useShellStore((s) => s.split.enabled);
   const toggleSplit = useShellStore((s) => s.toggleSplit);
   const setLip = useShellStore((s) => s.setLip);
@@ -5250,25 +5302,31 @@ export default function ChatView({ preview, compact }: ChatViewProps = {}) {
     const failed = Boolean(threadId) && historyState === 'failed';
     const loading = changing || (!!threadId && historyState === 'loading') ||
       (!local && !connectedChatActive && modelKeyStatus === 'checking');
-    return compact.render({
-      messages: changing || !threadId ? [] : messages.filter((m) => m.thread_id === threadId),
-      pendingText: firstTurnHandoff?.text,
-      saving: composerSending && !local,
-      streaming: isStreaming || composerSending,
-      response: isStreaming && !changing ? compactStreamingContent : '',
-      input,
-      edit: (text) => { setAttachmentError(null); setInput(text); },
-      send: (reading, onSaved) => {
-        if (!changing && !loading && !failed && !composerSending && !isStreaming) {
-          void sendMessage({ reading, onSaved });
-        }
-      },
-      stop: isStreaming && abortRef.current ? stopStreaming : undefined,
-      error: failed ? 'Couldn’t load this conversation.' : attachmentError,
-      retryLoad: failed ? () => setHistoryAttempt((n) => n + 1) : undefined,
-      loading,
-      needsKey: !loading && !failed && modelKeyMissing,
-    });
+    return (
+      <CompactChatRender
+        compact={compact}
+        isStreaming={isStreaming}
+        changing={changing}
+        baseProps={{
+          messages: changing || !threadId ? [] : messages.filter((m) => m.thread_id === threadId),
+          pendingText: firstTurnHandoff?.text,
+          saving: composerSending && !local,
+          streaming: isStreaming || composerSending,
+          input,
+          edit: (text) => { setAttachmentError(null); setInput(text); },
+          send: (reading, onSaved) => {
+            if (!changing && !loading && !failed && !composerSending && !isStreaming) {
+              void sendMessage({ reading, onSaved });
+            }
+          },
+          stop: isStreaming && abortRef.current ? stopStreaming : undefined,
+          error: failed ? 'Couldn’t load this conversation.' : attachmentError,
+          retryLoad: failed ? () => setHistoryAttempt((n) => n + 1) : undefined,
+          loading,
+          needsKey: !loading && !failed && modelKeyMissing,
+        }}
+      />
+    );
   }
 
   const activeStreamingHarness = harnessIdFromRuntimeId(selectedChatModel || currentResponderLabel);
@@ -5422,7 +5480,7 @@ export default function ChatView({ preview, compact }: ChatViewProps = {}) {
               disabledReason={unsupportedConnectedAttachments ? 'Connected accounts currently support text chat; remove the files to continue.' : attachmentSendBlocked ? 'Wait for files to finish processing' : undefined}
               ariaLabel={alcoveOpen ? 'Ask Observer' : isDesktopShell ? 'Start a new conversation' : classicChatActive ? `Message ${getChatModelLabel(selectedChatModel)}` : 'Message Luca'}
               sendLabel={composerSendLabel}
-              placeholder={alcoveOpen ? 'Ask the Observer…' : modelKeyMissing ? 'Add a model key to start chatting…' : ensembleActive ? (isDesktopShell ? 'Ask the ensemble…' : 'Message Luca (ensemble)\u2026') : classicChatActive ? `Message ${getChatModelLabel(selectedChatModel)}…` : activeAgentId !== 'luca' ? `Message ${currentAgentLabel}…` : isDesktopShell ? 'What’s on your mind?' : `Message ${currentAgentLabel}…`}
+              placeholder={alcoveOpen ? 'Ask the Observer…' : modelKeyMissing ? (isMobile ? 'Add a model key…' : 'Add a model key to start chatting…') : ensembleActive ? (isDesktopShell ? 'Ask the ensemble…' : 'Message Luca (ensemble)\u2026') : classicChatActive ? `Message ${getChatModelLabel(selectedChatModel)}…` : activeAgentId !== 'luca' ? `Message ${currentAgentLabel}…` : isDesktopShell ? 'What’s on your mind?' : `Message ${currentAgentLabel}…`}
               enterKeyHint={isMobile ? 'enter' : 'send'}
               textareaRef={textareaRef}
               onKeyDown={handleKeyDown}
@@ -5792,17 +5850,8 @@ export default function ChatView({ preview, compact }: ChatViewProps = {}) {
 
           {/* Message list — grouped by day so sticky date headers push off cleanly,
               while hiding any freshly-persisted mirror of a settling stream. */}
-          {messageDayGroups.map((group) => {
-            const visibleEntries = group.entries.filter(({ msg, index: i }) => !shouldHideStreamingMirrorMessage({
-              message: msg,
-              isLast: i === messages.length - 1,
-              isStreaming,
-              lingeringStream,
-              activeStreamNorm,
-              activeMessageAgent,
-              completedStreamMessageId: completedStreamMessageIdRef.current,
-            }));
-            if (visibleEntries.length === 0) return null;
+          {visibleMessageDayGroups.map((group) => {
+            const { visibleEntries } = group;
             return (
               <div key={group.key} className="chat-day-section">
                 {showDesktopThreadChrome && group.label ? (
@@ -6095,14 +6144,7 @@ export default function ChatView({ preview, compact }: ChatViewProps = {}) {
           })}
 
           {/* Orphan artifacts created before any message (rare) — render at top-equivalent fallback */}
-          {threadArtifacts
-            .filter((artifact) => {
-              if (artifact.source_message_id) return false;
-              if (messages.length === 0) return true;
-              const firstT = new Date(messages[0].created_at).getTime();
-              return new Date(artifact.created_at).getTime() < firstT;
-            })
-            .map((artifact) => (
+          {orphanArtifacts.map((artifact) => (
               <div key={artifact.id} className="msg-row">
                 <div className="msg-sidehead">
                   <div className="msg-author">Luca</div>
@@ -6216,7 +6258,7 @@ export default function ChatView({ preview, compact }: ChatViewProps = {}) {
           disabledReason={unsupportedConnectedAttachments ? 'Connected accounts currently support text chat; remove the files to continue.' : attachmentSendBlocked ? 'Wait for files to finish processing' : undefined}
           ariaLabel={alcoveOpen ? 'Ask Observer' : classicChatActive ? `Message ${getChatModelLabel(selectedChatModel)}` : 'Message Luca'}
           sendLabel={composerSendLabel}
-          placeholder={alcoveOpen ? (modelKeyMissing ? 'Add a model key to ask Observer…' : 'Ask the Observer…') : modelKeyMissing ? 'Add a model key to continue…' : ensembleActive ? 'Ask the ensemble…' : classicChatActive ? `Message ${getChatModelLabel(selectedChatModel)}…` : `Message ${currentAgentLabel}…`}
+          placeholder={alcoveOpen ? (modelKeyMissing ? (isMobile ? 'Add a model key…' : 'Add a model key to ask Observer…') : 'Ask the Observer…') : modelKeyMissing ? (isMobile ? 'Add a model key…' : 'Add a model key to continue…') : ensembleActive ? 'Ask the ensemble…' : classicChatActive ? `Message ${getChatModelLabel(selectedChatModel)}…` : `Message ${currentAgentLabel}…`}
           enterKeyHint={isMobile ? 'enter' : 'send'}
           textareaRef={textareaRef}
           onKeyDown={handleKeyDown}

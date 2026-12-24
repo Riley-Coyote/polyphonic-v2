@@ -216,6 +216,7 @@ function DayTimeline({
           ...event.journal.map((e) => ({
             key: `j-${e.id}`,
             at: e.at ?? event.at,
+            ts: Date.parse(e.at ?? event.at ?? '') || 0,
             title: titleOf(e.text).title || firstLine(e.text),
             summary: joinParts('Their journal', e.mood && `mood: ${e.mood}`),
             open: () => onGoTo('journal', e.id),
@@ -223,6 +224,7 @@ function DayTimeline({
           ...event.notes.map(({ note }) => ({
             key: `n-${note.id}`,
             at: note.at ?? event.at,
+            ts: Date.parse(note.at ?? event.at ?? '') || 0,
             title: firstLine(note.text),
             summary: joinParts(
               person ? `A note for ${person}` : 'A note for you',
@@ -231,7 +233,7 @@ function DayTimeline({
             ),
             open: () => onGoTo('notes', note.id),
           })),
-        ].sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+        ].sort((a, b) => b.ts - a.ts);
 
         return (
           <li key={`hour-${h.id}-${idx}`}>

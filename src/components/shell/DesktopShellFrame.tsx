@@ -1,11 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import '@/styles/shell-frame.css';
-import '@/styles/shell-chat.css';
 import '@/styles/shell-places.css';
 import '@/styles/shell-drawers.css';
 import '@/styles/workspace-features.css';
-import '@/styles/shell-media.css';
 import '@/styles/shell-overlays.css';
 import '@/styles/shell-motion.css';
 import { TooltipProvider } from '@/components/ui/tooltip';

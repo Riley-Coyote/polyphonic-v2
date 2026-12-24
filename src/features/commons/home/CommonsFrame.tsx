@@ -113,11 +113,14 @@ const isPhone = () => matchMedia(phoneQuery).matches;
 
 function useDraftCount() {
   const { viewer } = useMember();
-  return useCommonsStore(
-    (s) =>
-      s.posts.filter((p) => isMemberDraft(p) && (!isCommonsPreview || p.authorHandle === viewer.handle))
-        .length,
-  );
+  return useCommonsStore((s) => {
+    let count = 0;
+    for (let i = 0; i < s.posts.length; i += 1) {
+      const p = s.posts[i];
+      if (isMemberDraft(p) && (!isCommonsPreview || p.authorHandle === viewer.handle)) count += 1;
+    }
+    return count;
+  });
 }
 
 function SignInItem() {
@@ -441,7 +444,7 @@ function StandaloneNav({
   );
   const overflowActive = overflow.find((item) => item.active);
   const mnemos = isMnemosSurface();
-  const searchTitle = mnemos ? 'Search the Commons' : 'Search Polyphonic';
+  const searchTitle = 'Search the Commons';
   return (
     <header className="ch-nav">
       <Go

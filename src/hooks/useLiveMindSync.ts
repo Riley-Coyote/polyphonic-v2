@@ -20,6 +20,8 @@ export function useLiveMindSync(agentId: string, threadId: string | null, enable
   const messagesCount = useThreadStore((s) => s.messages.length);
   const pushBurst = useLiveMindStore((s) => s.pushBurst);
   const wasStreamingRef = useRef(false);
+  const threadIdRef = useRef<string | null>(threadId);
+  threadIdRef.current = threadId;
 
   const pollTrace = useCallback(
     async (animate: boolean) => {
@@ -130,7 +132,7 @@ export function useLiveMindSync(agentId: string, threadId: string | null, enable
             key: `kept:${row.id}`,
             kind: 'kept',
             agentId,
-            threadId: threadId ?? null,
+            threadId: threadIdRef.current ?? null,
             messageId: null,
             at: row.created_at || new Date().toISOString(),
             items: [
@@ -153,5 +155,5 @@ export function useLiveMindSync(agentId: string, threadId: string | null, enable
     return () => {
       void supabase.removeChannel(channel);
     };
-  }, [user?.id, agentId, threadId, enabled, pushBurst]);
+  }, [user?.id, agentId, enabled, pushBurst]);
 }

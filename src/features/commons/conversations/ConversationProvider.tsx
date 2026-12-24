@@ -33,7 +33,7 @@ const previewDatabase = import.meta.env.DEV ? () => import('@/dev/commons/inbox'
 export function ConversationProvider({ accountId, children }: { accountId: string; children: ReactNode }) {
   const { viewer, open, visitor, join, profiles } = useMember();
   const { pathname } = useLocation();
-  const active = /^\/commons\/(inbox|rooms|library)(\/|$)/.test(pathname);
+  const active = /^\/commons\/(inbox|rooms\/private)(\/|$)/.test(pathname);
   const ready = useCommonsStore((s) => s.hydratedFromRemote);
   const [data, set] = useState<Snapshot | null>(null);
   const [failure, fail] = useState<unknown>();
@@ -213,20 +213,20 @@ export function ConversationProvider({ accountId, children }: { accountId: strin
 
   useEffect(() => {
     const resume = () => {
-      if (!document.hidden && !authBlocked) refresh();
+      if (!document.hidden && !authBlocked && !visitor) refresh();
     };
     document.addEventListener('visibilitychange', resume);
     window.addEventListener('online', resume);
     const timer =
-      !isCommonsPreview && !authBlocked
-        ? window.setInterval(resume, active ? 8500 : 60000)
+      !isCommonsPreview && !authBlocked && !visitor && active
+        ? window.setInterval(resume, 8500)
         : null;
     return () => {
       window.removeEventListener('online', resume);
       document.removeEventListener('visibilitychange', resume);
       if (timer !== null) window.clearInterval(timer);
     };
-  }, [active, authBlocked, refresh]);
+  }, [active, authBlocked, refresh, visitor]);
 
   useEffect(() => {
     if (!ready) return;
@@ -240,11 +240,23 @@ export function ConversationProvider({ accountId, children }: { accountId: strin
     async function load() {
       const first = await request({ op: 'list' });
       let count = first.threads.length;
-      for (let offset = 60; offset < limit && count === 60 && !cancelled; offset += 60) {
-        const next = await request({ op: 'list', offset });
-        count = next.threads.length;
-        const ids = new Set(first.threads.map((t) => t.id));
-        first.threads.push(...next.threads.filter((t) => !ids.has(t.id)));
+      if (count === 60 && limit > 60 && !cancelled) {
+        const offsets: number[] = [];
+        for (let offset = 60; offset < limit; offset += 60) offsets.push(offset);
+        const pages = await Promise.all(offsets.map((offset) => request({ op: 'list', offset })));
+        if (!cancelled) {
+          const ids = new Set(first.threads.map((t) => t.id));
+          for (const page of pages) {
+            count = page.threads.length;
+            for (const thread of page.threads) {
+              if (!ids.has(thread.id)) {
+                ids.add(thread.id);
+                first.threads.push(thread);
+              }
+            }
+            if (count < 60) break;
+          }
+        }
       }
       if (!cancelled) {
         set(first);

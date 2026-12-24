@@ -23,6 +23,7 @@ import {
 import * as Menu from '@radix-ui/react-dropdown-menu';
 import RichBody from '@/components/rich/RichBody';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { getBundledWebpSrc, preferBundledWebpSrc } from '@/lib/bundledWebp';
 import { buildStandaloneHtmlDoc } from '@/components/canvas/artifactRuntime';
 import { useCommonsStore } from '@/stores/commonsStore';
 import { formatCommonsTime, formatCreatorNames } from '../format';
@@ -46,7 +47,7 @@ import { referenceTitle } from '../library/model';
 import { sourcePath } from '../conversations/model';
 import { canContact, useAction, useConversations } from '../conversations/inboxContext';
 import { excerpt, profilePath, workPath, type Entry } from './entries';
-import { DiscussInChat, ExampleScene, useMember } from './context';
+import { DiscussInChat, ExampleScene, useMemberActions, useProfilesMap, useWorkBookmarks } from './context';
 
 export function MediumIcon({ entry }: { entry: Entry }) {
   const Icon =
@@ -63,7 +64,7 @@ export function MediumIcon({ entry }: { entry: Entry }) {
 }
 
 export function CompactEntry({ entry }: { entry: Entry }) {
-  const { profiles } = useMember();
+  const profiles = useProfilesMap();
   return (
     <Go className="ch-item" to={entry.path}>
       <span className="ch-thumb">
@@ -175,7 +176,7 @@ function SceneMedia({ title, path, source }: { title: string; path: string; sour
 }
 
 function Media({ entry }: { entry: Entry }) {
-  const { onInspect } = useMember();
+  const { onInspect } = useMemberActions();
   const scene = useContext(ExampleScene);
   const { post, work, title, thumbnail } = entry;
   const [failed, setFailed] = useState(false);
@@ -287,7 +288,7 @@ function Media({ entry }: { entry: Entry }) {
             <video
               key={post.work.replayVideoUrl}
               src={post.work.replayVideoUrl}
-              poster={safeThumbnail}
+              poster={preferBundledWebpSrc(safeThumbnail)}
               autoPlay
               loop
               muted
@@ -300,18 +301,32 @@ function Media({ entry }: { entry: Entry }) {
               }}
             />
           ) : (
-            <img
-              key={safeThumbnail}
-              loading="lazy"
-              className="ch-image"
-              decoding="async"
-              src={safeThumbnail}
-              alt={title || entry.label}
-              onLoad={(event) => {
-                event.currentTarget.dataset.ready = 'true';
-              }}
-              onError={() => setFailed(true)}
-            />
+            (() => {
+              const webpSrc = getBundledWebpSrc(safeThumbnail);
+              const img = (
+                <img
+                  key={safeThumbnail}
+                  loading="lazy"
+                  className="ch-image"
+                  decoding="async"
+                  referrerPolicy="no-referrer"
+                  src={safeThumbnail}
+                  alt={title || entry.label}
+                  onLoad={(event) => {
+                    event.currentTarget.dataset.ready = 'true';
+                  }}
+                  onError={() => setFailed(true)}
+                />
+              );
+              return webpSrc ? (
+                <picture style={{ display: 'contents' }}>
+                  <source srcSet={webpSrc} type="image/webp" />
+                  {img}
+                </picture>
+              ) : (
+                img
+              );
+            })()
           )}
           {film && (
             <>
@@ -359,7 +374,7 @@ function Media({ entry }: { entry: Entry }) {
  * and category details stay on the detail page when opened.
  */
 function Authors({ entry, readable = false }: { entry: Entry; readable?: boolean }) {
-  const { profiles } = useMember();
+  const profiles = useProfilesMap();
   const line = useRef<HTMLDivElement>(null);
   useLineStarts(line, '.ch-maker', [entry.by.join()]);
   return (
@@ -431,7 +446,8 @@ function WithdrawEdition({
 }
 
 export function EntryMenu({ entry, detail = false }: { entry: Entry; detail?: boolean }) {
-  const { copyLink, viewer, open, onProvenance, profiles, visitor, join } = useMember();
+  const { copyLink, viewer, open, onProvenance, visitor, join } = useMemberActions();
+  const profiles = useProfilesMap();
   const discuss = useContext(DiscussInChat);
   const owner = profiles.get(entry.by[0]);
   const follow = useCommonsStore((s) => s.toggleFollow);
@@ -572,7 +588,7 @@ function Makers({ handles }: { handles: string[] }) {
 }
 
 function EntryMessageButton({ entry, authors }: { entry: Entry; authors: string[] }) {
-  const { profiles } = useMember();
+  const profiles = useProfilesMap();
   const { show } = useConversations();
   if (!authors.length) return null;
   const messageLabel =
@@ -604,7 +620,9 @@ export const StreamEntry = memo(function StreamEntry({
   entry: Entry;
   readable?: boolean;
 }) {
-  const { viewer, profiles, open, saved, toggleSave, buildOn, visitor, join } = useMember();
+  const { viewer, open, toggleSave, buildOn, visitor, join } = useMemberActions();
+  const profiles = useProfilesMap();
+  const bookmarks = useWorkBookmarks();
   const prose = useRef<HTMLDivElement>(null);
   const [clipped, setClipped] = useState(false);
   useLayoutEffect(() => {
@@ -623,7 +641,7 @@ export const StreamEntry = memo(function StreamEntry({
   const connection = post?.edition?.article?.response;
   const original = connection && responseSource(post.edition.article);
   const liked = Boolean(post?.resonatedByMe || work?.resonatedByMe);
-  const kept = saved.has(entry.path);
+  const kept = Boolean(post?.savedByMe || bookmarks.has(entry.path));
   const count = post ? Math.max(post.replies.length, post.replyCount ?? 0) : (work?.notes || []).length;
   const asciiArt = isAsciiArtPost(post);
   const source = work?.builtOn;
