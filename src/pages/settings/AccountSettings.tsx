@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuthStore } from '@/stores/authStore';
+import { isAnonymousUser } from '@/lib/accessTier';
 import { useShellVersionStore } from '@/stores/shellVersionStore';
 import { supabase } from '@/integrations/supabase/client';
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@/components/ui/dialog';
@@ -40,15 +41,16 @@ export default function AccountSettings() {
   }, []);
 
   useEffect(() => {
-    if (user?.id) void loadBilling();
-  }, [user?.id, loadBilling]);
+    if (user?.id && !isAnonymousUser(user)) void loadBilling();
+    else setBillingLoading(false);
+  }, [user, loadBilling]);
 
   useEffect(() => {
-    const refresh = () => { if (user?.id && document.visibilityState === 'visible') void loadBilling(); };
+    const refresh = () => { if (user?.id && !isAnonymousUser(user) && document.visibilityState === 'visible') void loadBilling(); };
     window.addEventListener('focus', refresh);
     document.addEventListener('visibilitychange', refresh);
     return () => { window.removeEventListener('focus', refresh); document.removeEventListener('visibilitychange', refresh); };
-  }, [user?.id, loadBilling]);
+  }, [user, loadBilling]);
 
   const planLabel = billing
     ? formatPlanLabel(billing.plan, billing.founding_byok_free)

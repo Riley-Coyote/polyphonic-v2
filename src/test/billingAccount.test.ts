@@ -51,5 +51,25 @@ describe("billingAccount catalog and formatting", () => {
       breakdown: {},
       created_at: "2026-12-10T00:00:00Z",
     })).toBe("Credit top-up");
+    expect(formatLedgerLabel({
+      id: "3",
+      entry_kind: "debit",
+      payment_source: "stripe",
+      credits: -500,
+      monthly_delta: 0,
+      topup_delta: -500,
+      breakdown: { refund: true, dispute: false },
+      created_at: "2026-12-25T00:00:00Z",
+    })).toBe("Refunded credit adjustment");
+    expect(formatLedgerLabel({
+      id: "4",
+      entry_kind: "debit",
+      payment_source: "stripe",
+      credits: -500,
+      monthly_delta: 0,
+      topup_delta: -500,
+      breakdown: { refund: true, dispute: true },
+      created_at: "2026-12-25T00:00:00Z",
+    })).toBe("Payment dispute adjustment");
   });
 });

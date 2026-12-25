@@ -10,6 +10,7 @@ import AlpinePaintingCanvas from '@/components/frontdoor/AlpinePaintingCanvas';
 import MorphogenesisGlyph from '@/components/biology/MorphogenesisGlyph';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuthStore } from '@/stores/authStore';
+import { isAnonymousUser } from '@/lib/accessTier';
 import { useThreadStore } from '@/stores/threadStore';
 import { useSettingsStore } from '@/stores/settingsStore';
 import { useSidebarStore } from '@/stores/sidebarStore';
@@ -355,7 +356,7 @@ export default function Onboarding() {
   const { data: freeSummary } = useQuery({
     queryKey: ['billing-summary', user?.id],
     queryFn: fetchBillingSummary,
-    enabled: Boolean(user),
+    enabled: Boolean(user) && !isAnonymousUser(user),
     staleTime: 60_000,
     retry: false,
   });

@@ -129,7 +129,7 @@ import {
   getCommonsCurationProposalMetadata,
 } from '@/lib/commonsCuration';
 import CommonsProfileProposalCard from '@/components/commons/CommonsProfileProposalCard';
-import { resolveAccessTier, type ModelKeyStatus } from '@/lib/accessTier';
+import { isAnonymousUser, resolveAccessTier, type ModelKeyStatus } from '@/lib/accessTier';
 import { appendStreamingDelta } from '@/lib/streamingText';
 import { extractStreamingArtifacts } from '@/lib/streamingArtifacts';
 import {
@@ -2431,7 +2431,7 @@ export default function ChatView({ preview, compact }: ChatViewProps = {}) {
   const { data: freeCreditSummary } = useQuery({
     queryKey: ['billing-summary', 'free-chat-offer'],
     queryFn: async () => (await import('@/lib/billingAccount')).fetchBillingSummary(),
-    enabled: showFreeTierUpsell && !embedded,
+    enabled: showFreeTierUpsell && !embedded && Boolean(user) && !isAnonymousUser(user),
     staleTime: 60_000,
     retry: false,
   });

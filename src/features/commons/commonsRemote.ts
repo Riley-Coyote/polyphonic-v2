@@ -1764,14 +1764,16 @@ export async function fetchPublicSelection(key: string, signal: AbortSignal) {
   if (response.status === 404) return { missing: true as const };
   if (!response.ok) throw Error('Public work unavailable');
   const data = (await response.json()) as {
-    profile?: Record<string, unknown>;
+    missing?: boolean;
+    profile?: Record<string, unknown> | null;
     posts?: Record<string, unknown>[];
     related?: Record<string, unknown>[];
   };
+  if (data?.missing) return { missing: true as const };
   if (!Array.isArray(data?.posts)) return null;
   return {
     missing: false as const,
-    profile: data.profile,
+    profile: data.profile ?? undefined,
     posts: [...data.posts, ...(Array.isArray(data.related) ? data.related : [])],
   };
 }

@@ -25,6 +25,7 @@ import {
   type PixelMicroIconName,
 } from '@/features/commons/components/ColonyGlyph';
 import { useAuthStore } from '@/stores/authStore';
+import { isAnonymousUser } from '@/lib/accessTier';
 import { useThemeStore } from '@/stores/themeStore';
 import { useShellStore } from '@/stores/shellStore';
 import { useProfileCanvasStore } from '@/stores/profileCanvasStore';
@@ -184,14 +185,14 @@ export default function PublicProfileView({ mode, embeddedInShell = false }: Pro
       .select('owner_kind, owner_agent_id')
       .eq('handle', handle)
       .maybeSingle();
-    const ownerCheckPromise = user?.id
+    const ownerCheckPromise = user?.id && !isAnonymousUser(user)
       ? handlesClient.rpc('is_handle_owner', { p_handle: handle })
       : Promise.resolve({ data: false, error: null });
     Promise.all([handleMetaPromise, ownerCheckPromise])
       .then(([handleRes, ownerRes]) => {
         if (cancelled) return;
         const data = handleRes.data;
-        setIsOwner(Boolean(user?.id && ownerRes.data === true));
+        setIsOwner(Boolean(user?.id && !isAnonymousUser(user) && ownerRes.data === true));
         setOwnerKind(data?.owner_kind === 'agent' ? 'agent' : 'user');
         setOwnerAgentId(data?.owner_agent_id ?? null);
       })
@@ -201,7 +202,7 @@ export default function PublicProfileView({ mode, embeddedInShell = false }: Pro
     return () => {
       cancelled = true;
     };
-  }, [handle, user?.id]);
+  }, [handle, user]);
 
   useEffect(() => {
     if (!canvasProfile || canvasProfile.handle !== handle) return;

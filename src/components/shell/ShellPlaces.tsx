@@ -23,6 +23,7 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { useAuthStore } from '@/stores/authStore';
+import { isAnonymousUser } from '@/lib/accessTier';
 import { usePaletteStore } from '@/stores/paletteStore';
 import { useDrawerStore } from '@/stores/drawerStore';
 import { useNotificationStore, selectPendingInitiationsCount } from '@/stores/notificationStore';
@@ -100,7 +101,7 @@ export function ShellPlaces({ navigation }: { navigation?: ShellNavigation }) {
   // Quietly hydrate mailbox counts once after sign-in using a lazy import
   // so the Mail rail badge dot appears without adding to the eager bundle.
   useEffect(() => {
-    if (!user?.id || mailLoaded || navigation) return;
+    if (!user?.id || isAnonymousUser(user) || mailLoaded || navigation) return;
     let active = true;
     void import('@/features/mind-mail/api')
       .then(({ mindMailApi }) => mindMailApi.listMailboxes())
@@ -114,7 +115,7 @@ export function ShellPlaces({ navigation }: { navigation?: ShellNavigation }) {
     return () => {
       active = false;
     };
-  }, [user?.id, mailLoaded, navigation]);
+  }, [user, mailLoaded, navigation]);
   const [avatarFailedUrl, setAvatarFailedUrl] = useState<string | null>(null);
   const avatarUrl = badgeAvatarCleared
     ? null

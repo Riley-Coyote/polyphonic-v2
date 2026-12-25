@@ -142,6 +142,9 @@ export function formatLedgerLabel(item: BillingLedgerItem): string {
   if (item.entry_kind === "monthly_grant") return "Monthly allowance refresh";
   if (item.entry_kind === "topup") return "Credit top-up";
   if (item.entry_kind === "merge") return "Linked wallet merged";
+  if (item.entry_kind === "debit" && item.breakdown?.refund === true) {
+    return item.breakdown?.dispute === true ? "Payment dispute adjustment" : "Refunded credit adjustment";
+  }
   const model = typeof item.breakdown?.model === "string" ? item.breakdown.model : null;
   return model ? `Reply (${model})` : "Message usage";
 }

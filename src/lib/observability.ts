@@ -40,11 +40,34 @@ function truncate(s: string | undefined | null, max: number): string | null {
   return s.slice(0, max - 3) + '...';
 }
 
+const SENSITIVE_PARAM_PATTERN =
+  /([?&#](?:code|token_hash|access_token|refresh_token|provider_token|provider_refresh_token|token|secret|key|state|ticket|passphrase)=)[^&#\s"'<>]+/gi;
+const SENSITIVE_PREFIX_PATTERN = /\b(mnclaim_[A-Za-z0-9_-]{8,}|pc_cap_[A-Za-z0-9_-]{8,})/g;
+
+/** Strip query string and hash fragment from any URL so auth/recovery credentials are never logged. */
+export function sanitizeLogUrl(raw: string | undefined | null): string | undefined {
+  if (!raw || typeof raw !== 'string') return undefined;
+  try {
+    const parsed = new URL(raw, typeof window !== 'undefined' ? window.location.origin : 'https://polyphonic.chat');
+    return `${parsed.origin}${parsed.pathname}`;
+  } catch {
+    return raw.split(/[?#]/, 1)[0] || undefined;
+  }
+}
+
+/** Redact sensitive token/code values if they appear inside an error message or stack trace. */
+export function scrubSensitiveTokens(raw: string | undefined | null): string | null {
+  if (raw == null) return null;
+  return raw
+    .replace(SENSITIVE_PARAM_PATTERN, '$1[redacted]')
+    .replace(SENSITIVE_PREFIX_PATTERN, '[redacted]');
+}
+
 function buildBaseContext(): Record<string, unknown> {
   if (typeof window === 'undefined') return {};
   return {
     route: window.location?.pathname,
-    href: window.location?.href,
+    href: sanitizeLogUrl(window.location?.href),
     userAgent: navigator?.userAgent,
     viewport:
       typeof window.innerWidth === 'number'
@@ -77,8 +100,8 @@ export function reportError(
   try {
     const e: Error =
       err instanceof Error ? err : new Error(typeof err === 'string' ? err : JSON.stringify(err));
-    const message = truncate(e.message || 'unknown error', MAX_MESSAGE) ?? 'unknown error';
-    const stack = truncate(e.stack ?? null, MAX_STACK);
+    const message = truncate(scrubSensitiveTokens(e.message || 'unknown error'), MAX_MESSAGE) ?? 'unknown error';
+    const stack = truncate(scrubSensitiveTokens(e.stack ?? null), MAX_STACK);
     const requestId = makeRequestId();
 
     if (recentRequestIds.has(requestId)) return;
@@ -115,7 +138,7 @@ export function installGlobalErrorHandlers(): void {
   window.addEventListener('error', (event: ErrorEvent) => {
     reportError(event.error ?? event.message ?? 'window.onerror', 'window', {
       extras: {
-        filename: event.filename,
+        filename: sanitizeLogUrl(event.filename),
         lineno: event.lineno,
         colno: event.colno,
       },
