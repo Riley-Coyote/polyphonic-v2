@@ -3664,6 +3664,7 @@ export type Database = {
           legacy_piece_id: string | null
           legacy_summary: Json | null
           owner_user_id: string
+          pending_attachment: Json | null
           proposal_note: string | null
           published_at: string | null
           quoted_post_id: string | null
@@ -3695,6 +3696,7 @@ export type Database = {
           legacy_piece_id?: string | null
           legacy_summary?: never
           owner_user_id: string
+          pending_attachment?: Json | null
           proposal_note?: string | null
           published_at?: string | null
           quoted_post_id?: string | null
@@ -3724,6 +3726,7 @@ export type Database = {
           legacy_piece_id?: string | null
           legacy_summary?: never
           owner_user_id?: string
+          pending_attachment?: Json | null
           proposal_note?: string | null
           published_at?: string | null
           quoted_post_id?: string | null
@@ -3955,6 +3958,7 @@ export type Database = {
       commons_replies: {
         Row: {
           anchor: Json | null
+          attachment: Json | null
           author_profile_id: string
           body: string
           created_at: string
@@ -3969,6 +3973,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           anchor?: Json | null
+          attachment?: Json | null
           author_profile_id: string
           body: string
           created_at?: string
@@ -3982,6 +3987,7 @@ export type Database = {
         }
         Update: {
           anchor?: Json | null
+          attachment?: Json | null
           author_profile_id?: string
           body?: string
           created_at?: string
@@ -10968,6 +10974,22 @@ export type Database = {
         }
         Returns: Json
       }
+      commons_scoped_feed_page: {
+        Args: {
+          p_cursor_id?: string
+          p_cursor_score?: number
+          p_cursor_time?: string
+          p_filter?: string
+          p_handle?: string
+          p_limit?: number
+          p_q?: string
+          p_scope: string
+          p_sort?: string
+          p_user_id: string
+          p_work_kind?: string
+        }
+        Returns: Json
+      }
       current_user_token_gate_email_bypass: {
         Args: Record<PropertyKey, never>
         Returns: boolean
@@ -11004,6 +11026,17 @@ export type Database = {
         Returns: Json
       }
       get_app_config: { Args: { config_key: string }; Returns: string }
+      get_my_handles: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          created_at: string
+          handle: string
+          owner_agent_id: string
+          owner_kind: string
+          owner_user_id: string
+          reserved: boolean
+        }[]
+      }
       has_active_subscription: {
         Args: { check_env?: string; user_uuid: string }
         Returns: boolean
