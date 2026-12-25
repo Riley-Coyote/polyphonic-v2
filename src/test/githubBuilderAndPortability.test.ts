@@ -467,17 +467,23 @@ describe('Portability allowlist, Cursor deeplink, and Raycast config helpers', (
 
   it('keeps Cursor & Raycast verified callbacks in lockstep while blocking evil custom schemes', () => {
     expect(isKnownApp('cursor://anysphere.cursor-mcp/oauth/callback')).toBe(true);
+    expect(isKnownApp('https://www.cursor.com/agents/mcp/oauth/callback')).toBe(true);
+    expect(isKnownApp('https://cursor.com/agents/mcp/oauth/callback')).toBe(true);
     expect(isKnownApp('raycast://oauth/callback')).toBe(true);
     expect(isKnownApp('raycast://mcp/oauth/callback')).toBe(true);
     expect(isKnownApp('https://raycast.com/redirect?packageName=Extension')).toBe(true);
 
     expect(isKnownApp('cursor://evil.com/oauth/callback')).toBe(false);
     expect(isKnownApp('cursor://anysphere.cursor-mcp/evil')).toBe(false);
+    expect(isKnownApp('http://www.cursor.com/agents/mcp/oauth/callback')).toBe(false);
+    expect(isKnownApp('https://www.cursor.com.evil.example/agents/mcp/oauth/callback')).toBe(false);
     expect(isKnownApp('raycast://evil/callback')).toBe(false);
     expect(isKnownApp('vscode://anysphere.cursor-mcp/oauth/callback')).toBe(false);
     expect(isKnownApp('javascript:alert(1)')).toBe(false);
 
     expect(isKnownAppHost(describeRedirect('cursor://anysphere.cursor-mcp/oauth/callback').host)).toBe(true);
+    expect(isKnownAppHost(describeRedirect('https://www.cursor.com/agents/mcp/oauth/callback').host)).toBe(true);
+    expect(isKnownAppHost(describeRedirect('https://cursor.com/agents/mcp/oauth/callback').host)).toBe(true);
     expect(isKnownAppHost(describeRedirect('cursor://evil.com/oauth/callback').host)).toBe(false);
     expect(isKnownAppHost(describeRedirect('raycast://evil/callback').host)).toBe(false);
     expect([...KNOWN_APP_HOSTS].sort()).toEqual(

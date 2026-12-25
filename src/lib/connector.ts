@@ -216,10 +216,11 @@ const LOOPBACK = new Set(['localhost', '127.0.0.1', '[::1]', '::1']);
 
 /**
  * The apps Polyphonic connects with, by where their sign-in returns: Claude,
- * ChatGPT and Raycast return to their own sites; Claude Code and Codex return
- * to this computer; Cursor and Raycast may also return to their verified
- * native callback URIs. /oauth/consent refuses every other return address, so
- * no other app ever gets a token. Keep in step with KNOWN_APP_HOSTS in
+ * ChatGPT, Cursor (web/cloud agents) and Raycast return to their own sites;
+ * Claude Code, Codex and Cursor Desktop return to this computer; Cursor and
+ * Raycast may also return to their verified native callback URIs.
+ * /oauth/consent refuses every other return address, so no other app ever gets
+ * a token. Keep in step with KNOWN_APP_HOSTS in
  * supabase/functions/_shared/connector/tools.ts, which re-checks every call.
  */
 export const KNOWN_APP_SITES = [
@@ -227,6 +228,8 @@ export const KNOWN_APP_SITES = [
   'claude.com',
   'chatgpt.com',
   'chat.openai.com',
+  'cursor.com',
+  'www.cursor.com',
   'raycast.com',
 ] as const;
 

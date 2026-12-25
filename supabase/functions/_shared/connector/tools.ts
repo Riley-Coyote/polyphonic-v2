@@ -1529,17 +1529,19 @@ export async function listCompanions(admin: SupabaseLike, userId: string): Promi
 
 /**
  * Where a grant's sign-in returned, as /oauth/consent records it (src/lib/connector.ts
- * describeRedirect): Claude, ChatGPT and Raycast by site, Claude Code and Codex as
- * "this computer", and Cursor/Raycast via their verified native callback hosts. The
- * consent page refuses every other app; this re-checks each call, so a grant from
- * anywhere else reaches no companion. Keep in step with KNOWN_APP_SITES and
- * KNOWN_APP_CUSTOM_HOSTS there.
+ * describeRedirect): Claude, ChatGPT, Cursor (web/cloud agents) and Raycast by site,
+ * Claude Code, Codex and Cursor Desktop as "this computer", and Cursor/Raycast via
+ * their verified native callback hosts. The consent page refuses every other app;
+ * this re-checks each call, so a grant from anywhere else reaches no companion.
+ * Keep in step with KNOWN_APP_SITES and KNOWN_APP_CUSTOM_HOSTS there.
  */
 export const KNOWN_APP_HOSTS: readonly string[] = [
   "claude.ai",
   "claude.com",
   "chatgpt.com",
   "chat.openai.com",
+  "cursor.com",
+  "www.cursor.com",
   "raycast.com",
   "cursor://anysphere.cursor-mcp/oauth/callback",
   "raycast://oauth",
