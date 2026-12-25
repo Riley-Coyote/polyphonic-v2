@@ -44,6 +44,31 @@ Deno.serve(async (req) => {
     }
 
     const joinedAt = new Date().toISOString();
+
+    // Atomically claim the pending invite BEFORE mutating membership so concurrent
+    // requests or reused links can never admit multiple accounts or replay acceptance.
+    let claimQuery = ctx.admin
+      .from("group_room_invites")
+      .update({
+        status: "accepted",
+        invitee_user_id: ctx.userId,
+        accepted_at: joinedAt,
+      })
+      .eq("id", invite.id)
+      .eq("status", "pending");
+    if (invite.invitee_user_id) {
+      claimQuery = claimQuery.eq("invitee_user_id", ctx.userId);
+    } else {
+      claimQuery = claimQuery.is("invitee_user_id", null);
+    }
+    const { data: claimedInvite, error: claimError } = await claimQuery
+      .select("id")
+      .maybeSingle();
+    if (claimError) throw claimError;
+    if (!claimedInvite) {
+      throw new ForbiddenError("This invite has already been used.");
+    }
+
     const snapshot = await loadProfileSnapshot(ctx.admin, ctx.userId);
     const { data: existingMember, error: existingMemberError } = await ctx.admin
       .from("group_room_members")
@@ -55,16 +80,18 @@ Deno.serve(async (req) => {
 
     let member = existingMember;
     if (!existingMember || existingMember.state !== "active") {
+      // Re-joining via invite always starts as a regular member with join_forward
+      // history visibility (never restores prior admin/owner privileges or past history).
       const { data: upsertedMember, error: memberError } = await ctx.admin
         .from("group_room_members")
         .upsert({
           room_id: invite.room_id,
           user_id: ctx.userId,
-          role: existingMember?.role ?? "member",
+          role: "member",
           state: "active",
           joined_at: joinedAt,
           left_at: null,
-          can_see_history_before_join: existingMember?.can_see_history_before_join === true,
+          can_see_history_before_join: false,
           display_snapshot: snapshot,
         }, { onConflict: "room_id,user_id" })
         .select("*")
@@ -72,16 +99,6 @@ Deno.serve(async (req) => {
       if (memberError) throw memberError;
       member = upsertedMember;
     }
-
-    const { error: updateError } = await ctx.admin
-      .from("group_room_invites")
-      .update({
-        status: "accepted",
-        invitee_user_id: ctx.userId,
-        accepted_at: joinedAt,
-      })
-      .eq("id", invite.id);
-    if (updateError) throw updateError;
 
     if (!existingMember || existingMember.state !== "active") {
       const displayName = typeof snapshot.display_name === "string" ? snapshot.display_name : "A member";

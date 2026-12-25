@@ -149,6 +149,12 @@ Deno.serve(async (req) => {
         .eq("room_id", roomId)
         .eq("owner_user_id", targetUserId)
         .eq("state", "active");
+      await ctx.admin
+        .from("group_room_invites")
+        .update({ status: "revoked" })
+        .eq("room_id", roomId)
+        .eq("invitee_user_id", targetUserId)
+        .eq("status", "pending");
       await insertSystemMessage(ctx.admin, roomId, "A member was removed from the room.", {
         event: "member_removed",
         actor_user_id: ctx.userId,

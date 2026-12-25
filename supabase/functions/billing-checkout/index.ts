@@ -153,7 +153,7 @@ async function createCheckout(req: Request, token: string) {
     expires_at: Math.floor(Date.now() / 1000) + 30 * 60,
     metadata,
     ...(recurring ? { subscription_data: { metadata } } : {}),
-    ...(!recurring ? { payment_intent_data: { description: productDescription } } : {}),
+    ...(!recurring ? { payment_intent_data: { description: productDescription, metadata } } : {}),
   };
   const session = await stripe.checkout.sessions.create(sessionParams, {
     idempotencyKey: `polyphonic_billing_intent_${intent.id}`,

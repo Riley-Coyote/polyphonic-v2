@@ -58,6 +58,10 @@ Deno.serve(async (req) => {
       return jsonResponse({ error: "Job not found" }, 404);
     }
 
+    if (TERMINAL.has(job.status)) {
+      return jsonResponse({ error: "Job is already finalized" }, 409);
+    }
+
     const status: string = body.status ?? "running";
 
     // Chunks: broadcast immediately, no DB write per chunk.
@@ -75,7 +79,8 @@ Deno.serve(async (req) => {
         await admin
           .from("openclaw_jobs")
           .update({ status: "running", started_at: new Date().toISOString() })
-          .eq("id", body.job_id);
+          .eq("id", body.job_id)
+          .eq("status", "queued");
       }
     }
 
@@ -86,11 +91,17 @@ Deno.serve(async (req) => {
       };
       if (body.result !== undefined) update.result = body.result;
       if (typeof body.error === "string") update.error = body.error;
-      const { error: upErr } = await admin
+      const { data: finalized, error: upErr } = await admin
         .from("openclaw_jobs")
         .update(update)
-        .eq("id", body.job_id);
+        .eq("id", body.job_id)
+        .in("status", ["queued", "running"])
+        .select("id")
+        .maybeSingle();
       if (upErr) throw upErr;
+      if (!finalized) {
+        return jsonResponse({ error: "Job is already finalized" }, 409);
+      }
 
       const channel = admin.channel(`job:${body.job_id}`);
       await channel.send({
@@ -108,7 +119,8 @@ Deno.serve(async (req) => {
       await admin
         .from("openclaw_jobs")
         .update({ status: "running", started_at: new Date().toISOString() })
-        .eq("id", body.job_id);
+        .eq("id", body.job_id)
+        .eq("status", "queued");
     }
 
     return jsonResponse({ ok: true });

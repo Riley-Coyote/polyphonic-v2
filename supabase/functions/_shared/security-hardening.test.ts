@@ -26,6 +26,7 @@ import {
   assertBillingEnvironmentAllowed,
   isSandboxBillingEnabled,
 } from "./billing-lifecycle.ts";
+import { calculateRefundClawbackCredits } from "./billing-fulfillment.ts";
 import {
   collectStorageRefsFromTables,
   decryptArchive,
@@ -558,4 +559,13 @@ Deno.test("P2-3 & P2-4: stripe verifyWebhook enforces streaming 1 MiB cap; memor
   assertEquals(src.includes("claimsData.claims.is_anonymous === true"), true);
   assertEquals(src.includes('.eq("status", "pending")'), true);
   assertEquals(src.indexOf('.eq("status", "pending")') < src.indexOf('from("memories").insert'), true);
+});
+
+Deno.test("Post-publish refund clawback: proportional credit calculation rounds up and clamps cleanly", () => {
+  assertEquals(calculateRefundClawbackCredits(500, 1500, 1500), 500);
+  assertEquals(calculateRefundClawbackCredits(500, 1500, 750), 250);
+  assertEquals(calculateRefundClawbackCredits(500, 1500, 500), 167);
+  assertEquals(calculateRefundClawbackCredits(500, 1500, 2000), 500);
+  assertEquals(calculateRefundClawbackCredits(500, 1500, 0), 0);
+  assertEquals(calculateRefundClawbackCredits(0, 1500, 1500), 0);
 });

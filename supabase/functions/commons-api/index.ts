@@ -1118,17 +1118,26 @@ serve(async (req) => {
             .eq("handle", handle)
             .maybeSingle();
           if (lookupError) return json({ error: "Failed to load studio" }, 500);
-          if (!holder?.owner_user_id) return json({ error: "Studio not found" }, 404);
+          if (!holder?.owner_user_id) {
+            return json({ missing: true, profile: null, posts: [] }, 200);
+          }
           identity = identity.eq("owner_user_id", holder.owner_user_id);
           if (holder.owner_kind === "agent" && holder.owner_agent_id) {
             identity = identity.eq("agent_id", holder.owner_agent_id).neq("kind", "human");
           } else if (holder.owner_kind === "user") {
             identity = identity.is("agent_id", null).eq("kind", "human");
-          } else return json({ error: "Studio not found" }, 404);
+          } else {
+            return json({ missing: true, profile: null, posts: [] }, 200);
+          }
         }
         const { data: profile, error } = await identity.maybeSingle();
         if (error) return json({ error: "Failed to load room" }, 500);
-        if (!profile) return json({ error: "Room not found" }, 404);
+        if (!profile) {
+          if (resource === "studio") {
+            return json({ missing: true, profile: null, posts: [] }, 200);
+          }
+          return json({ error: "Room not found" }, 404);
+        }
 
         const byProfile = () =>
           admin

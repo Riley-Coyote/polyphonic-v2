@@ -1,7 +1,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { isSandboxBillingEnabled } from "../_shared/billing-lifecycle.ts";
 import { createStripeClient, type StripeEnv, verifyWebhook } from "../_shared/stripe.ts";
-import { invoiceSubscriptionId, reconcileBillingSubscription, reconcileCheckoutSubscription } from "../_shared/billing-fulfillment.ts";
+import { invoiceSubscriptionId, reconcileBillingSubscription, reconcileChargeRefund, reconcileCheckoutSubscription } from "../_shared/billing-fulfillment.ts";
 
 // The billing tables are intentionally server-only and are not part of the
 // generated browser Database type. Keep this administrative client untyped.
@@ -114,6 +114,29 @@ async function handle(req: Request, env: StripeEnv) {
         .update({ status: event.type.endsWith("expired") ? "expired" : "failed" })
         .eq("stripe_session_id", session.id).eq("environment", env).neq("status", "complete");
       if (error) throw error;
+      break;
+    }
+    case "charge.refunded": {
+      const chargeId = typeof event.data.object?.id === "string" ? event.data.object.id : "";
+      const rawEventId = (event as { id?: unknown }).id;
+      const eventId = typeof rawEventId === "string" ? rawEventId : undefined;
+      if (chargeId) {
+        await reconcileChargeRefund(db(), env, chargeId, { eventId });
+      }
+      break;
+    }
+    case "charge.dispute.created": {
+      const dispute = event.data.object;
+      const chargeId = typeof dispute?.charge === "string" ? dispute.charge : dispute?.charge?.id ?? "";
+      const rawEventId = (event as { id?: unknown }).id;
+      const eventId = typeof rawEventId === "string" ? rawEventId : undefined;
+      if (chargeId && typeof dispute?.id === "string") {
+        await reconcileChargeRefund(db(), env, chargeId, {
+          disputeId: dispute.id,
+          disputeAmount: typeof dispute.amount === "number" ? dispute.amount : undefined,
+          eventId,
+        });
+      }
       break;
     }
     default:
