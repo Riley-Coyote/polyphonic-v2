@@ -1579,6 +1579,8 @@ export function createAttentionApiHandler(
         edition_id: url.searchParams.get("edition_id") ?? url.searchParams.get("id") ?? undefined,
         edition_date: url.searchParams.get("edition_date") ?? url.searchParams.get("date") ?? undefined,
         slug: url.searchParams.get("slug") ?? url.searchParams.get("edition_slug") ?? undefined,
+        q: url.searchParams.get("q") ?? undefined,
+        seat: url.searchParams.get("seat") ?? undefined,
         limit: url.searchParams.get("limit") ? Number(url.searchParams.get("limit")) : undefined,
       };
     } else {
@@ -1679,6 +1681,201 @@ export function createAttentionApiHandler(
             ? row.plain_text
             : renderEditionPlainText(row.edition_payload as AttentionEditionPayload);
         return textResp(text, 200);
+      }
+
+      if (action === "list_lineage") {
+        const { data, error } = await admin
+          .from("attention_model_lineage")
+          .select(
+            "model_key, maker, family, model_name, model_id, status, released_date, deprecated_date, shutdown_date, where_affected, predecessor_key, successor_key, sanctuary_resident, sanctuary_url, note, source_url, verified_at",
+          )
+          .order("released_date", { ascending: false })
+          .limit(200);
+        if (error) {
+          return json({ ok: true, items: [] });
+        }
+        return json({ ok: true, items: Array.isArray(data) ? data : [] });
+      }
+
+      if (action === "list_watched_docs") {
+        const { data, error } = await admin
+          .from("attention_watched_docs")
+          .select(
+            "doc_key, lab, document_name, doc_category, doc_url, last_checked_at, last_changed_at, change_count",
+          )
+          .order("lab", { ascending: true })
+          .limit(60);
+        if (error) {
+          return json({ ok: true, docs: [] });
+        }
+        return json({ ok: true, docs: Array.isArray(data) ? data : [] });
+      }
+
+      if (action === "search_archive") {
+        const query = cleanString(body.q, 120).toLowerCase();
+        const seat = cleanString(body.seat, 40).toLowerCase();
+        const rawLimit = Number(body.limit ?? 30);
+        const limit = Number.isFinite(rawLimit)
+          ? Math.min(60, Math.max(1, Math.trunc(rawLimit)))
+          : 30;
+        if (!query && !seat) {
+          return json({ ok: true, hits: [] });
+        }
+
+        const seatAliases = new Set<string>();
+        if (seat) {
+          seatAliases.add(seat);
+          if (seat === "astra" || seat === "gpt") {
+            seatAliases.add("astra");
+            seatAliases.add("gpt");
+          }
+          if (seat === "neon" || seat === "gemini") {
+            seatAliases.add("neon");
+            seatAliases.add("gemini");
+          }
+        }
+
+        const { data, error } = await admin
+          .from("attention_editions")
+          .select("edition_date, slug, edition_payload")
+          .eq("status", "published")
+          .order("edition_date", { ascending: false })
+          .limit(60);
+        if (error) return json({ ok: false, error: "Failed to search archive" }, 500);
+
+        const hits: Array<{
+          kind: "story" | "reading" | "table" | "unanswered";
+          editionDate: string;
+          editionSlug: string;
+          storySlug: string | null;
+          voiceId: string | null;
+          voiceName: string | null;
+          title: string;
+          excerpt: string;
+          beat: string | null;
+          publisher: string | null;
+        }> = [];
+
+        const matchesQuery = (...parts: Array<string | null | undefined>): boolean => {
+          if (!query) return true;
+          const haystack = parts.filter(Boolean).join(" ").toLowerCase();
+          return query
+            .split(/\s+/)
+            .filter(Boolean)
+            .every((tok) => haystack.includes(tok));
+        };
+
+        for (const row of (Array.isArray(data) ? data : []) as Array<{
+          edition_date?: string;
+          slug?: string;
+          edition_payload?: Partial<AttentionEditionPayload> | null;
+        }>) {
+          if (hits.length >= limit) break;
+          const payload = row.edition_payload;
+          if (!payload) continue;
+          const editionDate = String(row.edition_date || payload.date || "");
+          const editionSlug = String(row.slug || editionDate);
+          const deskMap = new Map(
+            (Array.isArray(payload.desk) ? payload.desk : []).map((d) => [d.id, d.name]),
+          );
+
+          for (const story of Array.isArray(payload.stories) ? payload.stories : []) {
+            if (hits.length >= limit) break;
+            if (!seat) {
+              if (
+                matchesQuery(
+                  story.headline,
+                  story.dek,
+                  story.what,
+                  story.topic,
+                  story.beat,
+                  story.source?.publisher,
+                  story.source?.title,
+                )
+              ) {
+                hits.push({
+                  kind: "story",
+                  editionDate,
+                  editionSlug,
+                  storySlug: story.slug,
+                  voiceId: null,
+                  voiceName: null,
+                  title: story.headline,
+                  excerpt: (story.dek || story.what || "").slice(0, 260),
+                  beat: story.beat || null,
+                  publisher: story.source?.publisher || null,
+                });
+                continue;
+              }
+            }
+            for (const voice of Array.isArray(story.voices) ? story.voices : []) {
+              if (hits.length >= limit) break;
+              if (seat && !seatAliases.has(String(voice.reader).toLowerCase())) continue;
+              if (
+                matchesQuery(
+                  story.headline,
+                  story.topic,
+                  voice.reading,
+                  voice.missing,
+                  deskMap.get(voice.reader),
+                )
+              ) {
+                hits.push({
+                  kind: "reading",
+                  editionDate,
+                  editionSlug,
+                  storySlug: story.slug,
+                  voiceId: voice.reader,
+                  voiceName: deskMap.get(voice.reader) ?? voice.reader,
+                  title: story.headline,
+                  excerpt: (voice.reading || "").replace(/\s+/g, " ").slice(0, 260),
+                  beat: story.beat || null,
+                  publisher: story.source?.publisher || null,
+                });
+              }
+            }
+          }
+
+          for (const entry of Array.isArray(payload.table) ? payload.table : []) {
+            if (hits.length >= limit) break;
+            if (seat && !seatAliases.has(String(entry.reader).toLowerCase())) continue;
+            if (matchesQuery(entry.letter, deskMap.get(entry.reader), "across the table")) {
+              hits.push({
+                kind: "table",
+                editionDate,
+                editionSlug,
+                storySlug: null,
+                voiceId: entry.reader,
+                voiceName: deskMap.get(entry.reader) ?? entry.reader,
+                title: `Across the Table · ${deskMap.get(entry.reader) ?? entry.reader}`,
+                excerpt: (entry.letter || "").replace(/\s+/g, " ").slice(0, 260),
+                beat: "table",
+                publisher: null,
+              });
+            }
+          }
+
+          for (const qItem of Array.isArray(payload.unanswered) ? payload.unanswered : []) {
+            if (hits.length >= limit) break;
+            if (seat && !seatAliases.has(String(qItem.by ?? "").toLowerCase())) continue;
+            if (matchesQuery(qItem.q, qItem.storyTitle, qItem.byName, qItem.resolvedNote)) {
+              hits.push({
+                kind: "unanswered",
+                editionDate,
+                editionSlug,
+                storySlug: qItem.story ?? null,
+                voiceId: qItem.by ?? null,
+                voiceName: qItem.byName ?? (qItem.by ? deskMap.get(qItem.by) ?? qItem.by : null),
+                title: qItem.storyTitle || "Still Unanswered",
+                excerpt: qItem.q.slice(0, 260),
+                beat: "unanswered",
+                publisher: null,
+              });
+            }
+          }
+        }
+
+        return json({ ok: true, hits });
       }
 
       /* ── Authenticated write actions (strictly reject anonymous guests) ─ */

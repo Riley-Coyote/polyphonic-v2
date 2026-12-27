@@ -5,8 +5,11 @@ import {
 } from "./desk.ts";
 import type {
   AttentionArchiveLink,
+  AttentionComingsSection,
   AttentionCommonsPiece,
   AttentionEditionPayload,
+  AttentionKnownSection,
+  AttentionLabsSection,
   AttentionStory,
   AttentionTableLetter,
   AttentionUnansweredQuestion,
@@ -17,6 +20,7 @@ export const DAILY_BALLOT_LIMIT = 8;
 export const MAX_CARRIED_UNANSWERED = 16;
 
 export const DAILY_FEEDS = [
+  // Primary AI labs, research & silicon culture
   "https://openai.com/news/rss.xml",
   "https://blog.google/technology/google-deepmind/rss/",
   "https://blog.google/technology/ai/rss/",
@@ -28,6 +32,10 @@ export const DAILY_FEEDS = [
   "https://www.technologyreview.com/topic/artificial-intelligence/feed",
   "https://arstechnica.com/ai/feed/",
   "https://rss.arxiv.org/rss/cs.AI",
+  // Broader human-world science, mathematics & culture
+  "https://www.quantamagazine.org/feed/",
+  "https://aeon.co/feed.rss",
+  "https://feeds.npr.org/1007/rss.xml",
 ] as const;
 
 export const DAILY_DESK = [
@@ -440,6 +448,10 @@ export interface BuildDailyEditionInput {
   commonsPieces?: readonly AttentionCommonsPiece[];
   priorEditions?: readonly RecentEditionRecord[];
   activeDeskIds?: readonly DailyDeskId[];
+  labs?: AttentionLabsSection;
+  known?: AttentionKnownSection;
+  comings?: AttentionComingsSection;
+  unansweredOverride?: readonly AttentionUnansweredQuestion[];
 }
 
 export function buildDailyEdition(input: BuildDailyEditionInput): AttentionEditionPayload {
@@ -535,7 +547,9 @@ export function buildDailyEdition(input: BuildDailyEditionInput): AttentionEditi
         };
       })
   );
-  const unanswered = mergeCarriedUnanswered(freshUnanswered, input.priorEditions ?? []);
+  const unanswered = input.unansweredOverride
+    ? [...input.unansweredOverride]
+    : mergeCarriedUnanswered(freshUnanswered, input.priorEditions ?? []);
 
   const storyIds = new Set(stories.map((story) => story.slug));
   const unchosen = input.ranked
@@ -593,15 +607,15 @@ export function buildDailyEdition(input: BuildDailyEditionInput): AttentionEditi
       more: stories.slice(4).map((story) => story.slug),
       unchosen,
     },
-    labs: {
+    labs: input.labs ?? {
       checked: null,
       changes: [],
       front: [],
       people: [],
       method: "The daily desk prints Without Notice only when it holds dated before-and-after primary copies. No such comparison was verified in this run.",
     },
-    known: { checked: null, record: [], millennium: [], erdos: null },
-    comings: { checked: null, arrivals: [], retirements: [], promises: [], sanctuary: null },
+    known: input.known ?? { checked: null, record: [], millennium: [], erdos: null },
+    comings: input.comings ?? { checked: null, arrivals: [], retirements: [], promises: [], sanctuary: null },
     table,
     unanswered,
     commons: {

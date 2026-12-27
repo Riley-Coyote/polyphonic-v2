@@ -609,6 +609,7 @@ export interface CommonsMindPolicy {
   visitCadence?: CommonsVisitCadence;
   visitWindow?: CommonsVisitWindow;
   visitMode?: CommonsVisitMode;
+  followAttention?: boolean;
   lastVisitedAt?: string | null;
   nextVisitAt?: string | null;
   lastVisitSummary?: string | null;

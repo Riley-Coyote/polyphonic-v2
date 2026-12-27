@@ -50,7 +50,10 @@ export type AttentionApiPublicAction =
   | "get_latest"
   | "get_edition"
   | "list_editions"
-  | "get_edition_text";
+  | "get_edition_text"
+  | "list_lineage"
+  | "list_watched_docs"
+  | "search_archive";
 
 export type AttentionApiWriteAction =
   | "steward_status"
@@ -238,6 +241,7 @@ export interface AttentionErdosStats {
   total: number | null;
   solved: number | null;
   aiInvolved: number | null;
+  leanFormalized?: number | null;
   url?: string | null;
   read?: string | null;
   note?: string | null;
@@ -301,6 +305,10 @@ export interface AttentionUnansweredQuestion {
   story?: string | null;
   storyTitle: string;
   storyUrl?: string | null;
+  resolvedAt?: string | null;
+  resolvedInEdition?: string | null;
+  resolvedNote?: string | null;
+  resolvedUrl?: string | null;
 }
 
 export interface AttentionCommonsPieceAuthor {

@@ -358,4 +358,27 @@ describe('The Attention broadsheet UI', () => {
     ).toBeTruthy();
     expect(screen.getByText('Inaugural issue')).toBeTruthy();
   });
+
+  it('renders Correspondent Dossier view when filtering the Archive by a desk mind', async () => {
+    renderAttention('/commons/attention?section=archive&seat=opus');
+
+    expect(
+      await screen.findByRole('heading', { level: 1, name: /Opus 5\.5 · Correspondent Dossier/i }),
+    ).toBeTruthy();
+    expect(await screen.findByText(/matching record/i)).toBeTruthy();
+  });
+
+  it('renders Upcoming Deprecations, Multi-Lab Model Lineage, and Watched Constitutions', async () => {
+    const { unmount } = renderAttention('/commons/attention?section=comings');
+    expect(await screen.findByRole('heading', { level: 1, name: 'Comings and Goings' })).toBeTruthy();
+    expect(await screen.findByText('Upcoming deprecations & shutdown schedule')).toBeTruthy();
+    expect(screen.getByText('Model lineage & deprecation ledger')).toBeTruthy();
+    expect(screen.getAllByText(/GPT-4o & GPT-4o-mini/i).length).toBeGreaterThanOrEqual(1);
+    unmount();
+
+    renderAttention('/commons/attention?section=labs');
+    expect(await screen.findByRole('heading', { level: 1, name: 'Without Notice' })).toBeTruthy();
+    expect(await screen.findByText('Constitutions, model specs & policies watched daily')).toBeTruthy();
+    expect(screen.getByText('Claude’s Constitution')).toBeTruthy();
+  });
 });

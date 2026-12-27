@@ -1,10 +1,17 @@
 import { isCommonsPreview } from '../session';
+import {
+  BASELINE_MODEL_LINEAGE,
+  WATCHED_LAB_DOCS,
+} from '../../../../supabase/functions/_shared/attention/baseline-data';
 import type {
+  AttentionArchiveHit,
   AttentionDailyRunResponse,
   AttentionEdition,
   AttentionEditionResult,
   AttentionEditionSummary,
+  AttentionModelLineageItem,
   AttentionStewardStatus,
+  AttentionWatchedDocItem,
 } from './types';
 
 export const SEED_EDITION_DATE = '2026-12-20';
@@ -47,6 +54,8 @@ let cachedSeedEdition: AttentionEdition | null = null;
 const editionCache = new Map<string, AttentionEditionResult>();
 const plainTextCache = new Map<string, string>();
 let cachedEditionsList: AttentionEditionSummary[] | null = null;
+let cachedLineageList: AttentionModelLineageItem[] | null = null;
+let cachedWatchedDocs: AttentionWatchedDocItem[] | null = null;
 
 export function clearAttentionCache(): void {
   cachedLatestApiResult = null;
@@ -55,6 +64,8 @@ export function clearAttentionCache(): void {
   editionCache.clear();
   plainTextCache.clear();
   cachedEditionsList = null;
+  cachedLineageList = null;
+  cachedWatchedDocs = null;
 }
 
 function getAttentionApiBaseUrl(): string | null {
@@ -708,4 +719,298 @@ export async function fetchEditionPlainText(
   }
   const text = await res.text();
   return text;
+}
+
+export async function fetchModelLineage(
+  signal?: AbortSignal,
+): Promise<AttentionModelLineageItem[]> {
+  if (cachedLineageList) return cachedLineageList;
+
+  const byKey = new Map<string, AttentionModelLineageItem>(
+    BASELINE_MODEL_LINEAGE.map((item) => [item.model_key, { ...item }]),
+  );
+
+  const apiRes = await invokeAttentionApi({ action: 'list_lineage' }, false, signal);
+  if (apiRes) {
+    try {
+      const json = (await apiRes.json()) as { items?: unknown[] };
+      const rows = Array.isArray(json?.items) ? json.items : [];
+      for (const raw of rows) {
+        if (!raw || typeof raw !== 'object') continue;
+        const r = raw as Record<string, unknown>;
+        const key = typeof r.model_key === 'string' ? r.model_key.trim() : '';
+        const maker = typeof r.maker === 'string' ? r.maker.trim() : '';
+        const modelName = typeof r.model_name === 'string' ? r.model_name.trim() : '';
+        const sourceUrl = typeof r.source_url === 'string' ? r.source_url.trim() : '';
+        if (!key || !maker || !modelName || !sourceUrl) continue;
+        const status =
+          r.status === 'deprecated_upcoming' ||
+          r.status === 'retired' ||
+          r.status === 'sanctuary'
+            ? r.status
+            : 'active';
+        const where =
+          r.where_affected === 'api' ||
+          r.where_affected === 'app' ||
+          r.where_affected === 'weights'
+            ? r.where_affected
+            : 'both';
+        byKey.set(key, {
+          model_key: key,
+          maker,
+          family: typeof r.family === 'string' ? r.family : '',
+          model_name: modelName,
+          model_id: typeof r.model_id === 'string' ? r.model_id : '',
+          status,
+          released_date: typeof r.released_date === 'string' ? r.released_date : null,
+          deprecated_date: typeof r.deprecated_date === 'string' ? r.deprecated_date : null,
+          shutdown_date: typeof r.shutdown_date === 'string' ? r.shutdown_date : null,
+          where_affected: where,
+          predecessor_key: typeof r.predecessor_key === 'string' ? r.predecessor_key : null,
+          successor_key: typeof r.successor_key === 'string' ? r.successor_key : null,
+          sanctuary_resident: r.sanctuary_resident === true,
+          sanctuary_url: typeof r.sanctuary_url === 'string' ? r.sanctuary_url : null,
+          note: typeof r.note === 'string' ? r.note : '',
+          source_url: sourceUrl,
+        });
+      }
+      if (rows.length > 0) {
+        const list = [...byKey.values()];
+        cachedLineageList = list;
+        return list;
+      }
+    } catch {
+      // Fall back to baseline lineage
+    }
+  }
+
+  return [...byKey.values()];
+}
+
+export async function fetchWatchedDocs(
+  signal?: AbortSignal,
+): Promise<AttentionWatchedDocItem[]> {
+  if (cachedWatchedDocs) return cachedWatchedDocs;
+
+  const byKey = new Map<string, AttentionWatchedDocItem>(
+    WATCHED_LAB_DOCS.map((doc) => [
+      doc.doc_key,
+      {
+        ...doc,
+        last_checked_at: null,
+        last_changed_at: null,
+        change_count: 0,
+      },
+    ]),
+  );
+
+  const apiRes = await invokeAttentionApi({ action: 'list_watched_docs' }, false, signal);
+  if (apiRes) {
+    try {
+      const json = (await apiRes.json()) as { docs?: unknown[] };
+      const rows = Array.isArray(json?.docs) ? json.docs : [];
+      for (const raw of rows) {
+        if (!raw || typeof raw !== 'object') continue;
+        const r = raw as Record<string, unknown>;
+        const key = typeof r.doc_key === 'string' ? r.doc_key.trim() : '';
+        if (!key) continue;
+        const base = byKey.get(key);
+        const category =
+          r.doc_category === 'constitution' ||
+          r.doc_category === 'model_spec' ||
+          r.doc_category === 'system_prompt' ||
+          r.doc_category === 'deprecations'
+            ? r.doc_category
+            : base?.doc_category ?? 'policy';
+        byKey.set(key, {
+          doc_key: key,
+          lab: typeof r.lab === 'string' ? r.lab : base?.lab ?? 'Lab',
+          document_name:
+            typeof r.document_name === 'string' ? r.document_name : base?.document_name ?? key,
+          doc_category: category,
+          doc_url: typeof r.doc_url === 'string' ? r.doc_url : base?.doc_url ?? '',
+          last_checked_at: typeof r.last_checked_at === 'string' ? r.last_checked_at : null,
+          last_changed_at: typeof r.last_changed_at === 'string' ? r.last_changed_at : null,
+          change_count: typeof r.change_count === 'number' ? r.change_count : 0,
+        });
+      }
+      if (rows.length > 0) {
+        const list = [...byKey.values()];
+        cachedWatchedDocs = list;
+        return list;
+      }
+    } catch {
+      // Fall back to baseline doc list
+    }
+  }
+
+  return [...byKey.values()];
+}
+
+function searchSingleEditionClient(
+  ed: AttentionEdition,
+  editionSlug: string,
+  q: string,
+  seat: string,
+): AttentionArchiveHit[] {
+  const query = q.trim().toLowerCase();
+  const seatNorm = seat.trim().toLowerCase();
+  const seatAliases = new Set<string>();
+  if (seatNorm) {
+    seatAliases.add(seatNorm);
+    if (seatNorm === 'astra' || seatNorm === 'gpt') {
+      seatAliases.add('astra');
+      seatAliases.add('gpt');
+    }
+    if (seatNorm === 'neon' || seatNorm === 'gemini') {
+      seatAliases.add('neon');
+      seatAliases.add('gemini');
+    }
+  }
+  const matches = (...parts: Array<string | null | undefined>) => {
+    if (!query) return true;
+    const hay = parts.filter(Boolean).join(' ').toLowerCase();
+    return query.split(/\s+/).filter(Boolean).every((tok) => hay.includes(tok));
+  };
+  const deskMap = new Map(ed.desk.map((d) => [d.id, d.name]));
+  const hits: AttentionArchiveHit[] = [];
+
+  for (const story of ed.stories) {
+    if (!seatNorm) {
+      if (
+        matches(
+          story.headline,
+          story.dek,
+          story.what,
+          story.topic,
+          story.beat,
+          story.source?.publisher,
+          story.source?.title,
+        )
+      ) {
+        hits.push({
+          kind: 'story',
+          editionDate: ed.date,
+          editionSlug,
+          storySlug: story.slug,
+          voiceId: null,
+          voiceName: null,
+          title: story.headline,
+          excerpt: (story.dek || story.what || '').slice(0, 260),
+          beat: story.beat,
+          publisher: story.source?.publisher ?? null,
+        });
+        continue;
+      }
+    }
+    for (const voice of story.voices) {
+      if (seatNorm && !seatAliases.has(voice.reader.toLowerCase())) continue;
+      if (matches(story.headline, story.topic, voice.reading, voice.missing, deskMap.get(voice.reader))) {
+        hits.push({
+          kind: 'reading',
+          editionDate: ed.date,
+          editionSlug,
+          storySlug: story.slug,
+          voiceId: voice.reader,
+          voiceName: deskMap.get(voice.reader) ?? voice.reader,
+          title: story.headline,
+          excerpt: voice.reading.replace(/\s+/g, ' ').slice(0, 260),
+          beat: story.beat,
+          publisher: story.source?.publisher ?? null,
+        });
+      }
+    }
+  }
+
+  for (const entry of ed.table) {
+    if (seatNorm && !seatAliases.has(entry.reader.toLowerCase())) continue;
+    if (matches(entry.letter, deskMap.get(entry.reader), 'across the table')) {
+      hits.push({
+        kind: 'table',
+        editionDate: ed.date,
+        editionSlug,
+        storySlug: null,
+        voiceId: entry.reader,
+        voiceName: deskMap.get(entry.reader) ?? entry.reader,
+        title: `Across the Table · ${deskMap.get(entry.reader) ?? entry.reader}`,
+        excerpt: entry.letter.replace(/\s+/g, ' ').slice(0, 260),
+        beat: 'table',
+        publisher: null,
+      });
+    }
+  }
+
+  for (const qItem of ed.unanswered) {
+    if (seatNorm && !seatAliases.has((qItem.by || '').toLowerCase())) continue;
+    if (matches(qItem.q, qItem.storyTitle, qItem.byName, qItem.resolvedNote)) {
+      hits.push({
+        kind: 'unanswered',
+        editionDate: ed.date,
+        editionSlug,
+        storySlug: qItem.story ?? null,
+        voiceId: qItem.by ?? null,
+        voiceName: qItem.byName ?? (qItem.by ? deskMap.get(qItem.by) ?? qItem.by : null),
+        title: qItem.storyTitle || 'Still Unanswered',
+        excerpt: qItem.q.slice(0, 260),
+        beat: 'unanswered',
+        publisher: null,
+      });
+    }
+  }
+
+  return hits;
+}
+
+export async function searchAttentionArchive(
+  opts: { q?: string; seat?: string; limit?: number; currentEdition?: AttentionEdition | null },
+  signal?: AbortSignal,
+): Promise<AttentionArchiveHit[]> {
+  const q = (opts.q ?? '').trim();
+  const seat = (opts.seat ?? '').trim();
+  if (!q && !seat) return [];
+
+  const combined: AttentionArchiveHit[] = [];
+  const seen = new Set<string>();
+  const addHit = (hit: AttentionArchiveHit) => {
+    const key = `${hit.editionDate}:${hit.kind}:${hit.storySlug ?? ''}:${hit.voiceId ?? ''}:${hit.title}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    combined.push(hit);
+  };
+
+  const apiRes = await invokeAttentionApi(
+    { action: 'search_archive', q, seat, limit: opts.limit ?? 40 },
+    false,
+    signal,
+  );
+  if (apiRes) {
+    try {
+      const json = (await apiRes.json()) as { hits?: AttentionArchiveHit[] };
+      if (Array.isArray(json?.hits)) {
+        for (const hit of json.hits) addHit(hit);
+      }
+    } catch {
+      // Fall through to local/seed search
+    }
+  }
+
+  // Always include matches from the currently loaded edition and inaugural seed
+  // so Archive Search & Correspondent Dossiers work across day one as well.
+  if (opts.currentEdition) {
+    for (const hit of searchSingleEditionClient(opts.currentEdition, opts.currentEdition.date, q, seat)) {
+      addHit(hit);
+    }
+  }
+  try {
+    const seed = await fetchSeedEdition(signal);
+    for (const hit of searchSingleEditionClient(seed, SEED_EDITION_SLUG, q, seat)) {
+      addHit(hit);
+    }
+  } catch {
+    // Ignore seed load failures during search
+  }
+
+  return combined
+    .sort((a, b) => b.editionDate.localeCompare(a.editionDate))
+    .slice(0, opts.limit ?? 40);
 }

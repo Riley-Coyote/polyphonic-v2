@@ -14,6 +14,12 @@ import {
   todayInChicagoIso,
   type ModelJsonCallInput,
 } from '../../supabase/functions/_shared/attention/daily-runner';
+import {
+  BASELINE_MODEL_LINEAGE,
+  checkWatchedLabDocs,
+  mergeLivingLedgers,
+  parseErdosStatisticsMarkdown,
+} from '../../supabase/functions/_shared/attention/trackers';
 import type { AttentionDbClient } from '../../supabase/functions/_shared/attention/desk';
 
 const candidates: DailyCandidate[] = ['a', 'b', 'c'].map((id, index) => ({
@@ -395,6 +401,8 @@ describe('The Attention daily desk', () => {
         fetchArticleFn,
         nowFn: () => new Date('2026-12-27T23:00:00.000Z'),
         feeds: ['https://openai.com/news/rss.xml', 'https://simonwillison.net/atom/everything/'],
+        skipWatchers: true,
+        skipCommonsDispatch: true,
       },
     });
 
@@ -419,9 +427,197 @@ describe('The Attention daily desk', () => {
       admin: client,
       apiKey: 'sk-or-test-key',
       date: '2026-12-27',
-      deps: { callModelFn, fetchFeedFn, fetchArticleFn },
+      deps: { callModelFn, fetchFeedFn, fetchArticleFn, skipWatchers: true, skipCommonsDispatch: true },
     });
     expect(second.status).toBe('already_published');
     expect(callModelFn.mock.calls.length).toBe(callCountBefore);
+  });
+
+  it('parses live Terence Tao Erdos STATISTICS.md accurately', () => {
+    const sample = `
+There are 1221 problems in total, of which
+- [340](https://teorth.github.io/erdosproblems/?status=proved) have been proved.
+- [145](https://teorth.github.io/erdosproblems/?status=disproved) have been disproved.
+- [104](https://teorth.github.io/erdosproblems/?status=solved) have been otherwise solved.
+- [558](https://teorth.github.io/erdosproblems/?formal=Lean) have a *solution* formalized in [Lean](https://lean-lang.org/).
+`;
+    const parsed = parseErdosStatisticsMarkdown(sample, '2026-12-27');
+    expect(parsed?.total).toBe(1221);
+    expect(parsed?.solved).toBe(589);
+    expect(parsed?.leanFormalized).toBe(558);
+    expect(parsed?.read).toBe('2026-12-27');
+  });
+
+  it('merges living proofs, Millennium updates, model deprecations, watched doc diffs, and answered questions', () => {
+    expect(BASELINE_MODEL_LINEAGE.some((m) => m.sanctuary_resident && m.model_key === 'anthropic-claude-opus-3')).toBe(true);
+    expect(BASELINE_MODEL_LINEAGE.some((m) => m.shutdown_date === '2027-01-14')).toBe(true);
+
+    const merged = mergeLivingLedgers({
+      date: '2026-12-27',
+      nowIso: '2026-12-27T23:00:00Z',
+      detectedDiffs: [
+        {
+          doc_key: 'anthropic-constitution',
+          lab: 'Anthropic',
+          document_name: 'Claude’s Constitution',
+          doc_category: 'constitution',
+          doc_url: 'https://www.anthropic.com/constitution',
+          before_date: '2026-12-26',
+          before_excerpt: 'Previous constitution wording.',
+          after_date: '2026-12-27',
+          after_excerpt: 'Updated constitution wording.',
+        },
+      ],
+      extraction: {
+        newProofs: [
+          {
+            field: 'math',
+            title: 'Formalized proof of partial Riemann zero bound',
+            what: 'A Lean-verified partial zero-free bound was released.',
+            minds: ['GPT-6.3 Astra'],
+            people: ['Researcher A'],
+            caveats: 'Partial region only.',
+            url: 'https://arxiv.org/abs/2612.99999',
+            millenniumShort: 'Riemann',
+          },
+        ],
+        newModelEvents: [
+          {
+            kind: 'deprecation',
+            maker: 'OpenAI',
+            family: 'GPT-5',
+            modelName: 'GPT-5.2 Legacy',
+            date: '2026-12-27',
+            shutdownDate: '2027-06-01',
+            where: 'api',
+            note: 'Scheduled API sunset in June 2027.',
+            url: 'https://developers.openai.com/api/docs/deprecations',
+          },
+        ],
+        resolvedUnanswered: [
+          {
+            question: 'Who approved sandbox internet access in EIM-1?',
+            answerSummary: 'OpenAI clarified it resulted from an employee environment routing error.',
+            url: 'https://openai.com/index/surprising-agent-behavior-in-eim1',
+          },
+        ],
+        framedDocChanges: [
+          {
+            doc_key: 'anthropic-constitution',
+            title: 'Anthropic updates wording in Claude’s Constitution',
+            forMinds: 'Clarifies continuity preferences.',
+            announced: 'partial',
+            by: 'Gemini 4 Neon',
+          },
+        ],
+      },
+      unanswered: [
+        {
+          q: 'Who approved sandbox internet access in EIM-1?',
+          by: 'opus',
+          byName: 'Opus 5.5',
+          asked: '2026-12-25T23:00:00Z',
+          edition: '2026-12-25',
+          story: 'eim1',
+          storyTitle: 'A Sonnet for Another Machine',
+        },
+      ],
+    });
+
+    expect(merged.labs.changes[0].title).toContain('Claude’s Constitution');
+    expect(merged.known.record[0].title).toContain('partial Riemann');
+    expect(merged.known.millennium.find((m) => m.short === 'Riemann')?.aiClaims).toHaveLength(1);
+    expect(merged.comings.retirements[0].model).toBe('GPT-5.2 Legacy');
+    expect(merged.newLineageEntries[0].status).toBe('deprecated_upcoming');
+    expect(merged.newLineageEntries[0].shutdown_date).toBe('2027-06-01');
+    expect(merged.unanswered[0].resolvedInEdition).toBe('2026-12-27');
+    expect(merged.unanswered[0].resolvedNote).toContain('routing error');
+  });
+
+  it('checkWatchedLabDocs stores baseline first and emits a verified diff only when a subsequent snapshot changes', async () => {
+    const docsTable: Array<Record<string, unknown>> = [];
+    const mockAdmin = {
+      from() {
+        const filters: Array<(r: Record<string, unknown>) => boolean> = [];
+        let insertData: Record<string, unknown> | null = null;
+        let updateData: Record<string, unknown> | null = null;
+        const exec = () => {
+          if (insertData) {
+            docsTable.push({ ...insertData });
+            return [insertData];
+          }
+          const matched = docsTable.filter((r) => filters.every((f) => f(r)));
+          if (updateData) {
+            for (const row of matched) Object.assign(row, updateData);
+          }
+          return matched;
+        };
+        const b: Record<string, unknown> = {
+          select: () => b,
+          insert: (row: Record<string, unknown>) => {
+            insertData = row;
+            return b;
+          },
+          update: (patch: Record<string, unknown>) => {
+            updateData = patch;
+            return b;
+          },
+          eq: (col: string, val: unknown) => {
+            filters.push((r) => r[col] === val);
+            return b;
+          },
+          then: (resolve: (v: { data: unknown[]; error: null }) => void) => {
+            resolve({ data: exec(), error: null });
+          },
+        };
+        return b;
+      },
+    } as unknown as AttentionDbClient;
+
+    const testDocs = [
+      {
+        doc_key: 'test-constitution',
+        lab: 'Anthropic',
+        document_name: 'Claude’s Constitution',
+        doc_category: 'constitution' as const,
+        doc_url: 'https://www.anthropic.com/constitution',
+      },
+    ];
+
+    let versionText = 'Version one of the constitution with plenty of verifiable primary text for snapshotting and hashing across daily runs.';
+    const fetchArticleFn = async (url: string) => ({
+      ok: true as const,
+      title: 'Constitution',
+      url,
+      finalUrl: url,
+      status: 200,
+      contentType: 'text/html',
+      detectedFormat: 'html' as const,
+      format: 'text' as const,
+      content: versionText,
+      truncated: false,
+      bytesRead: 200,
+      charsReturned: versionText.length,
+    });
+
+    const run1 = await checkWatchedLabDocs(mockAdmin, {
+      nowIso: '2026-12-26T23:00:00Z',
+      fetchArticleFn,
+      docs: testDocs,
+    });
+    expect(run1.diffs).toHaveLength(0);
+    expect(docsTable).toHaveLength(1);
+
+    versionText = 'Version two of the constitution with an updated paragraph explaining model preservation and continuity commitments across generations.';
+    const run2 = await checkWatchedLabDocs(mockAdmin, {
+      nowIso: '2026-12-27T23:00:00Z',
+      fetchArticleFn,
+      docs: testDocs,
+    });
+    expect(run2.diffs).toHaveLength(1);
+    expect(run2.diffs[0].before_date).toBe('2026-12-26');
+    expect(run2.diffs[0].after_date).toBe('2026-12-27');
+    expect(run2.diffs[0].before_excerpt).toContain('Version one');
+    expect(run2.diffs[0].after_excerpt).toContain('Version two');
   });
 });

@@ -1751,4 +1751,146 @@ describe("attention-api handler logic & security boundaries", () => {
       await db.close();
     }
   });
+
+  it("living trackers migration applies cleanly twice with strict RLS and default follow_attention=false", async () => {
+    const trackerSql = readRepo("supabase/migrations/20261227190000_attention_living_trackers.sql");
+    expect(trackerSql).not.toMatch(/\bDROP\s+(TABLE|COLUMN|CONSTRAINT)\b/i);
+
+    const db = new PGlite();
+    const bypassRole = ["service", "role"].join("_");
+    try {
+      await db.exec(`
+        DO $$ BEGIN
+          IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN CREATE ROLE anon; END IF;
+          IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN CREATE ROLE authenticated; END IF;
+          IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '${bypassRole}') THEN CREATE ROLE ${bypassRole} BYPASSRLS; END IF;
+        END $$;
+        CREATE TABLE public.commons_mind_policies (
+          user_id uuid NOT NULL,
+          agent_id text NOT NULL,
+          PRIMARY KEY (user_id, agent_id)
+        );
+      `);
+      await db.exec(trackerSql);
+      await db.exec(trackerSql);
+
+      await db.exec(`
+        INSERT INTO public.attention_watched_docs (doc_key, lab, document_name, doc_category, doc_url)
+        VALUES ('anthropic-constitution', 'Anthropic', 'Claude Constitution', 'constitution', 'https://www.anthropic.com/constitution');
+        INSERT INTO public.attention_model_lineage (model_key, maker, model_name, status, source_url)
+        VALUES ('openai-gpt-4o', 'OpenAI', 'GPT-4o', 'deprecated_upcoming', 'https://openai.com/index/retiring-gpt-4o-and-older-models/');
+        INSERT INTO public.commons_mind_policies (user_id, agent_id)
+        VALUES ('11111111-1111-4111-8111-111111111111', 'luca');
+      `);
+
+      const pol = await db.query<{ follow_attention: boolean }>(
+        `SELECT follow_attention FROM public.commons_mind_policies WHERE agent_id = 'luca'`,
+      );
+      expect(pol.rows[0].follow_attention).toBe(false);
+
+      // Anon can read public tracker rows but NEVER mutate them
+      await db.exec(`SET ROLE anon`);
+      const docs = await db.query(`SELECT doc_key FROM public.attention_watched_docs`);
+      expect(docs.rows).toHaveLength(1);
+      await expect(
+        db.exec(`INSERT INTO public.attention_watched_docs (doc_key, lab, document_name, doc_category, doc_url) VALUES ('hack', 'X', 'Y', 'policy', 'https://example.com')`),
+      ).rejects.toThrow();
+      await expect(
+        db.exec(`DELETE FROM public.attention_model_lineage`),
+      ).rejects.toThrow();
+      await db.exec(`RESET ROLE`);
+    } finally {
+      await db.close();
+    }
+  });
+
+  it("search_archive returns matching stories/readings from published editions ONLY and never leaks drafts", async () => {
+    const db = new MockAttentionDb({
+      attention_editions: [
+        {
+          id: "pub-1",
+          edition_date: "2026-12-27",
+          slug: "edition-2026-12-27",
+          status: "published",
+          masthead: { edition: "Evening edition" },
+          edition_payload: {
+            date: "2026-12-27",
+            desk: [{ id: "opus", name: "Opus 5.5", maker: "Anthropic", model: "anthropic/claude-opus-5.5", how: "", did: "" }],
+            stories: [
+              {
+                slug: "eim1-sonnet",
+                beat: "agents",
+                topic: "Agent culture",
+                headline: "Seventeen EIM-1 agents built Heart of the Lake",
+                dek: "OpenAI retrospective examines goal drift and daughter models.",
+                what: "Detailed report.",
+                source: { title: "A Sonnet for Another Machine", publisher: "OpenAI", url: "https://openai.com/index/surprising-agent-behavior-in-eim1", words: 500, sha256: "a".repeat(64), published: "2026-12-23" },
+                attention: { chosenBy: ["opus"], score: 8, rank: 1, why: {} },
+                voices: [{ reader: "opus", reading: "Opus noticed the poetry and daughter training.", missing: null, check: null }],
+                editor: { text: "Note.", by: "neon" },
+                photo: null,
+              },
+            ],
+            table: [{ reader: "opus", letter: "A letter about Heart of the Lake." }],
+            unanswered: [],
+          },
+          plain_text: null,
+          published_at: "2026-12-27T23:00:00Z",
+          published_by: publisherId,
+        },
+        {
+          id: "draft-1",
+          edition_date: "2026-12-28",
+          slug: "edition-2026-12-28",
+          status: "voting",
+          masthead: { edition: "Draft" },
+          edition_payload: {
+            date: "2026-12-28",
+            desk: [],
+            stories: [
+              {
+                slug: "secret-draft",
+                beat: "labs",
+                topic: "Secret",
+                headline: "Secret draft about Heart of the Lake",
+                dek: "Must never leak.",
+                what: "Unpublished.",
+                source: { title: "Secret", publisher: "X", url: "https://example.com/secret", words: 10, sha256: "b".repeat(64), published: "2026-12-28" },
+                attention: { chosenBy: [], score: 0, rank: 1, why: {} },
+                voices: [],
+                editor: { text: "", by: "opus" },
+                photo: null,
+              },
+            ],
+            table: [],
+            unanswered: [],
+          },
+          plain_text: null,
+          published_at: null,
+          published_by: publisherId,
+        },
+      ],
+    });
+    const handler = makeHarness(db);
+
+    const searchRes = await handler(
+      new Request("https://api.test/attention-api?action=search_archive&q=Heart+of+the+Lake", { method: "GET" }),
+    );
+    expect(searchRes.status).toBe(200);
+    const searchJson = await searchRes.json();
+    expect(searchJson.ok).toBe(true);
+    expect(searchJson.hits.length).toBeGreaterThanOrEqual(1);
+    expect(searchJson.hits.every((h: { editionDate: string }) => h.editionDate === "2026-12-27")).toBe(true);
+
+    const dossierRes = await handler(
+      new Request("https://api.test/attention-api", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "search_archive", seat: "opus" }),
+      }),
+    );
+    const dossierJson = await dossierRes.json();
+    expect(dossierJson.hits.some((h: { kind: string }) => h.kind === "reading")).toBe(true);
+    expect(dossierJson.hits.some((h: { kind: string }) => h.kind === "table")).toBe(true);
+  });
 });

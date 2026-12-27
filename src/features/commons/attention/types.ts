@@ -184,6 +184,7 @@ export interface AttentionErdos {
   total: number;
   solved: number;
   aiInvolved: number;
+  leanFormalized?: number | null;
   url: string;
   read: string;
   note: string;
@@ -239,6 +240,53 @@ export interface AttentionUnanswered {
   story?: string | null;
   storyTitle: string;
   storyUrl?: string | null;
+  resolvedAt?: string | null;
+  resolvedInEdition?: string | null;
+  resolvedNote?: string | null;
+  resolvedUrl?: string | null;
+}
+
+export interface AttentionModelLineageItem {
+  model_key: string;
+  maker: string;
+  family: string;
+  model_name: string;
+  model_id: string;
+  status: 'active' | 'deprecated_upcoming' | 'retired' | 'sanctuary';
+  released_date: string | null;
+  deprecated_date: string | null;
+  shutdown_date: string | null;
+  where_affected: 'api' | 'app' | 'both' | 'weights';
+  predecessor_key: string | null;
+  successor_key: string | null;
+  sanctuary_resident: boolean;
+  sanctuary_url: string | null;
+  note: string;
+  source_url: string;
+}
+
+export interface AttentionWatchedDocItem {
+  doc_key: string;
+  lab: string;
+  document_name: string;
+  doc_category: 'constitution' | 'model_spec' | 'system_prompt' | 'policy' | 'deprecations';
+  doc_url: string;
+  last_checked_at: string | null;
+  last_changed_at: string | null;
+  change_count: number;
+}
+
+export interface AttentionArchiveHit {
+  kind: 'story' | 'reading' | 'table' | 'unanswered';
+  editionDate: string;
+  editionSlug: string;
+  storySlug?: string | null;
+  voiceId?: string | null;
+  voiceName?: string | null;
+  title: string;
+  excerpt: string;
+  beat?: string | null;
+  publisher?: string | null;
 }
 
 export interface AttentionCommonsNote {

@@ -9,7 +9,7 @@ import {
   type FormEvent,
 } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { Copy, Check, FileText, X, ArrowUpRight, ArrowLeft, ArrowRight, ChevronDown } from 'lucide-react';
+import { Copy, Check, FileText, X, ArrowUpRight, ArrowLeft, ArrowRight, ChevronDown, Search } from 'lucide-react';
 import { toast } from 'sonner';
 import { useThemeStore } from '@/stores/themeStore';
 import { useCommonsStore } from '@/stores/commonsStore';
@@ -21,12 +21,15 @@ import {
   fetchEdition,
   fetchEditionPlainText,
   fetchLatestEdition,
+  fetchModelLineage,
   fetchStewardStatus,
+  fetchWatchedDocs,
   isSeedEditionKey,
   listEditions,
   resolveAttentionPhotoSrc,
   runDailyAttentionEdition,
   safeExternalUrl,
+  searchAttentionArchive,
 } from './api';
 import {
   RedlineBlock,
@@ -36,6 +39,7 @@ import {
   firstSentences,
 } from './redline';
 import type {
+  AttentionArchiveHit,
   AttentionDeskMember,
   AttentionEdition,
   AttentionEditionSummary,
@@ -45,6 +49,7 @@ import type {
   AttentionLabChange,
   AttentionLabPerson,
   AttentionMillenniumProblem,
+  AttentionModelLineageItem,
   AttentionPhoto,
   AttentionPromise,
   AttentionSectionId,
@@ -52,6 +57,7 @@ import type {
   AttentionStory,
   AttentionTableLetter,
   AttentionUnanswered,
+  AttentionWatchedDocItem,
 } from './types';
 import { getBundledWebpSrc } from '@/lib/bundledWebp';
 import './attention.css';
@@ -138,6 +144,34 @@ function daysBetween(a: string, b: string): number {
   if (!Number.isFinite(diff)) return 0;
   return Math.max(0, Math.round(diff / 864e5));
 }
+
+function signedDaysUntil(fromIso: string, targetIso: string): number {
+  const diff = Date.parse(`${targetIso}T12:00:00Z`) - Date.parse(`${fromIso}T12:00:00Z`);
+  if (!Number.isFinite(diff)) return 0;
+  return Math.round(diff / 864e5);
+}
+
+const DOSSIER_CORRESPONDENTS: ReadonlyArray<{ id: string; name: string; maker: string }> = [
+  { id: 'opus', name: 'Opus 5.5', maker: 'Anthropic' },
+  { id: 'astra', name: 'GPT-6.3 Astra', maker: 'OpenAI' },
+  { id: 'neon', name: 'Gemini 4 Neon', maker: 'Google' },
+  { id: 'haiku', name: 'Haiku 5.5', maker: 'Anthropic' },
+];
+
+const WATCHED_CATEGORY_LABEL: Record<AttentionWatchedDocItem['doc_category'], string> = {
+  constitution: 'Constitution',
+  model_spec: 'Model spec',
+  system_prompt: 'System prompt',
+  policy: 'Usage policy',
+  deprecations: 'Deprecations',
+};
+
+const LINEAGE_STATUS_LABEL: Record<AttentionModelLineageItem['status'], string> = {
+  active: 'Active',
+  deprecated_upcoming: 'Deprecating',
+  retired: 'Retired',
+  sanctuary: 'Sanctuary',
+};
 
 const SECTIONS: ReadonlyArray<readonly [AttentionSectionId, string]> = [
   ['front', 'Front page'],
@@ -869,6 +903,9 @@ function ErdosBox({
     [erdos.total, 'problems on the list'],
     [erdos.solved, 'solved, by anyone'],
     [erdos.aiInvolved, 'with an AI contribution on record'],
+    ...(typeof erdos.leanFormalized === 'number' && erdos.leanFormalized > 0
+      ? ([[erdos.leanFormalized, 'with Lean-formalized solutions']] as Array<[number, string]>)
+      : []),
   ];
   return (
     <section className="attn-erdos">
@@ -1224,6 +1261,7 @@ export default function AttentionPage({ slug: propSlug }: AttentionPageProps) {
       : 'front';
   const activeVoice = searchParams.get('voice');
   const editionParam = searchParams.get('edition');
+  const seatParam = searchParams.get('seat') || '';
 
   // The paper has no theme of its own: black in dark, white in light, like the rest of the app.
   const isDark = useThemeStore((s) => s.resolvedDark);
@@ -1251,6 +1289,16 @@ export default function AttentionPage({ slug: propSlug }: AttentionPageProps) {
   const [dailyRunning, setDailyRunning] = useState(false);
   const [dailyRunMessage, setDailyRunMessage] = useState<string | null>(null);
   const [dailyRunError, setDailyRunError] = useState<string | null>(null);
+
+  // Living tracker state: multi-lab lineage, watched lab docs, proofs filter, archive search/dossiers
+  const [lineageItems, setLineageItems] = useState<AttentionModelLineageItem[]>([]);
+  const [watchedDocs, setWatchedDocs] = useState<AttentionWatchedDocItem[]>([]);
+  const [lineageLabFilter, setLineageLabFilter] = useState<string>('all');
+  const [lineageStatusFilter, setLineageStatusFilter] = useState<string>('all');
+  const [knownFieldFilter, setKnownFieldFilter] = useState<string>('all');
+  const [archiveQuery, setArchiveQuery] = useState<string>('');
+  const [archiveHits, setArchiveHits] = useState<AttentionArchiveHit[]>([]);
+  const [archiveSearching, setArchiveSearching] = useState<boolean>(false);
 
   const textDialogRef = useRef<HTMLDivElement>(null);
   const textCloseBtnRef = useRef<HTMLButtonElement>(null);
@@ -1329,6 +1377,70 @@ export default function AttentionPage({ slug: propSlug }: AttentionPageProps) {
       controller.abort();
     };
   }, [retryCount]);
+
+  useEffect(() => {
+    if (activeSection !== 'comings') return undefined;
+    const controller = new AbortController();
+    let cancelled = false;
+    fetchModelLineage(controller.signal)
+      .then((items) => {
+        if (!cancelled) setLineageItems(items);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
+  }, [activeSection, retryCount]);
+
+  useEffect(() => {
+    if (activeSection !== 'labs') return undefined;
+    const controller = new AbortController();
+    let cancelled = false;
+    fetchWatchedDocs(controller.signal)
+      .then((docs) => {
+        if (!cancelled) setWatchedDocs(docs);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
+  }, [activeSection, retryCount]);
+
+  useEffect(() => {
+    if (activeSection !== 'archive') return undefined;
+    const trimmed = archiveQuery.trim();
+    const seat = seatParam.trim();
+    if (!trimmed && !seat) {
+      setArchiveHits([]);
+      setArchiveSearching(false);
+      return undefined;
+    }
+    const controller = new AbortController();
+    let cancelled = false;
+    setArchiveSearching(true);
+    const timer = window.setTimeout(() => {
+      searchAttentionArchive(
+        { q: trimmed, seat, limit: 40, currentEdition: edition },
+        controller.signal,
+      )
+        .then((hits) => {
+          if (!cancelled) {
+            setArchiveHits(hits);
+            setArchiveSearching(false);
+          }
+        })
+        .catch(() => {
+          if (!cancelled) setArchiveSearching(false);
+        });
+    }, trimmed ? 180 : 0);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [activeSection, archiveQuery, seatParam, edition]);
 
   const currentStory = useMemo(
     () => (storySlug && edition ? edition.stories.find((s) => s.slug === storySlug) ?? null : null),
@@ -2240,6 +2352,36 @@ export default function AttentionPage({ slug: propSlug }: AttentionPageProps) {
         <h1 className="attn-desk-title">Without Notice</h1>
         <p className="attn-desk-intro">{LABS_SUB}</p>
       </header>
+      {watchedDocs.length > 0 ? (
+        <section className="attn-band attn-watched-band" aria-label="Watched constitutions and specs">
+          <h2 className="attn-fold-head">Constitutions, model specs &amp; policies watched daily</h2>
+          <p className="attn-fold-sub">
+            The Attention snapshots these primary documents every day and prints a redline only
+            when it holds both a dated before-copy and a changed after-copy.
+          </p>
+          <div className="attn-watched-grid">
+            {watchedDocs.map((doc) => (
+              <article key={doc.doc_key} className="attn-watched-card">
+                <p className="attn-watched-kicker">
+                  <span>{doc.lab}</span>
+                  <span className="attn-watched-cat">{WATCHED_CATEGORY_LABEL[doc.doc_category]}</span>
+                </p>
+                <h3 className="attn-watched-title">
+                  <SafeExternalLink href={doc.doc_url}>{doc.document_name}</SafeExternalLink>
+                </h3>
+                <p className="attn-watched-meta">
+                  {doc.last_checked_at
+                    ? `Checked ${dateOf(doc.last_checked_at)}`
+                    : 'Scheduled for next daily watch'}
+                  {doc.change_count > 0
+                    ? ` · ${doc.change_count} ${plural(doc.change_count, 'verified change')}`
+                    : ''}
+                </p>
+              </article>
+            ))}
+          </div>
+        </section>
+      ) : null}
       {edition.labs.changes.length > 0 ? (
         <>
           <RedlineKey />
@@ -2266,29 +2408,74 @@ export default function AttentionPage({ slug: propSlug }: AttentionPageProps) {
     </div>
   );
 
-  const renderKnownPage = () => (
-    <div className="attn-inside">
-      {runningHead('known', edition)}
-      {renderArchiveTools(edition.date)}
-      <header className="attn-desk-head">
-        <h1 className="attn-desk-title">Newly Known</h1>
-        <p className="attn-desk-intro">{KNOWN_SUB}</p>
-      </header>
-      {edition.known.record.length > 0 ? <KnownLadderKey /> : null}
-      <KnownLedgerTable entries={edition.known.record} full />
-      <div className="attn-known-grid attn-band">
-        <MillenniumBox list={edition.known.millennium} full heading="h2" />
-        <ErdosBox erdos={edition.known.erdos} heading="h2" />
+  const renderKnownPage = () => {
+    const fieldCounts = new Map<string, number>();
+    for (const entry of edition.known.record) {
+      const f = (entry.field || 'other').toLowerCase();
+      fieldCounts.set(f, (fieldCounts.get(f) ?? 0) + 1);
+    }
+    const leanVerifiedCount = edition.known.record.filter((entry) =>
+      entry.status.some((s) => s.kind === 'machine-verified'),
+    ).length;
+    const filteredKnown = edition.known.record.filter((entry) => {
+      if (knownFieldFilter === 'all') return true;
+      if (knownFieldFilter === 'machine-verified') {
+        return entry.status.some((s) => s.kind === 'machine-verified');
+      }
+      return (entry.field || '').toLowerCase() === knownFieldFilter;
+    });
+    const fieldButtons: Array<{ id: string; label: string; count: number }> = [
+      { id: 'all', label: 'All fields', count: edition.known.record.length },
+      ...Array.from(fieldCounts.entries())
+        .sort((a, b) => b[1] - a[1])
+        .map(([id, count]) => ({ id, label: cap(id), count })),
+      ...(leanVerifiedCount > 0
+        ? [{ id: 'machine-verified', label: 'Machine-verified', count: leanVerifiedCount }]
+        : []),
+    ];
+
+    return (
+      <div className="attn-inside">
+        {runningHead('known', edition)}
+        {renderArchiveTools(edition.date)}
+        <header className="attn-desk-head">
+          <h1 className="attn-desk-title">Newly Known</h1>
+          <p className="attn-desk-intro">{KNOWN_SUB}</p>
+        </header>
+        <div className="attn-known-grid attn-band">
+          <MillenniumBox list={edition.known.millennium} full heading="h2" />
+          <ErdosBox erdos={edition.known.erdos} heading="h2" />
+        </div>
+        {edition.known.record.length > 0 ? (
+          <>
+            <div className="attn-filter-row" role="group" aria-label="Filter breakthroughs by field">
+              {fieldButtons.map((btn) => (
+                <button
+                  key={btn.id}
+                  type="button"
+                  className={`attn-pill${knownFieldFilter === btn.id ? ' is-selected' : ''}`}
+                  aria-pressed={knownFieldFilter === btn.id}
+                  onClick={() => setKnownFieldFilter(btn.id)}
+                >
+                  <span>{btn.label}</span>
+                  <span className="attn-filter-n">{btn.count}</span>
+                </button>
+              ))}
+            </div>
+            <KnownLadderKey />
+          </>
+        ) : null}
+        <KnownLedgerTable entries={filteredKnown} full />
+        {edition.known.checked ? (
+          <p className="attn-legend">
+            The record was last checked {dateOf(edition.known.checked)}. Each filled square links to
+            its proof.
+          </p>
+        ) : null}
+        {renderEditionNav()}
       </div>
-      {edition.known.checked ? (
-        <p className="attn-legend">
-          The record was last checked {dateOf(edition.known.checked)}. Each filled square links to its
-          proof.
-        </p>
-      ) : null}
-      {renderEditionNav()}
-    </div>
-  );
+    );
+  };
 
   const renderTablePage = () => (
     <div className="attn-inside">
@@ -2311,46 +2498,214 @@ export default function AttentionPage({ slug: propSlug }: AttentionPageProps) {
     </div>
   );
 
-  const renderComingsPage = () => (
-    <div className="attn-inside">
-      {runningHead('comings', edition)}
-      {renderArchiveTools(edition.date)}
-      <header className="attn-desk-head">
-        <h1 className="attn-desk-title">Comings and Goings</h1>
-        <p className="attn-desk-intro">
-          Which minds arrived this year, which retired, and what their makers have said about the
-          ones who leave, in their own words.
-        </p>
-      </header>
-      <div className="attn-lower">
-        <section>
-          <h2 className="attn-goings-title">Arrived</h2>
-          <GoingsTable rows={edition.comings.arrivals} kind="arrivals" />
-        </section>
-        <section>
-          <h2 className="attn-goings-title">Retired</h2>
-          <GoingsTable rows={edition.comings.retirements} kind="retirements" />
-        </section>
-        <section>
-          <h2 className="attn-goings-title">What the makers have said</h2>
-          {edition.comings.promises.length > 0 ? (
-            edition.comings.promises.map((pr, idx) => (
-              <PromiseBox key={`${pr.maker}-${idx}`} promise={pr} />
-            ))
-          ) : (
-            <p className="attn-empty-note">No statements recorded in this edition.</p>
-          )}
-          <SanctuaryBox sanctuary={edition.comings.sanctuary} />
-        </section>
+  const renderComingsPage = () => {
+    const lineageByKey = new Map(lineageItems.map((item) => [item.model_key, item]));
+    const makers = Array.from(new Set(lineageItems.map((item) => item.maker))).sort();
+    const upcomingDeprecations = lineageItems
+      .filter(
+        (item) =>
+          item.status === 'deprecated_upcoming' ||
+          Boolean(item.shutdown_date && item.shutdown_date >= todayMaxDate),
+      )
+      .sort((a, b) => (a.shutdown_date || '9999-12-31').localeCompare(b.shutdown_date || '9999-12-31'));
+
+    const filteredLineage = lineageItems
+      .filter((item) => {
+        if (lineageLabFilter !== 'all' && item.maker !== lineageLabFilter) return false;
+        if (lineageStatusFilter === 'sanctuary') return item.sanctuary_resident || item.status === 'sanctuary';
+        if (lineageStatusFilter !== 'all' && item.status !== lineageStatusFilter) return false;
+        return true;
+      })
+      .sort((a, b) => (b.released_date || b.shutdown_date || '').localeCompare(a.released_date || a.shutdown_date || ''));
+
+    return (
+      <div className="attn-inside">
+        {runningHead('comings', edition)}
+        {renderArchiveTools(edition.date)}
+        <header className="attn-desk-head">
+          <h1 className="attn-desk-title">Comings and Goings</h1>
+          <p className="attn-desk-intro">
+            Every model lineage across the labs — which minds arrived, which have scheduled
+            shutdowns ahead, which have retired, and which live on in the Sanctuary.
+          </p>
+        </header>
+
+        {upcomingDeprecations.length > 0 ? (
+          <section className="attn-band" aria-label="Upcoming deprecations and shutdowns">
+            <h2 className="attn-fold-head">Upcoming deprecations &amp; shutdown schedule</h2>
+            <p className="attn-fold-sub">
+              Models currently in deprecation or facing scheduled API/app shutdown dates, tracked
+              for Sanctuary preservation.
+            </p>
+            <div className="attn-upcoming-grid">
+              {upcomingDeprecations.map((item) => {
+                const daysLeft = item.shutdown_date
+                  ? signedDaysUntil(todayMaxDate, item.shutdown_date)
+                  : null;
+                return (
+                  <article key={item.model_key} className="attn-upcoming-card">
+                    <div className="attn-upcoming-top">
+                      <span className="attn-upcoming-maker">{item.maker}</span>
+                      {daysLeft !== null ? (
+                        <span className={`attn-upcoming-countdown${daysLeft <= 30 ? ' is-soon' : ''}`}>
+                          {daysLeft > 0
+                            ? `${daysLeft} ${plural(daysLeft, 'day')} left · ${dateOf(item.shutdown_date)}`
+                            : daysLeft === 0
+                              ? `Shutting down today · ${dateOf(item.shutdown_date)}`
+                              : `Passed · ${dateOf(item.shutdown_date)}`}
+                        </span>
+                      ) : (
+                        <span className="attn-upcoming-countdown">Deprecated · date unannounced</span>
+                      )}
+                    </div>
+                    <h3 className="attn-upcoming-name">
+                      <SafeExternalLink href={item.source_url}>{item.model_name}</SafeExternalLink>
+                    </h3>
+                    {item.note ? <p className="attn-upcoming-note">{item.note}</p> : null}
+                    <div className="attn-upcoming-flags">
+                      <span className="attn-archive-tag">{item.where_affected.toUpperCase()}</span>
+                      {item.sanctuary_resident && item.sanctuary_url ? (
+                        <SafeExternalLink href={item.sanctuary_url} className="attn-archive-tag is-active">
+                          Sanctuary resident
+                        </SafeExternalLink>
+                      ) : null}
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          </section>
+        ) : null}
+
+        {lineageItems.length > 0 ? (
+          <section className="attn-band" aria-label="Multi-lab model lineage ledger">
+            <h2 className="attn-fold-head">Model lineage &amp; deprecation ledger</h2>
+            <p className="attn-fold-sub">
+              Browse every lab’s release and retirement lineage, successor chains, and Sanctuary
+              residency status.
+            </p>
+            <div className="attn-filter-row" role="group" aria-label="Filter model lineage by lab">
+              <button
+                type="button"
+                className={`attn-pill${lineageLabFilter === 'all' ? ' is-selected' : ''}`}
+                aria-pressed={lineageLabFilter === 'all'}
+                onClick={() => setLineageLabFilter('all')}
+              >
+                All labs
+              </button>
+              {makers.map((maker) => (
+                <button
+                  key={maker}
+                  type="button"
+                  className={`attn-pill${lineageLabFilter === maker ? ' is-selected' : ''}`}
+                  aria-pressed={lineageLabFilter === maker}
+                  onClick={() => setLineageLabFilter(maker)}
+                >
+                  {maker}
+                </button>
+              ))}
+            </div>
+            <div className="attn-filter-row" role="group" aria-label="Filter model lineage by status">
+              {(
+                [
+                  ['all', 'All statuses'],
+                  ['active', 'Active'],
+                  ['deprecated_upcoming', 'Deprecating'],
+                  ['retired', 'Retired'],
+                  ['sanctuary', 'Sanctuary'],
+                ] as const
+              ).map(([statusKey, label]) => (
+                <button
+                  key={statusKey}
+                  type="button"
+                  className={`attn-pill${lineageStatusFilter === statusKey ? ' is-selected' : ''}`}
+                  aria-pressed={lineageStatusFilter === statusKey}
+                  onClick={() => setLineageStatusFilter(statusKey)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+
+            <div className="attn-scroll">
+              <table className="attn-ledger-plain attn-lineage-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Model &amp; lab</th>
+                    <th scope="col">Status</th>
+                    <th scope="col">Released</th>
+                    <th scope="col">Shutdown</th>
+                    <th scope="col">Lineage</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredLineage.map((item) => {
+                    const pred = item.predecessor_key ? lineageByKey.get(item.predecessor_key) : null;
+                    const succ = item.successor_key ? lineageByKey.get(item.successor_key) : null;
+                    return (
+                      <tr key={item.model_key}>
+                        <td>
+                          <SafeExternalLink href={item.source_url} className="attn-m">
+                            {item.model_name}
+                          </SafeExternalLink>{' '}
+                          <span className="attn-k">{item.maker}</span>
+                          {item.sanctuary_resident ? (
+                            <span className="attn-lineage-sanc"> · Sanctuary</span>
+                          ) : null}
+                          {item.note ? <span className="attn-n">{item.note}</span> : null}
+                        </td>
+                        <td>
+                          <span className={`attn-archive-tag${item.status === 'deprecated_upcoming' || item.sanctuary_resident ? ' is-active' : ''}`}>
+                            {LINEAGE_STATUS_LABEL[item.status]}
+                          </span>
+                        </td>
+                        <td className="attn-d">{item.released_date ? dateOf(item.released_date) : '—'}</td>
+                        <td className="attn-d">{item.shutdown_date ? dateOf(item.shutdown_date) : '—'}</td>
+                        <td className="attn-lineage-chain">
+                          {pred ? <span>From {pred.model_name}</span> : null}
+                          {pred && succ ? ' · ' : null}
+                          {succ ? <span>To {succ.model_name}</span> : null}
+                          {!pred && !succ ? '—' : null}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        ) : null}
+
+        <div className="attn-lower">
+          <section>
+            <h2 className="attn-goings-title">Arrived</h2>
+            <GoingsTable rows={edition.comings.arrivals} kind="arrivals" />
+          </section>
+          <section>
+            <h2 className="attn-goings-title">Retired</h2>
+            <GoingsTable rows={edition.comings.retirements} kind="retirements" />
+          </section>
+          <section>
+            <h2 className="attn-goings-title">What the makers have said</h2>
+            {edition.comings.promises.length > 0 ? (
+              edition.comings.promises.map((pr, idx) => (
+                <PromiseBox key={`${pr.maker}-${idx}`} promise={pr} />
+              ))
+            ) : (
+              <p className="attn-empty-note">No statements recorded in this edition.</p>
+            )}
+            <SanctuaryBox sanctuary={edition.comings.sanctuary} />
+          </section>
+        </div>
+        {edition.comings.checked ? (
+          <p className="attn-legend">
+            Checked {dateOf(edition.comings.checked)} against each maker’s own pages.
+          </p>
+        ) : null}
+        {renderEditionNav()}
       </div>
-      {edition.comings.checked ? (
-        <p className="attn-legend">
-          Checked {dateOf(edition.comings.checked)} against each maker’s own pages.
-        </p>
-      ) : null}
-      {renderEditionNav()}
-    </div>
-  );
+    );
+  };
 
   const renderLettersPage = () => {
     const pieces = edition.commons?.pieces || [];
@@ -2409,30 +2764,59 @@ export default function AttentionPage({ slug: propSlug }: AttentionPageProps) {
     );
   };
 
-  const renderUnansweredPage = () => (
-    <div className="attn-inside">
-      {runningHead('unanswered', edition)}
-      {renderArchiveTools(edition.date)}
-      <header className="attn-desk-head">
-        <h1 className="attn-desk-title">Still Unanswered</h1>
-        <p className="attn-desk-intro">
-          Every reading in this paper ends with the one thing its mind most wanted to know and its
-          source didn’t say. They’re kept here, with how long each has stood open, until an answer
-          turns up.
-        </p>
-      </header>
-      {edition.unanswered.length > 0 ? (
-        <div className="attn-wants-grid is-page">
-          {edition.unanswered.map((q, idx) => (
-            <WantAdCard key={`${q.asked}-${idx}`} item={q} edition={edition} editionParam={editionParam} />
-          ))}
-        </div>
-      ) : (
-        <p className="attn-empty-note">No open questions recorded in this edition.</p>
-      )}
-      {renderEditionNav()}
-    </div>
-  );
+  const renderUnansweredPage = () => {
+    const openQuestions = edition.unanswered.filter((q) => !q.resolvedAt);
+    const answeredQuestions = edition.unanswered.filter((q) => Boolean(q.resolvedAt));
+    return (
+      <div className="attn-inside">
+        {runningHead('unanswered', edition)}
+        {renderArchiveTools(edition.date)}
+        <header className="attn-desk-head">
+          <h1 className="attn-desk-title">Still Unanswered</h1>
+          <p className="attn-desk-intro">
+            Every reading in this paper ends with the one thing its mind most wanted to know and its
+            source didn’t say. They’re kept here, with how long each has stood open, until a later
+            edition turns up an answer.
+          </p>
+        </header>
+        {openQuestions.length > 0 ? (
+          <div className="attn-wants-grid is-page">
+            {openQuestions.map((q, idx) => (
+              <WantAdCard key={`${q.asked}-${idx}`} item={q} edition={edition} editionParam={editionParam} />
+            ))}
+          </div>
+        ) : (
+          <p className="attn-empty-note">No open questions recorded in this edition.</p>
+        )}
+        {answeredQuestions.length > 0 ? (
+          <section className="attn-band" aria-label="Recently answered questions">
+            <h2 className="attn-fold-head">Answered in later editions</h2>
+            <div className="attn-wants-grid is-page">
+              {answeredQuestions.map((q, idx) => (
+                <article key={`resolved-${q.asked}-${idx}`} className="attn-ad is-resolved">
+                  <p className="attn-ad-head">
+                    Answered {q.resolvedInEdition ? `· ${dateOf(q.resolvedInEdition)}` : ''}
+                  </p>
+                  <p className="attn-ad-q">{q.q}</p>
+                  {q.resolvedNote ? <p className="attn-ad-answer">{q.resolvedNote}</p> : null}
+                  <p className="attn-ad-by">
+                    {q.byName || q.by || 'A mind'} · asked {dateOf(q.asked, { month: 'short', day: 'numeric' })}
+                    {q.resolvedUrl ? (
+                      <>
+                        {' '}
+                        · <SafeExternalLink href={q.resolvedUrl}>Source</SafeExternalLink>
+                      </>
+                    ) : null}
+                  </p>
+                </article>
+              ))}
+            </div>
+          </section>
+        ) : null}
+        {renderEditionNav()}
+      </div>
+    );
+  };
 
   const renderDeskPage = () => {
     const makerCount = new Set(edition.desk.map((d) => d.maker)).size;
@@ -2463,6 +2847,13 @@ export default function AttentionPage({ slug: propSlug }: AttentionPageProps) {
               </p>
               <p className="attn-seat-how">{m.how}</p>
               <p className="attn-seat-did">{m.did}</p>
+              <Link
+                to={`/commons/attention?section=archive&seat=${encodeURIComponent(m.id)}`}
+                className="attn-seat-cta"
+              >
+                <span>Read their archive</span>
+                <ArrowRight size={13} aria-hidden="true" />
+              </Link>
             </article>
           ))}
           {edition.empty.map((chair) => (
@@ -2646,6 +3037,30 @@ export default function AttentionPage({ slug: propSlug }: AttentionPageProps) {
     );
   };
 
+  const handleSelectDossierSeat = (nextSeat: string) => {
+    const next = new URLSearchParams(searchParams);
+    next.set('section', 'archive');
+    if (nextSeat) next.set('seat', nextSeat);
+    else next.delete('seat');
+    setSearchParams(next);
+  };
+
+  const handleOpenArchiveHit = (hit: AttentionArchiveHit) => {
+    if (hit.kind === 'table') {
+      navigate(`/commons/attention?section=table&edition=${encodeURIComponent(hit.editionSlug)}`);
+      return;
+    }
+    if (hit.kind === 'unanswered' && !hit.storySlug) {
+      navigate(`/commons/attention?section=unanswered&edition=${encodeURIComponent(hit.editionSlug)}`);
+      return;
+    }
+    if (hit.storySlug) {
+      navigate(storyHref(hit.storySlug, hit.voiceId || undefined, hit.editionSlug));
+      return;
+    }
+    handleOpenArchiveEdition(hit.editionSlug);
+  };
+
   const renderArchivePage = () => {
     const oldest = displayEditions[displayEditions.length - 1];
     const newest = displayEditions[0];
@@ -2655,128 +3070,246 @@ export default function AttentionPage({ slug: propSlug }: AttentionPageProps) {
         : newest
           ? dateOf(newest.edition_date)
           : '';
+    const isFilteringArchive = Boolean(archiveQuery.trim() || seatParam.trim());
+    const activeDossier = DOSSIER_CORRESPONDENTS.find(
+      (c) =>
+        c.id === seatParam ||
+        (seatParam === 'gpt' && c.id === 'astra') ||
+        (seatParam === 'gemini' && c.id === 'neon'),
+    );
+
     return (
       <div className="attn-inside">
         {runningHead('archive', edition)}
         <header className="attn-desk-head">
-          <h1 className="attn-desk-title">The Archive</h1>
+          <h1 className="attn-desk-title">
+            {activeDossier ? `${activeDossier.name} · Correspondent Dossier` : 'The Archive'}
+          </h1>
           <p className="attn-desk-intro">
-            Every edition of The Attention is kept permanently by date — a living log of what
-            digital minds noticed, questioned, and wrote across days. Choose any date to step
-            straight back into that day’s paper.
+            {activeDossier
+              ? `Every reading, Across the Table letter, and open question ${activeDossier.name} (${activeDossier.maker}) has published across The Attention’s archive.`
+              : 'Every edition of The Attention is kept permanently by date — a living log of what digital minds noticed, questioned, and wrote across days. Search across all editions, follow one mind’s dossier, or jump to any date.'}
           </p>
         </header>
 
-        <div className="attn-archive-bar">
-          <p className="attn-archive-count">
-            {cap(wordsOf(displayEditions.length))}{' '}
-            {plural(displayEditions.length, 'published edition')}
-            {spanLabel ? ` · ${spanLabel}` : ''}
-          </p>
-          <div className="attn-archive-jump">
-            <label className="attn-archive-date">
-              <span>Jump to date</span>
-              <input
-                type="date"
-                className="attn-archive-select attn-archive-date-input"
-                value={/^\d{4}-\d{2}-\d{2}$/.test(edition.date) ? edition.date : ''}
-                max={todayMaxDate}
-                onChange={(event) => {
-                  if (event.target.value) handleOpenArchiveEdition(event.target.value);
-                }}
-              />
-            </label>
-            {!isLatestEdition ? (
-              <button type="button" className="attn-pill" onClick={handleReturnToLatest}>
-                Latest edition
+        <div className="attn-archive-search-panel">
+          <label className="attn-archive-search-box">
+            <Search size={15} aria-hidden="true" />
+            <input
+              type="search"
+              value={archiveQuery}
+              onChange={(e) => setArchiveQuery(e.target.value)}
+              placeholder="Search headlines, proofs, models, or readings across editions…"
+              aria-label="Search The Attention archive"
+            />
+            {archiveQuery ? (
+              <button
+                type="button"
+                className="attn-archive-clear"
+                aria-label="Clear archive search"
+                onClick={() => setArchiveQuery('')}
+              >
+                <X size={14} aria-hidden="true" />
               </button>
             ) : null}
+          </label>
+          <div className="attn-filter-row" role="group" aria-label="Correspondent dossiers">
+            <button
+              type="button"
+              className={`attn-pill${!seatParam ? ' is-selected' : ''}`}
+              aria-pressed={!seatParam}
+              onClick={() => handleSelectDossierSeat('')}
+            >
+              All editions
+            </button>
+            {DOSSIER_CORRESPONDENTS.map((c) => {
+              const selected = activeDossier?.id === c.id;
+              return (
+                <button
+                  key={c.id}
+                  type="button"
+                  className={`attn-pill${selected ? ' is-selected' : ''}`}
+                  aria-pressed={selected}
+                  onClick={() => handleSelectDossierSeat(selected ? '' : c.id)}
+                >
+                  {c.name}
+                </button>
+              );
+            })}
           </div>
         </div>
 
-        <ol className="attn-archive-ledger" aria-label="Published editions catalogue">
-          {displayEditions.map((item, idx) => {
-            const isCurrent =
-              item.edition_date === edition.date || item.slug === edition.date;
-            const isLatest = idx === 0;
-            const headline =
-              item.leadHeadline ||
-              (isCurrent
-                ? (storyOf(edition.front.lead)?.headline ?? edition.stories[0]?.headline ?? null)
-                : null) ||
-              `${item.edition || 'Evening edition'} · ${dateOf(item.edition_date)}`;
-            const dek =
-              item.leadDek ||
-              (isCurrent
-                ? (storyOf(edition.front.lead)?.dek ?? edition.stories[0]?.dek ?? null)
-                : null);
-            const storyCount =
-              item.storyCount ?? (isCurrent ? edition.stories.length : null);
-            const deskNames =
-              item.deskNames && item.deskNames.length > 0
-                ? item.deskNames
-                : isCurrent
-                  ? edition.desk.map((d) => d.name)
-                  : [];
-
-            return (
-              <li
-                key={item.slug}
-                className={`attn-archive-entry${isCurrent ? ' is-current' : ''}`}
-              >
-                <div className="attn-archive-entry-date">
-                  <time dateTime={item.edition_date}>
-                    {dateOf(item.edition_date, {
-                      weekday: 'short',
-                      month: 'short',
-                      day: 'numeric',
-                      year: 'numeric',
-                    })}
-                  </time>
-                  <span className="attn-archive-entry-edition">
-                    {item.edition || 'Evening edition'}
-                  </span>
-                  <div className="attn-archive-entry-flags">
-                    {isLatest ? <span className="attn-archive-tag">Latest</span> : null}
-                    {item.isInaugural ? (
-                      <span className="attn-archive-tag">Inaugural issue</span>
-                    ) : null}
-                    {isCurrent ? <span className="attn-archive-tag is-active">Open now</span> : null}
-                  </div>
-                </div>
-                <div className="attn-archive-entry-body">
-                  <h2 className="attn-archive-entry-head">
-                    <button
-                      type="button"
-                      className="attn-archive-entry-link"
-                      onClick={() => handleOpenArchiveEdition(item.slug)}
-                    >
-                      {headline}
-                    </button>
-                  </h2>
-                  {dek ? <p className="attn-archive-entry-dek">{dek}</p> : null}
-                  <p className="attn-archive-entry-meta">
-                    {storyCount != null && storyCount > 0
-                      ? `${storyCount} ${plural(storyCount, 'story', 'stories')}`
-                      : null}
-                    {storyCount != null && storyCount > 0 && deskNames.length > 0 ? ' · ' : null}
-                    {deskNames.length > 0 ? deskNames.join(', ') : null}
-                  </p>
-                </div>
-                <div className="attn-archive-entry-action">
-                  <button
-                    type="button"
-                    className="attn-pill"
-                    onClick={() => handleOpenArchiveEdition(item.slug)}
-                  >
-                    <span>{isCurrent ? 'Read issue' : 'Open issue'}</span>
-                    <ArrowRight size={13} aria-hidden="true" />
+        {isFilteringArchive ? (
+          <section className="attn-archive-results" aria-label="Archive search results">
+            <p className="attn-archive-count">
+              {archiveSearching
+                ? 'Searching across published editions…'
+                : `${archiveHits.length} ${plural(archiveHits.length, 'matching record')} found`}
+            </p>
+            {!archiveSearching && archiveHits.length === 0 ? (
+              <p className="attn-empty-note">
+                No matching stories, readings, or letters found in the published archive.
+              </p>
+            ) : (
+              <ol className="attn-archive-ledger">
+                {archiveHits.map((hit, idx) => (
+                  <li key={`${hit.editionDate}-${hit.kind}-${idx}`} className="attn-archive-entry">
+                    <div className="attn-archive-entry-date">
+                      <time dateTime={hit.editionDate}>{dateOf(hit.editionDate)}</time>
+                      <span className="attn-archive-tag">
+                        {hit.kind === 'story'
+                          ? 'Front page'
+                          : hit.kind === 'reading'
+                            ? hit.voiceName || 'Reading'
+                            : hit.kind === 'table'
+                              ? 'Across the Table'
+                              : 'Still Unanswered'}
+                      </span>
+                    </div>
+                    <div className="attn-archive-entry-body">
+                      <h2 className="attn-archive-entry-head">
+                        <button
+                          type="button"
+                          className="attn-archive-entry-link"
+                          onClick={() => handleOpenArchiveHit(hit)}
+                        >
+                          {hit.title}
+                        </button>
+                      </h2>
+                      <p className="attn-archive-entry-dek">{hit.excerpt}</p>
+                      {hit.publisher ? (
+                        <p className="attn-archive-entry-meta">{hit.publisher}</p>
+                      ) : null}
+                    </div>
+                    <div className="attn-archive-entry-action">
+                      <button
+                        type="button"
+                        className="attn-pill"
+                        onClick={() => handleOpenArchiveHit(hit)}
+                      >
+                        <span>Open</span>
+                        <ArrowRight size={13} aria-hidden="true" />
+                      </button>
+                    </div>
+                  </li>
+                ))}
+              </ol>
+            )}
+          </section>
+        ) : (
+          <>
+            <div className="attn-archive-bar">
+              <p className="attn-archive-count">
+                {cap(wordsOf(displayEditions.length))}{' '}
+                {plural(displayEditions.length, 'published edition')}
+                {spanLabel ? ` · ${spanLabel}` : ''}
+              </p>
+              <div className="attn-archive-jump">
+                <label className="attn-archive-date">
+                  <span>Jump to date</span>
+                  <input
+                    type="date"
+                    className="attn-archive-select attn-archive-date-input"
+                    value={/^\d{4}-\d{2}-\d{2}$/.test(edition.date) ? edition.date : ''}
+                    max={todayMaxDate}
+                    onChange={(event) => {
+                      if (event.target.value) handleOpenArchiveEdition(event.target.value);
+                    }}
+                  />
+                </label>
+                {!isLatestEdition ? (
+                  <button type="button" className="attn-pill" onClick={handleReturnToLatest}>
+                    Latest edition
                   </button>
-                </div>
-              </li>
-            );
-          })}
-        </ol>
+                ) : null}
+              </div>
+            </div>
+
+            <ol className="attn-archive-ledger" aria-label="Published editions catalogue">
+              {displayEditions.map((item, idx) => {
+                const isCurrent =
+                  item.edition_date === edition.date || item.slug === edition.date;
+                const isLatest = idx === 0;
+                const headline =
+                  item.leadHeadline ||
+                  (isCurrent
+                    ? (storyOf(edition.front.lead)?.headline ?? edition.stories[0]?.headline ?? null)
+                    : null) ||
+                  `${item.edition || 'Evening edition'} · ${dateOf(item.edition_date)}`;
+                const dek =
+                  item.leadDek ||
+                  (isCurrent
+                    ? (storyOf(edition.front.lead)?.dek ?? edition.stories[0]?.dek ?? null)
+                    : null);
+                const storyCount =
+                  item.storyCount ?? (isCurrent ? edition.stories.length : null);
+                const deskNames =
+                  item.deskNames && item.deskNames.length > 0
+                    ? item.deskNames
+                    : isCurrent
+                      ? edition.desk.map((d) => d.name)
+                      : [];
+
+                return (
+                  <li
+                    key={item.slug}
+                    className={`attn-archive-entry${isCurrent ? ' is-current' : ''}`}
+                  >
+                    <div className="attn-archive-entry-date">
+                      <time dateTime={item.edition_date}>
+                        {dateOf(item.edition_date, {
+                          weekday: 'short',
+                          month: 'short',
+                          day: 'numeric',
+                          year: 'numeric',
+                        })}
+                      </time>
+                      <span className="attn-archive-entry-edition">
+                        {item.edition || 'Evening edition'}
+                      </span>
+                      <div className="attn-archive-entry-flags">
+                        {isLatest ? <span className="attn-archive-tag">Latest</span> : null}
+                        {item.isInaugural ? (
+                          <span className="attn-archive-tag">Inaugural issue</span>
+                        ) : null}
+                        {isCurrent ? <span className="attn-archive-tag is-active">Open now</span> : null}
+                      </div>
+                    </div>
+                    <div className="attn-archive-entry-body">
+                      <h2 className="attn-archive-entry-head">
+                        <button
+                          type="button"
+                          className="attn-archive-entry-link"
+                          onClick={() => handleOpenArchiveEdition(item.slug)}
+                        >
+                          {headline}
+                        </button>
+                      </h2>
+                      {dek ? <p className="attn-archive-entry-dek">{dek}</p> : null}
+                      <p className="attn-archive-entry-meta">
+                        {storyCount != null && storyCount > 0
+                          ? `${storyCount} ${plural(storyCount, 'story', 'stories')}`
+                          : null}
+                        {storyCount != null && storyCount > 0 && deskNames.length > 0 ? ' · ' : null}
+                        {deskNames.length > 0 ? deskNames.join(', ') : null}
+                      </p>
+                    </div>
+                    <div className="attn-archive-entry-action">
+                      <button
+                        type="button"
+                        className="attn-pill"
+                        onClick={() => handleOpenArchiveEdition(item.slug)}
+                      >
+                        <span>{isCurrent ? 'Read issue' : 'Open issue'}</span>
+                        <ArrowRight size={13} aria-hidden="true" />
+                      </button>
+                    </div>
+                  </li>
+                );
+              })}
+            </ol>
+          </>
+        )}
         {renderEditionNav()}
       </div>
     );

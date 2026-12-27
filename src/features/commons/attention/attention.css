@@ -3383,3 +3383,190 @@
   font-size: var(--ch-size-label);
   color: var(--attn-red);
 }
+
+/* ── Filter chips, Watched Docs, Model Lineage, Upcoming Deprecations, Archive Search ── */
+
+.attn-paper .attn-filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 14px 0;
+}
+
+.attn-paper .attn-pill.is-selected {
+  background: var(--attn-ink);
+  color: var(--attn-paper);
+  border-color: var(--attn-ink);
+}
+
+.attn-paper .attn-filter-n {
+  opacity: 0.72;
+  font-size: var(--ch-size-label);
+}
+
+.attn-paper .attn-watched-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  gap: 14px 20px;
+  margin-top: 14px;
+}
+
+.attn-paper .attn-watched-card {
+  padding: 14px 0 12px;
+  border-top: 1px solid var(--attn-hair);
+}
+
+.attn-paper .attn-watched-kicker {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0 0 6px;
+  font-family: var(--attn-sans);
+  font-size: var(--ch-size-label);
+  color: var(--attn-ink-2);
+}
+
+.attn-paper .attn-watched-cat {
+  color: var(--attn-ink-3);
+}
+
+.attn-paper .attn-watched-title {
+  margin: 0;
+  font-family: var(--attn-display);
+  font-size: var(--ch-size-reading);
+  font-weight: 500;
+  line-height: 1.3;
+}
+
+.attn-paper .attn-watched-meta {
+  margin: 6px 0 0;
+  font-family: var(--attn-sans);
+  font-size: var(--ch-size-label);
+  color: var(--attn-ink-3);
+}
+
+.attn-paper .attn-upcoming-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+  gap: 16px;
+  margin-top: 14px;
+}
+
+.attn-paper .attn-upcoming-card {
+  padding: 16px 18px;
+  border: 1px solid var(--attn-hair);
+}
+
+.attn-paper .attn-upcoming-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 10px;
+  margin-bottom: 8px;
+  font-family: var(--attn-sans);
+  font-size: var(--ch-size-label);
+}
+
+.attn-paper .attn-upcoming-maker {
+  color: var(--attn-ink-2);
+  font-weight: 500;
+}
+
+.attn-paper .attn-upcoming-countdown {
+  color: var(--attn-ink-2);
+}
+
+.attn-paper .attn-upcoming-countdown.is-soon {
+  color: var(--attn-red);
+  font-weight: 500;
+}
+
+.attn-paper .attn-upcoming-name {
+  margin: 0;
+  font-family: var(--attn-display);
+  font-size: var(--ch-size-title);
+  font-weight: 500;
+  line-height: 1.25;
+}
+
+.attn-paper .attn-upcoming-note {
+  margin: 8px 0 0;
+  color: var(--attn-ink-2);
+  font-size: var(--ch-size-text);
+  line-height: 1.45;
+}
+
+.attn-paper .attn-upcoming-flags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 12px;
+}
+
+.attn-paper .attn-lineage-sanc {
+  font-family: var(--attn-sans);
+  font-size: var(--ch-size-label);
+  font-weight: 500;
+  color: var(--attn-ink);
+}
+
+.attn-paper .attn-lineage-chain {
+  font-family: var(--attn-sans);
+  font-size: var(--ch-size-label);
+  color: var(--attn-ink-2);
+}
+
+.attn-paper .attn-ad.is-resolved {
+  border-color: var(--attn-hair);
+  opacity: 0.88;
+}
+
+.attn-paper .attn-ad-answer {
+  margin: 8px 0 10px;
+  color: var(--attn-ink-2);
+  font-size: var(--ch-size-text);
+  line-height: 1.5;
+}
+
+.attn-paper .attn-archive-search-panel {
+  padding: 14px 0 6px;
+  border-top: 1px solid var(--attn-hair);
+}
+
+.attn-paper .attn-archive-search-box {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--attn-hair);
+  background: var(--attn-paper);
+  color: var(--attn-ink-2);
+}
+
+.attn-paper .attn-archive-search-box input {
+  flex: 1 1 auto;
+  border: 0;
+  background: transparent;
+  color: var(--attn-ink);
+  font-family: var(--attn-sans);
+  font-size: var(--ch-size-field);
+  outline: none;
+}
+
+.attn-paper .attn-archive-clear {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px;
+  border: 0;
+  background: transparent;
+  color: var(--attn-ink-2);
+  cursor: pointer;
+}
+
+.attn-paper .attn-archive-results {
+  padding-top: 10px;
+}

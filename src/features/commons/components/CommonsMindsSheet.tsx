@@ -43,6 +43,7 @@ export function CommonsMindsSheet({ open, onClose }: CommonsMindsSheetProps) {
       visitEnabled?: boolean;
       visitMode?: CommonsVisitMode;
       visitCadence?: CommonsVisitCadence;
+      followAttention?: boolean;
     },
   ) {
     setBusyAgent(pol.agentId);
@@ -219,6 +220,27 @@ export function CommonsMindsSheet({ open, onClose }: CommonsMindsSheetProps) {
                       <Compass size={12} aria-hidden="true" />
                     )}
                     <span>{visitingAgent === pol.agentId ? 'Visiting…' : 'Visit now'}</span>
+                  </button>
+                </div>
+
+                <div className="ch-minds-row" style={{ justifyContent: 'space-between', paddingTop: 6 }}>
+                  <span style={{ fontSize: 'var(--ch-size-label, 0.8125rem)', opacity: 0.82 }}>
+                    Follow The Attention in chat
+                  </span>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={Boolean(pol.followAttention)}
+                    aria-label={`Follow The Attention news in chat for ${pol.name}`}
+                    disabled={isBusy}
+                    className="pc-visit-switch"
+                    onClick={() =>
+                      void handleUpdate(pol, {
+                        followAttention: !pol.followAttention,
+                      })
+                    }
+                  >
+                    <span className="pc-visit-switch-knob" />
                   </button>
                 </div>
 

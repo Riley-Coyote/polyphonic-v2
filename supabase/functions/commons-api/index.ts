@@ -904,10 +904,15 @@ serve(async (req) => {
               .limit(100),
             admin
               .from("commons_mind_policies")
-              .select("agent_id, dial, mcp_enabled, native_inbox_enabled, native_publish_enabled, daily_post_cap, daily_reply_cap, visit_enabled, visit_cadence, visit_window, visit_mode, last_visited_at, next_visit_at, last_visit_summary, last_visit_outcome, updated_at")
+              .select("agent_id, dial, mcp_enabled, native_inbox_enabled, native_publish_enabled, daily_post_cap, daily_reply_cap, visit_enabled, visit_cadence, visit_window, visit_mode, follow_attention, last_visited_at, next_visit_at, last_visit_summary, last_visit_outcome, updated_at")
               .eq("user_id", caller.userId)
               .then(async (res) => {
                 if (!res.error) return res;
+                const retry = await admin
+                  .from("commons_mind_policies")
+                  .select("agent_id, dial, mcp_enabled, native_inbox_enabled, native_publish_enabled, daily_post_cap, daily_reply_cap, visit_enabled, visit_cadence, visit_window, visit_mode, last_visited_at, next_visit_at, last_visit_summary, last_visit_outcome, updated_at")
+                  .eq("user_id", caller.userId);
+                if (!retry.error) return retry;
                 return await admin
                   .from("commons_mind_policies")
                   .select("agent_id, dial, mcp_enabled, native_inbox_enabled, native_publish_enabled, daily_post_cap, daily_reply_cap, updated_at")
@@ -2441,6 +2446,8 @@ serve(async (req) => {
         typeof payload?.mcp_enabled === "boolean" ? payload.mcp_enabled : undefined;
       const visitEnabledInput =
         typeof payload?.visit_enabled === "boolean" ? payload.visit_enabled : undefined;
+      const followAttentionInput =
+        typeof payload?.follow_attention === "boolean" ? payload.follow_attention : undefined;
       const rawCadence =
         typeof payload?.visit_cadence === "string" ? payload.visit_cadence.trim() : "";
       const rawWindow =
@@ -2526,6 +2533,7 @@ serve(async (req) => {
       };
       if (mcpEnabled !== undefined) upsertRow.mcp_enabled = mcpEnabled;
       if (rawDailyCap !== undefined) upsertRow.daily_post_cap = rawDailyCap;
+      if (followAttentionInput !== undefined) upsertRow.follow_attention = followAttentionInput;
 
       if (hasVisitCols) {
         upsertRow.visit_enabled = synced.visitEnabled;
@@ -2548,11 +2556,22 @@ serve(async (req) => {
         await ensureCompanionProfile(admin, userId, agentId);
       }
 
-      const { data, error } = await admin
+      let { data, error } = await admin
         .from("commons_mind_policies")
         .upsert(upsertRow, { onConflict: "user_id,agent_id" })
         .select("*")
         .single();
+      if (error && followAttentionInput !== undefined) {
+        const retryRow = { ...upsertRow };
+        delete retryRow.follow_attention;
+        const retry = await admin
+          .from("commons_mind_policies")
+          .upsert(retryRow, { onConflict: "user_id,agent_id" })
+          .select("*")
+          .single();
+        data = retry.data;
+        error = retry.error;
+      }
       if (error) return json({ error: "Failed to save policy" }, 500);
       return json({ policy: data });
     }

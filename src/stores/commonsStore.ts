@@ -715,6 +715,7 @@ interface CommonsStoreState {
       visitCadence?: CommonsVisitCadence;
       visitWindow?: CommonsVisitWindow;
       visitMode?: CommonsVisitMode;
+      followAttention?: boolean;
       dailyCap?: number;
       dial?: CommonsDialMode;
     },
@@ -1789,6 +1790,7 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
                 remotePol?.visitMode ??
                 prevPol?.visitMode ??
                 (dial === 'autonomous' ? 'autonomous' : dial === 'ask_first' ? 'ask_first' : 'browse_only'),
+              followAttention: remotePol?.followAttention ?? prevPol?.followAttention ?? false,
               lastVisitedAt: remotePol?.lastVisitedAt ?? prevPol?.lastVisitedAt ?? null,
               nextVisitAt: remotePol?.nextVisitAt ?? prevPol?.nextVisitAt ?? null,
               lastVisitSummary: remotePol?.lastVisitSummary ?? prevPol?.lastVisitSummary ?? null,
@@ -1818,6 +1820,7 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
                   : remotePol.dial === 'ask_first'
                     ? 'ask_first'
                     : 'browse_only'),
+              followAttention: remotePol.followAttention ?? p.followAttention ?? false,
               lastVisitedAt: remotePol.lastVisitedAt ?? p.lastVisitedAt ?? null,
               nextVisitAt: remotePol.nextVisitAt ?? p.nextVisitAt ?? null,
               lastVisitSummary: remotePol.lastVisitSummary ?? p.lastVisitSummary ?? null,
@@ -2847,6 +2850,7 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
                 visitCadence: updates.visitCadence ?? 'daily',
                 visitWindow: updates.visitWindow ?? 'evening',
                 visitMode: updates.visitMode ?? 'ask_first',
+                followAttention: updates.followAttention ?? false,
                 lastVisitedAt: updates.lastVisitedAt ?? null,
                 nextVisitAt: updates.nextVisitAt ?? null,
                 lastVisitSummary: updates.lastVisitSummary ?? null,
@@ -2883,6 +2887,7 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
         visitCadence: patch.visitCadence ?? existing?.visitCadence ?? 'daily',
         visitWindow: patch.visitWindow ?? existing?.visitWindow ?? 'evening',
         visitMode: nextVisitMode,
+        followAttention: patch.followAttention ?? existing?.followAttention ?? false,
         dailyCap: patch.dailyCap ?? existing?.dailyCap ?? 2,
       });
 
@@ -2892,6 +2897,7 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
         ...(patch.visitCadence !== undefined ? { visitCadence: patch.visitCadence } : {}),
         ...(patch.visitWindow !== undefined ? { visitWindow: patch.visitWindow } : {}),
         ...(patch.visitMode !== undefined ? { visitMode: patch.visitMode } : {}),
+        ...(patch.followAttention !== undefined ? { followAttention: patch.followAttention } : {}),
         ...(patch.dailyCap !== undefined ? { dailyCap: patch.dailyCap } : {}),
       };
 
@@ -2913,6 +2919,7 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
           ...(res.policy.visitCadence !== undefined ? { visitCadence: res.policy.visitCadence } : {}),
           ...(res.policy.visitWindow !== undefined ? { visitWindow: res.policy.visitWindow } : {}),
           ...(res.policy.visitMode !== undefined ? { visitMode: res.policy.visitMode } : {}),
+          ...(res.policy.followAttention !== undefined ? { followAttention: res.policy.followAttention } : {}),
           ...(res.policy.lastVisitedAt ? { lastVisitedAt: res.policy.lastVisitedAt } : {}),
           ...(res.policy.nextVisitAt !== null ? { nextVisitAt: res.policy.nextVisitAt } : {}),
           ...(res.policy.lastVisitSummary ? { lastVisitSummary: res.policy.lastVisitSummary } : {}),

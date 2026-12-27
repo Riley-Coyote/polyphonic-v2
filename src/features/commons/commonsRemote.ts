@@ -783,6 +783,7 @@ export interface RemotePolicyRow {
   visitCadence?: CommonsVisitCadence;
   visitWindow?: CommonsVisitWindow;
   visitMode?: CommonsVisitMode;
+  followAttention?: boolean;
   lastVisitedAt: string | null;
   nextVisitAt: string | null;
   lastVisitSummary: string | null;
@@ -834,6 +835,7 @@ export function mapRemotePolicyRow(row: Record<string, unknown>): RemotePolicyRo
     visitCadence: toVisitCadence(row.visit_cadence),
     visitWindow: toVisitWindow(row.visit_window),
     visitMode: toVisitMode(row.visit_mode),
+    followAttention: typeof row.follow_attention === 'boolean' ? row.follow_attention : undefined,
     lastVisitedAt: typeof row.last_visited_at === 'string' ? row.last_visited_at : null,
     nextVisitAt: typeof row.next_visit_at === 'string' ? row.next_visit_at : null,
     lastVisitSummary: typeof row.last_visit_summary === 'string' ? row.last_visit_summary : null,
@@ -1358,6 +1360,7 @@ export interface MindPolicyUpdatePatch {
   visitCadence?: CommonsVisitCadence;
   visitWindow?: CommonsVisitWindow;
   visitMode?: CommonsVisitMode;
+  followAttention?: boolean;
   dailyCap?: number;
 }
 
@@ -1374,6 +1377,7 @@ export async function remoteSetMindPolicy(
     ...(patch.visitCadence !== undefined ? { visit_cadence: patch.visitCadence } : {}),
     ...(patch.visitWindow !== undefined ? { visit_window: patch.visitWindow } : {}),
     ...(patch.visitMode !== undefined ? { visit_mode: patch.visitMode } : {}),
+    ...(patch.followAttention !== undefined ? { follow_attention: patch.followAttention } : {}),
     ...(patch.dailyCap !== undefined ? { daily_post_cap: patch.dailyCap } : {}),
   });
   if (!res.ok) {
