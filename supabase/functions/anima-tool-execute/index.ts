@@ -31,6 +31,10 @@ import {
 import { formatReceipt } from "../_shared/identity/ledger.ts";
 import { isValidServiceRoleBearer } from "../_shared/secret-compare.ts";
 
+const DEFAULT_PLANNING_MODEL = "google/gemini-3.5-flash-lite";
+const FORGE_PLANNING_MODEL = "google/gemini-3.8-flash";
+const FALLBACK_PLANNING_MODEL = "openai/gpt-5.4-mini";
+
 const FORGE_AGENT_BLUEPRINT_SCHEMA = {
   type: "object",
   properties: {
@@ -1113,7 +1117,18 @@ serve(async (req) => {
     const forceForgeOnly = !consultOnly && (force_forge_only === true || looksLikeAgentForgeRequest(latestContent));
     const planningModel = planner_model === "moonshotai/kimi-k3"
       ? "moonshotai/kimi-k3"
-      : "google/gemini-2.5-flash";
+      : forceForgeOnly
+        ? FORGE_PLANNING_MODEL
+        : DEFAULT_PLANNING_MODEL;
+    const planningModelCandidates = Array.from(
+      new Set(
+        planningModel === "moonshotai/kimi-k3"
+          ? ["moonshotai/kimi-k3", FORGE_PLANNING_MODEL, DEFAULT_PLANNING_MODEL]
+          : forceForgeOnly
+            ? [FORGE_PLANNING_MODEL, DEFAULT_PLANNING_MODEL, FALLBACK_PLANNING_MODEL]
+            : [DEFAULT_PLANNING_MODEL, FORGE_PLANNING_MODEL, FALLBACK_PLANNING_MODEL],
+      ),
+    );
     const likelyResearchTeamRequest = !consultOnly && !forceForgeOnly && (
       looksLikeResearchTeamRequest(latestContent) || looksLikeComplexResearchNeed(latestContent)
     );
@@ -1274,7 +1289,7 @@ serve(async (req) => {
           ? 75_000
           : likelyCommonsCurationRequest
             ? 45_000
-            : 15_000
+            : 25_000
     );
 
     const callPlanningModel = async (
@@ -1287,51 +1302,86 @@ serve(async (req) => {
         label?: string;
       } = {},
     ): Promise<any> => {
-      const body: Record<string, unknown> = {
-        model: planningModel,
-        messages: planningMessagesForCall,
-        tools: toolSchemas,
-        max_tokens: planningModel === "moonshotai/kimi-k3"
-          ? 131_072
-          : options.maxTokens ?? (forceForgeOnly ? 12_000 : 700),
-      };
-      if (planningModel === "moonshotai/kimi-k3") {
-        body.reasoning_effort = "max";
-        body.tool_choice = "auto";
-      } else {
-        body.temperature = options.temperature ?? 0.2;
-      }
-      if (options.forceToolChoice) {
-        body.tool_choice = { type: "function", function: { name: "forge_agent" } };
-        body.parallel_tool_calls = false;
-      }
+      let lastFailure = "planning_failed";
 
-      const planningResponse = await fetch(
-        "https://openrouter.ai/api/v1/chat/completions",
-        {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${openrouterKey}`,
-            "Content-Type": "application/json",
-            "HTTP-Referer": "https://polyphonic.chat",
-            "X-Title": "Polyphonic",
-          },
-          body: JSON.stringify(body),
-          signal: options.signal ?? planningController.signal,
+      for (const candidateModel of planningModelCandidates) {
+        const isKimiK3 = candidateModel === "moonshotai/kimi-k3";
+        const isGemini3Or4 =
+          candidateModel.startsWith("google/gemini-3") ||
+          candidateModel.startsWith("google/gemini-4");
+        const isGpt5Mini = candidateModel === "openai/gpt-5.4-mini";
+
+        const body: Record<string, unknown> = {
+          model: candidateModel,
+          messages: planningMessagesForCall,
+          tools: toolSchemas,
+          max_tokens: planningModel === "moonshotai/kimi-k3"
+            ? (isKimiK3 ? 131_072 : options.maxTokens ?? (forceForgeOnly ? 12_000 : 1_500))
+            : options.maxTokens ?? (forceForgeOnly ? 12_000 : 700),
+        };
+        if (isKimiK3) {
+          body.reasoning_effort = "max";
+          body.tool_choice = "auto";
+        } else if (isGemini3Or4) {
+          body.temperature = options.temperature ?? 0.2;
+          body.reasoning = { effort: forceForgeOnly ? "low" : "minimal" };
+        } else if (isGpt5Mini) {
+          body.reasoning = { effort: "low" };
+        } else {
+          body.temperature = options.temperature ?? 0.2;
         }
-      );
+        if (options.forceToolChoice) {
+          body.tool_choice = { type: "function", function: { name: "forge_agent" } };
+          if (!candidateModel.startsWith("google/") && !isGpt5Mini) {
+            body.parallel_tool_calls = false;
+          }
+        }
 
-      if (!planningResponse.ok) {
+        const planningResponse = await fetch(
+          "https://openrouter.ai/api/v1/chat/completions",
+          {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${openrouterKey}`,
+              "Content-Type": "application/json",
+              "HTTP-Referer": "https://polyphonic.chat",
+              "X-Title": "Polyphonic",
+            },
+            body: JSON.stringify(body),
+            signal: options.signal ?? planningController.signal,
+          }
+        );
+
+        if (planningResponse.ok) {
+          const parsed = await planningResponse.json();
+          if (Array.isArray(parsed?.choices) && parsed.choices.length > 0) {
+            return parsed;
+          }
+          console.warn(
+            `${options.label || "Planning"} call returned empty choices (${candidateModel}); trying fallback.`,
+          );
+          lastFailure = "planning_failed";
+          continue;
+        }
+
         const errText = await planningResponse.text();
         console.error(
-          `${options.label || "Planning"} call failed:`,
+          `${options.label || "Planning"} call failed (${candidateModel}):`,
           planningResponse.status,
-          errText
+          errText.slice(0, 500)
         );
-        throw new Error("planning_failed");
+        lastFailure = "planning_failed";
+        // Account / key / credit errors apply across every model; stop immediately.
+        if (
+          planningResponse.status === 401 ||
+          planningResponse.status === 402 ||
+          planningResponse.status === 403
+        ) {
+          throw new Error(lastFailure);
+        }
       }
 
-      return await planningResponse.json();
+      throw new Error(lastFailure);
     };
 
     let planningData: any;
@@ -1342,7 +1392,7 @@ serve(async (req) => {
           ? { forceToolChoice: true, temperature: 0.1, maxTokens: 12_000, label: "Forge forced planning" }
           : likelyCommonsCurationRequest
             ? { maxTokens: 8_000, label: "Commons curation planning" }
-            : undefined,
+            : { maxTokens: 1_500 },
       );
 
       clearTimeout(planningTimeout);

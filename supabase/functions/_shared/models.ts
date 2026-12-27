@@ -35,6 +35,11 @@ export function normalizeModelId(model: string | null | undefined): string | nul
     'anthropic/claude-4.5-opus-20251124': 'anthropic/claude-opus-4.5',
     'anthropic/claude-opus-4-1': 'anthropic/claude-opus-4.1',
     'anthropic/claude-4.1-opus-20250805': 'anthropic/claude-opus-4.1',
+    'anthropic/claude-3.5-haiku': 'anthropic/claude-haiku-4.5',
+    'google/gemini-2.5-flash': 'google/gemini-3.5-flash-lite',
+    'google/gemini-2.5-pro': 'google/gemini-3.1-pro-preview',
+    'google/gemini-3-pro-preview': 'google/gemini-3.1-pro-preview',
+    'x-ai/grok-4': 'x-ai/grok-4.20',
   };
 
   return aliases[normalized] || normalized;

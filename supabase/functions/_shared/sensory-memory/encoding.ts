@@ -26,7 +26,7 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-
 const SAFE_BUCKET_RE = /^[a-z0-9][a-z0-9_-]{0,62}$/i;
 const MAX_INLINE_MEDIA_BYTES = 20 * 1024 * 1024;
 const MAX_SVG_BYTES = 5 * 1024 * 1024;
-const VISION_ENCODE_MODEL = "google/gemini-2.5-flash";
+const VISION_ENCODE_MODEL = "google/gemini-3.5-flash-lite";
 const AUDIO_STT_MODEL = "openai/gpt-4o-mini-transcribe";
 
 export interface PerceptualEncodingResult {

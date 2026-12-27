@@ -123,4 +123,28 @@ describe('Agent Forge runtime', () => {
     expect(chatMulti).toContain('pendingContent');
     expect(chatMulti).toContain('Please try again; I should show a Forge proposal card, not a forge_agent text block.');
   });
+
+  it('uses live OpenRouter planner models with cross-provider fallback instead of retired Gemini 2.5 IDs', () => {
+    const planner = readRepoFile('supabase/functions/anima-tool-execute/index.ts');
+    const modelBackend = readRepoFile('supabase/functions/_shared/model-backend.ts');
+    const attachments = readRepoFile('supabase/functions/_shared/attachments.ts');
+    const sensory = readRepoFile('supabase/functions/_shared/sensory-memory/encoding.ts');
+    const initiate = readRepoFile('supabase/functions/anima-initiate/index.ts');
+    const observe = readRepoFile('supabase/functions/anima-observe/index.ts');
+    const quickCapture = readRepoFile('supabase/functions/quick-capture/index.ts');
+
+    expect(planner).not.toContain('"google/gemini-2.5-flash"');
+    expect(planner).toContain('const DEFAULT_PLANNING_MODEL = "google/gemini-3.5-flash-lite"');
+    expect(planner).toContain('const FORGE_PLANNING_MODEL = "google/gemini-3.8-flash"');
+    expect(planner).toContain('const FALLBACK_PLANNING_MODEL = "openai/gpt-5.4-mini"');
+    expect(planner).toContain('planningModelCandidates');
+
+    for (const source of [modelBackend, attachments, sensory, initiate, observe]) {
+      expect(source).not.toContain('"google/gemini-2.5-flash"');
+      expect(source).not.toContain('"google/gemini-2.5-pro"');
+    }
+    expect(observe).not.toContain('"x-ai/grok-4"');
+    expect(observe).not.toContain('"google/gemini-3-pro-preview"');
+    expect(quickCapture).not.toContain('"anthropic/claude-3.5-haiku"');
+  });
 });

@@ -196,7 +196,7 @@ type TierRow = { reasoning: string; mechanical: string };
 export const ROLE_MODEL_TIER_MAP: Record<string, TierRow> = {
   anthropic: { reasoning: "anthropic/claude-sonnet-4.6", mechanical: "anthropic/claude-haiku-4.5" },
   openai:    { reasoning: "openai/gpt-5-mini",           mechanical: "openai/gpt-5-mini" },
-  google:    { reasoning: "google/gemini-2.5-pro",       mechanical: "google/gemini-2.5-flash" },
+  google:    { reasoning: "google/gemini-3.8-flash",     mechanical: "google/gemini-3.5-flash-lite" },
 };
 
 // inlined to keep this foundational module import-light (no cycle risk)

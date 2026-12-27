@@ -56,8 +56,8 @@ Deno.test("catalog families × roles (luca, BYOK)", async () => {
   // google
   s = fakeSupabase({ userSettings: us("google/gemini-3.1-pro-preview") });
   assertEquals(await resolveRoleModel(s, "u", "luca", "voice"), "google/gemini-3.1-pro-preview");
-  assertEquals(await resolveRoleModel(s, "u", "luca", "reasoning"), "google/gemini-2.5-pro");
-  assertEquals(await resolveRoleModel(s, "u", "luca", "mechanical"), "google/gemini-2.5-flash");
+  assertEquals(await resolveRoleModel(s, "u", "luca", "reasoning"), "google/gemini-3.8-flash");
+  assertEquals(await resolveRoleModel(s, "u", "luca", "mechanical"), "google/gemini-3.5-flash-lite");
 });
 
 Deno.test("non-catalog family → agent's own primary for every role", async () => {

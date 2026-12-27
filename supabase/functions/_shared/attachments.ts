@@ -337,7 +337,7 @@ export async function ensureFallbackDerivative(
       method: "POST",
       headers,
       body: JSON.stringify({
-        model: "google/gemini-2.5-flash",
+        model: "google/gemini-3.5-flash-lite",
         messages: [{ role: "user", content: [
           { type: "text", text: "Describe this uploaded image faithfully for another agent. Transcribe legible text, preserve meaningful layout, and state uncertainty. Do not infer facts that are not visible." },
           { type: "image_url", image_url: { url: signedUrl } },
@@ -389,7 +389,7 @@ export async function ensureFallbackDerivative(
       method: "POST",
       headers,
       body: JSON.stringify({
-        model: "google/gemini-2.5-flash",
+        model: "google/gemini-3.5-flash-lite",
         messages: [{ role: "user", content: [
           { type: "text", text: "Create a grounded, chronological summary of this uploaded video. Include visible text and spoken content when available, and state uncertainty." },
           { type: "video_url", video_url: { url: `data:${mime};base64,${bytesToBase64(bytes)}` } },

@@ -34,7 +34,7 @@ import {
 } from "../_shared/quick-capture/tokens.ts";
 import { invokeSensoryIngest } from "../_shared/sensory-memory/contract.ts";
 
-const QUICK_ASK_MODEL = "anthropic/claude-3.5-haiku";
+const QUICK_ASK_MODEL = "anthropic/claude-haiku-4.5";
 const MAX_JSON_BODY_BYTES = 64 * 1024;
 
 async function readBoundedJsonBody(req: Request, maxBytes: number): Promise<

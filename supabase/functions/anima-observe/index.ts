@@ -49,8 +49,8 @@ SALIENCE: [a number from 0.0 to 1.0]`;
 
 // Default observer models — cycle through them
 const DEFAULT_OBSERVER_MODELS = [
-  "x-ai/grok-4",
-  "google/gemini-3-pro-preview",
+  "x-ai/grok-4.20",
+  "google/gemini-3.1-pro-preview",
   "moonshotai/kimi-k2.5",
 ];
 
@@ -311,7 +311,7 @@ serve(async (req) => {
       try {
         const generation = await generateAutonomous({
           apiKey: OPENROUTER_API_KEY,
-          model: "google/gemini-2.5-flash",
+          model: "google/gemini-3.5-flash-lite",
           writer: "anima-observe-synthesis",
           messages: [{ role: "user", content: synthLines.join("\n") }],
           temperature: 0.5,

@@ -221,7 +221,7 @@ Write ONLY the message. Nothing else.`;
 
       const generation = await generateAutonomous({
         apiKey: OPENROUTER_API_KEY,
-        model: "google/gemini-2.5-flash",
+        model: "google/gemini-3.5-flash-lite",
         writer: "anima-initiate",
         messages: [{ role: "user", content: compositionPrompt }],
         temperature: 0.7,
