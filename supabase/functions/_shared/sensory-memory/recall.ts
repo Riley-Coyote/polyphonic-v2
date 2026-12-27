@@ -62,14 +62,33 @@ function recencyFactor(iso: string | null | undefined, nowMs: number): number {
   return Math.pow(0.5, days / 30);
 }
 
+const SENSORY_LEXICAL_STOPWORDS = new Set([
+  "the", "and", "for", "with", "this", "that", "you", "your", "yours",
+  "are", "was", "were", "been", "being", "from", "have", "has", "had",
+  "not", "but", "what", "when", "where", "which", "who", "why", "how",
+  "all", "any", "can", "could", "would", "should", "will", "just",
+  "like", "into", "onto", "over", "under", "some", "very", "more",
+  "most", "also", "then", "than", "only", "even", "still", "back",
+  "here", "there", "they", "them", "their", "theirs", "our", "ours",
+  "out", "about", "does", "did", "doing", "done", "hey", "hello",
+  "yeah", "yes", "nah", "nope", "okay", "please", "thanks", "thank",
+  "really", "actually", "going", "want", "need", "know", "think",
+  "make", "made", "good", "well", "much", "many", "one", "two",
+  "its", "she", "her", "him", "his", "dont", "cant", "wont", "im",
+  "ive", "youre", "thats", "whats", "today", "now", "new",
+]);
+
+const VISUAL_RECALL_INTENT_RE =
+  /\b(image|images|photo|photos|pic|pics|picture|pictures|screenshot|screenshots|sketch|sketches|drawing|drawings|painting|paintings|artwork|visual|visuals|earlier|before|remember|recalled|last\s+time|previous|showed\s+you|sent\s+you|uploaded|voice\s+note|audio|recording)\b/i;
+
 function tokenize(text: string): string[] {
-  return Array.from(
-    new Set((text.toLowerCase().match(/[a-z0-9][a-z0-9-]{2,}/g) || [])),
-  );
+  const raw = text.toLowerCase().match(/[a-z0-9][a-z0-9-]{2,}/g) || [];
+  return Array.from(new Set(raw.filter((token) => !SENSORY_LEXICAL_STOPWORDS.has(token))));
 }
 
 function lexicalSimilarity(row: SensoryMemoryRow, queryTokens: string[]): number {
   if (queryTokens.length === 0) return 0;
+  if (queryTokens.length === 1 && queryTokens[0].length < 4) return 0;
   const haystack = new Set(
     tokenize([
       row.perceptual_summary,
@@ -83,6 +102,7 @@ function lexicalSimilarity(row: SensoryMemoryRow, queryTokens: string[]): number
   for (const token of queryTokens) {
     if (haystack.has(token)) hits += 1;
   }
+  if (queryTokens.length >= 2 && hits < 2) return 0;
   return hits / Math.max(1, Math.min(queryTokens.length, 6));
 }
 
@@ -249,7 +269,7 @@ export async function loadRecalledSensoryMemories(
         const row = normalizeRow(raw);
         if (!row || row.user_id !== opts.userId) continue;
         const similarity = typeof raw.similarity === "number" ? clamp(raw.similarity, 0, 1) : 0.4;
-        if (similarity < 0.22) continue;
+        if (similarity < 0.42) continue;
         const existing = byId.get(row.id);
         const linked = existing?.linked_engram_ids || [];
         const activation = computeActivation(row, similarity, linked.length, nowMs);
@@ -287,7 +307,7 @@ export async function loadRecalledSensoryMemories(
           const row = normalizeRow(raw as Record<string, unknown>);
           if (!row || row.user_id !== opts.userId || byId.has(row.id)) continue;
           const sim = lexicalSimilarity(row, queryTokens);
-          if (sim < 0.25) continue;
+          if (sim < 0.45) continue;
           const activation = computeActivation(row, sim * 0.75, 0, nowMs);
           byId.set(row.id, {
             ...row,
@@ -396,6 +416,37 @@ export interface BuildSensoryMultimodalResult {
   attachedIds: string[];
   cueText: string;
   skippedReason?: "no_visual_memories" | "model_lacks_vision";
+}
+
+/**
+ * Filters recalled sensory memories before attaching raw multimodal `image_url`
+ * parts to a chat turn. Prevents casual messages in new sessions from pulling
+ * unrelated past images into the active turn's pixels while still allowing
+ * explicit visual recalls or high-confidence direct semantic matches.
+ */
+export function selectSensoryItemsForTurnAttachment(
+  query: string,
+  items: readonly RecalledSensoryMemory[],
+): RecalledSensoryMemory[] {
+  if (!items || items.length === 0) return [];
+  const explicitRecall = VISUAL_RECALL_INTENT_RE.test(String(query || ""));
+  return items.filter((item) => {
+    if (!isVisualModality(item.modality)) return true;
+    const sim = typeof item.similarity === "number" ? item.similarity : null;
+    if (explicitRecall) {
+      if (sim !== null && sim >= 0.42) return true;
+      if ((item.recall_source === "engram_link" || item.recall_source === "hybrid") && item.activation >= 0.55) {
+        return true;
+      }
+      return false;
+    }
+    return (
+      sim !== null &&
+      sim >= 0.62 &&
+      item.recall_source !== "lexical" &&
+      item.recall_source !== "engram_link"
+    );
+  });
 }
 
 /**

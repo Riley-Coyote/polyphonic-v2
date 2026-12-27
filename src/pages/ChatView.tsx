@@ -949,6 +949,7 @@ export default function ChatView({ preview, compact }: ChatViewProps = {}) {
   const canvasIsOpen = useCanvasStore((s) => s.isOpen);
   const canvasFullscreen = useCanvasStore((s) => s.fullscreen);
   const openCanvas = useCanvasStore((s) => s.open);
+  const closeCanvas = useCanvasStore((s) => s.close);
   const markCanvasSeen = useCanvasStore((s) => s.markSeen);
   // Set true right before reloading artifacts after a finished turn, so the
   // canvas auto-opens for a freshly-created artifact (but not on thread revisit).
@@ -1619,8 +1620,19 @@ export default function ChatView({ preview, compact }: ChatViewProps = {}) {
     if (spoken) void speak(spoken, defaultVoiceId).catch((e) => console.error('autospeak failed', e));
   }, [embedded, messages, isStreaming, voiceAutospeak, defaultVoiceId]);
 
-  // Stop any in-flight speech when leaving the chat view.
-  useEffect(() => () => { if (!embedded) stopSpeaking(); }, [embedded]);
+  // Stop any in-flight speech when leaving the chat view, and drop any unsent
+  // pending attachments or open canvas pane so media from an earlier session
+  // never leaks into a brand-new chat after route transitions (`/chat/:id` -> `/chat`).
+  useEffect(() => () => {
+    if (embedded) return;
+    stopSpeaking();
+    const stalePending = useAttachmentStore.getState().pending;
+    if (stalePending.length > 0) {
+      stalePending.forEach((att) => att.abortController?.abort());
+      useAttachmentStore.getState().clear();
+    }
+    useCanvasStore.getState().close();
+  }, [embedded]);
 
 
   // User-scroll-aware auto-scroll. We follow the bottom of the stream as
@@ -2017,7 +2029,24 @@ export default function ChatView({ preview, compact }: ChatViewProps = {}) {
 
   const [historyState, setHistoryState] = useState<'loading' | 'ready' | 'failed'>('loading');
   const [historyAttempt, setHistoryAttempt] = useState(0);
+  const prevRouteThreadIdRef = useRef<string | undefined>(threadId);
   useEffect(() => {
+    const prevRouteThreadId = prevRouteThreadIdRef.current;
+    prevRouteThreadIdRef.current = threadId;
+    const isInitialFirstTurnCreation =
+      !prevRouteThreadId && Boolean(threadId) && sendInFlightRef.current;
+
+    if (!embedded && prevRouteThreadId !== threadId && !isInitialFirstTurnCreation) {
+      const stalePending = useAttachmentStore.getState().pending;
+      if (stalePending.length > 0) {
+        stalePending.forEach((att) => att.abortController?.abort());
+        clearAttachments();
+      }
+      uploadBatchIdRef.current = crypto.randomUUID();
+      setAttachmentError(null);
+      closeCanvas();
+    }
+
     if (!threadId) {
       // Bare `/chat` is the empty state, not "whatever was last open". The
       // early return used to leave the previous thread's messages mounted, so
@@ -2025,6 +2054,7 @@ export default function ChatView({ preview, compact }: ChatViewProps = {}) {
       // inside a conversation. Dropping the current thread clears `messages`
       // in the store and the empty state renders.
       setCurrentThread(null);
+      if (!embedded) closeCanvas();
       clearHighlightCache();
       scrollRestoredThreadRef.current = null;
       userPinnedRef.current = true;
@@ -2052,7 +2082,7 @@ export default function ChatView({ preview, compact }: ChatViewProps = {}) {
     }
     const unsub = subscribeMessages(threadId);
     return () => { active = false; unsub(); };
-  }, [embedded, historyAttempt, local, threadId, loadMessages, loadArtifacts, setCurrentThread, subscribeMessages]);
+  }, [embedded, historyAttempt, local, threadId, loadMessages, loadArtifacts, setCurrentThread, subscribeMessages, clearAttachments, closeCanvas]);
 
   // Auto-open the canvas when a NEW artifact is created in this thread after a
   // finished turn — like Claude/ChatGPT. Existing artifacts are seeded as "seen"

@@ -219,7 +219,9 @@ export default function LiveMindDrawer() {
   // specific historical message trace.
   const threadId = replayMessageId
     ? payloadThreadId ?? activeThreadId
-    : activeThreadId ?? activeContext?.threadId ?? payloadThreadId ?? null;
+    : activeContext
+      ? activeThreadId ?? activeContext.threadId ?? null
+      : activeThreadId ?? payloadThreadId ?? null;
 
   const activeThread = useMemo(
     () => threads.find((t) => t.id === threadId) ?? null,

@@ -15,6 +15,7 @@ import {
   loadRecalledSensoryMemories,
   MAX_MULTIMODAL_SENSORY_IMAGES,
   mintOwnedSensorySignedUrl,
+  selectSensoryItemsForTurnAttachment,
 } from '../../supabase/functions/_shared/sensory-memory/recall';
 import type {
   RecalledSensoryMemory,
@@ -1329,5 +1330,72 @@ describe('Sensory Memory — migration, function.toml, and lazy UI isolation gat
     expect(readRepoFile('src/components/memory/notebook/MemoriesRoom.tsx')).toContain("lazy(() => import('@/features/sensory-memory/SensoryMemoryGallery'))");
     expect(readRepoFile('src/components/memory/notebook/MemoryInspectorPane.tsx')).toContain("import('@/features/sensory-memory/SensoryMemoryGallery')");
     expect(readRepoFile('src/components/drawers/MemoryDetailDrawer.tsx')).toContain("import('@/features/sensory-memory/SensoryMemoryGallery')");
+  });
+
+  it('does not leak unrelated old images into new sessions via English stopwords or loose recall', async () => {
+    const oldImage = {
+      ...makeSensoryMemory({
+        id: 'old-img-1',
+        perceptual_summary: 'A dark screenshot with the chat interface and some text from that conversation.',
+        sensory_tags: ['screenshot', 'dark'],
+        activation: 0.72,
+        recall_source: 'engram_link',
+      }),
+      similarity: null,
+    };
+    const db = makeMockSensoryDb({
+      memoryLocation: 'cloud',
+      sensoryRows: [oldImage as unknown as Record<string, unknown>],
+    });
+
+    // Casual new-session greeting sharing only common English words ("the", "with", "that", "from")
+    const casualRecalled = await loadRecalledSensoryMemories(db, {
+      userId: VALID_REQUEST.user_id,
+      agentIds: ['luca'],
+      query: 'hey what is going on with the chat from that day',
+    });
+    expect(casualRecalled).toEqual([]);
+
+    // Weak vector matches below 0.42 are excluded
+    const weakVecDb = makeMockSensoryDb({
+      memoryLocation: 'cloud',
+      vectorRows: [{ ...oldImage, similarity: 0.28 }],
+    });
+    const weakRecalled = await loadRecalledSensoryMemories(weakVecDb, {
+      userId: VALID_REQUEST.user_id,
+      agentIds: ['luca'],
+      query: 'something totally unrelated',
+      apiKey: 'sk-test',
+      embedFn: async () => ({ vector: new Array(1536).fill(0.01), model: 'openai/text-embedding-3-small' }),
+    });
+    expect(weakRecalled).toEqual([]);
+
+    // Even if an old image is linked to a recalled text engram, casual turns without
+    // visual recall intent do NOT attach its raw image pixels to the active turn.
+    expect(selectSensoryItemsForTurnAttachment('hey how are you doing today', [oldImage])).toEqual([]);
+
+    // Explicit visual recall intent DOES allow the linked visual memory through.
+    expect(
+      selectSensoryItemsForTurnAttachment('do you remember that screenshot I showed you earlier?', [oldImage]),
+    ).toHaveLength(1);
+
+    // Unmistakable high-confidence direct semantic match (>= 0.62) also passes through.
+    const strongVecImage = makeSensoryMemory({
+      id: 'strong-vec-img',
+      similarity: 0.76,
+      recall_source: 'vector',
+      activation: 0.85,
+    });
+    expect(selectSensoryItemsForTurnAttachment('brass calipers on cedar bench', [strongVecImage])).toHaveLength(1);
+
+    // Audio transcript cues are unaffected (text-only, never injects old visual pixels).
+    const audioItem = makeSensoryMemory({
+      id: 'voice-memo-1',
+      modality: 'voice_note',
+      transcript: 'Buy linseed oil',
+      similarity: null,
+      recall_source: 'engram_link',
+    });
+    expect(selectSensoryItemsForTurnAttachment('hey how are you', [audioItem])).toHaveLength(1);
   });
 });

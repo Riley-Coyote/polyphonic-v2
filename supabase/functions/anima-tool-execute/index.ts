@@ -832,8 +832,17 @@ function normalizeForgeArgs(args: any): {
 function latestUserContent(messages: any[]): string {
   for (let i = messages.length - 1; i >= 0; i -= 1) {
     const message = messages[i];
-    if (message?.role === "user" && typeof message.content === "string") {
+    if (message?.role !== "user") continue;
+    if (typeof message.content === "string") {
       return message.content;
+    }
+    if (Array.isArray(message.content)) {
+      const textParts = message.content
+        .filter((part: any) => part && typeof part === "object" && part.type === "text" && typeof part.text === "string")
+        .map((part: any) => part.text);
+      if (textParts.length > 0) {
+        return textParts.join("\n");
+      }
     }
   }
   return "";

@@ -73,7 +73,10 @@ import {
   persistPdfAnnotations,
   type AttachmentAdmin,
 } from "../_shared/attachments.ts";
-import { buildSensoryMultimodalParts } from "../_shared/sensory-memory/recall.ts";
+import {
+  buildSensoryMultimodalParts,
+  selectSensoryItemsForTurnAttachment,
+} from "../_shared/sensory-memory/recall.ts";
 import type { SensorySupabaseClient } from "../_shared/sensory-memory/types.ts";
 import { recordUntrustedTaint, type TaintDbClient } from "../_shared/untrusted-input.ts";
 import { persistArtifactsFromContent } from "../_shared/artifacts/extract.ts";
@@ -1036,11 +1039,12 @@ Allowed preview presets: wave-scattering, reaction-diffusion, fluid-field, field
         sourceRef: recalledSensoryItems.find((item) => item.untrusted_origin)?.id ?? null,
       }).catch(() => {});
     }
-    const recalledSensoryBundle = !macMemory && recalledSensoryItems.length > 0
+    const turnSensoryItems = selectSensoryItemsForTurnAttachment(modelMessage, recalledSensoryItems);
+    const recalledSensoryBundle = !macMemory && turnSensoryItems.length > 0
       ? await buildSensoryMultimodalParts({
           supabase: supabase as unknown as SensorySupabaseClient,
           userId,
-          items: recalledSensoryItems,
+          items: turnSensoryItems,
           model: attachmentResolutionModel,
           apiKey,
           maxImages: 3,
@@ -1049,6 +1053,12 @@ Allowed preview presets: wave-scattering, reaction-diffusion, fluid-field, field
           return { imageParts: [], attachedIds: [], cueText: "" };
         })
       : { imageParts: [], attachedIds: [], cueText: "" };
+    const plannerTurnMessage = {
+      role: "user",
+      content: attachmentBundle.parts.length > 0
+        ? [{ type: "text", text: modelMessage }, ...attachmentBundle.parts]
+        : modelMessage,
+    };
     const turnMultimodalParts: unknown[] = [
       ...attachmentBundle.parts,
       ...recalledSensoryBundle.imageParts,
@@ -1056,6 +1066,7 @@ Allowed preview presets: wave-scattering, reaction-diffusion, fluid-field, field
     const userTurnText = recalledSensoryBundle.cueText
       ? `${modelMessage}\n\n${recalledSensoryBundle.cueText}`
       : modelMessage;
+    const plannerMessages = [...baseMessages.slice(1), plannerTurnMessage];
     baseMessages.push({
       role: "user",
       content: turnMultimodalParts.length > 0
@@ -1110,7 +1121,7 @@ Allowed preview presets: wave-scattering, reaction-diffusion, fluid-field, field
       ? await runToolPlanner(
           thread_id,
           userId,
-          baseMessages.slice(1).map(forActionPlanner),
+          plannerMessages.map(forActionPlanner),
           typeof sourceMessageId === "string" ? sourceMessageId : null,
           forceForgeRequest,
           classicK3ToolsEnabled ? selectedClassicModel : null,
