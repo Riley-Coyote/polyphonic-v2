@@ -389,8 +389,8 @@ export const FALLBACK_CHAT_PROVIDERS: readonly IMessageChatProviderOption[] = [
       { id: 'anthropic/claude-sonnet-5.5', label: 'Claude Sonnet 5.5' },
       { id: 'anthropic/claude-haiku-5.5', label: 'Claude Haiku 5.5' },
       { id: 'openai/gpt-4.1', label: 'GPT-4.1' },
-      { id: 'google/gemini-2.5-pro', label: 'Gemini 2.5 Pro' },
-      { id: 'x-ai/grok-3', label: 'Grok 3' },
+      { id: 'google/gemini-3.1-pro-preview', label: 'Gemini 3.1 Pro' },
+      { id: 'x-ai/grok-4.20', label: 'Grok 4.20' },
     ],
   },
   {
@@ -415,10 +415,10 @@ export const FALLBACK_CHAT_PROVIDERS: readonly IMessageChatProviderOption[] = [
   {
     id: 'gemini',
     label: 'Google Gemini',
-    defaultModel: 'gemini-2.5-pro',
+    defaultModel: 'gemini-3.8-flash',
     models: [
-      { id: 'gemini-2.5-pro', label: 'Gemini 2.5 Pro' },
-      { id: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash' },
+      { id: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash' },
+      { id: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash Lite' },
     ],
   },
   {

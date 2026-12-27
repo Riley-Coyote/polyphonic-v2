@@ -25,8 +25,9 @@ const ALLOWED_OPENAI_IMAGE_MODELS = new Set([
 
 const ALLOWED_OPENROUTER_IMAGE_MODELS = new Set([
   "google/gemini-2.5-flash-image",
-  "google/gemini-2.5-flash-image-preview",
-  "google/gemini-2.0-flash-exp:image-generation",
+  "google/gemini-3.1-flash-image",
+  "google/gemini-3-pro-image",
+  "google/gemini-3-pro-image-preview",
   "openai/gpt-image-1",
   "openai/gpt-image-1-mini",
   "black-forest-labs/flux.2-pro",

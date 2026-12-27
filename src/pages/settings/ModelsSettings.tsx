@@ -156,7 +156,7 @@ export default function ModelsSettings() {
 
 const OPENROUTER_IMAGE_MODELS = [
   { value: 'google/gemini-2.5-flash-image', label: 'Nano Banana (Gemini 2.5 Flash Image) · Fast, high quality' },
-  { value: 'google/gemini-2.5-flash-image-preview', label: 'Gemini 2.5 Flash Image (Preview)' },
+  { value: 'google/gemini-3.1-flash-image', label: 'Gemini 3.1 Flash Image · Fast, next generation' },
   { value: 'google/gemini-3-pro-image-preview', label: 'Gemini 3 Pro Image (Preview) · Highest quality' },
 ];
 
