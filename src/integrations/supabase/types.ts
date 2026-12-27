@@ -10501,6 +10501,22 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: number
       }
+      billing_apply_refund: {
+        Args: {
+          p_breakdown?: Json
+          p_environment: string
+          p_external_tx_id: string
+          p_monthly_credits?: number
+          p_topup_credits?: number
+          p_wallet_id: string
+        }
+        Returns: {
+          applied: boolean
+          deducted_monthly: number
+          deducted_topup: number
+          remaining_balance: number
+        }[]
+      }
       billing_apply_subscription: {
         Args: {
           p_cancel_at_period_end: boolean
