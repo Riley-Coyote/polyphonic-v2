@@ -1346,23 +1346,48 @@ serve(async (req) => {
           }
         }
 
-        const planningResponse = await fetch(
-          "https://openrouter.ai/api/v1/chat/completions",
-          {
-            method: "POST",
-            headers: {
-              Authorization: `Bearer ${openrouterKey}`,
-              "Content-Type": "application/json",
-              "HTTP-Referer": "https://polyphonic.chat",
-              "X-Title": "Polyphonic",
-            },
-            body: JSON.stringify(body),
-            signal: options.signal ?? planningController.signal,
+        let planningResponse: Response;
+        try {
+          planningResponse = await fetch(
+            "https://openrouter.ai/api/v1/chat/completions",
+            {
+              method: "POST",
+              headers: {
+                Authorization: `Bearer ${openrouterKey}`,
+                "Content-Type": "application/json",
+                "HTTP-Referer": "https://polyphonic.chat",
+                "X-Title": "Polyphonic",
+              },
+              body: JSON.stringify(body),
+              signal: options.signal ?? planningController.signal,
+            }
+          );
+        } catch (fetchErr: unknown) {
+          if (fetchErr instanceof Error && fetchErr.name === "AbortError") {
+            throw fetchErr;
           }
-        );
+          console.error(
+            `${options.label || "Planning"} fetch error (${candidateModel}):`,
+            fetchErr,
+          );
+          lastFailure = "planning_failed";
+          continue;
+        }
 
         if (planningResponse.ok) {
-          const parsed = await planningResponse.json();
+          let parsed: any = null;
+          try {
+            parsed = await planningResponse.json();
+          } catch (parseErr: unknown) {
+            if (parseErr instanceof Error && parseErr.name === "AbortError") {
+              throw parseErr;
+            }
+            console.warn(
+              `${options.label || "Planning"} response parse error (${candidateModel}); trying fallback.`,
+            );
+            lastFailure = "planning_failed";
+            continue;
+          }
           if (Array.isArray(parsed?.choices) && parsed.choices.length > 0) {
             return parsed;
           }

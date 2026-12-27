@@ -76,6 +76,12 @@ const SENSORY_LEXICAL_STOPWORDS = new Set([
   "make", "made", "good", "well", "much", "many", "one", "two",
   "its", "she", "her", "him", "his", "dont", "cant", "wont", "im",
   "ive", "youre", "thats", "whats", "today", "now", "new",
+  "something", "anything", "everything", "thing", "things", "maybe",
+  "around", "right", "kind", "sort", "little", "part", "way", "time",
+  "people", "someone", "feel", "felt", "said", "says", "talk", "tell",
+  "mean", "using", "used", "try", "trying", "first", "last", "next",
+  "look", "looks", "looking", "see", "seen", "show", "shows", "showing",
+  "getting", "got",
 ]);
 
 const VISUAL_RECALL_INTENT_RE =

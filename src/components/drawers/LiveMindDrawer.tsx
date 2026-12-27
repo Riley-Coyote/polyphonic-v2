@@ -424,9 +424,14 @@ export default function LiveMindDrawer() {
     [pendingCandidates, agentId],
   );
 
+  const threadMessages = useMemo(
+    () => (threadId ? messages.filter((m) => m.thread_id === threadId) : []),
+    [messages, threadId],
+  );
+
   const creations = useMemo(
-    () => extractThreadCreations(messages, threadArtifacts ?? []),
-    [messages, threadArtifacts],
+    () => extractThreadCreations(threadMessages, threadArtifacts ?? []),
+    [threadMessages, threadArtifacts],
   );
   const creationsTotal =
     creations.visuals.length + creations.artifacts.length + creations.sources.length;

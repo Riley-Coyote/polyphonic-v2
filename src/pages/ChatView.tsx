@@ -2044,6 +2044,7 @@ export default function ChatView({ preview, compact }: ChatViewProps = {}) {
       }
       uploadBatchIdRef.current = crypto.randomUUID();
       setAttachmentError(null);
+      setStreamingMediaGen(null);
       closeCanvas();
     }
 
