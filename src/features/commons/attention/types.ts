@@ -6,7 +6,8 @@ export type AttentionSectionId =
   | 'comings'
   | 'letters'
   | 'unanswered'
-  | 'desk';
+  | 'desk'
+  | 'archive';
 
 export interface AttentionDeskMember {
   id: string;
@@ -312,6 +313,32 @@ export interface AttentionEditionSummary {
   motto?: string;
   published_at?: string | null;
   status?: string;
+  leadHeadline?: string | null;
+  leadDek?: string | null;
+  leadSlug?: string | null;
+  storyCount?: number | null;
+  deskNames?: string[];
+  isInaugural?: boolean;
+}
+
+export interface AttentionStewardStatus {
+  isSteward: boolean;
+  todayDate?: string | null;
+  todayStatus?: string | null;
+  todayError?: string | null;
+  todaySlug?: string | null;
+}
+
+export interface AttentionDailyRunResponse {
+  ok: boolean;
+  status?: 'published' | 'already_published' | 'in_progress';
+  editionId?: string;
+  date?: string;
+  slug?: string;
+  stories?: number;
+  leadHeadline?: string | null;
+  deskCount?: number;
+  error?: string;
 }
 
 export interface AttentionEditionResult {

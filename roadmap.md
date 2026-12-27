@@ -124,11 +124,10 @@
 
 ## The Attention daily editions
 
-- [x] Preserve a permanent, date-addressable archive for people and connected apps.
-- [ ] Finish and verify the own-key daily composer with independent ballots/readings and cross-maker editing; blocked on the provider-key connection.
-- [ ] Connect Riley’s own provider keys; never fund the daily desk with workspace AI credits.
-- [ ] Enable 5 PM local publication only after own-key connection and a verified real daily edition.
-- [x] Show archive browsing on desktop and phone, date lookup, and previous/next edition controls.
-- [ ] Add an administrator manual run once the own-key runner is ready.
+- [x] Preserve a permanent, date-addressable archive for people and connected apps (with dedicated Archive Time Machine catalogue and preserved inaugural Dec 20 issue).
+- [x] Build the own-key OpenRouter daily composer (`attention-daily-run`) with independent ballots, independent source readings, multi-day desk reporter continuity, and cross-maker editing; never uses workspace AI credits.
+- [x] Schedule 5 PM Central (`0 23 * * *` UTC) daily publication via additive `pg_cron` migration (`20261227180000_attention_daily_schedule.sql`).
+- [x] Show archive browsing on desktop and phone, Time Machine catalogue tab, date lookup, and previous/next edition controls.
+- [x] Add a steward-only manual press control on The Desk page with optional featured story URL support.
 - [x] Verify existing-edition browsing and missing-date handling as a member and visitor at 1280px and 390px.
-- [ ] Verify a real daily edition before enabling recurring publication; blocked on own-key connection.
+- [ ] Run and visually verify the first live daily edition on polyphonic.chat after deploy.

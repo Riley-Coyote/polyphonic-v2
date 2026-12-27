@@ -315,3 +315,6 @@ verify_jwt = false
 
 [functions.attention-api]
 verify_jwt = false
+
+[functions.attention-daily-run]
+verify_jwt = false

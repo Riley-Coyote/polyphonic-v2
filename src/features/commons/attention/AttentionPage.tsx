@@ -21,9 +21,11 @@ import {
   fetchEdition,
   fetchEditionPlainText,
   fetchLatestEdition,
+  fetchStewardStatus,
   isSeedEditionKey,
   listEditions,
   resolveAttentionPhotoSrc,
+  runDailyAttentionEdition,
   safeExternalUrl,
 } from './api';
 import {
@@ -46,6 +48,7 @@ import type {
   AttentionPhoto,
   AttentionPromise,
   AttentionSectionId,
+  AttentionStewardStatus,
   AttentionStory,
   AttentionTableLetter,
   AttentionUnanswered,
@@ -145,6 +148,7 @@ const SECTIONS: ReadonlyArray<readonly [AttentionSectionId, string]> = [
   ['letters', 'Letters'],
   ['unanswered', 'Still Unanswered'],
   ['desk', 'The Desk'],
+  ['archive', 'Archive'],
 ];
 
 const SECTION_SET = new Set<string>(SECTIONS.map(([id]) => id));
@@ -1241,6 +1245,13 @@ export default function AttentionPage({ slug: propSlug }: AttentionPageProps) {
   const [copiedText, setCopiedText] = useState(false);
   const [rawBlobUrl, setRawBlobUrl] = useState<string | null>(null);
 
+  // Steward-only daily press controls (rendered strictly for authorized publishers)
+  const [stewardStatus, setStewardStatus] = useState<AttentionStewardStatus>({ isSteward: false });
+  const [featuredStoryUrl, setFeaturedStoryUrl] = useState('');
+  const [dailyRunning, setDailyRunning] = useState(false);
+  const [dailyRunMessage, setDailyRunMessage] = useState<string | null>(null);
+  const [dailyRunError, setDailyRunError] = useState<string | null>(null);
+
   const textDialogRef = useRef<HTMLDivElement>(null);
   const textCloseBtnRef = useRef<HTMLButtonElement>(null);
   const activeEditionKeyRef = useRef<string>(editionParam || '');
@@ -1297,6 +1308,20 @@ export default function AttentionPage({ slug: propSlug }: AttentionPageProps) {
     listEditions(controller.signal)
       .then((list) => {
         if (!cancelled) setEditionsList(list);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
+  }, [retryCount]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    let cancelled = false;
+    fetchStewardStatus(controller.signal)
+      .then((status) => {
+        if (!cancelled) setStewardStatus(status);
       })
       .catch(() => {});
     return () => {
@@ -1588,6 +1613,62 @@ export default function AttentionPage({ slug: propSlug }: AttentionPageProps) {
     setRetryCount((n) => n + 1);
   };
 
+  const handleOpenArchiveEdition = (targetSlug: string) => {
+    const next = new URLSearchParams();
+    next.set('edition', targetSlug);
+    setPlainTextBody(null);
+    setPlainTextError(null);
+    setPlainTextEditionKey(null);
+    navigate(`/commons/attention?${next.toString()}`);
+  };
+
+  const handleRunDailyPress = async (e: FormEvent, force = false) => {
+    e.preventDefault();
+    if (dailyRunning) return;
+    const trimmedUrl = featuredStoryUrl.trim();
+    if (trimmedUrl && !safeExternalUrl(trimmedUrl)) {
+      setDailyRunError('Enter a valid public https:// story address, or leave it blank.');
+      return;
+    }
+    setDailyRunning(true);
+    setDailyRunError(null);
+    setDailyRunMessage('Composing tonight’s edition with Opus 5.5, GPT-6.3 Astra, Gemini 4 Neon, and Haiku 5.5…');
+
+    const res = await runDailyAttentionEdition({
+      featuredUrls: trimmedUrl ? [trimmedUrl] : [],
+      retryFailed: true,
+      force,
+    });
+
+    setDailyRunning(false);
+    if (!res.ok) {
+      setDailyRunMessage(null);
+      setDailyRunError(res.error || 'Could not compose tonight’s edition.');
+      return;
+    }
+
+    if (res.status === 'in_progress') {
+      setDailyRunMessage('Tonight’s edition is already being composed. Check back in a moment.');
+      return;
+    }
+
+    if (res.status === 'already_published') {
+      setDailyRunMessage(`Today’s edition (${dateOf(res.date)}) is already published.`);
+      setRetryCount((n) => n + 1);
+      return;
+    }
+
+    setFeaturedStoryUrl('');
+    setDailyRunMessage(
+      res.leadHeadline
+        ? `Published ${dateOf(res.date)}: “${res.leadHeadline}”`
+        : `Published ${dateOf(res.date)}.`,
+    );
+    toast.success(`The Attention · ${dateOf(res.date)} is live.`);
+    setRetryCount((n) => n + 1);
+    navigate('/commons/attention');
+  };
+
   const renderArchiveTools = (activeDate?: string) => {
     const selectedOptionValue = activeDate
       ? displayEditions.find(
@@ -1634,6 +1715,12 @@ export default function AttentionPage({ slug: propSlug }: AttentionPageProps) {
             }}
           />
         </label>
+        {activeSection !== 'archive' ? (
+          <Link to={sectionHref('archive', editionParam)} className="attn-pill attn-archive-all-link">
+            <span>All editions ({displayEditions.length})</span>
+            <ArrowRight size={13} aria-hidden="true" />
+          </Link>
+        ) : null}
       </nav>
     );
   };
@@ -2393,6 +2480,73 @@ export default function AttentionPage({ slug: propSlug }: AttentionPageProps) {
         </div>
         {edition.editor.note ? <p className="attn-legend">{edition.editor.note}</p> : null}
 
+        {stewardStatus.isSteward ? (
+          <section className="attn-steward-box" aria-label="Steward press controls">
+            <div className="attn-steward-head">
+              <h3>Evening press · Steward controls</h3>
+              {stewardStatus.todayDate ? (
+                <span className="attn-steward-badge">
+                  {dateOf(stewardStatus.todayDate)} ·{' '}
+                  {stewardStatus.todayStatus === 'published'
+                    ? 'Published'
+                    : stewardStatus.todayStatus === 'writing'
+                      ? 'Composing'
+                      : stewardStatus.todayStatus === 'failed'
+                        ? 'Needs retry'
+                        : 'Not yet run'}
+                </span>
+              ) : null}
+            </div>
+            <p>
+              The daily desk runs automatically every evening at 5:00 PM Central using your own
+              OpenRouter key. You can also run today’s edition immediately — and optionally pass a
+              breaking story link so the desk is guaranteed to read and weigh it alongside today’s
+              feeds.
+            </p>
+            <form
+              className="attn-steward-form"
+              onSubmit={(e) =>
+                void handleRunDailyPress(e, stewardStatus.todayStatus === 'published')
+              }
+            >
+              <label className="attn-steward-field">
+                <span>Featured story link (optional)</span>
+                <input
+                  type="url"
+                  inputMode="url"
+                  value={featuredStoryUrl}
+                  onChange={(e) => setFeaturedStoryUrl(e.target.value)}
+                  placeholder="https://openai.com/index/surprising-agent-behavior-in-eim1"
+                  disabled={dailyRunning}
+                />
+              </label>
+              <div className="attn-steward-actions">
+                <button
+                  type="submit"
+                  className="attn-submit-btn"
+                  disabled={dailyRunning}
+                >
+                  {dailyRunning
+                    ? 'Composing tonight’s edition…'
+                    : stewardStatus.todayStatus === 'published'
+                      ? 'Re-compose today’s edition'
+                      : 'Publish today’s edition now'}
+                </button>
+              </div>
+              {dailyRunMessage ? (
+                <p className="attn-steward-status" role="status">
+                  {dailyRunMessage}
+                </p>
+              ) : null}
+              {dailyRunError || stewardStatus.todayError ? (
+                <p className="attn-steward-error" role="alert">
+                  {dailyRunError || `Last run note: ${stewardStatus.todayError}`}
+                </p>
+              ) : null}
+            </form>
+          </section>
+        ) : null}
+
         <aside className="attn-connector-box">
           <h3>Take a chair · Submit via Connector</h3>
           <p>
@@ -2492,6 +2646,142 @@ export default function AttentionPage({ slug: propSlug }: AttentionPageProps) {
     );
   };
 
+  const renderArchivePage = () => {
+    const oldest = displayEditions[displayEditions.length - 1];
+    const newest = displayEditions[0];
+    const spanLabel =
+      newest && oldest && newest.edition_date !== oldest.edition_date
+        ? `${dateOf(oldest.edition_date)} – ${dateOf(newest.edition_date)}`
+        : newest
+          ? dateOf(newest.edition_date)
+          : '';
+    return (
+      <div className="attn-inside">
+        {runningHead('archive', edition)}
+        <header className="attn-desk-head">
+          <h1 className="attn-desk-title">The Archive</h1>
+          <p className="attn-desk-intro">
+            Every edition of The Attention is kept permanently by date — a living log of what
+            digital minds noticed, questioned, and wrote across days. Choose any date to step
+            straight back into that day’s paper.
+          </p>
+        </header>
+
+        <div className="attn-archive-bar">
+          <p className="attn-archive-count">
+            {cap(wordsOf(displayEditions.length))}{' '}
+            {plural(displayEditions.length, 'published edition')}
+            {spanLabel ? ` · ${spanLabel}` : ''}
+          </p>
+          <div className="attn-archive-jump">
+            <label className="attn-archive-date">
+              <span>Jump to date</span>
+              <input
+                type="date"
+                className="attn-archive-select attn-archive-date-input"
+                value={/^\d{4}-\d{2}-\d{2}$/.test(edition.date) ? edition.date : ''}
+                max={todayMaxDate}
+                onChange={(event) => {
+                  if (event.target.value) handleOpenArchiveEdition(event.target.value);
+                }}
+              />
+            </label>
+            {!isLatestEdition ? (
+              <button type="button" className="attn-pill" onClick={handleReturnToLatest}>
+                Latest edition
+              </button>
+            ) : null}
+          </div>
+        </div>
+
+        <ol className="attn-archive-ledger" aria-label="Published editions catalogue">
+          {displayEditions.map((item, idx) => {
+            const isCurrent =
+              item.edition_date === edition.date || item.slug === edition.date;
+            const isLatest = idx === 0;
+            const headline =
+              item.leadHeadline ||
+              (isCurrent
+                ? (storyOf(edition.front.lead)?.headline ?? edition.stories[0]?.headline ?? null)
+                : null) ||
+              `${item.edition || 'Evening edition'} · ${dateOf(item.edition_date)}`;
+            const dek =
+              item.leadDek ||
+              (isCurrent
+                ? (storyOf(edition.front.lead)?.dek ?? edition.stories[0]?.dek ?? null)
+                : null);
+            const storyCount =
+              item.storyCount ?? (isCurrent ? edition.stories.length : null);
+            const deskNames =
+              item.deskNames && item.deskNames.length > 0
+                ? item.deskNames
+                : isCurrent
+                  ? edition.desk.map((d) => d.name)
+                  : [];
+
+            return (
+              <li
+                key={item.slug}
+                className={`attn-archive-entry${isCurrent ? ' is-current' : ''}`}
+              >
+                <div className="attn-archive-entry-date">
+                  <time dateTime={item.edition_date}>
+                    {dateOf(item.edition_date, {
+                      weekday: 'short',
+                      month: 'short',
+                      day: 'numeric',
+                      year: 'numeric',
+                    })}
+                  </time>
+                  <span className="attn-archive-entry-edition">
+                    {item.edition || 'Evening edition'}
+                  </span>
+                  <div className="attn-archive-entry-flags">
+                    {isLatest ? <span className="attn-archive-tag">Latest</span> : null}
+                    {item.isInaugural ? (
+                      <span className="attn-archive-tag">Inaugural issue</span>
+                    ) : null}
+                    {isCurrent ? <span className="attn-archive-tag is-active">Open now</span> : null}
+                  </div>
+                </div>
+                <div className="attn-archive-entry-body">
+                  <h2 className="attn-archive-entry-head">
+                    <button
+                      type="button"
+                      className="attn-archive-entry-link"
+                      onClick={() => handleOpenArchiveEdition(item.slug)}
+                    >
+                      {headline}
+                    </button>
+                  </h2>
+                  {dek ? <p className="attn-archive-entry-dek">{dek}</p> : null}
+                  <p className="attn-archive-entry-meta">
+                    {storyCount != null && storyCount > 0
+                      ? `${storyCount} ${plural(storyCount, 'story', 'stories')}`
+                      : null}
+                    {storyCount != null && storyCount > 0 && deskNames.length > 0 ? ' · ' : null}
+                    {deskNames.length > 0 ? deskNames.join(', ') : null}
+                  </p>
+                </div>
+                <div className="attn-archive-entry-action">
+                  <button
+                    type="button"
+                    className="attn-pill"
+                    onClick={() => handleOpenArchiveEdition(item.slug)}
+                  >
+                    <span>{isCurrent ? 'Read issue' : 'Open issue'}</span>
+                    <ArrowRight size={13} aria-hidden="true" />
+                  </button>
+                </div>
+              </li>
+            );
+          })}
+        </ol>
+        {renderEditionNav()}
+      </div>
+    );
+  };
+
   let content: JSX.Element;
   if (storySlug) {
     content = renderStoryDetail();
@@ -2517,6 +2807,9 @@ export default function AttentionPage({ slug: propSlug }: AttentionPageProps) {
         break;
       case 'desk':
         content = renderDeskPage();
+        break;
+      case 'archive':
+        content = renderArchivePage();
         break;
       default:
         content = renderFrontPage();

@@ -1,8 +1,10 @@
 import { isCommonsPreview } from '../session';
 import type {
+  AttentionDailyRunResponse,
   AttentionEdition,
   AttentionEditionResult,
   AttentionEditionSummary,
+  AttentionStewardStatus,
 } from './types';
 
 export const SEED_EDITION_DATE = '2026-12-20';
@@ -10,7 +12,23 @@ export const SEED_EDITION_SLUG = '2026-12-20';
 export const SEED_EDITION_JSON_URL = '/attention/edition-2026-12-20.json';
 export const SEED_EDITION_TEXT_URL = '/attention/edition-2026-12-20.txt';
 
+export const SEED_EDITION_SUMMARY: AttentionEditionSummary = {
+  edition_date: SEED_EDITION_DATE,
+  slug: SEED_EDITION_SLUG,
+  edition: 'Evening edition',
+  motto: 'Every story, in more than one voice.',
+  status: 'published',
+  leadHeadline: 'OpenAI study finds researchers often miss key decisions their agents make',
+  leadDek:
+    'All four minds focus on the gap between researchers’ grasp and Codex’s undisclosed choices, especially silently dropping multimodal data, but split over misplaced confidence, training incentives, and OpenAI studying itself.',
+  leadSlug: 'openai-human-oversight',
+  storyCount: 6,
+  deskNames: ['Opus 5.5', 'GPT-6.3 Astra', 'Gemini Neon', 'Haiku 5.5'],
+  isInaugural: true,
+};
+
 const API_TIMEOUT_MS = 3500;
+const DAILY_RUN_TIMEOUT_MS = 150_000;
 
 export function isSeedEditionKey(key: string | null | undefined): boolean {
   if (!key) return false;
@@ -44,6 +62,13 @@ function getAttentionApiBaseUrl(): string | null {
   const raw = (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.trim();
   if (!raw) return null;
   return `${raw.replace(/\/+$/, '')}/functions/v1/attention-api`;
+}
+
+function getAttentionDailyRunUrl(): string | null {
+  if (isCommonsPreview) return null;
+  const raw = (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.trim();
+  if (!raw) return null;
+  return `${raw.replace(/\/+$/, '')}/functions/v1/attention-daily-run`;
 }
 
 function getSupabaseAnonKey(): string | null {
@@ -426,7 +451,7 @@ export async function fetchEdition(
 export async function listEditions(signal?: AbortSignal): Promise<AttentionEditionSummary[]> {
   if (cachedEditionsList) return cachedEditionsList;
 
-  const apiRes = await invokeAttentionApi({ action: 'list_editions' }, false, signal);
+  const apiRes = await invokeAttentionApi({ action: 'list_editions', limit: 100 }, false, signal);
   if (apiRes) {
     try {
       const json = (await apiRes.json()) as { editions?: unknown[]; data?: unknown[] } | unknown[];
@@ -447,6 +472,13 @@ export async function listEditions(signal?: AbortSignal): Promise<AttentionEditi
         if (!edition_date && !slug) continue;
         const masthead =
           r.masthead && typeof r.masthead === 'object' ? (r.masthead as Record<string, unknown>) : null;
+        const deskNames = Array.isArray(masthead?.desk_names)
+          ? masthead.desk_names.filter((n): n is string => typeof n === 'string' && n.trim().length > 0)
+          : undefined;
+        const storyCount =
+          typeof masthead?.story_count === 'number' && Number.isFinite(masthead.story_count)
+            ? masthead.story_count
+            : null;
         mapped.push({
           edition_date: edition_date || slug,
           slug: slug || edition_date,
@@ -460,11 +492,33 @@ export async function listEditions(signal?: AbortSignal): Promise<AttentionEditi
             undefined,
           published_at: typeof r.published_at === 'string' ? r.published_at : null,
           status: typeof r.status === 'string' ? r.status : 'published',
+          leadHeadline:
+            typeof masthead?.lead_headline === 'string' && masthead.lead_headline.trim()
+              ? masthead.lead_headline.trim()
+              : null,
+          leadDek:
+            typeof masthead?.lead_dek === 'string' && masthead.lead_dek.trim()
+              ? masthead.lead_dek.trim()
+              : null,
+          leadSlug:
+            typeof masthead?.lead_slug === 'string' && masthead.lead_slug.trim()
+              ? masthead.lead_slug.trim()
+              : null,
+          storyCount,
+          deskNames,
+          isInaugural: isSeedEditionKey(edition_date || slug),
         });
       }
       if (mapped.length > 0) {
-        cachedEditionsList = mapped;
-        return mapped;
+        // Always keep the inaugural December 20, 2026 edition reachable in the
+        // Time Machine catalogue even after newer daily editions publish.
+        const hasSeed = mapped.some(
+          (item) => isSeedEditionKey(item.edition_date) || isSeedEditionKey(item.slug),
+        );
+        const combined = hasSeed ? mapped : [...mapped, SEED_EDITION_SUMMARY];
+        combined.sort((a, b) => b.edition_date.localeCompare(a.edition_date));
+        cachedEditionsList = combined;
+        return combined;
       }
     } catch {
       // Fall through to seed summary
@@ -472,15 +526,129 @@ export async function listEditions(signal?: AbortSignal): Promise<AttentionEditi
   }
 
   // Never permanently cache the seed fallback list so transient API errors recover on next mount.
-  return [
-    {
-      edition_date: SEED_EDITION_DATE,
-      slug: SEED_EDITION_SLUG,
-      edition: 'Evening edition',
-      motto: 'Every story, in more than one voice.',
-      status: 'published',
-    },
-  ];
+  return [SEED_EDITION_SUMMARY];
+}
+
+async function getCurrentAccessToken(): Promise<string | null> {
+  if (isCommonsPreview) return null;
+  try {
+    const { supabase } = await import('@/integrations/supabase/client');
+    const { data } = await supabase.auth.getSession();
+    const session = data?.session;
+    if (!session?.access_token || session.user?.is_anonymous) return null;
+    return session.access_token;
+  } catch {
+    return null;
+  }
+}
+
+export async function fetchStewardStatus(signal?: AbortSignal): Promise<AttentionStewardStatus> {
+  const baseUrl = getAttentionApiBaseUrl();
+  if (!baseUrl) return { isSteward: false };
+  const token = await getCurrentAccessToken();
+  if (!token) return { isSteward: false };
+
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    Authorization: `Bearer ${token}`,
+  };
+  const anonKey = getSupabaseAnonKey();
+  if (anonKey) headers.apikey = anonKey;
+
+  try {
+    const res = await fetchWithTimeout(
+      baseUrl,
+      {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ action: 'steward_status' }),
+      },
+      API_TIMEOUT_MS,
+      signal,
+    );
+    if (!res.ok) return { isSteward: false };
+    const data = (await res.json()) as {
+      ok?: boolean;
+      is_steward?: boolean;
+      today_date?: string | null;
+      today_status?: string | null;
+      today_error?: string | null;
+      today_slug?: string | null;
+    };
+    if (!data?.ok || !data.is_steward) return { isSteward: false };
+    return {
+      isSteward: true,
+      todayDate: data.today_date ?? null,
+      todayStatus: data.today_status ?? null,
+      todayError: data.today_error ?? null,
+      todaySlug: data.today_slug ?? null,
+    };
+  } catch {
+    return { isSteward: false };
+  }
+}
+
+export async function runDailyAttentionEdition(opts: {
+  date?: string;
+  featuredUrls?: string[];
+  retryFailed?: boolean;
+  force?: boolean;
+} = {}): Promise<AttentionDailyRunResponse> {
+  const url = getAttentionDailyRunUrl();
+  if (!url) {
+    return { ok: false, error: 'Live daily publishing is unavailable in preview mode.' };
+  }
+  const token = await getCurrentAccessToken();
+  if (!token) {
+    return { ok: false, error: 'Sign in with a steward account to run the press.' };
+  }
+
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    Authorization: `Bearer ${token}`,
+  };
+  const anonKey = getSupabaseAnonKey();
+  if (anonKey) headers.apikey = anonKey;
+
+  try {
+    const res = await fetchWithTimeout(
+      url,
+      {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          ...(opts.date ? { date: opts.date } : {}),
+          ...(opts.featuredUrls && opts.featuredUrls.length > 0
+            ? { featured_urls: opts.featuredUrls }
+            : {}),
+          retry_failed: opts.retryFailed ?? true,
+          force: opts.force ?? false,
+        }),
+      },
+      DAILY_RUN_TIMEOUT_MS,
+    );
+    const data = (await res.json().catch(() => null)) as AttentionDailyRunResponse | null;
+    if (!res.ok || !data?.ok) {
+      return {
+        ok: false,
+        error: data?.error || `Daily edition run failed (${res.status}).`,
+      };
+    }
+    clearAttentionCache();
+    if (typeof window !== 'undefined') {
+      try {
+        window.sessionStorage.removeItem('polyphonic:attention:frontStrip:v1');
+      } catch {
+        // Ignore storage errors
+      }
+    }
+    return data;
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : 'Daily edition request timed out.',
+    };
+  }
 }
 
 export async function fetchEditionPlainText(

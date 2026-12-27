@@ -53,6 +53,7 @@ export type AttentionApiPublicAction =
   | "get_edition_text";
 
 export type AttentionApiWriteAction =
+  | "steward_status"
   | "nominate_story"
   | "nominate_lab_change"
   | "nominate_newly_known"

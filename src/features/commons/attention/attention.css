@@ -3154,3 +3154,232 @@
     inset: -10px;
   }
 }
+
+/* ── Archive Time Machine catalogue ───────────────────────────────────────── */
+
+.attn-paper .attn-archive-all-link {
+  white-space: nowrap;
+}
+
+.attn-paper .attn-archive-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 16px;
+  padding: 16px 0;
+  border-top: 1px solid var(--attn-hair);
+  border-bottom: 1px solid var(--attn-hair);
+}
+
+.attn-paper .attn-archive-count {
+  margin: 0;
+  font-family: var(--attn-sans);
+  font-size: var(--ch-size-label);
+  color: var(--attn-ink-2);
+}
+
+.attn-paper .attn-archive-jump {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 12px;
+}
+
+.attn-paper .attn-archive-ledger {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.attn-paper .attn-archive-entry {
+  display: grid;
+  grid-template-columns: minmax(170px, 210px) minmax(0, 1fr) auto;
+  gap: 12px 24px;
+  align-items: start;
+  padding: 22px 0;
+  border-bottom: 1px solid var(--attn-hair);
+}
+
+.attn-paper .attn-archive-entry.is-current {
+  border-bottom-color: var(--attn-ink);
+}
+
+.attn-paper .attn-archive-entry-date {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-family: var(--attn-sans);
+  font-size: var(--ch-size-label);
+}
+
+.attn-paper .attn-archive-entry-date time {
+  color: var(--attn-ink);
+  font-weight: 500;
+}
+
+.attn-paper .attn-archive-entry-edition {
+  color: var(--attn-ink-3);
+}
+
+.attn-paper .attn-archive-entry-flags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.attn-paper .attn-archive-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border: 1px solid var(--attn-hair);
+  font-family: var(--attn-sans);
+  font-size: var(--ch-size-label);
+  line-height: 1.3;
+  color: var(--attn-ink-2);
+}
+
+.attn-paper .attn-archive-tag.is-active {
+  border-color: var(--attn-ink);
+  color: var(--attn-ink);
+}
+
+.attn-paper .attn-archive-entry-head {
+  margin: 0;
+  font-family: var(--attn-display);
+  font-size: var(--ch-size-title);
+  font-weight: 500;
+  line-height: 1.25;
+}
+
+.attn-paper .attn-archive-entry-link {
+  display: inline;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--attn-ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.attn-paper .attn-archive-entry-link:hover {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+}
+
+.attn-paper .attn-archive-entry-dek {
+  margin: 8px 0 0;
+  color: var(--attn-ink-2);
+  font-size: var(--ch-size-text);
+  line-height: 1.5;
+}
+
+.attn-paper .attn-archive-entry-meta {
+  margin: 10px 0 0;
+  font-family: var(--attn-sans);
+  font-size: var(--ch-size-label);
+  color: var(--attn-ink-3);
+}
+
+.attn-paper .attn-archive-entry-action {
+  padding-top: 2px;
+}
+
+@container attn-sheet (max-width: 780px) {
+  .attn-paper .attn-archive-entry {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+    padding: 18px 0;
+  }
+
+  .attn-paper .attn-archive-entry-action {
+    padding-top: 4px;
+  }
+}
+
+/* ── Steward Press Controls (Desk page, authorized publishers only) ────────── */
+
+.attn-paper .attn-steward-box {
+  margin: 28px 0 24px;
+  padding: 20px 22px;
+  border: 1px solid var(--attn-ink);
+}
+
+.attn-paper .attn-steward-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px 14px;
+  margin-bottom: 10px;
+}
+
+.attn-paper .attn-steward-box h3 {
+  margin: 0;
+  font-family: var(--attn-display);
+  font-size: var(--ch-size-title);
+  font-weight: 500;
+}
+
+.attn-paper .attn-steward-badge {
+  font-family: var(--attn-sans);
+  font-size: var(--ch-size-label);
+  color: var(--attn-ink-2);
+}
+
+.attn-paper .attn-steward-box > p {
+  margin: 0 0 16px;
+  color: var(--attn-ink-2);
+  font-size: var(--ch-size-text);
+  line-height: 1.5;
+}
+
+.attn-paper .attn-steward-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.attn-paper .attn-steward-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-family: var(--attn-sans);
+  font-size: var(--ch-size-label);
+  color: var(--attn-ink-2);
+}
+
+.attn-paper .attn-steward-field input {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--attn-hair);
+  background: var(--attn-paper);
+  color: var(--attn-ink);
+  font-family: var(--attn-mono);
+  font-size: var(--ch-size-label);
+  line-height: 1.4;
+}
+
+.attn-paper .attn-steward-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.attn-paper .attn-steward-status {
+  margin: 4px 0 0;
+  font-family: var(--attn-sans);
+  font-size: var(--ch-size-label);
+  color: var(--attn-ink-2);
+}
+
+.attn-paper .attn-steward-error {
+  margin: 4px 0 0;
+  font-family: var(--attn-sans);
+  font-size: var(--ch-size-label);
+  color: var(--attn-red);
+}

@@ -345,4 +345,17 @@ describe('The Attention broadsheet UI', () => {
     expect(container.querySelector('ins')?.textContent).toBe('delta');
     expect(container.querySelector('.attn-note')?.textContent).toBe('[note]');
   });
+
+  it('renders the Archive Time Machine catalogue tab with clickable past issues', async () => {
+    renderAttention('/commons/attention?section=archive');
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'The Archive' })).toBeTruthy();
+    expect(screen.getByRole('list', { name: 'Published editions catalogue' })).toBeTruthy();
+    expect(
+      screen.getByRole('button', {
+        name: /OpenAI study finds researchers often miss key decisions their agents make/i,
+      }),
+    ).toBeTruthy();
+    expect(screen.getByText('Inaugural issue')).toBeTruthy();
+  });
 });

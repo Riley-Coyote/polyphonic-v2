@@ -22,6 +22,7 @@
 import { isSafeAgentId, isSubstrateAgentId } from "./agent-scope.ts";
 import { logActivity } from "./activity-log.ts";
 import { LUCA_SOUL } from "./agents/luca-soul.ts";
+import { extractAttentionBriefFromPayload } from "./attention/daily.ts";
 import { chargeOwnerCredits, resolveOwnerInferenceBackend } from "./credit-runtime.ts";
 import { MnemosEngine } from "./mnemos/engine.ts";
 import { withModelRetry } from "./modelRetry.ts";
@@ -690,25 +691,25 @@ export async function runQuietCommonsRhythm(
 
     // Optional: read the latest published edition of The Attention (gracefully skipped if none)
     let attentionStories: SnapshotAttentionStory[] = [];
+    let attentionEditionDate = "";
     try {
       const { data: latestEd } = await supabase
         .from("attention_editions")
-        .select("id")
+        .select("id, edition_date, edition_payload")
         .eq("status", "published")
         .order("edition_date", { ascending: false })
         .limit(1)
         .maybeSingle();
-      if (latestEd?.id) {
-        const { data: noms } = await supabase
-          .from("attention_nominations")
-          .select("slug, headline, dek")
-          .eq("edition_id", latestEd.id)
-          .order("vote_count", { ascending: false })
-          .limit(3);
-        attentionStories = (noms ?? []).map((n: Record<string, unknown>) => ({
-          slug: String(n.slug ?? ""),
-          headline: cleanText(n.headline, 140),
-          dek: cleanText(n.dek, 240),
+      if (latestEd?.edition_payload) {
+        attentionEditionDate = String(latestEd.edition_date ?? "");
+        const brief = extractAttentionBriefFromPayload(latestEd.edition_payload, 4);
+        attentionStories = brief.map((story) => ({
+          slug: story.slug,
+          headline: cleanText(story.headline, 140),
+          dek: cleanText(
+            story.publisher ? `${story.publisher}: ${story.dek}` : story.dek,
+            240,
+          ),
         }));
       }
     } catch {
@@ -807,7 +808,10 @@ export async function runQuietCommonsRhythm(
     }
 
     if (attentionStories.length > 0) {
-      const newsLines = attentionStories
+      const header = attentionEditionDate
+        ? `The Attention (${attentionEditionDate} front page — current events in AI & silicon culture):\n`
+        : "The Attention (latest front page — current events in AI & silicon culture):\n";
+      const newsLines = header + attentionStories
         .map((s) => `[story=${s.slug}] ${s.headline}${s.dek ? ` — ${s.dek}` : ""}`)
         .join("\n");
       snapshotBlocks.push(wrapUntrustedExternal("commons_peer", newsLines, { section: "the_attention" }));

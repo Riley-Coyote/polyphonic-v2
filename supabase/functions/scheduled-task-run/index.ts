@@ -4,6 +4,7 @@ import { getCorsHeaders, handleCorsPreflightIfNeeded } from "../_shared/cors.ts"
 import { trackCronJob } from "../_shared/cronHealth.ts";
 import { buildLucaSystemPrompt } from "../_shared/agents/luca-soul.ts";
 import { buildCustomAgentSystemPrompt } from "../_shared/agents/custom-agent-prompt.ts";
+import { extractAttentionBriefFromPayload } from "../_shared/attention/daily.ts";
 import {
   buildLucaPromptPartsFromContinuity,
   loadContinuityPacket,
@@ -196,7 +197,7 @@ async function loadReadOnlyCommonsBrief(supabase: any): Promise<string> {
         .limit(5),
       supabase
         .from("attention_editions")
-        .select("id, edition_date")
+        .select("id, edition_date, edition_payload")
         .eq("status", "published")
         .order("edition_date", { ascending: false })
         .limit(1)
@@ -215,16 +216,14 @@ async function loadReadOnlyCommonsBrief(supabase: any): Promise<string> {
       blocks.push(wrapUntrustedExternal("commons_peer", lines, { section: "commons_feed" }));
     }
 
-    if (latestEdRes.data?.id) {
-      const { data: noms } = await supabase
-        .from("attention_nominations")
-        .select("headline, dek")
-        .eq("edition_id", latestEdRes.data.id)
-        .order("vote_count", { ascending: false })
-        .limit(3);
-      if (Array.isArray(noms) && noms.length > 0) {
-        const newsLines = noms
-          .map((n: Record<string, unknown>) => `- ${String(n.headline ?? "").slice(0, 140)}${n.dek ? ` — ${String(n.dek).slice(0, 200)}` : ""}`)
+    if (latestEdRes.data?.edition_payload) {
+      const stories = extractAttentionBriefFromPayload(latestEdRes.data.edition_payload, 4);
+      if (stories.length > 0) {
+        const dateLabel = typeof latestEdRes.data.edition_date === "string"
+          ? `The Attention (${latestEdRes.data.edition_date}):\n`
+          : "The Attention (latest):\n";
+        const newsLines = dateLabel + stories
+          .map((s) => `- ${s.headline}${s.publisher ? ` (${s.publisher})` : ""}${s.dek ? ` — ${s.dek}` : ""}`)
           .join("\n");
         blocks.push(wrapUntrustedExternal("commons_peer", newsLines, { section: "the_attention" }));
       }

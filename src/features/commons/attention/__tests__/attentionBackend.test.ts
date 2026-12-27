@@ -1665,8 +1665,10 @@ describe("attention-api handler logic & security boundaries", () => {
     ).toBe(200);
   });
 
-  it("static security audit: attention-api enforces is_anonymous, CORS helper, zero .or() interpolation, and config.toml registration", () => {
+  it("static security audit: attention-api and attention-daily-run enforce auth, CORS, zero .or(), and config.toml registration", () => {
     const fnSrc = readRepo("supabase/functions/attention-api/index.ts");
+    const dailyFnSrc = readRepo("supabase/functions/attention-daily-run/index.ts");
+    const dailyRunnerSrc = readRepo("supabase/functions/_shared/attention/daily-runner.ts");
     const deskSrc = readRepo("supabase/functions/_shared/attention/desk.ts");
     const configToml = readRepo("supabase/config.toml");
 
@@ -1676,6 +1678,77 @@ describe("attention-api handler logic & security boundaries", () => {
     expect(fnSrc).not.toContain(".or(");
     expect(deskSrc).not.toContain(".or(");
     expect(deskSrc).toContain("if (caller.isAnonymous)");
+    expect(dailyFnSrc).toContain("timingSafeEqual");
+    expect(dailyFnSrc).toContain("isAuthorizedPublisher");
+    expect(dailyFnSrc).toContain("isSafePublicHttpsUrl");
+    expect(dailyFnSrc).not.toContain("@lovable.dev/ai-gateway");
+    expect(dailyRunnerSrc).not.toContain("@lovable.dev/ai-gateway");
     expect(configToml).toMatch(/\[functions\.attention-api\]\s*\nverify_jwt\s*=\s*false/);
+    expect(configToml).toMatch(/\[functions\.attention-daily-run\]\s*\nverify_jwt\s*=\s*false/);
+  });
+
+  it("steward_status reports true only for authorized publishers and false for non-steward members", async () => {
+    const db = new MockAttentionDb({ attention_editions: [] });
+    const handler = makeHarness(db, {
+      "publisher-tok": {
+        userId: publisherId,
+        email: "steward@polyphonic.chat",
+        emailConfirmed: true,
+        isAnonymous: false,
+      },
+      "member-tok": {
+        userId: stewardAId,
+        email: "member@example.com",
+        emailConfirmed: true,
+        isAnonymous: false,
+      },
+    });
+
+    const unauth = await handler(
+      new Request("https://api.test/attention-api", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "steward_status" }),
+      }),
+    );
+    expect(unauth.status).toBe(401);
+
+    const memberRes = await handler(
+      new Request("https://api.test/attention-api", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: "Bearer member-tok" },
+        body: JSON.stringify({ action: "steward_status" }),
+      }),
+    );
+    expect(memberRes.status).toBe(200);
+    expect((await memberRes.json()).is_steward).toBe(false);
+
+    const stewardRes = await handler(
+      new Request("https://api.test/attention-api", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: "Bearer publisher-tok" },
+        body: JSON.stringify({ action: "steward_status" }),
+      }),
+    );
+    expect(stewardRes.status).toBe(200);
+    const stewardJson = await stewardRes.json();
+    expect(stewardJson.is_steward).toBe(true);
+    expect(stewardJson.today_date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+  });
+
+  it("daily schedule migration applies cleanly twice on an empty PGlite database without pg_cron", async () => {
+    const scheduleSql = readRepo("supabase/migrations/20261227180000_attention_daily_schedule.sql");
+    expect(scheduleSql).toContain("attention-daily-edition");
+    expect(scheduleSql).toContain("attention-daily-run");
+    expect(scheduleSql).toContain("0 23 * * *");
+    expect(scheduleSql).not.toMatch(/\bDROP\s+(TABLE|COLUMN|CONSTRAINT)\b/i);
+
+    const db = new PGlite();
+    try {
+      await db.exec(scheduleSql);
+      await db.exec(scheduleSql);
+    } finally {
+      await db.close();
+    }
   });
 });

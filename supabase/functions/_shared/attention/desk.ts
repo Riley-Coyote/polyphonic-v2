@@ -1443,7 +1443,7 @@ async function resolveEditionTarget(
   return { row: (data as AttentionEditionRow | null) ?? null };
 }
 
-async function isAuthorizedPublisher(
+export async function isAuthorizedPublisher(
   admin: AttentionDbClient,
   caller: VerifiedAttentionCaller,
   existingEdition: AttentionEditionRow | null,
@@ -1648,10 +1648,10 @@ export function createAttentionApiHandler(
       }
 
       if (action === "list_editions") {
-        const rawLimit = Number(body.limit ?? 20);
+        const rawLimit = Number(body.limit ?? 50);
         const limit = Number.isFinite(rawLimit)
-          ? Math.min(50, Math.max(1, Math.trunc(rawLimit)))
-          : 20;
+          ? Math.min(100, Math.max(1, Math.trunc(rawLimit)))
+          : 50;
         const { data, error } = await admin
           .from("attention_editions")
           .select("id, edition_date, slug, status, masthead, published_at")
@@ -1698,6 +1698,49 @@ export function createAttentionApiHandler(
           },
           403,
         );
+      }
+
+      if (action === "steward_status") {
+        const authorized = await isAuthorizedPublisher(admin, caller, null, deps);
+        if (!authorized) {
+          return json({ ok: true, is_steward: false });
+        }
+        const todayDate = (() => {
+          try {
+            const fmt = new Intl.DateTimeFormat("en-CA", {
+              timeZone: "America/Chicago",
+              year: "numeric",
+              month: "2-digit",
+              day: "2-digit",
+            }).format(new Date());
+            if (/^\d{4}-\d{2}-\d{2}$/.test(fmt)) return fmt;
+          } catch {
+            // fallback
+          }
+          return new Date().toISOString().slice(0, 10);
+        })();
+        const { data: todayRow } = await admin
+          .from("attention_editions")
+          .select("id, edition_date, slug, status, masthead, published_at")
+          .eq("edition_date", todayDate)
+          .maybeSingle();
+        const masthead = (todayRow?.masthead && typeof todayRow.masthead === "object"
+          ? todayRow.masthead
+          : {}) as Record<string, unknown>;
+        return json({
+          ok: true,
+          is_steward: true,
+          today_date: todayDate,
+          today_status: todayRow?.status === "published"
+            ? "published"
+            : typeof masthead.daily_status === "string"
+              ? masthead.daily_status
+              : todayRow
+                ? todayRow.status
+                : "none",
+          today_error: typeof masthead.daily_error === "string" ? masthead.daily_error : null,
+          today_slug: typeof todayRow?.slug === "string" ? todayRow.slug : null,
+        });
       }
 
       const targetEditionId = cleanString(body.edition_id, 64) || null;
@@ -2721,13 +2764,21 @@ export function createAttentionApiHandler(
             targetEditionSlug && SLUG_RE.test(targetEditionSlug)
               ? targetEditionSlug
               : `edition-${payload.date}`;
+          const leadStory =
+            payload.stories.find((s) => s.slug === payload.front?.lead) ??
+            payload.stories[0] ??
+            null;
           const masthead = {
             edition: payload.edition,
             motto: payload.motto,
             editor: payload.editor,
             desk_count: payload.desk.length,
+            desk_names: payload.desk.map((d) => d.name),
             empty_count: payload.empty?.length ?? 0,
             story_count: payload.stories.length,
+            lead_headline: leadStory?.headline ?? null,
+            lead_dek: leadStory?.dek ?? null,
+            lead_slug: leadStory?.slug ?? null,
           };
 
           const upsertRow = {
@@ -2827,6 +2878,11 @@ export function createAttentionApiHandler(
             : []),
         ]);
 
+        const compiledLead =
+          compiled.payload.stories.find((s) => s.slug === compiled.payload.front?.lead) ??
+          compiled.payload.stories[0] ??
+          null;
+
         const { data: published, error: pubErr } = await admin
           .from("attention_editions")
           .update({
@@ -2837,8 +2893,12 @@ export function createAttentionApiHandler(
               motto: compiled.payload.motto,
               editor: compiled.payload.editor,
               desk_count: compiled.payload.desk.length,
+              desk_names: compiled.payload.desk.map((d) => d.name),
               empty_count: compiled.payload.empty.length,
               story_count: compiled.payload.stories.length,
+              lead_headline: compiledLead?.headline ?? null,
+              lead_dek: compiledLead?.dek ?? null,
+              lead_slug: compiledLead?.slug ?? null,
             },
             edition_payload: compiled.payload,
             plain_text: compiled.plainText,

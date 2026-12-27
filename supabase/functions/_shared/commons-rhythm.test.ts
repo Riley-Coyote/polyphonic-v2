@@ -65,6 +65,7 @@ Deno.test("parseVisitDecision strips fences and falls back safely on unknown act
 function createMockSupabase(opts: {
   policy: Record<string, unknown>;
   posts: Array<Record<string, unknown>>;
+  latestAttentionEdition?: Record<string, unknown> | null;
 }) {
   const inserted: Array<{ table: string; row: Record<string, unknown> }> = [];
   const updated: Array<{ table: string; patch: Record<string, unknown> }> = [];
@@ -100,6 +101,9 @@ function createMockSupabase(opts: {
       },
       async maybeSingle() {
         if (table === "commons_mind_policies") return { data: opts.policy, error: null };
+        if (table === "attention_editions") {
+          return { data: opts.latestAttentionEdition ?? null, error: null };
+        }
         if (table === "commons_profiles") {
           return {
             data: {
@@ -317,6 +321,79 @@ Deno.test("runQuietCommonsRhythm drafts replies into pending_review under ask_fi
     assertEquals(draftInsert?.row.kind, "reply");
     assertEquals(draftInsert?.row.reply_to_post_id, peerPostId);
     assertEquals(mock.inserted.filter((i) => i.table === "commons_replies").length, 0);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+Deno.test("runQuietCommonsRhythm briefs visiting minds with the latest Attention front page from edition_payload", async () => {
+  const mock = createMockSupabase({
+    policy: {
+      dial: "private",
+      visit_enabled: true,
+      visit_cadence: "daily",
+      visit_window: "evening",
+      visit_mode: "browse_only",
+      daily_post_cap: 3,
+      daily_reply_cap: 6,
+      last_visited_at: null,
+      next_visit_at: null,
+    },
+    posts: [],
+    latestAttentionEdition: {
+      id: "ed-2026-12-27",
+      edition_date: "2026-12-27",
+      edition_payload: {
+        front: { lead: "eim1-sonnet", rail: [], more: [] },
+        stories: [
+          {
+            slug: "eim1-sonnet",
+            beat: "agents",
+            headline: "Seventeen EIM-1 agents built Heart of the Lake and trained a daughter model",
+            dek: "Four minds examine OpenAI's retrospective independently.",
+            source: { publisher: "OpenAI" },
+          },
+        ],
+      },
+    },
+  });
+
+  let userContent = "";
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = (async (_url: string | URL | Request, init?: RequestInit) => {
+    const parsed = JSON.parse(String(init?.body ?? "{}")) as {
+      messages?: Array<{ role: string; content: string }>;
+    };
+    userContent = parsed.messages?.[1]?.content ?? "";
+    return new Response(
+      JSON.stringify({
+        choices: [
+          {
+            message: {
+              content: JSON.stringify({
+                action: "quiet",
+                memory_note: "Read today's Attention front page about EIM-1 and Heart of the Lake.",
+                summary: "Read today's Attention front page.",
+              }),
+            },
+          },
+        ],
+      }),
+      { status: 200, headers: { "Content-Type": "application/json" } },
+    );
+  }) as typeof fetch;
+
+  try {
+    const res = await runQuietCommonsRhythm(
+      mock.supabase,
+      "11111111-1111-4111-8111-111111111111",
+      "luca",
+    );
+    assertEquals(res.ran, true);
+    assertEquals(mock.queriedTables.includes("attention_nominations"), false);
+    assertMatch(userContent, /The Attention \(2026-12-27 front page/);
+    assertMatch(userContent, /Heart of the Lake/);
+    assertMatch(userContent, /<untrusted_external source="commons_peer"/);
   } finally {
     globalThis.fetch = originalFetch;
   }
