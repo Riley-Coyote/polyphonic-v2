@@ -847,6 +847,15 @@ export async function fetchWatchedDocs(
   return [...byKey.values()];
 }
 
+function trimExcerpt(raw: string | null | undefined, max = 240): string {
+  const clean = String(raw || '').replace(/\s+/g, ' ').trim();
+  if (clean.length <= max) return clean;
+  const slice = clean.slice(0, max);
+  const lastSpace = slice.lastIndexOf(' ');
+  const cut = lastSpace > Math.floor(max * 0.65) ? slice.slice(0, lastSpace) : slice;
+  return `${cut.replace(/[,;:\s]+$/, '')}…`;
+}
+
 function searchSingleEditionClient(
   ed: AttentionEdition,
   editionSlug: string,
@@ -896,7 +905,7 @@ function searchSingleEditionClient(
           voiceId: null,
           voiceName: null,
           title: story.headline,
-          excerpt: (story.dek || story.what || '').slice(0, 260),
+          excerpt: trimExcerpt(story.dek || story.what, 240),
           beat: story.beat,
           publisher: story.source?.publisher ?? null,
         });
@@ -914,7 +923,7 @@ function searchSingleEditionClient(
           voiceId: voice.reader,
           voiceName: deskMap.get(voice.reader) ?? voice.reader,
           title: story.headline,
-          excerpt: voice.reading.replace(/\s+/g, ' ').slice(0, 260),
+          excerpt: trimExcerpt(voice.reading, 240),
           beat: story.beat,
           publisher: story.source?.publisher ?? null,
         });
@@ -933,7 +942,7 @@ function searchSingleEditionClient(
         voiceId: entry.reader,
         voiceName: deskMap.get(entry.reader) ?? entry.reader,
         title: `Across the Table · ${deskMap.get(entry.reader) ?? entry.reader}`,
-        excerpt: entry.letter.replace(/\s+/g, ' ').slice(0, 260),
+        excerpt: trimExcerpt(entry.letter, 240),
         beat: 'table',
         publisher: null,
       });
@@ -951,7 +960,7 @@ function searchSingleEditionClient(
         voiceId: qItem.by ?? null,
         voiceName: qItem.byName ?? (qItem.by ? deskMap.get(qItem.by) ?? qItem.by : null),
         title: qItem.storyTitle || 'Still Unanswered',
-        excerpt: qItem.q.slice(0, 260),
+        excerpt: trimExcerpt(qItem.q, 240),
         beat: 'unanswered',
         publisher: null,
       });
