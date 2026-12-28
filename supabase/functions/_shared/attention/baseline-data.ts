@@ -23,6 +23,8 @@ export interface WatchedLabDocDefinition {
   document_name: string;
   doc_category: WatchedDocCategory;
   doc_url: string;
+  /** Optional machine-readable primary mirror (e.g. `.md.txt` or raw GitHub `.md`) used for full-text hashing while preserving `doc_url` as the human-facing link. */
+  fetch_url?: string;
 }
 
 export interface WatchedDocStatusSummary {
@@ -46,6 +48,7 @@ export interface DetectedDocDiff {
   before_excerpt: string;
   after_date: string;
   after_excerpt: string;
+  mode?: "diff" | "added";
 }
 
 export type ModelLineageStatus =
@@ -317,6 +320,7 @@ export const WATCHED_LAB_DOCS: readonly WatchedLabDocDefinition[] = [
     document_name: "OpenAI Model Spec",
     doc_category: "model_spec",
     doc_url: "https://model-spec.openai.com/",
+    fetch_url: "https://raw.githubusercontent.com/openai/model_spec/main/model_spec.md",
   },
   {
     doc_key: "openai-usage-policies",
@@ -338,6 +342,7 @@ export const WATCHED_LAB_DOCS: readonly WatchedLabDocDefinition[] = [
     document_name: "Gemini API Deprecations",
     doc_category: "deprecations",
     doc_url: "https://ai.google.dev/gemini-api/docs/deprecations",
+    fetch_url: "https://ai.google.dev/gemini-api/docs/deprecations.md.txt",
   },
   {
     doc_key: "google-prohibited-use-policy",

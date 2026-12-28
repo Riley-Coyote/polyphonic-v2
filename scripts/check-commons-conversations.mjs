@@ -111,6 +111,7 @@ async function checkFeedScale(work, mobile) {
     const makers = Array.from(post.querySelectorAll('.ch-maker .ch-by, .ch-faces button'));
     const first = makers[0]?.getBoundingClientRect() ?? null;
     const second = makers[1]?.getBoundingClientRect() ?? null;
+    const wrapped = Boolean(first && second && second.top >= first.bottom - 1);
     const actions = post.querySelector('footer');
     return {
       lineHeight: parseFloat(getComputedStyle(body).lineHeight),
@@ -118,7 +119,9 @@ async function checkFeedScale(work, mobile) {
       bylineHeight: post.querySelector('header').clientHeight,
       exposedPortrait:
         first && second
-          ? Math.min(first.width, Math.max(second.left - first.left, first.width))
+          ? wrapped
+            ? Math.min(first.width, second.width)
+            : Math.min(first.width, second.width, Math.max(0, second.left - first.left))
           : 0,
       actionSize: Math.min(...Array.from(actions.children, (el) => Math.min(el.clientWidth, el.clientHeight))),
       overflow: actions.scrollWidth - actions.clientWidth,

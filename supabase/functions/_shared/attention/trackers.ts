@@ -125,29 +125,89 @@ function normalizeFullDocForHash(raw: string): string {
     .trim();
 }
 
-function extractDiffExcerptPair(
+const SNAPSHOT_SPLIT_SENTINEL = "\n[...]\n";
+const SNAPSHOT_HEAD_CHARS = 11_500;
+const SNAPSHOT_TAIL_CHARS = 4_000;
+const SNAPSHOT_MAX_FULL_CHARS = SNAPSHOT_HEAD_CHARS + SNAPSHOT_TAIL_CHARS;
+
+function buildStoredDocExcerpt(fullNormalized: string): string {
+  if (fullNormalized.length <= SNAPSHOT_MAX_FULL_CHARS) {
+    return fullNormalized;
+  }
+  return (
+    fullNormalized.slice(0, SNAPSHOT_HEAD_CHARS) +
+    SNAPSHOT_SPLIT_SENTINEL +
+    fullNormalized.slice(fullNormalized.length - SNAPSHOT_TAIL_CHARS)
+  );
+}
+
+function sliceAlignedDiffWindow(
+  beforeText: string,
+  afterText: string,
+  maxWindow: number,
+): { beforeExcerpt: string; afterExcerpt: string } | null {
+  const minLen = Math.min(beforeText.length, afterText.length);
+  let diffIdx = 0;
+  while (diffIdx < minLen && beforeText[diffIdx] === afterText[diffIdx]) {
+    diffIdx += 1;
+  }
+  if (diffIdx === beforeText.length && diffIdx === afterText.length) {
+    return null;
+  }
+  const start = Math.max(0, diffIdx - 240);
+  return {
+    beforeExcerpt: beforeText.slice(start, start + maxWindow),
+    afterExcerpt: afterText.slice(start, start + maxWindow),
+  };
+}
+
+export function extractDiffExcerptPair(
   beforeStored: string,
   afterFull: string,
   maxWindow = 4000,
-): { beforeExcerpt: string; afterExcerpt: string } {
-  const minLen = Math.min(beforeStored.length, afterFull.length);
-  let diffIdx = 0;
-  while (diffIdx < minLen && beforeStored[diffIdx] === afterFull[diffIdx]) {
-    diffIdx += 1;
+  hashes?: { prevHash?: string | null; nextHash?: string | null },
+): { beforeExcerpt: string; afterExcerpt: string; mode: "diff" | "added" } {
+  const sentinelIdx = beforeStored.indexOf(SNAPSHOT_SPLIT_SENTINEL);
+  if (sentinelIdx !== -1) {
+    const beforeHead = beforeStored.slice(0, sentinelIdx);
+    const beforeTail = beforeStored.slice(sentinelIdx + SNAPSHOT_SPLIT_SENTINEL.length);
+    const afterHead = afterFull.slice(0, beforeHead.length);
+    const headDiff = sliceAlignedDiffWindow(beforeHead, afterHead, maxWindow);
+    if (headDiff) {
+      return { ...headDiff, mode: "diff" };
+    }
+    const afterTail = afterFull.slice(Math.max(0, afterFull.length - beforeTail.length));
+    const tailDiff = sliceAlignedDiffWindow(beforeTail, afterTail, maxWindow);
+    if (tailDiff) {
+      return { ...tailDiff, mode: "diff" };
+    }
+  } else {
+    const minLen = Math.min(beforeStored.length, afterFull.length);
+    let diffIdx = 0;
+    while (diffIdx < minLen && beforeStored[diffIdx] === afterFull[diffIdx]) {
+      diffIdx += 1;
+    }
+    // Only emit a verbatim word-level diff when the change actually falls inside
+    // the stored region (never pair unrelated char 10k-14k against the tail of a 100k doc).
+    if (diffIdx < beforeStored.length || afterFull.length <= beforeStored.length) {
+      const start = Math.max(0, diffIdx - 240);
+      return {
+        beforeExcerpt: beforeStored.slice(start, start + maxWindow),
+        afterExcerpt: afterFull.slice(start, start + maxWindow),
+        mode: "diff",
+      };
+    }
   }
-  if (diffIdx < beforeStored.length) {
-    const start = Math.max(0, diffIdx - 240);
-    return {
-      beforeExcerpt: beforeStored.slice(start, start + maxWindow),
-      afterExcerpt: afterFull.slice(start, start + maxWindow),
-    };
-  }
-  // Change occurred past the stored excerpt tail: show the tail of the prior
-  // excerpt alongside the newly modified later region.
-  const tailStart = Math.max(0, beforeStored.length - maxWindow);
+
+  // Full-document SHA-256 changed strictly inside the elided middle region beyond
+  // the 16k DB excerpt window: emit an honest hash-verified summary instead of a
+  // fabricated diff between two unrelated sections.
+  const prevShort = hashes?.prevHash ? hashes.prevHash.slice(0, 12) : "prior snapshot";
+  const nextShort = hashes?.nextHash ? hashes.nextHash.slice(0, 12) : "current snapshot";
   return {
-    beforeExcerpt: beforeStored.slice(tailStart),
-    afterExcerpt: afterFull.slice(Math.max(0, afterFull.length - maxWindow)),
+    beforeExcerpt: `Full-document SHA-256 changed in a middle section outside the stored head/tail snapshot window (prior hash ${prevShort}).`,
+    afterExcerpt: `Updated full-document SHA-256 ${nextShort} (${afterFull.length.toLocaleString("en-US")} chars). Inspect the primary document for the middle-section revision.`,
+    mode: "added",
   };
 }
 
@@ -190,15 +250,19 @@ export async function checkWatchedLabDocs(
 
   const results = await Promise.allSettled(
     docs.map(async (doc) => {
-      const read = await fetchFn(doc.doc_url, {
-        maxChars: 240_000,
+      const fetchOpts = {
+        maxChars: 350_000,
         maxBytes: 1_500_000,
         timeoutMs: 12_000,
-      });
+      };
+      let read = await fetchFn(doc.fetch_url ?? doc.doc_url, fetchOpts);
+      if ((!read.ok || read.content.trim().length < 80) && doc.fetch_url && doc.fetch_url !== doc.doc_url) {
+        read = await fetchFn(doc.doc_url, fetchOpts);
+      }
       if (!read.ok || read.content.trim().length < 80) return null;
       const fullNormalized = normalizeFullDocForHash(read.content);
       const hash = await sha256Hex(fullNormalized);
-      return { doc, fullNormalized, excerpt: fullNormalized.slice(0, 14_000), hash };
+      return { doc, fullNormalized, excerpt: buildStoredDocExcerpt(fullNormalized), hash };
     }),
   );
 
@@ -214,7 +278,10 @@ export async function checkWatchedLabDocs(
     const changed = Boolean(prevHash && prevHash !== hash && prevExcerpt.length >= 80);
 
     if (changed) {
-      const pair = extractDiffExcerptPair(prevExcerpt, fullNormalized, 4000);
+      const pair = extractDiffExcerptPair(prevExcerpt, fullNormalized, 4000, {
+        prevHash,
+        nextHash: hash,
+      });
       diffs.push({
         doc_key: doc.doc_key,
         lab: doc.lab,
@@ -225,6 +292,7 @@ export async function checkWatchedLabDocs(
         before_excerpt: pair.beforeExcerpt,
         after_date: todayDate,
         after_excerpt: pair.afterExcerpt,
+        mode: pair.mode,
       });
     }
 
@@ -561,7 +629,7 @@ export function mergeLivingLedgers(params: {
       announcementUrl: null,
       whereLooked: "Verified against dated SHA-256 snapshots stored by The Attention watcher.",
       size: "medium",
-      mode: "diff",
+      mode: diff.mode ?? "diff",
     });
   }
 

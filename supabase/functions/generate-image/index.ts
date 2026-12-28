@@ -125,7 +125,7 @@ serve(async (req) => {
           { status: 402, headers: { ...getCorsHeaders(req), "Content-Type": "application/json" } }
         );
       }
-      const text = await response.text();
+      await response.body?.cancel().catch(() => {});
       console.error("Image generation error:", status);
       return new Response(JSON.stringify({ error: "Image generation failed" }), {
         status: 500,
@@ -135,10 +135,28 @@ serve(async (req) => {
 
     const data = await response.json();
     const choice = data.choices?.[0]?.message;
-    const base64Url = choice?.images?.[0]?.image_url?.url;
-    const textContent = choice?.content || "";
+    const contentParts = Array.isArray(choice?.content)
+      ? (choice.content as Array<{ type?: string; text?: string; image_url?: { url?: string } }>)
+      : null;
+    const imageFromParts = contentParts?.find(
+      (part) => typeof part?.image_url?.url === "string" && part.image_url.url.startsWith("data:image/"),
+    )?.image_url?.url;
+    const base64Url =
+      (typeof choice?.images?.[0]?.image_url?.url === "string" ? choice.images[0].image_url.url : "") ||
+      imageFromParts ||
+      "";
+    const textContent = typeof choice?.content === "string"
+      ? choice.content
+      : contentParts
+        ? contentParts
+            .filter((part) => typeof part?.text === "string")
+            .map((part) => part.text!.trim())
+            .filter(Boolean)
+            .join("\n")
+        : "";
 
-    if (!base64Url) {
+    const dataUriMatch = base64Url.match(/^data:(image\/(?:png|jpeg|jpg|webp|gif));base64,([A-Za-z0-9+/=\s]+)$/i);
+    if (!dataUriMatch) {
       return new Response(
         JSON.stringify({ error: "No image was generated. Try a different prompt.", text: textContent }),
         { status: 422, headers: { ...getCorsHeaders(req), "Content-Type": "application/json" } }
@@ -146,9 +164,8 @@ serve(async (req) => {
     }
 
     // Upload base64 image to storage
-    const base64Data = base64Url.replace(/^data:image\/\w+;base64,/, "");
-    const mimeMatch = base64Url.match(/^data:(image\/\w+);base64,/);
-    const mimeType = mimeMatch ? mimeMatch[1] : "image/png";
+    const mimeType = dataUriMatch[1].toLowerCase() === "image/jpg" ? "image/jpeg" : dataUriMatch[1].toLowerCase();
+    const base64Data = dataUriMatch[2].replace(/\s+/g, "");
     const ext = mimeType.split("/")[1] || "png";
     const fileName = `${user_id}/${crypto.randomUUID()}.${ext}`;
 

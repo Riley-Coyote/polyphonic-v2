@@ -56,52 +56,64 @@ async function resolveAttentionOpenRouterKey(
   const dedicated = Deno.env.get("ATTENTION_OPENROUTER_API_KEY")?.trim();
   if (dedicated) return dedicated;
 
-  const candidateUserIds: string[] = [];
-  const pushUnique = (id: unknown) => {
-    if (typeof id === "string" && id.trim() && !candidateUserIds.includes(id.trim())) {
-      candidateUserIds.push(id.trim());
+  const triedUserIds = new Set<string>();
+  const tryCandidateIds = async (ids: readonly string[]): Promise<string | null> => {
+    for (const rawId of ids) {
+      const uid = rawId.trim();
+      if (!uid || triedUserIds.has(uid)) continue;
+      triedUserIds.add(uid);
+      try {
+        const stewardKey = await resolveUserOpenRouterKeyOnly(admin, uid);
+        if (stewardKey && stewardKey.trim()) return stewardKey.trim();
+      } catch {
+        // Continue trying remaining designated stewards
+      }
     }
+    return null;
   };
 
-  if (caller?.userId) pushUnique(caller.userId);
-  for (const uid of publisherUserIds) pushUnique(uid);
+  // Priority 2 & 3a: triggering steward's BYOK key, then configured publisher user IDs.
+  const primaryUserIds: string[] = [];
+  if (caller?.userId) primaryUserIds.push(caller.userId);
+  for (const uid of publisherUserIds) primaryUserIds.push(uid);
+  const primaryKey = await tryCandidateIds(primaryUserIds);
+  if (primaryKey) return primaryKey;
 
-  if (candidateUserIds.length === 0) {
-    try {
-      const { data: recentPublisher } = await admin
-        .from("attention_editions")
-        .select("published_by")
-        .not("published_by", "is", null)
-        .order("edition_date", { ascending: false })
-        .limit(3);
-      for (const row of (recentPublisher ?? []) as Array<{ published_by?: unknown }>) {
-        pushUnique(row.published_by);
+  // Priority 3b: even if caller/publisherUserIds lacked a personal BYOK key, check
+  // recent edition publishers and admin stewards BEFORE ever touching platform OPENROUTER_API_KEY.
+  const fallbackStewardIds: string[] = [];
+  try {
+    const { data: recentPublisher } = await admin
+      .from("attention_editions")
+      .select("published_by")
+      .not("published_by", "is", null)
+      .order("edition_date", { ascending: false })
+      .limit(3);
+    for (const row of (recentPublisher ?? []) as Array<{ published_by?: unknown }>) {
+      if (typeof row.published_by === "string" && row.published_by.trim()) {
+        fallbackStewardIds.push(row.published_by.trim());
       }
-    } catch {
-      // Non-fatal lookup
     }
-    try {
-      const { data: admins } = await admin
-        .from("user_roles")
-        .select("user_id")
-        .eq("role", "admin")
-        .limit(5);
-      for (const row of (admins ?? []) as Array<{ user_id?: unknown }>) {
-        pushUnique(row.user_id);
+  } catch {
+    // Non-fatal lookup
+  }
+  try {
+    const { data: admins } = await admin
+      .from("user_roles")
+      .select("user_id")
+      .eq("role", "admin")
+      .limit(5);
+    for (const row of (admins ?? []) as Array<{ user_id?: unknown }>) {
+      if (typeof row.user_id === "string" && row.user_id.trim()) {
+        fallbackStewardIds.push(row.user_id.trim());
       }
-    } catch {
-      // Non-fatal lookup
     }
+  } catch {
+    // Non-fatal lookup
   }
 
-  for (const uid of candidateUserIds) {
-    try {
-      const stewardKey = await resolveUserOpenRouterKeyOnly(admin, uid);
-      if (stewardKey && stewardKey.trim()) return stewardKey.trim();
-    } catch {
-      // Continue trying remaining designated stewards
-    }
-  }
+  const fallbackStewardKey = await tryCandidateIds(fallbackStewardIds);
+  if (fallbackStewardKey) return fallbackStewardKey;
 
   return Deno.env.get("OPENROUTER_API_KEY")?.trim() || "";
 }

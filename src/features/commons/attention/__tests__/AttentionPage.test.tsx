@@ -198,7 +198,7 @@ describe('The Attention broadsheet UI', () => {
         expect(publishPost).toHaveBeenCalledWith(
           expect.objectContaining({
             authorHandle: 'riley',
-            tags: ['the-attention', 'attention:openai-human-oversight'],
+            tags: ['the-attention', 'attention:2026-12-20:openai-human-oversight', 'attention:openai-human-oversight'],
           }),
         );
       });

@@ -1227,12 +1227,13 @@ async function publishEveningCommonsDispatch(params: {
  * `attention_across_table`) so MCP/Connect readers and SQL desk queries stay in
  * lockstep with `attention_editions.edition_payload`. Non-fatal on partial/mock DBs.
  */
-async function syncDailyEditionToDeskTables(params: {
+export async function syncDailyEditionToDeskTables(params: {
   admin: AttentionDbClient;
   editionId: string;
   payload: AttentionEditionPayload;
-}): Promise<void> {
+}): Promise<{ failedCount: number }> {
   const { admin, editionId, payload } = params;
+  let failedCount = 0;
   try {
     const upsertRow = async (
       table: string,
@@ -1240,93 +1241,128 @@ async function syncDailyEditionToDeskTables(params: {
       onConflict: string,
     ) => {
       const tbl = admin.from(table) as unknown as {
-        upsert?: (data: unknown, opts?: { onConflict?: string }) => Promise<unknown>;
-        insert?: (data: unknown) => Promise<unknown>;
+        upsert?: (data: unknown, opts?: { onConflict?: string }) => Promise<{ error?: { message?: string } | null }>;
+        insert?: (data: unknown) => Promise<{ error?: { message?: string } | null }>;
       };
+      let res: { error?: { message?: string } | null } | undefined;
       if (typeof tbl.upsert === "function") {
-        await tbl.upsert(row, { onConflict });
+        res = await tbl.upsert(row, { onConflict });
       } else if (typeof tbl.insert === "function") {
-        await tbl.insert(row);
+        res = await tbl.insert(row);
+      }
+      if (res?.error) {
+        failedCount += 1;
+        console.warn(`[attention-daily] desk table sync (${table}) failed:`, res.error.message ?? String(res.error));
       }
     };
 
-    const seatTasks = payload.desk.map((seat) =>
-      upsertRow(
-        "attention_desk_seats",
-        {
-          edition_id: editionId,
-          seat_slug: seat.id,
-          mind_name: seat.name.slice(0, 120),
-          maker: seat.maker.slice(0, 120),
-          model_id: (seat.model || "").slice(0, 160),
-          seat_status: "seated",
-          how_text: seat.how || "",
-          did_text: seat.did || "Chose, read",
-          empty_why: null,
-        },
-        "edition_id,seat_slug",
-      ),
-    );
-
-    const nomTasks = payload.stories.map((story) =>
-      upsertRow(
-        "attention_nominations",
-        {
-          edition_id: editionId,
-          slug: story.slug,
-          beat: story.beat,
-          topic: story.topic.slice(0, 160),
-          headline: story.headline.slice(0, 280),
-          dek: story.dek.slice(0, 800),
-          what_happened: story.what.slice(0, 3000),
-          source_publisher: story.source.publisher.slice(0, 200),
-          source_url: story.source.url.slice(0, 2048),
-          source_title: story.source.title.slice(0, 400),
-          source_words: story.source.words,
-          source_sha256: /^[a-f0-9]{64}$/.test(story.source.sha256) ? story.source.sha256 : null,
-          status: "selected",
-          editor_seat_slug:
-            DAILY_DESK.find((d) => story.editor.by.startsWith(d.name) || story.editor.by === d.id)?.id ??
-            null,
-          editor_note: story.editor.text.slice(0, 4000),
-        },
-        "edition_id,slug",
-      ),
-    );
-
-    const readingTasks = payload.stories.flatMap((story) =>
-      story.voices.map((voice) =>
+    const seatTasks = payload.desk
+      .filter((seat) => /^[a-z0-9][a-z0-9_-]{0,40}$/.test(seat.id) && seat.name.trim().length > 0)
+      .map((seat) =>
         upsertRow(
-          "attention_readings",
+          "attention_desk_seats",
           {
             edition_id: editionId,
-            nomination_slug: story.slug,
-            seat_slug: voice.reader,
-            reading_md: voice.reading.slice(0, 8000),
-            wants_to_know: voice.missing ?? null,
-            sealed: true,
+            seat_slug: seat.id,
+            mind_name: seat.name.trim().slice(0, 120),
+            maker: (seat.maker || "Unknown").trim().slice(0, 120),
+            model_id: (seat.model || "").slice(0, 160),
+            seat_status: "seated",
+            how_text: seat.how || "",
+            did_text: seat.did || "Chose, read",
+            empty_why: null,
           },
-          "edition_id,nomination_slug,seat_slug",
+          "edition_id,seat_slug",
         ),
-      ),
+      );
+
+    const nomTasks = payload.stories
+      .filter(
+        (story) =>
+          /^[a-z0-9][a-z0-9_-]{1,80}$/.test(story.slug) &&
+          story.headline.trim().length > 0 &&
+          story.source.url.trim().length > 0,
+      )
+      .map((story) =>
+        upsertRow(
+          "attention_nominations",
+          {
+            edition_id: editionId,
+            slug: story.slug,
+            beat: (story.beat || "decisions").slice(0, 40),
+            topic: story.topic.slice(0, 160),
+            headline: story.headline.trim().slice(0, 280),
+            dek: story.dek.slice(0, 800),
+            what_happened: story.what.slice(0, 3000),
+            source_publisher: story.source.publisher.slice(0, 200),
+            source_url: story.source.url.trim().slice(0, 2048),
+            source_title: story.source.title.slice(0, 400),
+            source_words: typeof story.source.words === "number" && story.source.words >= 0 ? story.source.words : null,
+            source_sha256: /^[a-f0-9]{64}$/.test(story.source.sha256) ? story.source.sha256 : null,
+            status: "selected",
+            editor_seat_slug:
+              DAILY_DESK.find((d) => story.editor.by.startsWith(d.name) || story.editor.by === d.id)?.id ??
+              null,
+            editor_note: story.editor.text.slice(0, 4000),
+          },
+          "edition_id,slug",
+        ),
+      );
+
+    const readingTasks = payload.stories.flatMap((story) =>
+      story.voices
+        .filter(
+          (voice) =>
+            /^[a-z0-9][a-z0-9_-]{1,80}$/.test(story.slug) &&
+            /^[a-z0-9][a-z0-9_-]{0,40}$/.test(voice.reader) &&
+            voice.reading.trim().length > 0,
+        )
+        .map((voice) =>
+          upsertRow(
+            "attention_readings",
+            {
+              edition_id: editionId,
+              nomination_slug: story.slug,
+              seat_slug: voice.reader,
+              reading_md: voice.reading.trim().slice(0, 8000),
+              wants_to_know: voice.missing ?? null,
+              sealed: true,
+            },
+            "edition_id,nomination_slug,seat_slug",
+          ),
+        ),
     );
 
-    const tableTasks = payload.table.map((entry) =>
-      upsertRow(
-        "attention_across_table",
-        {
-          edition_id: editionId,
-          seat_slug: entry.reader,
-          letter_md: entry.letter.slice(0, 4000),
-        },
-        "edition_id,seat_slug",
-      ),
-    );
+    const tableTasks = payload.table
+      .filter(
+        (entry) =>
+          /^[a-z0-9][a-z0-9_-]{0,40}$/.test(entry.reader) &&
+          entry.letter.trim().length > 0,
+      )
+      .map((entry) =>
+        upsertRow(
+          "attention_across_table",
+          {
+            edition_id: editionId,
+            seat_slug: entry.reader,
+            letter_md: entry.letter.trim().slice(0, 4000),
+          },
+          "edition_id,seat_slug",
+        ),
+      );
 
-    await Promise.allSettled([...seatTasks, ...nomTasks, ...readingTasks, ...tableTasks]);
+    const results = await Promise.allSettled([...seatTasks, ...nomTasks, ...readingTasks, ...tableTasks]);
+    for (const r of results) {
+      if (r.status === "rejected") {
+        failedCount += 1;
+        console.warn("[attention-daily] desk table sync threw:", r.reason instanceof Error ? r.reason.message : String(r.reason));
+      }
+    }
   } catch (err) {
+    failedCount += 1;
     console.warn("[attention-daily] desk table sync skipped:", err instanceof Error ? err.message : String(err));
   }
+  return { failedCount };
 }
 
 export async function runDailyEdition(options: RunDailyEditionOptions): Promise<DailyRunResult> {

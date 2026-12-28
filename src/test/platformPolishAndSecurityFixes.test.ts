@@ -78,6 +78,10 @@ describe('Platform polish, security hardening & repo gate fixes', () => {
     expect(genImg).toContain('google/gemini-2.5-flash-image');
     expect(genImg).toContain('Deno.env.get("OPENROUTER_API_KEY")');
     expect(genImg).not.toContain('usingOwnKey ? userApiKey : userApiKey');
+    expect(genImg).toContain('imageFromParts');
+
+    const commonsCheckScript = readRepo('scripts/check-commons-conversations.mjs');
+    expect(commonsCheckScript).not.toContain('Math.max(second.left - first.left, first.width)');
   });
 
   it('falls back to Gemini audio transcription in _shared/attachments.ts when OpenRouter STT endpoint fails', async () => {

@@ -12,6 +12,7 @@ import {
   BASELINE_MODEL_LINEAGE,
   WATCHED_LAB_DOCS,
   checkWatchedLabDocs,
+  extractDiffExcerptPair,
   safeModelKey,
   syncModelLineageTable,
 } from '../../supabase/functions/_shared/attention/trackers';
@@ -225,7 +226,7 @@ describe('The Attention newsroom & living trackers audit fixes', () => {
     });
     expect(r1.diffs).toHaveLength(0);
 
-    // Modify ONLY after character 18,600 — must STILL detect the diff!
+    // Modify ONLY after character 18,600 (tail) — must detect AND emit aligned tail diff (NOT char 10k-14k vs tail!)
     tail = 'Final clause version B with updated preservation terms.';
     const r2 = await checkWatchedLabDocs(mockAdmin, {
       nowIso: '2026-12-28T23:00:00Z',
@@ -233,7 +234,67 @@ describe('The Attention newsroom & living trackers audit fixes', () => {
       docs: doc,
     });
     expect(r2.diffs).toHaveLength(1);
+    expect(r2.diffs[0].mode).toBe('diff');
+    expect(r2.diffs[0].before_excerpt).toContain('Final clause version A.');
     expect(r2.diffs[0].after_excerpt).toContain('Final clause version B');
+
+    // Modify ONLY strictly in the elided middle (beyond head 11.5k and before tail 4k) —
+    // must detect full-doc SHA-256 change with honest mode='added' hash summary, never fabricating mismatched text.
+    const headChunk = 'Head section clause. '.repeat(600); // ~12,600 chars
+    const tailChunk = 'Tail section clause. '.repeat(260); // ~5,460 chars
+    let middleChunk = 'Middle clause version 1.';
+    const midDoc = [
+      {
+        doc_key: 'middle-edit-doc',
+        lab: 'OpenAI',
+        document_name: 'Model Spec',
+        doc_category: 'model_spec' as const,
+        doc_url: 'https://model-spec.openai.com/',
+        fetch_url: 'https://raw.githubusercontent.com/openai/model_spec/main/model_spec.md',
+      },
+    ];
+    const fetchedUrls: string[] = [];
+    const midFetch = async (url: string) => {
+      fetchedUrls.push(url);
+      const content = headChunk + middleChunk + tailChunk;
+      return {
+        ok: true as const,
+        title: 'Model Spec',
+        url,
+        finalUrl: url,
+        status: 200,
+        contentType: 'text/plain',
+        detectedFormat: 'text' as const,
+        format: 'text' as const,
+        content,
+        truncated: false,
+        bytesRead: content.length,
+        charsReturned: content.length,
+      };
+    };
+    await checkWatchedLabDocs(mockAdmin, {
+      nowIso: '2026-12-27T23:00:00Z',
+      fetchArticleFn: midFetch,
+      docs: midDoc,
+    });
+    middleChunk = 'Middle clause version 2 revised silently.';
+    const rMid = await checkWatchedLabDocs(mockAdmin, {
+      nowIso: '2026-12-28T23:00:00Z',
+      fetchArticleFn: midFetch,
+      docs: midDoc,
+    });
+    expect(fetchedUrls[0]).toBe('https://raw.githubusercontent.com/openai/model_spec/main/model_spec.md');
+    expect(rMid.diffs).toHaveLength(1);
+    expect(rMid.diffs[0].mode).toBe('added');
+    expect(rMid.diffs[0].before_excerpt).toContain('SHA-256');
+    expect(rMid.diffs[0].after_excerpt).toContain('SHA-256');
+
+    // Legacy single-slice stored excerpt (no split sentinel) with edit past slice also avoids fabricated diff
+    const legacyPair = extractDiffExcerptPair('A'.repeat(14_000), 'A'.repeat(14_000) + 'B'.repeat(6_000), 4000, {
+      prevHash: '1'.repeat(64),
+      nextHash: '2'.repeat(64),
+    });
+    expect(legacyPair.mode).toBe('added');
   });
 
   it('extracts safe meta-refresh redirects and expands WATCHED_LAB_DOCS across major labs', () => {
@@ -257,6 +318,21 @@ describe('The Attention newsroom & living trackers audit fixes', () => {
         'https://example.com/',
       ),
     ).toBeNull();
+    // Ignores commented-out meta-refresh tags
+    expect(
+      extractMetaRefreshUrl(
+        '<html><head><!-- <meta http-equiv="refresh" content="0; url=https://evil.example/hijack"> --></head></html>',
+        'https://model-spec.openai.com/',
+      ),
+    ).toBeNull();
+
+    // Primary markdown mirrors wired for JS-SPA / huge-HTML lab docs
+    expect(WATCHED_LAB_DOCS.find((d) => d.doc_key === 'google-gemini-deprecations')?.fetch_url).toBe(
+      'https://ai.google.dev/gemini-api/docs/deprecations.md.txt',
+    );
+    expect(WATCHED_LAB_DOCS.find((d) => d.doc_key === 'openai-model-spec')?.fetch_url).toBe(
+      'https://raw.githubusercontent.com/openai/model_spec/main/model_spec.md',
+    );
 
     const labs = new Set(WATCHED_LAB_DOCS.map((d) => d.lab));
     for (const lab of ['Anthropic', 'OpenAI', 'Google', 'xAI (SpaceXSI)', 'Meta', 'DeepSeek', 'Mistral', 'Alibaba (Qwen)', 'Moonshot AI']) {
@@ -396,11 +472,15 @@ describe('The Attention newsroom & living trackers audit fixes', () => {
     const dailyRunFn = readRepo('supabase/functions/attention-daily-run/index.ts');
     expect(dailyRunFn).toContain('isValidServiceRoleBearer');
     expect(dailyRunFn).toContain('trackCronJob("attention-daily-edition"');
+    expect(dailyRunFn).toContain('fallbackStewardKey');
     // Steward BYOK resolution appears BEFORE platform OPENROUTER_API_KEY fallback
     const byokIdx = dailyRunFn.indexOf('resolveUserOpenRouterKeyOnly');
     const platformKeyIdx = dailyRunFn.indexOf('Deno.env.get("OPENROUTER_API_KEY")');
     expect(byokIdx).toBeGreaterThan(-1);
     expect(platformKeyIdx).toBeGreaterThan(byokIdx);
+
+    const attentionPage = readRepo('src/features/commons/attention/AttentionPage.tsx');
+    expect(attentionPage).toContain("tags: ['the-attention', datedStoryTag, storyTag]");
 
     const dailyRunner = readRepo('supabase/functions/_shared/attention/daily-runner.ts');
     expect(dailyRunner).toContain('{ col: "handle", val: "opus-5.5" }');

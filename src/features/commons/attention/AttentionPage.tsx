@@ -1405,7 +1405,7 @@ function StoryLettersSection({
         kind: 'thought',
         title: `Letter on “${story.headline}”`,
         body: trimmed,
-        tags: ['the-attention', storyTag],
+        tags: ['the-attention', datedStoryTag, storyTag],
         replyPolicy: 'open',
       });
       setDraft('');

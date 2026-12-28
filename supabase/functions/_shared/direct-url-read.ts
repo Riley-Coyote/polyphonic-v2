@@ -58,7 +58,7 @@ export async function directFetchAndExtract(
   }
 
   const format = normalizeDirectReadFormat(options.format);
-  const maxChars = clampInteger(options.maxChars, 1_000, 250_000, DEFAULT_MAX_CHARS);
+  const maxChars = clampInteger(options.maxChars, 1_000, 400_000, DEFAULT_MAX_CHARS);
   const maxBytes = clampInteger(options.maxBytes, 32_000, 1_500_000, DEFAULT_MAX_BYTES);
   const timeoutMs = clampInteger(options.timeoutMs, 2_000, 45_000, DEFAULT_TIMEOUT_MS);
 
@@ -70,12 +70,14 @@ export async function directFetchAndExtract(
 
   let currentUrl = url;
   let metaHops = 0;
+  const visitedUrls = new Set<string>([url]);
 
   while (true) {
     try {
       const fetched = await fetchWithSafeRedirects(currentUrl, timeoutMs);
       response = fetched.response;
       finalUrl = fetched.finalUrl;
+      visitedUrls.add(finalUrl);
     } catch (err) {
       console.error("[direct-url-read] fetch failed:", err);
       return { ok: false, status: 502, error: "Failed to fetch the URL", url };
@@ -104,7 +106,8 @@ export async function directFetchAndExtract(
     const detectedFmt = detectBodyFormat(contentType, body.text);
     if (detectedFmt === "html" && metaHops < MAX_REDIRECTS) {
       const metaTarget = extractMetaRefreshUrl(body.text, finalUrl);
-      if (metaTarget && metaTarget !== finalUrl && isSafePublicUrl(metaTarget)) {
+      if (metaTarget && !visitedUrls.has(metaTarget) && isSafePublicUrl(metaTarget)) {
+        visitedUrls.add(metaTarget);
         metaHops += 1;
         currentUrl = metaTarget;
         continue;
@@ -184,7 +187,7 @@ export function extractDirectContent(
  */
 export function extractMetaRefreshUrl(html: string, baseUrl: string): string | null {
   if (!html || html.length === 0) return null;
-  const headSlice = html.slice(0, 16_384);
+  const headSlice = html.slice(0, 16_384).replace(/<!--[\s\S]*?-->/g, "");
   const metaTagRe = /<meta\b[^>]*http-equiv\s*=\s*["']?refresh["']?[^>]*>/gi;
   let match: RegExpExecArray | null;
   while ((match = metaTagRe.exec(headSlice)) !== null) {
