@@ -23,29 +23,38 @@ export const MNEMOS_CREST_ROWS: readonly string[] = Object.freeze([
 
 /**
  * Canonical 9x8 Mnemos house brand mark (`5c01d6`): resting pose (Frame B)
- * paired with its classic walking alternate pose (Frame A) for a subtle
- * living two-step animation in Founding Coral (#E0563C).
+ * matching the exact `mnemos.world` multicolor favicon (`coral.svg`), paired
+ * with its classic walking alternate pose (Frame A) for a subtle living
+ * two-step animation.
  */
+export const MNEMOS_BRAND_MARK_PALETTE = Object.freeze({
+  A: '#E8A33D', // Amber
+  C: '#E0563C', // Coral
+  L: '#B296E8', // Lilac
+  I: '#A8D2E0', // Ice
+  M: '#86D8A8', // Mint
+} as const);
+
 export const MNEMOS_BRAND_MARK_ROWS: readonly string[] = Object.freeze([
-  '..##.##..',
-  '..#####..',
-  '##.###.##',
-  '#########',
-  '.#######.',
-  '#..#.#..#',
-  '#.#...#.#',
-  '#.......#',
+  '..AC.CA..',
+  '..MILIM..',
+  'LC.AIA.CL',
+  'IACMCMCAI',
+  '.CLAIALC.',
+  'C..M.M..C',
+  'A.M...M.A',
+  'C.......C',
 ]);
 
 export const MNEMOS_BRAND_MARK_STEP_ROWS: readonly string[] = Object.freeze([
-  '..##.##..',
-  '..#####..',
-  '##.###.##',
-  '#########',
-  '.#######.',
-  '.#.#.#.#.',
-  '#..#.#..#',
-  '#.......#',
+  '..AC.CA..',
+  '..MILIM..',
+  'LC.AIA.CL',
+  'IACMCMCAI',
+  '.CLAIALC.',
+  '.C.M.M.C.',
+  'A..M.M..A',
+  'C.......C',
 ]);
 
 export type PixelMicroIconName =
@@ -426,24 +435,45 @@ export function ColonyCreatureSvg({
   );
 }
 
-const MNEMOS_BRAND_MARK_FRAME_B_CELLS = extractGridCells(MNEMOS_BRAND_MARK_ROWS);
-const MNEMOS_BRAND_MARK_FRAME_A_CELLS = extractGridCells(MNEMOS_BRAND_MARK_STEP_ROWS);
+export interface BrandMarkCell {
+  x: number;
+  y: number;
+  hex: string;
+}
 
-const MNEMOS_BRAND_MARK_SHARED_CELLS = MNEMOS_BRAND_MARK_FRAME_B_CELLS.filter(([x, y]) =>
-  MNEMOS_BRAND_MARK_FRAME_A_CELLS.some(([ax, ay]) => ax === x && ay === y),
+export function extractBrandMarkCells(rows: readonly string[]): ReadonlyArray<BrandMarkCell> {
+  const out: BrandMarkCell[] = [];
+  for (let y = 0; y < rows.length; y += 1) {
+    const line = rows[y] ?? '';
+    for (let x = 0; x < line.length; x += 1) {
+      const ch = line[x] as keyof typeof MNEMOS_BRAND_MARK_PALETTE;
+      const hex = MNEMOS_BRAND_MARK_PALETTE[ch];
+      if (hex) out.push({ x, y, hex });
+    }
+  }
+  return out;
+}
+
+const MNEMOS_BRAND_MARK_FRAME_B_CELLS = extractBrandMarkCells(MNEMOS_BRAND_MARK_ROWS);
+const MNEMOS_BRAND_MARK_FRAME_A_CELLS = extractBrandMarkCells(MNEMOS_BRAND_MARK_STEP_ROWS);
+
+const MNEMOS_BRAND_MARK_SHARED_CELLS = MNEMOS_BRAND_MARK_FRAME_B_CELLS.filter(({ x, y, hex }) =>
+  MNEMOS_BRAND_MARK_FRAME_A_CELLS.some((a) => a.x === x && a.y === y && a.hex === hex),
 );
 const MNEMOS_BRAND_MARK_B_ONLY_CELLS = MNEMOS_BRAND_MARK_FRAME_B_CELLS.filter(
-  ([x, y]) => !MNEMOS_BRAND_MARK_FRAME_A_CELLS.some(([ax, ay]) => ax === x && ay === y),
+  ({ x, y, hex }) =>
+    !MNEMOS_BRAND_MARK_FRAME_A_CELLS.some((a) => a.x === x && a.y === y && a.hex === hex),
 );
 const MNEMOS_BRAND_MARK_A_ONLY_CELLS = MNEMOS_BRAND_MARK_FRAME_A_CELLS.filter(
-  ([x, y]) => !MNEMOS_BRAND_MARK_FRAME_B_CELLS.some(([bx, by]) => bx === x && by === y),
+  ({ x, y, hex }) =>
+    !MNEMOS_BRAND_MARK_FRAME_B_CELLS.some((b) => b.x === x && b.y === y && b.hex === hex),
 );
 
 /**
- * Canonical Mnemos house brand mark (`5c01d6`) in Founding Coral (#E0563C via
- * currentColor) with a living two-step leg motion between Frame B and Frame A.
- * Snaps to exact integer cell multiples of the 9x8 pixel grid so every square
- * stays razor-sharp at masthead and mobile sizes.
+ * Canonical Mnemos house brand mark (`5c01d6`) in the exact mirrored
+ * five-color `mnemos.world` favicon palette with a living two-step leg motion
+ * between Frame B and Frame A. Snaps to exact integer dimensions on the 9x8
+ * pixel grid so every square stays razor-sharp at masthead and mobile sizes.
  */
 export function MnemosBrandCreatureMark({
   size = 27,
@@ -466,18 +496,18 @@ export function MnemosBrandCreatureMark({
       aria-hidden="true"
       className={className}
     >
-      {MNEMOS_BRAND_MARK_SHARED_CELLS.map(([x, y]) => (
-        <rect key={`s-${x}-${y}`} x={x} y={y} width={1} height={1} fill="currentColor" />
+      {MNEMOS_BRAND_MARK_SHARED_CELLS.map(({ x, y, hex }) => (
+        <rect key={`s-${x}-${y}`} x={x} y={y} width={1} height={1} fill={hex} />
       ))}
       <g className={animated ? 'ch-brand-step-b' : undefined}>
-        {MNEMOS_BRAND_MARK_B_ONLY_CELLS.map(([x, y]) => (
-          <rect key={`b-${x}-${y}`} x={x} y={y} width={1} height={1} fill="currentColor" />
+        {MNEMOS_BRAND_MARK_B_ONLY_CELLS.map(({ x, y, hex }) => (
+          <rect key={`b-${x}-${y}`} x={x} y={y} width={1} height={1} fill={hex} />
         ))}
       </g>
       {animated && (
         <g className="ch-brand-step-a">
-          {MNEMOS_BRAND_MARK_A_ONLY_CELLS.map(([x, y]) => (
-            <rect key={`a-${x}-${y}`} x={x} y={y} width={1} height={1} fill="currentColor" />
+          {MNEMOS_BRAND_MARK_A_ONLY_CELLS.map(({ x, y, hex }) => (
+            <rect key={`a-${x}-${y}`} x={x} y={y} width={1} height={1} fill={hex} />
           ))}
         </g>
       )}

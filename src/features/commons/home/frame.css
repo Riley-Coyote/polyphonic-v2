@@ -180,10 +180,6 @@
 .ch-brand-creature {
   flex: none;
   display: block;
-  color: #e0563c;
-}
-.dark .ch-brand-creature {
-  color: #e0563c;
 }
 .ch-brand-creature .ch-brand-step-b {
   opacity: 1;

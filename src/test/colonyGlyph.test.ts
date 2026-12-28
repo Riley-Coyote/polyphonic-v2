@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+  extractBrandMarkCells,
   extractGridCells,
+  MNEMOS_BRAND_MARK_PALETTE,
   MNEMOS_BRAND_MARK_ROWS,
   MNEMOS_BRAND_MARK_STEP_ROWS,
   MNEMOS_CREST_ROWS,
@@ -25,7 +27,8 @@ describe('ColonyGlyph — deterministic 9x8 Wallet Card continuity and 11x11 mic
     expect(extractGridCells(MNEMOS_CREST_ROWS).length).toBeGreaterThan(20);
   });
 
-  it('defines both mirrored frames of the canonical Mnemos brand creature (5c01d6) on an exact 9x8 grid', () => {
+  it('defines both mirrored multicolor frames of the canonical Mnemos brand creature (5c01d6) matching the mnemos.world favicon on an exact 9x8 grid', () => {
+    const expectedPaletteHexes = new Set(Object.values(MNEMOS_BRAND_MARK_PALETTE));
     for (const rows of [MNEMOS_BRAND_MARK_ROWS, MNEMOS_BRAND_MARK_STEP_ROWS]) {
       expect(rows).toHaveLength(CREATURE_ROWS);
       for (const row of rows) {
@@ -34,7 +37,10 @@ describe('ColonyGlyph — deterministic 9x8 Wallet Card continuity and 11x11 mic
           expect(row[x]).toBe(row[CREATURE_COLS - 1 - x]);
         }
       }
-      expect(extractGridCells(rows)).toHaveLength(42);
+      const cells = extractBrandMarkCells(rows);
+      expect(cells).toHaveLength(42);
+      const usedHexes = new Set(cells.map((c) => c.hex));
+      expect(usedHexes).toEqual(expectedPaletteHexes);
     }
     // Upper body (rows 0..4) and feet (row 7) stay anchored while rows 5..6 perform the two-step move
     for (const y of [0, 1, 2, 3, 4, 7]) {
