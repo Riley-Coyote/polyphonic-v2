@@ -24,9 +24,9 @@ describe('Kimi K3 capability contract', () => {
     expect(MODEL_CAPABILITIES[KIMI_K3_MODEL_ID]).toMatchObject({
       contextWindow: 1_048_576,
       defaultMaxOutputTokens: 131_072,
-      inputModalities: ['text', 'image'],
-      supportedReasoningEfforts: ['max'],
-      reasoningMandatory: true,
+      inputModalities: ['text', 'image', 'video'],
+      supportedReasoningEfforts: ['low', 'high', 'max'],
+      reasoningMandatory: false,
       parameterStyle: 'kimi-k3',
       streaming: true,
       tools: true,
@@ -38,10 +38,11 @@ describe('Kimi K3 capability contract', () => {
     expect(getModelDefaultMaxOutputTokens(KIMI_K3_MODEL_ID)).toBe(131_072);
   });
 
-  it('normalizes stale effort requests to a top-level max parameter', () => {
-    expect(normalizeReasoningEffort(KIMI_K3_MODEL_ID, 'low')).toBe('max');
-    expect(normalizeReasoningEffort(KIMI_K3_MODEL_ID, 'high')).toBe('max');
-    const params = buildReasoningParams(KIMI_K3_MODEL_ID, 'low');
+  it('normalizes unsupported effort requests and emits a top-level reasoning_effort parameter', () => {
+    expect(normalizeReasoningEffort(KIMI_K3_MODEL_ID, 'low')).toBe('low');
+    expect(normalizeReasoningEffort(KIMI_K3_MODEL_ID, 'high')).toBe('high');
+    expect(normalizeReasoningEffort(KIMI_K3_MODEL_ID, 'medium')).toBe('max');
+    const params = buildReasoningParams(KIMI_K3_MODEL_ID, 'medium');
     expect(params).toEqual({ reasoning_effort: 'max' });
     expect(params).not.toHaveProperty('reasoning');
     expect(params).not.toHaveProperty('thinking');
@@ -52,16 +53,16 @@ describe('Kimi K3 capability contract', () => {
     expect(params).not.toHaveProperty('frequency_penalty');
   });
 
-  it('advertises only the K3 route modalities while keeping PDF parsing available', () => {
+  it('advertises the live K3 route modalities while keeping PDF parsing available and audio excluded', () => {
     const modalities = MODEL_CAPABILITIES[KIMI_K3_MODEL_ID].inputModalities;
     const accept = getChatAttachmentAccept(modalities);
     expect(accept).toContain('image/png');
     expect(accept).toContain('application/pdf');
-    expect(accept).not.toContain('audio/*');
-    expect(accept).not.toContain('video/');
+    expect(accept).toContain('video/mp4');
     expect(isChatAttachmentSupported({ type: 'image/png' }, modalities)).toBe(true);
     expect(isChatAttachmentSupported({ type: 'application/pdf' }, modalities)).toBe(true);
-    expect(isChatAttachmentSupported({ type: 'video/mp4' }, modalities)).toBe(false);
+    expect(isChatAttachmentSupported({ type: 'video/mp4' }, modalities)).toBe(true);
+    expect(isChatAttachmentSupported({ type: 'audio/mpeg' }, modalities)).toBe(false);
   });
 
   it('accepts future capability-driven effort sets without K3 UI branching', () => {

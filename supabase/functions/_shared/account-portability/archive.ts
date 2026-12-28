@@ -618,6 +618,14 @@ export const EXPORTABLE_ASSET_BUCKETS = new Set([
  * Never permits exporting from `account-portability`, `group-attachments`, or
  * any other user's prefix.
  */
+function hasControlChars(value: string): boolean {
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i);
+    if (code <= 0x1f || code === 0x7f) return true;
+  }
+  return false;
+}
+
 export function isOwnedExportStorageRef(
   bucket: unknown,
   path: unknown,
@@ -625,8 +633,8 @@ export function isOwnedExportStorageRef(
 ): boolean {
   if (typeof bucket !== "string" || typeof path !== "string") return false;
   if (!EXPORTABLE_ASSET_BUCKETS.has(bucket)) return false;
-  if (!ownerUserId || /[/\\]|\.\.|[\u0000-\u001f\u007f]/.test(ownerUserId)) return false;
-  if (!path || /[\u0000-\u001f\u007f\\]/.test(path)) return false;
+  if (!ownerUserId || /[/\\]|\.\./.test(ownerUserId) || hasControlChars(ownerUserId)) return false;
+  if (!path || path.includes("\\") || hasControlChars(path)) return false;
 
   const cleanPath = path.replace(/^\/+/, "");
   if (!cleanPath || cleanPath.endsWith("/")) return false;
@@ -637,7 +645,7 @@ export function isOwnedExportStorageRef(
   if (!checkSegments(cleanPath)) return false;
   try {
     const decoded = decodeURIComponent(cleanPath);
-    if (/[\u0000-\u001f\u007f\\]/.test(decoded) || !checkSegments(decoded.replace(/^\/+/, ""))) {
+    if (decoded.includes("\\") || hasControlChars(decoded) || !checkSegments(decoded.replace(/^\/+/, ""))) {
       return false;
     }
   } catch {
@@ -666,7 +674,7 @@ export function collectStorageRefsFromTables(
     if (!bucket || !rawPath) return;
     if (!EXPORTABLE_ASSET_BUCKETS.has(bucket)) return;
     const path = rawPath.replace(/^\/+/, "");
-    if (!path || /[\u0000-\u001f\u007f\\]/.test(path)) return;
+    if (!path || path.includes("\\") || hasControlChars(path)) return;
     if (path.split("/").some((seg) => !seg || seg === "." || seg === "..")) return;
     if (ownerUserId && !isOwnedExportStorageRef(bucket, path, ownerUserId)) return;
     refs.set(`${bucket}/${path}`, { bucket, path });

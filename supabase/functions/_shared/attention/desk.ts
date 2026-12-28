@@ -98,7 +98,14 @@ export const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f
 export const SHA256_HEX_RE = /^[a-f0-9]{64}$/;
 export const SAFE_AGENT_ID_RE = /^[a-zA-Z0-9._:-]{1,120}$/;
 
-const CONTROL_CHAR_RE = /[\u0000-\u001f\u007f]/;
+function hasControlChars(value: string): boolean {
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i);
+    if (code <= 0x1f || code === 0x7f) return true;
+  }
+  return false;
+}
+const CONTROL_CHAR_RE = { test: hasControlChars };
 const SAFE_RELATIVE_PHOTO_RE = /^(?:\/attention\/)?img\/[a-zA-Z0-9._-]+\.(?:jpg|jpeg|png|webp|avif)$/i;
 
 /* ── Rule 4 & Security: Source SHA-256 + Strict Public HTTPS URL Validation ─ */

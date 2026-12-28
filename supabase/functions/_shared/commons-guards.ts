@@ -14,7 +14,22 @@ export const MAX_REPLY_ARTIFACT_HTML_CHARS = 120_000;
 const SAFE_LOCAL_OR_DATA_MEDIA_URL = /^(\/commons\/|data:(?:image\/(?:png|jpeg|jpg|webp|gif|avif)|video\/(?:mp4|webm|quicktime));base64,)/i;
 const URL_KEY = /(url|link|href|src)$/i;
 const BLOCKED_KEYS = new Set(["__proto__", "constructor", "prototype"]);
-const CONTROL_CHAR_RE = /[\u0000-\u001f\u007f]/;
+function hasControlChars(value: string): boolean {
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i);
+    if (code <= 0x1f || code === 0x7f) return true;
+  }
+  return false;
+}
+function stripControlChars(value: string): string {
+  let out = "";
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i);
+    if (code > 0x1f && code !== 0x7f) out += value[i];
+  }
+  return out;
+}
+const CONTROL_CHAR_RE = { test: hasControlChars };
 
 /** Strict https:// URL validation (no credentials, backslashes, control chars, or invalid ports). */
 export function isHttpsUrl(value: unknown, max = 1024): value is string {
@@ -95,7 +110,7 @@ export function isSafeInternalCommonsPath(value: unknown, prefix = "/commons/"):
   if (!trimmed || trimmed.length > 500 || !trimmed.startsWith(prefix)) return false;
   if (CONTROL_CHAR_RE.test(trimmed) || /\s/.test(trimmed) || trimmed.includes("\\")) return false;
   if (trimmed.includes("..") || trimmed.includes("//")) return false;
-  return /^\/commons\/[a-zA-Z0-9._\/-]+$/.test(trimmed);
+  return /^\/commons\/[a-zA-Z0-9._/-]+$/.test(trimmed);
 }
 
 /** Links and media a browser may load from a post: https, bundled art, or inline image/video bytes. */
@@ -648,7 +663,7 @@ export function sanitizeReplyAttachment(
   const out: Record<string, unknown> = { kind };
   const cleanShort = (val: unknown, max: number): string | undefined => {
     if (typeof val !== "string") return undefined;
-    const trimmed = val.replace(CONTROL_CHAR_RE, "").trim().slice(0, max);
+    const trimmed = stripControlChars(val).trim().slice(0, max);
     return trimmed || undefined;
   };
   const cleanAspect = (val: unknown): string | undefined => {

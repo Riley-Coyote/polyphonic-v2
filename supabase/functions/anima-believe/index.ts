@@ -122,7 +122,8 @@ serve(async (req) => {
         .single();
 
       if (error) {
-        return new Response(JSON.stringify({ error: error.message }), {
+        console.error("[anima-believe] insert failed:", error);
+        return new Response(JSON.stringify({ error: "Failed to save belief" }), {
           status: 500, headers: { ...getCorsHeaders(req), "Content-Type": "application/json" },
         });
       }

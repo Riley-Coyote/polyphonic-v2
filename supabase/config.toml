@@ -318,3 +318,112 @@ verify_jwt = false
 
 [functions.attention-daily-run]
 verify_jwt = false
+
+[functions.account-export-create]
+verify_jwt = false
+
+[functions.account-export-run]
+verify_jwt = false
+
+[functions.account-import-apply]
+verify_jwt = false
+
+[functions.account-import-preview]
+verify_jwt = false
+
+[functions.account-import-rollback]
+verify_jwt = false
+
+[functions.account-portability-reap]
+verify_jwt = false
+
+[functions.account-portability-status]
+verify_jwt = false
+
+[functions.anima-dispatch]
+verify_jwt = false
+
+[functions.anima-image-edit]
+verify_jwt = false
+
+[functions.anima-wander]
+verify_jwt = false
+
+[functions.continuity-inspect]
+verify_jwt = false
+
+[functions.embeddings-backfill]
+verify_jwt = false
+
+[functions.hypomnema-challenge]
+verify_jwt = false
+
+[functions.hypomnema-decay]
+verify_jwt = false
+
+[functions.hypomnema-forget]
+verify_jwt = false
+
+[functions.hypomnema-gate]
+verify_jwt = false
+
+[functions.hypomnema-write]
+verify_jwt = false
+
+[functions.import-cancel]
+verify_jwt = false
+
+[functions.memory-candidate-action]
+verify_jwt = false
+
+[functions.mnemos-consolidate]
+verify_jwt = false
+
+[functions.mnemos-decay]
+verify_jwt = false
+
+[functions.mnemos-digest-action]
+verify_jwt = false
+
+[functions.mnemos-digest-build]
+verify_jwt = false
+
+[functions.mnemos-digest-suggest]
+verify_jwt = false
+
+[functions.mnemos-graduate]
+verify_jwt = false
+
+[functions.mnemos-soften]
+verify_jwt = false
+
+[functions.mnemos-verify]
+verify_jwt = false
+
+[functions.observer-chat]
+verify_jwt = false
+
+[functions.profile-deep-analysis]
+verify_jwt = false
+
+[functions.reset-user-cognition]
+verify_jwt = false
+
+[functions.the-well-research]
+verify_jwt = false
+
+[functions.token-gate-nonce]
+verify_jwt = false
+
+[functions.verify-token-gate]
+verify_jwt = false
+
+[functions.voice-conversation-token]
+verify_jwt = false
+
+[functions.voice-scribe-token]
+verify_jwt = false
+
+[functions.voice-tts]
+verify_jwt = false
+

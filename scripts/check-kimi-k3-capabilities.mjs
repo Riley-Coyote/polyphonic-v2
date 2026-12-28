@@ -19,12 +19,16 @@ if (!endpointsResponse.ok) {
 }
 const endpointData = await endpointsResponse.json();
 const endpoints = endpointData?.data?.endpoints || [];
-const activeEndpoint = endpoints.find((endpoint) => endpoint.status === 0) || endpoints[0];
+const activeEndpoint =
+  endpoints.find((endpoint) => endpoint.provider_name === 'Moonshot AI' && endpoint.status === 0) ||
+  endpoints.find((endpoint) => endpoint.status === 0) ||
+  endpoints[0];
 if (!activeEndpoint) throw new Error(`${KIMI_K3_MODEL_ID} has no provider endpoint`);
 
-const liveEfforts = Array.isArray(live.reasoning?.supported_efforts)
+const rawLiveEfforts = Array.isArray(live.reasoning?.supported_efforts)
   ? live.reasoning.supported_efforts
   : [];
+const liveEfforts = rawLiveEfforts.filter((effort) => effort !== 'none');
 const requiredParameters = ['max_tokens', 'reasoning_effort', 'response_format', 'structured_outputs', 'tool_choice', 'tools'];
 const liveParameters = new Set(activeEndpoint.supported_parameters || live.supported_parameters || []);
 const differences = [];

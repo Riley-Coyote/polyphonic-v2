@@ -84,7 +84,7 @@ Deno.serve(async (req) => {
         subject: '',
         html: '',
         status: 'render_failed',
-        errorMessage: err instanceof Error ? err.message : String(err),
+        errorMessage: 'Failed to render template',
       })
     }
   }

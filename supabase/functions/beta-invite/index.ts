@@ -88,7 +88,10 @@ Deno.serve(async (req) => {
     return json({ error: 'Provide "email" or "all_pending": true' }, 400, cors)
   }
   const { data: rows, error: selectError } = await query
-  if (selectError) return json({ error: selectError.message }, 500, cors)
+  if (selectError) {
+    console.error('[beta-invite] recipient query failed:', selectError)
+    return json({ error: 'Failed to load invite recipients' }, 500, cors)
+  }
 
   const candidates = (rows ?? []) as SignupRow[]
   const targets = candidates.filter((r) =>

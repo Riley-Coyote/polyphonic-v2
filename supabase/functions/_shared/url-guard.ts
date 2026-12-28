@@ -184,11 +184,19 @@ export function isIpv6Literal(host: string): boolean {
  * internal hostnames, single-label internal DNS names, and all private/reserved
  * IPv4 & IPv6 literals (including hex-encoded IPv4-mapped IPv6 and NAT64).
  */
+function hasControlChars(value: string): boolean {
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i);
+    if (code <= 0x1f || code === 0x7f) return true;
+  }
+  return false;
+}
+
 export function isSafePublicHttpUrl(rawUrl: string, opts: SafeUrlOptions = {}): boolean {
   if (typeof rawUrl !== "string") return false;
   const trimmed = rawUrl.trim();
   if (!trimmed || trimmed.length > 2048) return false;
-  if (/[\u0000-\u001f\u007f]/.test(trimmed)) return false;
+  if (hasControlChars(trimmed)) return false;
 
   let parsed: URL;
   try {

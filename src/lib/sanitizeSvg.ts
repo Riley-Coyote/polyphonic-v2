@@ -43,12 +43,20 @@ const FORBIDDEN_SINGLE_RE = new RegExp(
 
 const SAFE_FRAGMENT_RE = /^#[A-Za-z0-9_-]+$/;
 
+function stripControlAndSpace(value: string): string {
+  let out = '';
+  for (let i = 0; i < value.length; i += 1) {
+    if (value.charCodeAt(i) > 0x20) out += value[i];
+  }
+  return out;
+}
+
 function sanitizeUrlAttr(attrName: string, quote: string, rawVal: string): string {
-  const decoded = rawVal
-    .replace(/&#x([0-9a-f]+);?/gi, (_, hex) => String.fromCharCode(parseInt(hex, 16)))
-    .replace(/&#([0-9]+);?/g, (_, dec) => String.fromCharCode(parseInt(dec, 10)))
-    .replace(/[\u0000-\u0020]+/g, '')
-    .trim();
+  const decoded = stripControlAndSpace(
+    rawVal
+      .replace(/&#x([0-9a-f]+);?/gi, (_, hex) => String.fromCharCode(parseInt(hex, 16)))
+      .replace(/&#([0-9]+);?/g, (_, dec) => String.fromCharCode(parseInt(dec, 10))),
+  ).trim();
   if (SAFE_FRAGMENT_RE.test(decoded)) {
     return `${attrName}=${quote}${decoded}${quote}`;
   }

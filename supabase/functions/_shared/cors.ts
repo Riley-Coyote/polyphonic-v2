@@ -9,12 +9,21 @@
 const ALLOWED_ORIGINS = [
   "https://polyphonic.chat",
   "https://www.polyphonic.chat",
+  "https://commons.polyphonic.chat",
   "https://mnemos.world",
   "https://www.mnemos.world",
   "https://mnemos.chat",
   "https://polyphonic-v2.lovable.app",
   "https://483efe7e-e882-4d1d-8f74-8b9b0098170f.lovableproject.com",
 ];
+
+function hasControlChars(value: string): boolean {
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i);
+    if (code <= 0x1f || code === 0x7f) return true;
+  }
+  return false;
+}
 
 // Local dev: any port on localhost / 127.0.0.1 over http. Vite picks 8080,
 // 8081, 8082… depending on what's free, so a literal allowlist is brittle.
@@ -83,7 +92,7 @@ export function resolveSafeRedirectPath(rawPath: unknown, fallback = "/settings/
     trimmed.startsWith("//") ||
     trimmed.startsWith("/\\") ||
     trimmed.includes("\\") ||
-    /[\u0000-\u001f\u007f]/.test(trimmed)
+    hasControlChars(trimmed)
   ) {
     return fallback;
   }

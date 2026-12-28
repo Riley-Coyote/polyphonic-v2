@@ -228,6 +228,6 @@ Deno.serve(async (req) => {
       return json(req, { error: err.message, code: err.code }, err.status);
     }
     console.error("[figma-context] unexpected error:", err);
-    return json(req, { error: err instanceof Error ? err.message : "Internal server error" }, 500);
+    return json(req, { error: "Internal server error" }, 500);
   }
 });

@@ -48,7 +48,7 @@ const MIME_BY_EXTENSION: Record<string, string> = {
 
 export function cleanFileName(value: unknown): string {
   if (typeof value !== "string") throw new ValidationError("name is required");
-  const name = value.split(/[\\/]/).pop()?.replace(/\u0000/g, "").trim().slice(0, 255) ?? "";
+  const name = value.split(/[\\/]/).pop()?.split("\0").join("").trim().slice(0, 255) ?? "";
   if (!name || name === "." || name === ".." || name.startsWith(".")) throw new ValidationError("Invalid file name");
   return name;
 }
@@ -361,25 +361,64 @@ export async function ensureFallbackDerivative(
   if (row.kind === "audio") {
     const bytes = await downloadAttachmentBytes(admin, row);
     const ext = extensionOf(String(row.original_name));
-    const response = await fetch("https://openrouter.ai/api/v1/audio/transcriptions", {
+    const audioFormat = ["wav", "mp3", "flac", "m4a", "aac", "ogg"].includes(ext) ? ext : "mp3";
+    const base64Audio = bytesToBase64(bytes);
+
+    let sttText = "";
+    try {
+      const response = await fetch("https://openrouter.ai/api/v1/audio/transcriptions", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          model: "openai/gpt-4o-mini-transcribe",
+          input_audio: { data: base64Audio, format: audioFormat },
+          temperature: 0,
+        }),
+        signal: AbortSignal.timeout(120_000),
+      });
+      const accountError = openRouterAccountError(response.status);
+      if (accountError) {
+        await response.body?.cancel().catch(() => {});
+        throw accountError;
+      }
+      if (response.ok) {
+        const payload = await response.json().catch(() => null);
+        sttText = typeof payload?.text === "string" ? payload.text.trim() : "";
+      } else {
+        await response.body?.cancel().catch(() => {});
+      }
+    } catch (err) {
+      if (isOpenRouterAccountError(err)) throw err;
+    }
+
+    if (sttText) {
+      return persistFallbackDerivative(admin, row, { kind: "transcript", text: sttText, engine: "openrouter-stt" });
+    }
+
+    // Fallback to Gemini multimodal audio transcription when OpenRouter's STT endpoint fails.
+    const geminiResponse = await fetch("https://openrouter.ai/api/v1/chat/completions", {
       method: "POST",
       headers,
       body: JSON.stringify({
-        model: "openai/gpt-4o-mini-transcribe",
-        input_audio: { data: bytesToBase64(bytes), format: ["wav", "mp3", "flac", "m4a", "aac", "ogg"].includes(ext) ? ext : "mp3" },
+        model: "google/gemini-3.5-flash-lite",
+        messages: [{ role: "user", content: [
+          { type: "text", text: "Transcribe this uploaded audio clip faithfully verbatim. Include speaker turns if clear, note non-speech audio briefly in brackets only if meaningful, and state uncertainty where audio is unclear. Output only the transcript." },
+          { type: "input_audio", input_audio: { data: base64Audio, format: audioFormat } },
+        ] }],
         temperature: 0,
+        max_tokens: 4000,
       }),
       signal: AbortSignal.timeout(120_000),
     });
-    const accountError = openRouterAccountError(response.status);
-    if (accountError) {
-      await response.body?.cancel().catch(() => {});
-      throw accountError;
+    const geminiAccountError = openRouterAccountError(geminiResponse.status);
+    if (geminiAccountError) {
+      await geminiResponse.body?.cancel().catch(() => {});
+      throw geminiAccountError;
     }
-    const payload = await response.json();
-    const text = typeof payload?.text === "string" ? payload.text.trim() : "";
-    if (!response.ok || !text) throw new ValidationError(`Could not transcribe ${row.original_name}`);
-    return persistFallbackDerivative(admin, row, { kind: "transcript", text, engine: "openrouter-stt" });
+    const geminiPayload = await geminiResponse.json().catch(() => null);
+    const geminiText = openRouterMessageText(geminiPayload?.choices?.[0]?.message?.content);
+    if (!geminiResponse.ok || !geminiText) throw new ValidationError(`Could not transcribe ${row.original_name}`);
+    return persistFallbackDerivative(admin, row, { kind: "transcript", text: geminiText, engine: "openrouter-gemini-audio" });
   }
 
   if (row.kind === "video") {

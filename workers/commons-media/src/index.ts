@@ -104,6 +104,12 @@ const ALLOWED_IMAGE_TYPES: Record<string, string> = {
 const MAX_VIDEO_BYTES = 95 * 1024 * 1024; // 95 MiB single-request Worker streaming ceiling
 const MAX_IMAGE_BYTES = 15 * 1024 * 1024; // 15 MiB poster/image ceiling
 
+// Lovable preview/sandbox domains pinned strictly to this project's ID
+// (`483efe7e-e882-4d1d-8f74-8b9b0098170f` / short `483efe7e`) and `polyphonic-v2`.
+// Never trust arbitrary `*.lovable.app` tenant origins.
+const LOVABLE_PREVIEW_ORIGIN =
+  /^https:\/\/(?:(?:id-preview--|preview--)?483efe7e(?:-e882-4d1d-8f74-8b9b0098170f)?|polyphonic-v2)\.lovable(?:project)?\.(?:app|com)$/i;
+
 function isAllowedOrigin(origin: string | null): boolean {
   if (!origin) return false;
   try {
@@ -113,7 +119,7 @@ function isAllowedOrigin(origin: string | null): boolean {
     if (host === "polyphonic.chat" || host.endsWith(".polyphonic.chat")) return true;
     if (host === "mnemos.chat" || host.endsWith(".mnemos.chat")) return true;
     if (host === "mnemos.world" || host.endsWith(".mnemos.world")) return true;
-    if (host.endsWith(".lovable.app") || host.endsWith(".lovableproject.com")) return true;
+    if (LOVABLE_PREVIEW_ORIGIN.test(u.origin)) return true;
     return false;
   } catch {
     return false;

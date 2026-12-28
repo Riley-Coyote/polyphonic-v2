@@ -58,7 +58,8 @@ serve(async (req) => {
     const usingOwnKey = !!userApiKey;
 
     // Use user's OpenRouter key if available, fall back to system key
-    const apiKey = usingOwnKey ? userApiKey : userApiKey;
+    const systemApiKey = (Deno.env.get("OPENROUTER_API_KEY") ?? "").trim();
+    const apiKey = usingOwnKey ? userApiKey : systemApiKey;
     if (!apiKey) {
       return new Response(JSON.stringify({ error: "Image generation not configured" }), {
         status: 500,
@@ -98,7 +99,7 @@ serve(async (req) => {
         "X-Title": "Polyphonic",
       },
       body: JSON.stringify({
-        model: "google/gemini-2.0-flash-exp:image-generation",
+        model: "google/gemini-2.5-flash-image",
         messages: [
           {
             role: "user",

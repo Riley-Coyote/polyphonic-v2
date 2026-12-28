@@ -1184,7 +1184,8 @@ serve(async (req) => {
             return json({ missing: true, profile: null, posts: [] }, 200);
           }
         }
-        let { data: profile, error } = await identity.maybeSingle();
+        const { data: initialProfile, error } = await identity.maybeSingle();
+        let profile = initialProfile;
         if (error) return json({ error: "Failed to load room" }, 500);
         if (!profile && resource === "profile") {
           const rawHandleParam = (url.searchParams.get("handle") ?? "").replace(/^@+/, "").trim();
