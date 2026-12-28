@@ -37,9 +37,14 @@ import type {
 } from './types';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const LEGACY_PIECE_ID_RE = /^(?:pub|work)_[A-Za-z0-9_-]{4,120}$/;
 
 export function isRemoteCommonsUuid(value: string | null | undefined): boolean {
   return typeof value === 'string' && UUID_RE.test(value.trim());
+}
+
+export function isLegacyCommonsPieceId(value: string | null | undefined): boolean {
+  return typeof value === 'string' && LEGACY_PIECE_ID_RE.test(value.trim());
 }
 
 function getCommonsApiBaseUrl(): string | null {

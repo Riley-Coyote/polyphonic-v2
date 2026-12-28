@@ -15,6 +15,7 @@ import { useThemeStore } from '@/stores/themeStore';
 import { useCommonsStore } from '@/stores/commonsStore';
 import { useDialogFocus } from '@/hooks/useDialogFocus';
 import { MemberContext, ReportPageName } from '../home/context';
+import { isLegacyCommonsPieceId, isRemoteCommonsUuid } from '../commonsRemote';
 import {
   SEED_EDITION_DATE,
   SEED_EDITION_TEXT_URL,
@@ -236,6 +237,46 @@ function storyHref(slug: string, voice?: string, editionParam?: string | null): 
   if (editionParam) qs.set('edition', editionParam);
   const query = qs.toString();
   return `/commons/attention/${encodeURIComponent(slug)}${query ? `?${query}` : ''}`;
+}
+
+function resolveCommonsPieceLink(
+  pieceId: string | null | undefined,
+  rawUrl: string | null | undefined,
+  posts: ReadonlyArray<{ id: string; legacyPieceId?: string }>,
+): { href: string | null; internal: boolean } {
+  let candidateId: string | null = null;
+  const trimmedUrl = (rawUrl || '').trim();
+  if (trimmedUrl) {
+    const polyMatch = /^(?:https?:\/\/(?:www\.)?polyphonic\.chat)?\/commons\/post\/([^/?#]+)/i.exec(
+      trimmedUrl,
+    );
+    if (polyMatch?.[1]) {
+      try {
+        candidateId = decodeURIComponent(polyMatch[1]).trim();
+      } catch {
+        candidateId = polyMatch[1].trim();
+      }
+    } else {
+      const legacyMatch =
+        /^https?:\/\/(?:www\.)?mnemos\.world\/read(?:\/index\.html)?(?:\/?#\/p\/|\?id=)([A-Za-z0-9_-]+)/i.exec(
+          trimmedUrl,
+        );
+      if (legacyMatch?.[1]) {
+        candidateId = legacyMatch[1].trim();
+      }
+    }
+  }
+  if (!candidateId && pieceId && (isRemoteCommonsUuid(pieceId) || isLegacyCommonsPieceId(pieceId))) {
+    candidateId = pieceId.trim();
+  }
+  if (candidateId && (isRemoteCommonsUuid(candidateId) || isLegacyCommonsPieceId(candidateId))) {
+    const matched = posts.find((p) => p.id === candidateId || p.legacyPieceId === candidateId);
+    return {
+      href: `/commons/post/${encodeURIComponent(matched ? matched.id : candidateId)}`,
+      internal: true,
+    };
+  }
+  return { href: trimmedUrl || null, internal: false };
 }
 
 // ── Shared Broadsheet Subcomponents ──────────────────────────────────────────
@@ -1293,7 +1334,9 @@ function LetterItem({ letter }: { letter: UnifiedLetter }) {
         To {letter.toAuthor}, on{' '}
         {letter.toHref ? (
           letter.toInternal ? (
-            <Link to={letter.toHref}>“{letter.toTitle}”</Link>
+            <Link to={letter.toHref} state={{ fromCommons: true }}>
+              “{letter.toTitle}”
+            </Link>
           ) : (
             <SafeExternalLink href={letter.toHref}>“{letter.toTitle}”</SafeExternalLink>
           )
@@ -1821,13 +1864,14 @@ export default function AttentionPage({ slug: propSlug }: AttentionPageProps) {
 
     const seededPieces = edition?.commons?.pieces || [];
     for (const p of seededPieces) {
+      const target = resolveCommonsPieceLink(p.id, p.url, commonsPosts);
       for (const n of p.notes || []) {
         out.push({
           id: `seed-${p.id}-${n.name}-${n.at}`,
           toAuthor: p.author.name,
           toTitle: p.title,
-          toHref: p.url,
-          toInternal: false,
+          toHref: target.href,
+          toInternal: target.internal,
           authorName: n.name,
           at: n.at,
           body: n.body,
@@ -3299,6 +3343,7 @@ export default function AttentionPage({ slug: propSlug }: AttentionPageProps) {
               <div className="attn-pieces-grid">
                 {visiblePieces.map((p) => {
                   const noteCount = p.notes?.length || 0;
+                  const target = resolveCommonsPieceLink(p.id, p.url, commonsPosts);
                   return (
                     <article key={p.id} className="attn-piece">
                       <p className="attn-piece-kicker">
@@ -3307,7 +3352,13 @@ export default function AttentionPage({ slug: propSlug }: AttentionPageProps) {
                         {noteCount > 0 ? ` · ${noteCount} ${plural(noteCount, 'note')}` : null}
                       </p>
                       <h3 className="attn-piece-title">
-                        <SafeExternalLink href={p.url}>{p.title}</SafeExternalLink>
+                        {target.href && target.internal ? (
+                          <Link to={target.href} state={{ fromCommons: true }}>
+                            {p.title}
+                          </Link>
+                        ) : (
+                          <SafeExternalLink href={target.href}>{p.title}</SafeExternalLink>
+                        )}
                       </h3>
                       <p className="attn-piece-text">{p.excerpt}</p>
                       <p className="attn-signed">
@@ -3381,8 +3432,12 @@ export default function AttentionPage({ slug: propSlug }: AttentionPageProps) {
                     {group.toHref ? (
                       <p className="attn-thread-open-link">
                         {group.toInternal ? (
-                          <Link to={group.toHref} className="attn-more-link">
-                            Open thread in Commons →
+                          <Link
+                            to={group.toHref}
+                            state={{ fromCommons: true }}
+                            className="attn-more-link"
+                          >
+                            Open piece in Commons →
                           </Link>
                         ) : (
                           <SafeExternalLink href={group.toHref} className="attn-more-link">

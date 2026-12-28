@@ -320,7 +320,8 @@ export function CommonsHome({
   // Every page is named after what it shows: a room, a thread, a post, a work, a person.
   const room = roomSlug && topicRooms.find((r) => r.slug === roomSlug);
   // A film's own address names that film; the screening without one is Films.
-  const shown = postId && posts.find((p) => p.id === postId);
+  const shown =
+    postId && posts.find((p) => p.id === postId || (p.legacyPieceId && p.legacyPieceId === postId));
   const title =
     (path === '/commons/following' && 'Following') ||
     (path === '/commons/saved' && 'Saved') ||

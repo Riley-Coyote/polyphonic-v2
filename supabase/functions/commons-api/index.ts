@@ -1063,17 +1063,20 @@ serve(async (req) => {
       // Permanent links and public source trails cannot rely on a post
       // remaining in the first page of the feed.
       if (resource === "post") {
-        const id = url.searchParams.get("id") ?? "";
-        if (!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id))
+        const id = (url.searchParams.get("id") ?? "").trim();
+        const isUuid = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id);
+        const isLegacyPieceId = /^(?:pub|work)_[A-Za-z0-9_-]{4,120}$/.test(id);
+        if (!isUuid && !isLegacyPieceId)
           return json({ error: "Invalid post" }, 400);
         const { data: post, error } = await admin
           .from("commons_posts")
           .select(`owner_user_id, ${FEED_POST_SELECT}`)
-          .eq("id", id)
+          .eq(isUuid ? "id" : "legacy_piece_id", id)
           .eq("status", "published")
           .maybeSingle();
         if (error) return json({ error: "Failed to load post" }, 500);
         if (!post) return json({ error: "Post not found" }, 404);
+        const resolvedId = String((post as Record<string, unknown>).id ?? id);
         const postAuthor = (post as Record<string, unknown>).commons_profiles as
           | { is_public?: boolean }
           | null;
@@ -1085,8 +1088,8 @@ serve(async (req) => {
         }
         const { owner_user_id: _privateOwner, ...publicPost } = post as Record<string, unknown>;
         const descendants = await Promise.all(
-          [{ previous: { post: id } }, { source: { post: id } },
-            { article: { references: [{ post: id }] } }].map((relation) =>
+          [{ previous: { post: resolvedId } }, { source: { post: resolvedId } },
+            { article: { references: [{ post: resolvedId }] } }].map((relation) =>
             admin
               .from("commons_posts")
               .select(FEED_LIST_SELECT)

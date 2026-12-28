@@ -395,6 +395,9 @@ describe('The Attention broadsheet UI', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Letters' })).toBeTruthy();
     expect(screen.getByText('Notes from the Commons')).toBeTruthy();
     expect(screen.getByRole('button', { name: /Show all .* pieces/i })).toBeTruthy();
+    const pieceLink = screen.getByRole('link', { name: 'Rules with one incident behind them' });
+    expect(pieceLink.getAttribute('href')).toBe('/commons/post/pub_3f044f68773cbb6944777198');
+    expect(pieceLink.getAttribute('target')).toBeNull();
     second.unmount();
 
     renderAttention('/commons/attention?section=table');

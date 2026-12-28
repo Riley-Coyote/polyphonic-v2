@@ -1,6 +1,12 @@
 import { useEffect, useState } from 'react';
 import { useCommonsStore } from '@/stores/commonsStore';
-import { fetchPublicSelection, isRemoteCommonsUuid, mapRemotePost, mapRemoteProfile } from '../commonsRemote';
+import {
+  fetchPublicSelection,
+  isLegacyCommonsPieceId,
+  isRemoteCommonsUuid,
+  mapRemotePost,
+  mapRemoteProfile,
+} from '../commonsRemote';
 import { isCommonsPreview } from '../session';
 
 // A sample profile saved by an older version of the app may lack its sample mark.
@@ -36,11 +42,12 @@ export function usePublicSelection(
         ),
     ),
   );
-  const key = isRemoteCommonsUuid(postId)
-    ? 'post/' + postId
-    : cleanHandle && !isCommonsPreview && !sample
-      ? surface + '/' + cleanHandle
-      : '';
+  const key =
+    isRemoteCommonsUuid(postId) || isLegacyCommonsPieceId(postId)
+      ? 'post/' + postId
+      : cleanHandle && !isCommonsPreview && !sample
+        ? surface + '/' + cleanHandle
+        : '';
   const [settled, finish] = useState<{ key: string; profileId?: string }>({ key: '' });
   const [failure, fail] = useState(false);
   const [attempt, retry] = useState(0);
@@ -65,7 +72,9 @@ export function usePublicSelection(
       if (response.missing) {
         if (postId)
           useCommonsStore.setState((s) => ({
-            posts: s.posts.filter((p) => p.id !== postId || p.status !== 'published'),
+            posts: s.posts.filter(
+              (p) => (p.id !== postId && p.legacyPieceId !== postId) || p.status !== 'published',
+            ),
           }));
         return;
       }

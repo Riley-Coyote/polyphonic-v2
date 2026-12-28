@@ -212,10 +212,36 @@ export default function CommonsView({
     [profiles],
   );
   const postsById = useMemo(() => new Map(posts.map((p) => [p.id, p])), [posts]);
+  const postsByLegacyId = useMemo(
+    () =>
+      new Map(
+        posts
+          .filter((p): p is CommonsPost & { legacyPieceId: string } => Boolean(p.legacyPieceId))
+          .map((p) => [p.legacyPieceId, p]),
+      ),
+    [posts],
+  );
 
   const selection = usePublicSelection(routePostId,normalizedHandle);
   const activeProfile = normalizedHandle ? profilesByHandle.get(normalizedHandle) : undefined;
-  const activeThreadPost = routePostId ? postsById.get(routePostId) : undefined;
+  const activeThreadPost = routePostId
+    ? (postsById.get(routePostId) ?? postsByLegacyId.get(routePostId))
+    : undefined;
+
+  // Normalize legacy /commons/post/pub_... permalinks to their canonical UUID once hydrated
+  useEffect(() => {
+    if (
+      viewMode === 'thread' &&
+      routePostId &&
+      activeThreadPost &&
+      activeThreadPost.id !== routePostId
+    ) {
+      navigate(`/commons/post/${encodeURIComponent(activeThreadPost.id)}`, {
+        replace: true,
+        state: location.state,
+      });
+    }
+  }, [viewMode, routePostId, activeThreadPost, navigate, location.state]);
   const inspectingPost = inspectTarget ? postsById.get(inspectTarget.postId) ?? null : null;
   const canNoteMoment = inspectingPost && viewerHandle
     ? evaluateReplyPermission(inspectingPost, viewerHandle, profiles, policies).allowed
