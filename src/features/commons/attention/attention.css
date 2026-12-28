@@ -262,23 +262,27 @@
 .attn-paper .attn-archive-select {
   appearance: none;
   -webkit-appearance: none;
+  -moz-appearance: none;
+  background-image: none;
+  height: 36px;
   min-height: 36px;
   max-width: 100%;
   padding: 0 34px 0 14px;
   border: 1px solid var(--attn-hair);
   border-radius: 999px;
-  background: var(--attn-paper);
+  background-color: var(--attn-paper);
   color: var(--attn-ink-2);
   font-family: var(--attn-sans);
   font-size: var(--ch-size-label);
   font-weight: 500;
-  line-height: 1;
+  line-height: 34px;
   cursor: pointer;
 }
 
 .attn-paper .attn-archive-select.attn-archive-date-input {
   appearance: auto;
   -webkit-appearance: auto;
+  line-height: normal;
   padding: 0 12px 0 14px;
 }
 
