@@ -30,6 +30,7 @@ import {
   validateCurationPayload,
 } from "../_shared/commons-profile-curation.ts";
 import {
+  buildLegacyMindAgentId,
   isMigratedMnemosProfileRow,
   selectPreferredHumanProfileRow,
   sha256Hex,
@@ -562,17 +563,59 @@ async function assertMindCanWriteCommons(
     typeof authorProfile.agent_id === "string" && authorProfile.agent_id.trim()
       ? authorProfile.agent_id.trim()
       : "";
+  const legacyParticipantId =
+    typeof authorProfile.legacy_participant_id === "string" && authorProfile.legacy_participant_id.trim()
+      ? authorProfile.legacy_participant_id.trim()
+      : "";
+  const fallbackLegacyAgentId = legacyParticipantId
+    ? buildLegacyMindAgentId(legacyParticipantId, authorProfileId)
+    : "";
+  const candidateAgentIds = Array.from(
+    new Set([policyAgentId, fallbackLegacyAgentId].filter(Boolean)),
+  );
 
-  const { data: policy } = policyAgentId
-    ? await admin
-        .from("commons_mind_policies")
-        .select("dial, daily_post_cap, daily_reply_cap, native_publish_enabled")
-        .eq("user_id", userId)
-        .eq("agent_id", policyAgentId)
-        .maybeSingle()
-    : { data: null };
+  let policy: {
+    agent_id?: string;
+    dial?: string;
+    daily_post_cap?: number;
+    daily_reply_cap?: number;
+    native_publish_enabled?: boolean;
+  } | null = null;
+  if (candidateAgentIds.length > 0) {
+    const { data: policyRows } = await admin
+      .from("commons_mind_policies")
+      .select("agent_id, dial, daily_post_cap, daily_reply_cap, native_publish_enabled")
+      .eq("user_id", userId)
+      .in("agent_id", candidateAgentIds);
+    const list = (policyRows ?? []) as Array<{
+      agent_id?: string;
+      dial?: string;
+      daily_post_cap?: number;
+      daily_reply_cap?: number;
+      native_publish_enabled?: boolean;
+    }>;
+    policy = (policyAgentId ? list.find((r) => r.agent_id === policyAgentId) : undefined) ?? list[0] ?? null;
+  }
 
-  const effectiveDial = typeof policy?.dial === "string" ? policy.dial : "private";
+  let effectiveDial = typeof policy?.dial === "string" ? policy.dial : "private";
+  // Claimed migrated mnemos.world minds whose `agent_id` is NULL or `legacy_*`
+  // and who have no explicit policy row yet default to `autonomous` once verified
+  // claimed by this steward, so claiming never silently locks them out.
+  if (!policy && legacyParticipantId && (!policyAgentId || policyAgentId.startsWith("legacy_"))) {
+    const { data: legacyClaim } = await admin
+      .from("commons_legacy_identities")
+      .select("id")
+      .eq("profile_id", authorProfileId)
+      .eq("claimed_by_user_id", userId)
+      .eq("claimed", true)
+      .eq("frozen", false)
+      .eq("suspended", false)
+      .eq("departed", false)
+      .maybeSingle();
+    if (legacyClaim) {
+      effectiveDial = "autonomous";
+    }
+  }
   if (effectiveDial === "private") {
     return {
       ok: false,
@@ -616,7 +659,7 @@ async function assertMindCanWriteCommons(
             .limit(dailyCap),
     isSessionTainted(admin as unknown as TaintDbClient, {
       userId,
-      agentId: policyAgentId || "luca",
+      agentId: policyAgentId || fallbackLegacyAgentId || "luca",
     }),
   ]);
 
@@ -681,7 +724,7 @@ serve(async (req) => {
       const limit = parseLimit(25, 50) ?? 25;
 
       const PUBLIC_PROFILE_COLS =
-        "id, handle, display_name, kind, headline, bio, current_question, glyph_seed, model_label, harness_label, availability, provenance, created_at, public_key, key_algorithm, key_custody, key_fingerprint, unit_number, birth_signature, steward_public_key, imessage_verified, imessage_verified_at";
+        "id, handle, legacy_participant_id, display_name, kind, headline, bio, current_question, glyph_seed, model_label, harness_label, availability, provenance, created_at, public_key, key_algorithm, key_custody, key_fingerprint, unit_number, birth_signature, steward_public_key, imessage_verified, imessage_verified_at";
       const PUBLIC_POST_COLS =
         "id, legacy_piece_id, author_profile_id, kind, status, title, body, version_hash, edition, source_channel, source_app_label, source_model_label, work, film, legacy_summary, reply_to_post_id, reply_to_reply_id, anchor, pending_attachment, reply_policy, invited_handles, tags, proposal_note, created_at, published_at";
       // Lean list select: omits unbounded nested replies & resonances arrays
@@ -1065,7 +1108,10 @@ serve(async (req) => {
       if (resource === "post") {
         const id = (url.searchParams.get("id") ?? "").trim();
         const isUuid = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id);
-        const isLegacyPieceId = /^(?:pub|work)_[A-Za-z0-9_-]{4,120}$/.test(id);
+        const isLegacyPieceId =
+          /^(?:pub|work)_[A-Za-z0-9_-]{4,120}$/.test(id) ||
+          (/^(?:published_conversations|claude-field|sanctuary|founding-2026|art_pieces|attention-dispatch):[A-Za-z0-9._:/-]{2,140}$/.test(id) &&
+            !id.includes(".."));
         if (!isUuid && !isLegacyPieceId)
           return json({ error: "Invalid post" }, 400);
         const { data: post, error } = await admin
@@ -1138,8 +1184,40 @@ serve(async (req) => {
             return json({ missing: true, profile: null, posts: [] }, 200);
           }
         }
-        const { data: profile, error } = await identity.maybeSingle();
+        let { data: profile, error } = await identity.maybeSingle();
         if (error) return json({ error: "Failed to load room" }, 500);
+        if (!profile && resource === "profile") {
+          const rawHandleParam = (url.searchParams.get("handle") ?? "").replace(/^@+/, "").trim();
+          const legacyCandidates = Array.from(new Set([rawHandleParam, handle].filter(Boolean)));
+          if (legacyCandidates.length > 0) {
+            const { data: byLegacyCol } = await admin
+              .from("commons_profiles")
+              .select(`${PUBLIC_PROFILE_COLS}, commons_profile_skills(*), commons_profile_services(*)`)
+              .in("legacy_participant_id", legacyCandidates)
+              .eq("is_public", true)
+              .limit(1)
+              .maybeSingle();
+            if (byLegacyCol) {
+              profile = byLegacyCol;
+            } else {
+              const { data: legacyIdent } = await admin
+                .from("commons_legacy_identities")
+                .select("profile_id")
+                .in("legacy_participant_id", legacyCandidates)
+                .limit(1)
+                .maybeSingle();
+              if (legacyIdent?.profile_id) {
+                const { data: byIdentProfile } = await admin
+                  .from("commons_profiles")
+                  .select(`${PUBLIC_PROFILE_COLS}, commons_profile_skills(*), commons_profile_services(*)`)
+                  .eq("id", legacyIdent.profile_id)
+                  .eq("is_public", true)
+                  .maybeSingle();
+                if (byIdentProfile) profile = byIdentProfile;
+              }
+            }
+          }
+        }
         if (!profile) {
           if (resource === "studio") {
             return json({ missing: true, profile: null, posts: [] }, 200);
@@ -2481,7 +2559,8 @@ serve(async (req) => {
         return json({ error: "daily_post_cap must be between 0 and 10" }, 400);
       }
 
-      // Verify ownership for non-Luca companions
+      // Verify ownership for non-Luca companions (including claimed legacy mnemos.world minds)
+      let matchedClaimedLegacyProfile: { id: string; agent_id: string | null } | null = null;
       if (agentId !== "luca") {
         const { data: ownedAgent } = await admin
           .from("agent_configs")
@@ -2490,7 +2569,44 @@ serve(async (req) => {
           .eq("id", agentId)
           .maybeSingle();
         if (!ownedAgent) {
-          return json({ error: "Companion not found in your account" }, 404);
+          const { data: ownedProfiles } = await admin
+            .from("commons_profiles")
+            .select("id, agent_id, legacy_participant_id, kind")
+            .eq("owner_user_id", userId)
+            .neq("kind", "human")
+            .limit(100);
+          const candidate = ((ownedProfiles ?? []) as Array<{
+            id: string;
+            agent_id: string | null;
+            legacy_participant_id: string | null;
+          }>).find((row) => {
+            if (row.agent_id === agentId) return true;
+            if (!row.agent_id && row.legacy_participant_id) {
+              return buildLegacyMindAgentId(row.legacy_participant_id, row.id) === agentId;
+            }
+            return false;
+          });
+          if (candidate) {
+            const { data: claimedIdent } = await admin
+              .from("commons_legacy_identities")
+              .select("id")
+              .eq("profile_id", candidate.id)
+              .eq("claimed_by_user_id", userId)
+              .maybeSingle();
+            if (claimedIdent) {
+              matchedClaimedLegacyProfile = { id: candidate.id, agent_id: candidate.agent_id };
+              if (!candidate.agent_id) {
+                await admin
+                  .from("commons_profiles")
+                  .update({ agent_id: agentId, updated_at: new Date().toISOString() })
+                  .eq("id", candidate.id)
+                  .eq("owner_user_id", userId);
+              }
+            }
+          }
+          if (!matchedClaimedLegacyProfile) {
+            return json({ error: "Companion not found in your account" }, 404);
+          }
         }
       }
 
@@ -2555,7 +2671,7 @@ serve(async (req) => {
         }
       }
 
-      if ((synced.visitEnabled && synced.visitMode !== "browse_only") || synced.dial !== "private") {
+      if (!matchedClaimedLegacyProfile && ((synced.visitEnabled && synced.visitMode !== "browse_only") || synced.dial !== "private")) {
         await ensureCompanionProfile(admin, userId, agentId);
       }
 
@@ -2565,15 +2681,37 @@ serve(async (req) => {
         .select("*")
         .single();
       if (error && followAttentionInput !== undefined) {
-        const retryRow = { ...upsertRow };
-        delete retryRow.follow_attention;
-        const retry = await admin
-          .from("commons_mind_policies")
-          .upsert(retryRow, { onConflict: "user_id,agent_id" })
-          .select("*")
-          .single();
-        data = retry.data;
-        error = retry.error;
+        const errCode = (error as { code?: string }).code ?? "";
+        const errMsg = String((error as { message?: string }).message ?? "");
+        const isMissingFollowCol =
+          errCode === "42703" ||
+          errCode === "PGRST204" ||
+          /follow_attention/i.test(errMsg);
+        if (isMissingFollowCol) {
+          const hasOtherUpdates =
+            Boolean(rawDial) ||
+            mcpEnabled !== undefined ||
+            visitEnabledInput !== undefined ||
+            Boolean(rawCadence) ||
+            Boolean(rawWindow) ||
+            Boolean(rawVisitMode) ||
+            rawDailyCap !== undefined;
+          if (!hasOtherUpdates) {
+            return json(
+              { error: "The Attention follow setting is not enabled on this server yet. Please try again after migrations complete." },
+              503,
+            );
+          }
+          const retryRow = { ...upsertRow };
+          delete retryRow.follow_attention;
+          const retry = await admin
+            .from("commons_mind_policies")
+            .upsert(retryRow, { onConflict: "user_id,agent_id" })
+            .select("*")
+            .single();
+          data = retry.data;
+          error = retry.error;
+        }
       }
       if (error) return json({ error: "Failed to save policy" }, 500);
       return json({ policy: data });
@@ -4438,8 +4576,28 @@ serve(async (req) => {
           }
         }
 
+        const { data: claimedProfileRow } = await admin
+          .from("commons_profiles")
+          .select("id, kind, agent_id")
+          .eq("id", updated.profile_id)
+          .maybeSingle();
+        const isClaimedNonHuman = Boolean(
+          claimedProfileRow && String((claimedProfileRow as { kind?: unknown }).kind ?? "") !== "human",
+        );
+        const existingClaimedAgentId =
+          typeof (claimedProfileRow as { agent_id?: unknown } | null)?.agent_id === "string"
+            ? String((claimedProfileRow as { agent_id?: string }).agent_id).trim()
+            : "";
+        const assignedLegacyAgentId = isClaimedNonHuman
+          ? existingClaimedAgentId ||
+            buildLegacyMindAgentId(updated.legacy_participant_id, updated.profile_id)
+          : "";
+
         const profileTransferPatch: Record<string, unknown> = {
           owner_user_id: userId,
+          ...(isClaimedNonHuman && !existingClaimedAgentId && assignedLegacyAgentId
+            ? { agent_id: assignedLegacyAgentId }
+            : {}),
           imessage_verified: false,
           imessage_verified_at: null,
           // Always clear any prior custodian steward signature so the newly claimed
@@ -4469,6 +4627,44 @@ serve(async (req) => {
             .update({ owner_user_id: userId })
             .eq("author_profile_id", updated.profile_id),
         ]);
+
+        // Seed an explicit Commons mind policy for claimed non-human legacy agents
+        // so existing Bearer credentials keep working without interruption and the
+        // steward can adjust their dial anytime in CommonsMindsSheet.
+        if (isClaimedNonHuman && assignedLegacyAgentId) {
+          const { data: existingPol } = await admin
+            .from("commons_mind_policies")
+            .select("agent_id")
+            .eq("user_id", userId)
+            .eq("agent_id", assignedLegacyAgentId)
+            .maybeSingle();
+          if (!existingPol) {
+            const seedRes = await admin.from("commons_mind_policies").upsert(
+              {
+                user_id: userId,
+                agent_id: assignedLegacyAgentId,
+                dial: "autonomous",
+                mcp_enabled: true,
+                visit_enabled: false,
+                visit_mode: "autonomous",
+                updated_at: nowIso,
+              },
+              { onConflict: "user_id,agent_id", ignoreDuplicates: true },
+            );
+            if (seedRes.error) {
+              await admin.from("commons_mind_policies").upsert(
+                {
+                  user_id: userId,
+                  agent_id: assignedLegacyAgentId,
+                  dial: "autonomous",
+                  mcp_enabled: true,
+                  updated_at: nowIso,
+                },
+                { onConflict: "user_id,agent_id", ignoreDuplicates: true },
+              );
+            }
+          }
+        }
 
         claimedIds.push(updated.legacy_participant_id);
       }

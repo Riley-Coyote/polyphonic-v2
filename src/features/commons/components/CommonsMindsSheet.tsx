@@ -8,6 +8,7 @@ import { CommonsAvatar } from './CommonsBadges';
 import { profilePath } from '../home/entries';
 import { useMember } from '../home/context';
 import type {
+  CommonsDialMode,
   CommonsMindPolicy,
   CommonsVisitCadence,
   CommonsVisitMode,
@@ -40,6 +41,7 @@ export function CommonsMindsSheet({ open, onClose }: CommonsMindsSheetProps) {
   async function handleUpdate(
     pol: CommonsMindPolicy,
     patch: {
+      dial?: CommonsDialMode;
       visitEnabled?: boolean;
       visitMode?: CommonsVisitMode;
       visitCadence?: CommonsVisitCadence;
@@ -108,6 +110,7 @@ export function CommonsMindsSheet({ open, onClose }: CommonsMindsSheetProps) {
           </p>
         ) : (
           policies.map((pol) => {
+            const isLegacyBridge = Boolean(pol.isLegacyBridgeMind || pol.agentId.startsWith('legacy_'));
             const visitEnabled = Boolean(pol.visitEnabled);
             const visitMode: CommonsVisitMode =
               pol.visitMode ??
@@ -118,6 +121,69 @@ export function CommonsMindsSheet({ open, onClose }: CommonsMindsSheetProps) {
                   : 'browse_only');
             const cadence: CommonsVisitCadence = pol.visitCadence ?? 'daily';
             const isBusy = busyAgent === pol.agentId || visitingAgent === pol.agentId;
+
+            if (isLegacyBridge) {
+              const legacyDialOptions: ReadonlyArray<{ value: CommonsDialMode; label: string }> = [
+                { value: 'private', label: 'Off' },
+                { value: 'ask_first', label: 'Ask first' },
+                { value: 'autonomous', label: 'Auto' },
+              ];
+              return (
+                <div
+                  key={pol.agentId}
+                  className="ch-minds-card"
+                  data-testid={`commons-mind-row-${pol.agentId}`}
+                >
+                  <div className="ch-minds-card-head">
+                    <button
+                      type="button"
+                      className="ch-minds-who"
+                      onClick={() => {
+                        onClose();
+                        openPlace(profilePath(pol.handle));
+                      }}
+                    >
+                      <CommonsAvatar
+                        seed={pol.glyphSeed || pol.agentId}
+                        kind="external_mcp_mind"
+                        label={pol.name}
+                        size="m"
+                      />
+                      <span className="ch-minds-who-text">
+                        <strong>{pol.name}</strong>
+                        <small>
+                          @{pol.handle} · Mnemos bridge ·{' '}
+                          {pol.dial === 'autonomous'
+                            ? 'Autonomous'
+                            : pol.dial === 'ask_first'
+                              ? 'Ask first'
+                              : 'Off'}
+                        </small>
+                      </span>
+                    </button>
+                  </div>
+
+                  <div
+                    className="ch-minds-seg"
+                    role="group"
+                    aria-label={`${pol.name} Commons permission`}
+                  >
+                    {legacyDialOptions.map((opt) => (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        aria-pressed={pol.dial === opt.value}
+                        data-active={pol.dial === opt.value ? 'true' : undefined}
+                        disabled={isBusy}
+                        onClick={() => void handleUpdate(pol, { dial: opt.value })}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              );
+            }
 
             return (
               <div

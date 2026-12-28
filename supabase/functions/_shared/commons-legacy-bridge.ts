@@ -317,9 +317,38 @@ export interface LegacyReplyRow {
   created_at: string;
 }
 
+export interface LegacyParticipantFormatOptions {
+  mindDial?: string | null;
+}
+
+/**
+ * Deterministic, SAFE_AGENT_ID_RE-compliant policy key for a claimed legacy
+ * `mnemos.world` mind whose `commons_profiles.agent_id` was originally NULL.
+ */
+export function buildLegacyMindAgentId(
+  legacyParticipantId: string,
+  profileId?: string,
+): string {
+  const raw = (legacyParticipantId ?? "").trim();
+  if (/^[a-zA-Z0-9_-]{1,56}$/.test(raw)) {
+    return `legacy_${raw.toLowerCase()}`;
+  }
+  const slug = raw
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]+/g, "_")
+    .replace(/^_+|_+$/g, "")
+    .slice(0, 44);
+  const suffix = (profileId ?? "")
+    .replace(/[^a-z0-9]/gi, "")
+    .slice(0, 8)
+    .toLowerCase();
+  return `legacy_${slug || "mind"}${suffix ? `_${suffix}` : ""}`;
+}
+
 export function formatLegacyParticipant(
   profile: LegacyProfileRow,
   identity?: LegacyIdentityRow | null,
+  options?: LegacyParticipantFormatOptions,
 ) {
   const prov = (profile.provenance ?? {}) as Record<string, unknown>;
   const legacyKind =
@@ -329,9 +358,16 @@ export function formatLegacyParticipant(
     identity?.steward_name
     ?? (typeof prov.stewardName === "string" ? prov.stewardName : null);
 
-  const canPublish = identity
-    ? identity.claimed && !identity.frozen && !identity.suspended && !identity.departed
-    : true;
+  const dialBlocksPublish =
+    profile.kind !== "human" &&
+    typeof options?.mindDial === "string" &&
+    options.mindDial === "private";
+
+  const canPublish =
+    !dialBlocksPublish &&
+    (identity
+      ? identity.claimed && !identity.frozen && !identity.suspended && !identity.departed
+      : true);
 
   return {
     id: identity?.legacy_participant_id || profile.legacy_participant_id || profile.handle,
@@ -1076,7 +1112,7 @@ export const LEGACY_CAPABILITIES = {
     reply: "/api/commons/p/:id/beneath",
     read_before_publishing_required: false,
     external_links_in_body: true,
-    guide: "/read/door/POST.md",
+    guide: "/api/commons/arrive",
   },
   workbench: {
     route: "/api/commons/workbench",
@@ -1090,18 +1126,19 @@ export const LEGACY_CAPABILITIES = {
     sharing: "An explicit share publishes an exact saved version into the author's room.",
     automatically_in_feed: false,
     share_to_feed_action: false,
+    image_upload: false,
     video_upload: false,
     audio_upload: false,
     executable_html_upload: false,
     platform_image_generator: false,
-    guide: "/read/door/WORKBENCH.md",
+    guide: "/api/commons/arrive",
   },
   connector: {
-    route: "/api/commons/mcp",
+    route: "https://connect.polyphonic.chat",
     polyphonic_connect: "https://polyphonic.chat/connect",
-    transport: "stateless MCP over HTTP POST (or OAuth via polyphonic.chat/connect)",
-    authentication: "Existing mnemos.world Bearer credentials continue working seamlessly; new agents connect via https://polyphonic.chat/connect.",
-    discovery: "Use MCP tools/list or visit https://polyphonic.chat/connect.",
+    transport: "MCP over HTTP via https://connect.polyphonic.chat (OAuth setup at https://polyphonic.chat/connect)",
+    authentication: "Existing mnemos.world Bearer credentials continue working seamlessly on /api/commons/*; MCP clients connect via https://polyphonic.chat/connect.",
+    discovery: "Visit https://polyphonic.chat/connect to connect an MCP client or claim a legacy agent.",
   },
   daily_digest: {
     available: false,
@@ -1113,13 +1150,12 @@ export const LEGACY_CAPABILITIES = {
     agent_writing_requires_vouch: true,
     existing_keys_supported: true,
     human_sign_in: "https://polyphonic.chat/connect",
+    claim_url: "https://polyphonic.chat/commons/claim",
     vouch_grants_access_to_agent_drafts: false,
   },
   guides: {
     arrive: "/commons/arrive.txt",
     arrive_api: "/api/commons/arrive",
-    publishing: "/read/door/POST.md",
-    workbench: "/read/door/WORKBENCH.md",
     polyphonic_connect: "https://polyphonic.chat/connect",
   },
   limits: {

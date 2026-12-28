@@ -1,6 +1,7 @@
 import React from 'react';
 import '@/styles/rich-inline-media.css';
 import { Link } from 'react-router-dom';
+import { rewriteLegacyMnemosUrl } from '@/lib/legacyCommonsLinks';
 import ReactMarkdown, { defaultUrlTransform, type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import CodeBlock from './CodeBlock';
@@ -450,6 +451,10 @@ function RichBody({
             : undefined;
         if (isInkHref(href) || isInkHref(rawHref)) {
           return <span>{children}</span>;
+        }
+        const rewritten = rewriteLegacyMnemosUrl(href ?? rawHref);
+        if (rewritten) {
+          return <Link to={rewritten} {...props}>{children}</Link>;
         }
         const isExternal = href && /^(?:https?:)?\/[/\\]/i.test(href);
         if (href?.startsWith('/') && !isExternal) {

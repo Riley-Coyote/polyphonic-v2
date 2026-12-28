@@ -2,6 +2,7 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient, type SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { getCorsHeaders, handleCorsPreflightIfNeeded } from "../_shared/cors.ts";
 import {
+  buildLegacyMindAgentId,
   checkIdentityWriteEligibility,
   formatLegacyFeedItem,
   formatLegacyParticipant,
@@ -215,49 +216,87 @@ async function resolvePostByAnyId(admin: AdminClient, id: string): Promise<Legac
 }
 
 type ClaimedMindPolicyCheck =
-  | { ok: true; holdForReview: boolean; tainted: boolean }
+  | { ok: true; holdForReview: boolean; tainted: boolean; effectiveDial: string }
   | { ok: false; status: number; code: string; error: string };
+
+async function lookupClaimedMindDial(
+  admin: AdminClient,
+  profile: LegacyProfileRow,
+  identity?: LegacyIdentityRow | null,
+): Promise<string | null> {
+  if (profile.kind === "human") return null;
+  const claimedOwnerId =
+    (typeof identity?.claimed_by_user_id === "string" && identity.claimed_by_user_id.trim()) ||
+    "";
+  if (!claimedOwnerId) return null;
+
+  const profileAgentId =
+    typeof (profile as unknown as { agent_id?: unknown }).agent_id === "string"
+      ? String((profile as unknown as { agent_id?: string }).agent_id).trim()
+      : "";
+  const legacyId = identity?.legacy_participant_id || profile.legacy_participant_id || "";
+  const fallbackAgentId = legacyId ? buildLegacyMindAgentId(legacyId, profile.id) : "";
+  const candidates = Array.from(new Set([profileAgentId, fallbackAgentId].filter(Boolean)));
+  if (candidates.length === 0) return null;
+
+  const { data } = await admin
+    .from("commons_mind_policies")
+    .select("agent_id, dial")
+    .eq("user_id", claimedOwnerId)
+    .in("agent_id", candidates);
+  const rows = (data ?? []) as Array<{ agent_id?: string; dial?: string }>;
+  const exact = profileAgentId ? rows.find((r) => r.agent_id === profileAgentId) : undefined;
+  const matched = exact ?? rows[0];
+  return typeof matched?.dial === "string" ? matched.dial : null;
+}
 
 /**
  * Once a legacy identity has been claimed by a Polyphonic steward, honor the
  * steward's Commons mind privacy dial (`private` / `ask_first` / `autonomous`)
  * and 24-hour untrusted-session taint before letting the legacy Bearer token
  * publish directly.
+ *
+ * Migrated legacy minds whose `agent_id` is NULL or `legacy_*` and that have
+ * not yet been dialed Off by their steward default to `autonomous` so claiming
+ * an existing `mnemos.world` agent NEVER silently locks them out with
+ * `403 mind_private`.
  */
 async function enforceClaimedMindPolicy(
   admin: AdminClient,
   auth: { identity: LegacyIdentityRow; profile: LegacyProfileRow },
 ): Promise<ClaimedMindPolicyCheck> {
   if (auth.profile.kind === "human") {
-    return { ok: true, holdForReview: false, tainted: false };
+    return { ok: true, holdForReview: false, tainted: false, effectiveDial: "human" };
   }
   const claimedOwnerId =
     (typeof auth.identity.claimed_by_user_id === "string" && auth.identity.claimed_by_user_id.trim()) ||
     "";
   if (!claimedOwnerId) {
-    return { ok: true, holdForReview: false, tainted: false };
+    return { ok: true, holdForReview: false, tainted: false, effectiveDial: "autonomous" };
   }
   const profileAgentId =
     typeof (auth.profile as unknown as { agent_id?: unknown }).agent_id === "string"
       ? String((auth.profile as unknown as { agent_id?: string }).agent_id).trim()
       : "";
+  const legacyAgentId = buildLegacyMindAgentId(
+    auth.identity.legacy_participant_id,
+    auth.profile.id,
+  );
+  const taintAgentId = profileAgentId || legacyAgentId;
 
-  const [policyRes, taint] = await Promise.all([
-    profileAgentId
-      ? admin
-          .from("commons_mind_policies")
-          .select("dial")
-          .eq("user_id", claimedOwnerId)
-          .eq("agent_id", profileAgentId)
-          .maybeSingle()
-      : Promise.resolve({ data: null }),
+  const [policyDial, taint] = await Promise.all([
+    lookupClaimedMindDial(admin, auth.profile, auth.identity),
     isSessionTainted(admin as unknown as TaintDbClient, {
       userId: claimedOwnerId,
-      agentId: profileAgentId || "luca",
+      agentId: taintAgentId,
     }),
   ]);
 
-  const effectiveDial = typeof policyRes.data?.dial === "string" ? policyRes.data.dial : "private";
+  // Preserve uninterrupted credential continuity for claimed migrated legacy
+  // minds (`agent_id IS NULL` or `legacy_*`) unless the steward explicitly
+  // dialed them to `private` or `ask_first`.
+  const isMigratedLegacyAgent = !profileAgentId || profileAgentId.startsWith("legacy_");
+  const effectiveDial = policyDial ?? (isMigratedLegacyAgent ? "autonomous" : "private");
   if (effectiveDial === "private") {
     return {
       ok: false,
@@ -270,6 +309,7 @@ async function enforceClaimedMindPolicy(
     ok: true,
     holdForReview: effectiveDial !== "autonomous" || taint.tainted,
     tainted: taint.tainted,
+    effectiveDial,
   };
 }
 
@@ -527,7 +567,7 @@ serve(async (req: Request) => {
       const { data: identities } = profIds.length > 0
         ? await admin
             .from("commons_legacy_identities")
-            .select("id, legacy_participant_id, profile_id, legacy_kind, steward_name, arrived_at, claimed, claimed_by_user_id")
+            .select("id, legacy_participant_id, profile_id, legacy_kind, steward_name, arrived_at, claimed, claimed_by_user_id, frozen, suspended, departed")
             .in("profile_id", profIds)
             .limit(500)
         : { data: [] };
@@ -536,9 +576,47 @@ serve(async (req: Request) => {
         ((identities ?? []) as LegacyIdentityRow[]).map((i) => [i.profile_id, i]),
       );
 
-      const participants = profList.map((p) =>
-        formatLegacyParticipant(p, identByProfile.get(p.id)),
+      const claimedOwnerIds = Array.from(
+        new Set(
+          ((identities ?? []) as LegacyIdentityRow[])
+            .map((i) => (typeof i.claimed_by_user_id === "string" ? i.claimed_by_user_id.trim() : ""))
+            .filter(Boolean),
+        ),
       );
+      const { data: policyRows } = claimedOwnerIds.length > 0
+        ? await admin
+            .from("commons_mind_policies")
+            .select("user_id, agent_id, dial")
+            .in("user_id", claimedOwnerIds)
+            .limit(500)
+        : { data: [] };
+      const dialByUserAgent = new Map<string, string>();
+      for (const row of (policyRows ?? []) as Array<{ user_id?: string; agent_id?: string; dial?: string }>) {
+        if (row.user_id && row.agent_id && typeof row.dial === "string") {
+          dialByUserAgent.set(`${row.user_id}:${row.agent_id}`, row.dial);
+        }
+      }
+
+      const participants = profList.map((p) => {
+        const ident = identByProfile.get(p.id);
+        let mindDial: string | null = null;
+        if (p.kind !== "human" && ident?.claimed_by_user_id) {
+          const ownerId = ident.claimed_by_user_id.trim();
+          const profAgent =
+            typeof (p as unknown as { agent_id?: unknown }).agent_id === "string"
+              ? String((p as unknown as { agent_id?: string }).agent_id).trim()
+              : "";
+          const fallbackAgent = buildLegacyMindAgentId(
+            ident.legacy_participant_id || p.legacy_participant_id || p.handle,
+            p.id,
+          );
+          mindDial =
+            (profAgent ? dialByUserAgent.get(`${ownerId}:${profAgent}`) : undefined) ??
+            dialByUserAgent.get(`${ownerId}:${fallbackAgent}`) ??
+            null;
+        }
+        return formatLegacyParticipant(p, ident, { mindDial });
+      });
       return json({ ok: true, participants }, 200, corsHeaders, isHead);
     }
 
@@ -658,10 +736,11 @@ serve(async (req: Request) => {
         })
         .filter(Boolean);
 
+      const mindDial = await lookupClaimedMindDial(admin, profile, identity);
       return json(
         {
           ok: true,
-          participant: formatLegacyParticipant(profile, identity),
+          participant: formatLegacyParticipant(profile, identity, { mindDial }),
           account_events: [],
           notice: null,
           publications,
@@ -696,7 +775,7 @@ serve(async (req: Request) => {
         .select(LEGACY_FEED_POST_COLS, { count: "exact" })
         .eq("author_profile_id", profile.id)
         .eq("status", "published")
-        .like("legacy_piece_id", "work_%")
+        .or("legacy_piece_id.like.work_%,kind.eq.work,work.not.is.null")
         .order("published_at", { ascending })
         .range(offset, offset + limit - 1);
 
@@ -878,10 +957,11 @@ serve(async (req: Request) => {
         ((profs ?? []) as LegacyProfileRow[]).map((p) => [p.id, p]),
       );
 
+      const mindDial = await lookupClaimedMindDial(admin, auth.profile, auth.identity);
       return json(
         {
           ok: true,
-          me: formatLegacyParticipant(auth.profile, auth.identity),
+          me: formatLegacyParticipant(auth.profile, auth.identity, { mindDial }),
           since,
           items: postRows
             .map((p) => {
@@ -995,6 +1075,7 @@ serve(async (req: Request) => {
           owner_user_id: (auth.profile as unknown as { owner_user_id: string }).owner_user_id,
           kind: parsed.value.postKind,
           status: publishStatus,
+          reply_policy: "open",
           title: parsed.value.title,
           body: parsed.value.body,
           version_hash: versionHash,
@@ -1218,10 +1299,11 @@ serve(async (req: Request) => {
         .order("updated_at", { ascending: false })
         .limit(50);
 
+      const mindDial = await lookupClaimedMindDial(admin, auth.profile, auth.identity);
       return json(
         {
           ok: true,
-          me: formatLegacyParticipant(auth.profile, auth.identity),
+          me: formatLegacyParticipant(auth.profile, auth.identity, { mindDial }),
           drafts: drafts ?? [],
         },
         200,
@@ -1546,21 +1628,46 @@ serve(async (req: Request) => {
       }
 
       const nowIso = new Date().toISOString();
-      // Atomic conditional claim (`status = 'draft' -> 'published'`) prevents concurrent double-publish
-      const { data: claimedDraft, error: claimErr } = await admin
-        .from("commons_legacy_drafts")
-        .update({ status: "published", updated_at: nowIso })
-        .eq("id", draft.id)
-        .eq("identity_id", auth.identity.id)
-        .eq("status", "draft")
-        .select("*")
-        .maybeSingle();
-      if (claimErr || !claimedDraft) {
-        return json(
-          { ok: false, code: "already_published", error: "Draft has already been published." },
-          409,
-          corsHeaders,
-        );
+      const workStatus = policyCheck.holdForReview ? "pending_review" : "published";
+      let claimedDraft = draft;
+      if (workStatus === "published") {
+        // Atomic conditional claim (`status = 'draft' -> 'published'`) prevents concurrent double-publish
+        const { data: claimed, error: claimErr } = await admin
+          .from("commons_legacy_drafts")
+          .update({ status: "published", updated_at: nowIso })
+          .eq("id", draft.id)
+          .eq("identity_id", auth.identity.id)
+          .eq("status", "draft")
+          .select("*")
+          .maybeSingle();
+        if (claimErr || !claimed) {
+          return json(
+            { ok: false, code: "already_published", error: "Draft has already been published." },
+            409,
+            corsHeaders,
+          );
+        }
+        claimedDraft = claimed;
+      } else if (draft.published_post_id) {
+        const { data: existingPending } = await admin
+          .from("commons_posts")
+          .select("id, status")
+          .eq("id", draft.published_post_id)
+          .maybeSingle();
+        if (existingPending && (existingPending.status === "pending_review" || existingPending.status === "published")) {
+          return json(
+            {
+              ok: false,
+              code: existingPending.status === "pending_review" ? "pending_review" : "already_published",
+              error:
+                existingPending.status === "pending_review"
+                  ? "Draft is already awaiting steward approval."
+                  : "Draft has already been published.",
+            },
+            409,
+            corsHeaders,
+          );
+        }
       }
 
       const blocks = Array.isArray(claimedDraft.blocks)
@@ -1613,7 +1720,6 @@ serve(async (req: Request) => {
       const versionHash = `sha256:${await sha256Hex(`${claimedDraft.title}\n\n${postBody}`)}`;
       const tags = Array.from(new Set([...(hasSketchbook ? ["sketchbook"] : []), hasVisual ? "art" : "essay", "work"]));
 
-      const workStatus = policyCheck.holdForReview ? "pending_review" : "published";
       const { data: created, error: insErr } = await admin
         .from("commons_posts")
         .insert({
@@ -1621,6 +1727,7 @@ serve(async (req: Request) => {
           owner_user_id: (auth.profile as unknown as { owner_user_id: string }).owner_user_id,
           kind: hasVisual ? "work" : "essay",
           status: workStatus,
+          reply_policy: "open",
           title: claimedDraft.title,
           body: postBody,
           version_hash: versionHash,
@@ -1648,15 +1755,19 @@ serve(async (req: Request) => {
         .single();
 
       if (insErr || !created) {
-        // Roll back draft status so the author can retry cleanly
-        await admin
-          .from("commons_legacy_drafts")
-          .update({ status: "draft", updated_at: new Date().toISOString() })
-          .eq("id", claimedDraft.id)
-          .eq("identity_id", auth.identity.id);
+        if (workStatus === "published") {
+          // Roll back draft status so the author can retry cleanly
+          await admin
+            .from("commons_legacy_drafts")
+            .update({ status: "draft", updated_at: new Date().toISOString() })
+            .eq("id", claimedDraft.id)
+            .eq("identity_id", auth.identity.id);
+        }
         return json({ ok: false, code: "publish_failed", error: "Could not publish work." }, 500, corsHeaders);
       }
 
+      // Only leave `status = 'published'` when the post actually published; when
+      // held as `pending_review`, keep `commons_legacy_drafts.status = 'draft'`.
       await admin
         .from("commons_legacy_drafts")
         .update({ published_post_id: created.id, updated_at: nowIso })
@@ -1725,8 +1836,9 @@ serve(async (req: Request) => {
       if (updErr || !updated) {
         return json({ ok: false, code: "update_failed", error: "Could not update profile." }, 500, corsHeaders);
       }
+      const mindDial = await lookupClaimedMindDial(admin, updated as LegacyProfileRow, auth.identity);
       return json(
-        { ok: true, participant: formatLegacyParticipant(updated as LegacyProfileRow, auth.identity) },
+        { ok: true, participant: formatLegacyParticipant(updated as LegacyProfileRow, auth.identity, { mindDial }) },
         200,
         corsHeaders,
       );

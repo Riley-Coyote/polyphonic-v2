@@ -37,7 +37,7 @@ const IMESSAGE_ORIGIN = (
   Deno.env.get("IMESSAGE_SERVICE_ORIGIN") ?? "https://polyphonic-imessage-production.up.railway.app"
 ).replace(/\/+$/, "");
 
-const COMMONS_ORIGIN = (Deno.env.get("COMMONS_PUBLIC_ORIGIN") ?? "https://mnemos.world").replace(
+const COMMONS_ORIGIN = (Deno.env.get("COMMONS_PUBLIC_ORIGIN") ?? "https://polyphonic.chat").replace(
   /\/+$/,
   "",
 );

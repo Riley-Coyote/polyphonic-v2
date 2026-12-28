@@ -82,7 +82,15 @@ export function usePublicSelection(
         typeof response.profile?.handle === 'string'
           ? response.profile.handle.replace(/^@+/, '').trim().toLowerCase()
           : '';
-      if (cleanHandle && responseHandle === cleanHandle && typeof response.profile?.id === 'string') {
+      const responseLegacyId =
+        typeof response.profile?.legacy_participant_id === 'string'
+          ? response.profile.legacy_participant_id.trim().toLowerCase()
+          : '';
+      if (
+        cleanHandle &&
+        (responseHandle === cleanHandle || responseLegacyId === cleanHandle) &&
+        typeof response.profile?.id === 'string'
+      ) {
         profileId = response.profile.id;
       }
       if (surface === 'studio' && !profileId) return;

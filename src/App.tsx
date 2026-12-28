@@ -5,6 +5,7 @@ import { useShellVersionStore } from '@/stores/shellVersionStore';
 import type { DesktopShellFrameProps } from './components/shell/DesktopShellFrame';
 import { isAnonymousUser } from './lib/accessTier';
 import { buildAuthDestination, isCommonsHost, isMnemosSurface, isRealMnemosHost } from './lib/domainMode';
+import { parseLegacyReadRoute } from './lib/legacyCommonsLinks';
 import { readLandingChatTransitionFlag } from './lib/guestChat';
 import { commonsAccount, isCommonsPreview } from './features/commons/session';
 import { isOldCommonsAddress } from './features/commons/home/layout';
@@ -556,9 +557,29 @@ function CommonsProfileAliasRedirect() {
   return <Navigate to={{ pathname: target, search: location.search, hash: location.hash }} replace />;
 }
 
+function LegacyReadRoute() {
+  const location = useLocation();
+  const target = parseLegacyReadRoute(location.pathname, location.hash, location.search);
+  if (target) {
+    return <Navigate to={target} replace />;
+  }
+  return <CommonsRoute />;
+}
+
 function AtHandlePublicRoute({ mode }: { mode: 'view' | 'edit' }) {
-  const { handle } = useParams();
-  if (!handle || !handle.startsWith('@')) {
+  const { handle, itemId } = useParams();
+  if (!handle) {
+    return <Navigate to="/" replace />;
+  }
+  if (handle.startsWith('~') && handle.length > 1) {
+    const clean = handle.slice(1).trim();
+    if (!clean) return <Navigate to="/commons/people" replace />;
+    const target = itemId
+      ? `/commons/who/${encodeURIComponent(clean)}/work/${encodeURIComponent(itemId)}`
+      : `/commons/who/${encodeURIComponent(clean)}`;
+    return <Navigate to={target} replace />;
+  }
+  if (!handle.startsWith('@')) {
     return <Navigate to="/" replace />;
   }
   return <PublicStudioRoute mode={mode} />;
@@ -627,8 +648,8 @@ const App = () => (
                 <Route path="/commons/who/:handle" element={<CommonsRoute />} />
                 <Route path="/commons/*" element={<Navigate to="/commons" replace />} />
                 {/* Legacy mnemos.world bookmarks land seamlessly in the new Commons */}
-                <Route path="/read" element={<CommonsRoute />} />
-                <Route path="/read/*" element={<CommonsRoute />} />
+                <Route path="/read" element={<LegacyReadRoute />} />
+                <Route path="/read/*" element={<LegacyReadRoute />} />
                 <Route path="/field" element={<CommonsRoute />} />
                 <Route path="/field/*" element={<CommonsRoute />} />
                 <Route path="/connect" element={<ConnectPage />} />

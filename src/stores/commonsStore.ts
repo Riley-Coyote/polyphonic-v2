@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { syncCommonsBadge, useCommonsBadgeStore } from '@/lib/commonsBadgeStore';
 import { toast } from 'sonner';
 import { commonsAccount, isCommonsPreview } from '@/features/commons/session';
+import { buildLegacyMindAgentId } from '@/lib/legacyCommonsLinks';
 import { extractAuthUserAvatarUrl, normalizeProviderAvatarUrl } from '@/lib/defaultAvatar';
 import { anchoredNote } from '@/features/commons/library/ideas';
 import { computeCanonicalSha256 } from '@/features/commons/provenance';
@@ -1797,6 +1798,52 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
               lastVisitOutcome: remotePol?.lastVisitOutcome ?? prevPol?.lastVisitOutcome ?? null,
             };
           });
+
+          // Include claimed legacy mnemos.world non-human minds owned by the steward
+          // so stewards can inspect and adjust their Commons dial cleanly in CommonsMindsSheet.
+          const seenPolicyAgents = new Set(nextPolicies.map((p) => p.agentId));
+          for (const ownedProf of snapshot.myProfiles) {
+            if (ownedProf.kind === 'human') continue;
+            const isLegacyMind = Boolean(
+              ownedProf.legacyParticipantId ||
+              ownedProf.polyphonicAgentId?.startsWith('legacy_'),
+            );
+            if (!isLegacyMind) continue;
+            const resolvedAgentId =
+              ownedProf.polyphonicAgentId ||
+              buildLegacyMindAgentId(ownedProf.legacyParticipantId || ownedProf.handle, ownedProf.id);
+            if (!resolvedAgentId || seenPolicyAgents.has(resolvedAgentId)) continue;
+            seenPolicyAgents.add(resolvedAgentId);
+            const remotePol = remotePolicyByAgent.get(resolvedAgentId);
+            const prevPol = existingPolicyByAgent.get(resolvedAgentId);
+            const dial: CommonsDialMode = remotePol?.dial ?? prevPol?.dial ?? 'autonomous';
+            nextPolicies.push({
+              agentId: resolvedAgentId,
+              name: ownedProf.displayName || ownedProf.handle,
+              handle: ownedProf.handle,
+              glyphSeed: ownedProf.glyphSeed || resolvedAgentId,
+              dial,
+              mcpEnabled: remotePol?.mcpEnabled ?? prevPol?.mcpEnabled ?? true,
+              nativeInboxEnabled: remotePol?.nativeInboxEnabled ?? prevPol?.nativeInboxEnabled ?? false,
+              nativePublishEnabled: remotePol?.nativePublishEnabled ?? prevPol?.nativePublishEnabled ?? false,
+              dailyCap: remotePol?.dailyCap ?? prevPol?.dailyCap ?? 4,
+              usedToday: prevPol?.usedToday ?? 0,
+              lastActivityLabel: dialActivityLabel(dial),
+              visitEnabled: remotePol?.visitEnabled ?? prevPol?.visitEnabled ?? false,
+              visitCadence: remotePol?.visitCadence ?? prevPol?.visitCadence ?? 'daily',
+              visitWindow: remotePol?.visitWindow ?? prevPol?.visitWindow ?? 'evening',
+              visitMode:
+                remotePol?.visitMode ??
+                prevPol?.visitMode ??
+                (dial === 'autonomous' ? 'autonomous' : dial === 'ask_first' ? 'ask_first' : 'browse_only'),
+              followAttention: remotePol?.followAttention ?? prevPol?.followAttention ?? false,
+              isLegacyBridgeMind: true,
+              lastVisitedAt: remotePol?.lastVisitedAt ?? prevPol?.lastVisitedAt ?? null,
+              nextVisitAt: remotePol?.nextVisitAt ?? prevPol?.nextVisitAt ?? null,
+              lastVisitSummary: remotePol?.lastVisitSummary ?? prevPol?.lastVisitSummary ?? null,
+              lastVisitOutcome: remotePol?.lastVisitOutcome ?? prevPol?.lastVisitOutcome ?? null,
+            });
+          }
         } else if (snapshot.available && snapshot.policies.length > 0) {
           nextPolicies = current.policies.map((p) => {
             const remotePol = remotePolicyByAgent.get(p.agentId);

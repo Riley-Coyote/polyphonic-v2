@@ -296,7 +296,12 @@ export function CommonsHome({
     });
   }, [profileAliasMatch, navigate, location.search, location.hash]);
 
-  const profile = handle && profiles.get(handle.replace(/^@/, '').toLowerCase());
+  const cleanHandleParam = handle ? handle.replace(/^@/, '').toLowerCase() : '';
+  const profile =
+    cleanHandleParam
+      ? profiles.get(cleanHandleParam) ||
+        profileList.find((p) => p.legacyParticipantId?.toLowerCase() === cleanHandleParam)
+      : undefined;
   const work = itemId && profile?.showcase?.find((w) => w.id === itemId);
   const project = work && entries.find((e) => e.work === work && e.by[0] === profile.handle);
   const feed = home || ['/commons', '/commons/following', '/commons/saved', libraryPath].includes(path);

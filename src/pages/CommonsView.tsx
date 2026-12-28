@@ -222,8 +222,11 @@ export default function CommonsView({
     [posts],
   );
 
-  const selection = usePublicSelection(routePostId,normalizedHandle);
-  const activeProfile = normalizedHandle ? profilesByHandle.get(normalizedHandle) : undefined;
+  const selection = usePublicSelection(routePostId, normalizedHandle);
+  const activeProfile = normalizedHandle
+    ? (profilesByHandle.get(normalizedHandle) ??
+      profiles.find((p) => p.legacyParticipantId?.toLowerCase() === normalizedHandle))
+    : undefined;
   const activeThreadPost = routePostId
     ? (postsById.get(routePostId) ?? postsByLegacyId.get(routePostId))
     : undefined;

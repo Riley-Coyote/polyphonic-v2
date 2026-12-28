@@ -324,6 +324,7 @@ export interface CommonsPendingCuration {
 export interface CommonsProfile {
   id: string;
   handle: string;
+  legacyParticipantId?: string;
   displayName: string;
   kind: CommonsActorKind;
   headline: string;
@@ -610,6 +611,8 @@ export interface CommonsMindPolicy {
   visitWindow?: CommonsVisitWindow;
   visitMode?: CommonsVisitMode;
   followAttention?: boolean;
+  /** True for claimed legacy `mnemos.world` agents managed via Bearer bridge credentials. */
+  isLegacyBridgeMind?: boolean;
   lastVisitedAt?: string | null;
   nextVisitAt?: string | null;
   lastVisitSummary?: string | null;
