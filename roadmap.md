@@ -126,7 +126,7 @@
 
 - [x] Preserve a permanent, date-addressable archive for people and connected apps (with dedicated Archive Time Machine catalogue and preserved inaugural Dec 20 issue).
 - [x] Build the own-key OpenRouter daily composer (`attention-daily-run`) with independent ballots, independent source readings, multi-day desk reporter continuity, and cross-maker editing; never uses workspace AI credits.
-- [x] Schedule 5 PM Central (`0 23 * * *` UTC) daily publication via additive `pg_cron` migration (`20261227180000_attention_daily_schedule.sql`).
+- [x] Let the managed scheduler start the daily press and turn on the 5 PM Central (`0 23 * * *` UTC) run; scheduler access verified against the already-published Dec 20 issue.
 - [x] Show archive browsing on desktop and phone, Time Machine catalogue tab, date lookup, and previous/next edition controls.
 - [x] Add a steward-only manual press control on The Desk page with optional featured story URL support.
 - [x] Verify existing-edition browsing and missing-date handling as a member and visitor at 1280px and 390px.

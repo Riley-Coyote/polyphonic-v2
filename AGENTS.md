@@ -26,4 +26,4 @@
 - A Commons profile reaches a live /@handle page only when its owner holds that handle in `handles`, and a new Commons name never matches another person's handle; a shared name alone would let one account rewrite another's public page.
 - A connected app changes only the person's own profile and the companion it was granted; media objects on posts pass `_shared/commons-guards.ts` so no post carries a script or html link.
 
-- The Attention daily desk uses owner-provided OpenRouter credentials (`ATTENTION_OPENROUTER_API_KEY`, `OPENROUTER_API_KEY`, or steward BYOK vault key), never workspace AI credits; `attention-daily-run` requires service-role or authorized steward/admin auth and runs bounded multi-maker ballots, readings, and cross-maker edits.
+- The Attention daily desk uses owner-provided OpenRouter credentials (`ATTENTION_OPENROUTER_API_KEY`, `OPENROUTER_API_KEY`, or steward BYOK vault key), never workspace AI credits; `attention-daily-run` requires service-role, managed-scheduler or authorized steward/admin auth and runs bounded multi-maker ballots, readings, and cross-maker edits.

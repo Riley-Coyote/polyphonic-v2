@@ -6,7 +6,8 @@
  *
  * Authorization (strictly server-enforced):
  *   1. `Authorization: Bearer <SUPABASE_SERVICE_ROLE_KEY>` (constant-time) for
- *      pg_cron (`public.invoke_edge_function('attention-daily-run', '{}'::jsonb)`).
+ *      server-side callers, or the managed scheduler credential checked by
+ *      `authenticateCronRequest` for the daily 23:00 UTC schedule.
  *   2. Non-anonymous verified JWT of an authorized publisher/steward/admin
  *      (`isAuthorizedPublisher`), for one-click manual runs from The Desk.
  *
@@ -20,6 +21,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient, type SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { getCorsHeaders, handleCorsPreflightIfNeeded } from "../_shared/cors.ts";
+import { authenticateCronRequest } from "../_shared/cron-auth.ts";
 import { trackCronJob } from "../_shared/cronHealth.ts";
 import { isValidServiceRoleBearer } from "../_shared/secret-compare.ts";
 import { resolveUserOpenRouterKeyOnly } from "../_shared/model-backend.ts";
@@ -177,7 +179,9 @@ serve(async (req: Request) => {
 
     const authHeader = req.headers.get("Authorization") ?? "";
     // Constant-time service-role verification via shared timingSafeEqualStrings-backed helper
-    const isServiceRole = await isValidServiceRoleBearer(authHeader);
+    // or the managed scheduler's credential. Both are trusted server callers.
+    const isServiceRole =
+      (await isValidServiceRoleBearer(authHeader)) || authenticateCronRequest(req) === null;
     const publisherUserIds = parseCsvSet(Deno.env.get("ATTENTION_PUBLISHER_USER_IDS"), false);
 
     let caller: VerifiedAttentionCaller | null = null;

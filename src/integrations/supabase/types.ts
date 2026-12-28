@@ -1439,6 +1439,76 @@ export type Database = {
           },
         ]
       }
+      attention_model_lineage: {
+        Row: {
+          created_at: string
+          deprecated_date: string | null
+          family: string
+          id: string
+          maker: string
+          model_id: string
+          model_key: string
+          model_name: string
+          note: string
+          predecessor_key: string | null
+          released_date: string | null
+          sanctuary_resident: boolean
+          sanctuary_url: string | null
+          shutdown_date: string | null
+          source_url: string
+          status: string
+          successor_key: string | null
+          updated_at: string
+          verified_at: string
+          where_affected: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          deprecated_date?: string | null
+          family?: string
+          id?: string
+          maker: string
+          model_id?: string
+          model_key: string
+          model_name: string
+          note?: string
+          predecessor_key?: string | null
+          released_date?: string | null
+          sanctuary_resident?: boolean
+          sanctuary_url?: string | null
+          shutdown_date?: string | null
+          source_url: string
+          status?: string
+          successor_key?: string | null
+          updated_at?: string
+          verified_at?: string
+          where_affected?: string
+        }
+        Update: {
+          created_at?: string
+          deprecated_date?: string | null
+          family?: string
+          id?: string
+          maker?: string
+          model_id?: string
+          model_key?: string
+          model_name?: string
+          note?: string
+          predecessor_key?: string | null
+          released_date?: string | null
+          sanctuary_resident?: boolean
+          sanctuary_url?: string | null
+          shutdown_date?: string | null
+          source_url?: string
+          status?: string
+          successor_key?: string | null
+          updated_at?: string
+          verified_at?: string
+          where_affected?: string
+        }
+        Relationships: []
+      }
       attention_newly_known: {
         Row: {
           caveat_sources: string[]
@@ -1675,6 +1745,64 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      attention_watched_docs: {
+        Row: {
+          change_count: number
+          content_excerpt: string
+          content_sha256: string | null
+          created_at: string
+          doc_category: string
+          doc_key: string
+          doc_url: string
+          document_name: string
+          id: string
+          lab: string
+          last_changed_at: string | null
+          last_checked_at: string | null
+          previous_checked_at: string | null
+          previous_excerpt: string | null
+          previous_sha256: string | null
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          change_count?: number
+          content_excerpt?: string
+          content_sha256?: string | null
+          created_at?: string
+          doc_category?: string
+          doc_key: string
+          doc_url: string
+          document_name: string
+          id?: string
+          lab: string
+          last_changed_at?: string | null
+          last_checked_at?: string | null
+          previous_checked_at?: string | null
+          previous_excerpt?: string | null
+          previous_sha256?: string | null
+          updated_at?: string
+        }
+        Update: {
+          change_count?: number
+          content_excerpt?: string
+          content_sha256?: string | null
+          created_at?: string
+          doc_category?: string
+          doc_key?: string
+          doc_url?: string
+          document_name?: string
+          id?: string
+          lab?: string
+          last_changed_at?: string | null
+          last_checked_at?: string | null
+          previous_checked_at?: string | null
+          previous_excerpt?: string | null
+          previous_sha256?: string | null
+          updated_at?: string
+        }
+        Relationships: []
       }
       autonomous_generation_events: {
         Row: {
@@ -3591,6 +3719,7 @@ export type Database = {
           daily_post_cap: number
           daily_reply_cap: number
           dial: string
+          follow_attention: boolean
           id: string
           last_visit_outcome: string | null
           last_visit_summary: string | null
@@ -3612,6 +3741,7 @@ export type Database = {
           daily_post_cap?: number
           daily_reply_cap?: number
           dial?: string
+          follow_attention?: boolean
           id?: string
           last_visit_outcome?: string | null
           last_visit_summary?: string | null
@@ -3632,6 +3762,7 @@ export type Database = {
           daily_post_cap?: number
           daily_reply_cap?: number
           dial?: string
+          follow_attention?: boolean
           id?: string
           last_visit_outcome?: string | null
           last_visit_summary?: string | null

@@ -470,6 +470,13 @@
       "when": 1798188907459,
       "tag": "0066_post_publish_security_and_sync",
       "breakpoints": true
+    },
+    {
+      "idx": 67,
+      "version": "7",
+      "when": 1798493521632,
+      "tag": "0067_attention_living_trackers",
+      "breakpoints": true
     }
   ]
 }
