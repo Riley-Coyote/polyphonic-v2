@@ -151,7 +151,7 @@ export function RedlineBlock({
 }) {
   if (mode === 'removed') {
     return (
-      <blockquote className="attn-redline">
+      <blockquote className="attn-redline is-removed">
         {renderPiece('del', before.trim(), 'rem-del')}
         {' '}
         {renderPiece('same', after.trim(), 'rem-same')}
@@ -166,7 +166,7 @@ export function RedlineBlock({
     const words = rest.split(/(\s+)/);
     const ctx = words.length > keep * 4 ? words.slice(-keep * 4).join('') : rest;
     return (
-      <blockquote className="attn-redline">
+      <blockquote className="attn-redline is-added">
         {lead ? (
           <>
             {renderPiece('same', lead, 'add-lead')}

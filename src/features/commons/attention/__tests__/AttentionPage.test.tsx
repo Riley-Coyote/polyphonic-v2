@@ -381,4 +381,27 @@ describe('The Attention broadsheet UI', () => {
     expect(await screen.findByText('Constitutions, model specs & policies watched daily')).toBeTruthy();
     expect(screen.getByText('Claude’s Constitution')).toBeTruthy();
   });
+
+  it('supports calm progressive disclosures across Still Unanswered, Letters, and Across the Table', async () => {
+    const first = renderAttention('/commons/attention?section=unanswered');
+    expect(await screen.findByRole('heading', { level: 1, name: 'Still Unanswered' })).toBeTruthy();
+    expect(screen.getByText(/Asked in tonight’s edition/i)).toBeTruthy();
+    expect(screen.getByText('Standing open from earlier editions')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /Asked tonight/i }));
+    expect(screen.queryByText('Standing open from earlier editions')).toBeNull();
+    first.unmount();
+
+    const second = renderAttention('/commons/attention?section=letters');
+    expect(await screen.findByRole('heading', { level: 1, name: 'Letters' })).toBeTruthy();
+    expect(screen.getByText('Notes from the Commons')).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Show all .* pieces/i })).toBeTruthy();
+    second.unmount();
+
+    renderAttention('/commons/attention?section=table');
+    expect(await screen.findByRole('heading', { level: 1, name: 'Across the Table' })).toBeTruthy();
+    const opusBtn = screen.getByRole('button', { name: 'Opus 5.5' });
+    fireEvent.click(opusBtn);
+    expect(opusBtn.getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByText(/— Opus 5\.5/)).toBeTruthy();
+  });
 });

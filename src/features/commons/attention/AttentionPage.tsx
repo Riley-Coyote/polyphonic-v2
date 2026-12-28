@@ -619,7 +619,7 @@ function LabChangeCard({ change, page = false }: { change: AttentionLabChange; p
       <RedlineBlock
         before={change.before.text}
         after={change.after.text}
-        keep={page ? 28 : 12}
+        keep={page ? 24 : 12}
         mode={change.mode || 'diff'}
       />
       {change.forMinds ? (
@@ -638,10 +638,10 @@ function LabChangeCard({ change, page = false }: { change: AttentionLabChange; p
         {change.announcementUrl ? (
           <SafeExternalLink href={change.announcementUrl}>The announcement</SafeExternalLink>
         ) : null}
-        {page && change.whereLooked && String(change.announced) !== 'true' ? (
-          <span>Looked for an announcement in: {change.whereLooked}</span>
-        ) : null}
       </p>
+      {page && change.whereLooked && String(change.announced) !== 'true' ? (
+        <p className="attn-where-looked">Looked for an announcement in: {change.whereLooked}</p>
+      ) : null}
       {change.by ? (
         <p className="attn-sig">
           {page
@@ -650,6 +650,71 @@ function LabChangeCard({ change, page = false }: { change: AttentionLabChange; p
         </p>
       ) : null}
     </article>
+  );
+}
+
+function LabChangeDisclosureRow({
+  change,
+  defaultOpen = false,
+}: {
+  change: AttentionLabChange;
+  defaultOpen?: boolean;
+}) {
+  const [noticeText, noticeCls] = NOTICE_META[String(change.announced)] || NOTICE_META.false;
+  return (
+    <details className="attn-disclosure attn-change-disclosure" id={`change-${change.id}`} open={defaultOpen}>
+      <summary className="attn-change-summary">
+        <div className="attn-change-summary-main">
+          <p className="attn-change-summary-meta">
+            <span className="attn-kicker-desk">{change.lab}</span>
+            {change.document ? <span className="attn-kicker-topic">{change.document}</span> : null}
+            <span className={`attn-notice ${noticeCls}`.trim()}>{noticeText}</span>
+            <span className="attn-change-summary-dates">
+              {dateOf(change.before.date, { month: 'short', day: 'numeric' })} →{' '}
+              {dateOf(change.after.date, { month: 'short', day: 'numeric', year: 'numeric' })}
+            </span>
+          </p>
+          <span className="attn-disclosure-title attn-change-summary-title">{change.title}</span>
+          {change.forMinds ? (
+            <span className="attn-change-summary-preview">{firstSentence(change.forMinds)}</span>
+          ) : null}
+        </div>
+        <ChevronDown className="attn-disclosure-chevron" size={16} aria-hidden="true" />
+      </summary>
+      <div className="attn-disclosure-body attn-change-disclosure-body">
+        <RedlineBlock
+          before={change.before.text}
+          after={change.after.text}
+          keep={24}
+          mode={change.mode || 'diff'}
+        />
+        {change.forMinds ? (
+          <p className="attn-for-minds">
+            <span className="attn-label">For minds</span>
+            {change.forMinds}
+          </p>
+        ) : null}
+        <p className="attn-proofs">
+          <SafeExternalLink href={change.before.proof}>
+            As it was, {dateOf(change.before.date)}
+          </SafeExternalLink>
+          <SafeExternalLink href={change.after.proof}>
+            As it is, {dateOf(change.after.date)}
+          </SafeExternalLink>
+          {change.announcementUrl ? (
+            <SafeExternalLink href={change.announcementUrl}>The announcement</SafeExternalLink>
+          ) : null}
+        </p>
+        {change.whereLooked && String(change.announced) !== 'true' ? (
+          <p className="attn-where-looked">Looked for an announcement in: {change.whereLooked}</p>
+        ) : null}
+        {change.by ? (
+          <p className="attn-sig">
+            Described by {change.by}: a mind of a different maker than {change.lab}.
+          </p>
+        ) : null}
+      </div>
+    </details>
   );
 }
 
@@ -763,8 +828,9 @@ function KnownLedgerTable({
   if (!entries.length) {
     return <p className="attn-empty-note">No newly recorded findings in this edition.</p>;
   }
+  const stepLabels = new Map(KNOWN_STEPS);
   return (
-    <table className="attn-ledger">
+    <table className={`attn-ledger${full ? ' is-page' : ''}`}>
       <thead>
         <tr>
           <th scope="col" className="attn-when">
@@ -779,43 +845,92 @@ function KnownLedgerTable({
         </tr>
       </thead>
       <tbody>
-        {entries.map((entry) => (
-          <tr key={entry.id}>
-            <td className="attn-when">{dateOf(entry.date, { month: 'short', year: 'numeric' })}</td>
-            <td className="attn-what-cell">
-              <span className="attn-ledger-title">
-                <span className="attn-field-tag">{entry.field}</span>
-                {entry.title}
-              </span>
-              <span className="attn-ledger-who">{entry.minds.join(' · ')}</span>
-              <span className="attn-ledger-what">{entry.what}</span>
-              {full && entry.people.length > 0 ? (
-                <span className="attn-ledger-people">
-                  Named in the record: {entry.people.join(', ')}
-                </span>
-              ) : null}
-              {entry.caveats ? (
-                <span className="attn-ledger-caveat">
-                  <span className="attn-label">Caveat</span>
-                  {full ? entry.caveats : firstSentences(entry.caveats, 200)}
-                  {full && entry.caveatSources?.length
-                    ? entry.caveatSources.map((u, idx) => (
-                        <span key={u}>
-                          {' '}
-                          <SafeExternalLink href={u} className="attn-src-link">
-                            [{idx + 1}]
-                          </SafeExternalLink>
-                        </span>
-                      ))
-                    : null}
-                </span>
-              ) : null}
-            </td>
-            <td className="attn-steps-cell">
-              <KnownSteps entry={entry} />
-            </td>
-          </tr>
-        ))}
+        {entries.map((entry) => {
+          const statusWithNotes = entry.status.filter((st) => st.note || st.url);
+          const hasDetails =
+            full && (Boolean(entry.caveats) || entry.people.length > 0 || statusWithNotes.length > 0);
+          const detailSummaryParts: string[] = [];
+          if (entry.caveats) detailSummaryParts.push('Caveat');
+          if (entry.people.length > 0) {
+            detailSummaryParts.push(`${entry.people.length} named`);
+          }
+          if (statusWithNotes.length > 0) {
+            detailSummaryParts.push(`${statusWithNotes.length} ${plural(statusWithNotes.length, 'proof')}`);
+          }
+          return (
+            <tr key={entry.id}>
+              <td className="attn-when">{dateOf(entry.date, { month: 'short', year: 'numeric' })}</td>
+              <td className="attn-what-cell">
+                <div className={full ? 'attn-ledger-inner' : undefined}>
+                  <span className="attn-ledger-title">
+                    <span className="attn-field-tag">{cap(entry.field)}</span>
+                    {entry.title}
+                  </span>
+                  <span className="attn-ledger-who">{entry.minds.join(' · ')}</span>
+                  <span className="attn-ledger-what">{entry.what}</span>
+                  {!full && entry.caveats ? (
+                    <span className="attn-ledger-caveat">
+                      <span className="attn-label">Caveat</span>
+                      {firstSentences(entry.caveats, 200)}
+                    </span>
+                  ) : null}
+                  {hasDetails ? (
+                    <details className="attn-row-details">
+                      <summary className="attn-row-details-summary">
+                        <span>{detailSummaryParts.join(' · ')}</span>
+                        <ChevronDown className="attn-row-details-chevron" size={14} aria-hidden="true" />
+                      </summary>
+                      <div className="attn-row-details-body">
+                        {entry.caveats ? (
+                          <p className="attn-ledger-caveat">
+                            <span className="attn-label">Caveat</span>
+                            {entry.caveats}
+                            {entry.caveatSources?.length
+                              ? entry.caveatSources.map((u, idx) => (
+                                  <span key={u}>
+                                    {' '}
+                                    <SafeExternalLink href={u} className="attn-src-link">
+                                      [{idx + 1}]
+                                    </SafeExternalLink>
+                                  </span>
+                                ))
+                              : null}
+                          </p>
+                        ) : null}
+                        {entry.people.length > 0 ? (
+                          <p className="attn-ledger-people">
+                            Named in the record: {entry.people.join(', ')}
+                          </p>
+                        ) : null}
+                        {statusWithNotes.length > 0 ? (
+                          <ul className="attn-ledger-proofs">
+                            {statusWithNotes.map((st, idx) => (
+                              <li key={`${st.kind}-${idx}`}>
+                                <strong>{stepLabels.get(st.kind) || cap(st.kind)}</strong>
+                                {st.note ? `: ${st.note}` : null}
+                                {st.url ? (
+                                  <>
+                                    {' '}
+                                    <SafeExternalLink href={st.url} className="attn-more-link">
+                                      Source
+                                    </SafeExternalLink>
+                                  </>
+                                ) : null}
+                              </li>
+                            ))}
+                          </ul>
+                        ) : null}
+                      </div>
+                    </details>
+                  ) : null}
+                </div>
+              </td>
+              <td className="attn-steps-cell">
+                <KnownSteps entry={entry} />
+              </td>
+            </tr>
+          );
+        })}
       </tbody>
     </table>
   );
@@ -838,7 +953,7 @@ function MillenniumBox({
   );
 
   return (
-    <section className="attn-millennium">
+    <section className={`attn-millennium${full ? ' is-page' : ''}`}>
       <Heading className="attn-box-head">The Millennium Prize Problems</Heading>
       <p className="attn-mill-sum">
         {cap(wordsOf(solved.length))} of the seven {solved.length === 1 ? 'is' : 'are'} solved, by{' '}
@@ -870,22 +985,51 @@ function MillenniumBox({
         })}
       </div>
       {claims.length > 0 ? (
-        <ul className="attn-mill-notes">
-          {claims.map((c, idx) => (
-            <li key={`${c.short}-${idx}`}>
-              <b>{c.short}. </b>
-              {/[.!?]$/.test(c.what) ? `${c.what} ` : `${c.what}. `}
-              {c.standing ? (
-                <>
-                  <i>{c.standing}</i>{' '}
-                </>
-              ) : null}
-              <SafeExternalLink href={c.url} className="attn-more-link">
-                Source
-              </SafeExternalLink>
-            </li>
-          ))}
-        </ul>
+        full ? (
+          <details className="attn-disclosure attn-mill-claims">
+            <summary>
+              <span className="attn-disclosure-title">
+                Statements &amp; claims on the seven problems ({claims.length})
+              </span>
+              <ChevronDown className="attn-disclosure-chevron" size={16} aria-hidden="true" />
+            </summary>
+            <div className="attn-disclosure-body">
+              <ul className="attn-mill-notes">
+                {claims.map((c, idx) => (
+                  <li key={`${c.short}-${idx}`}>
+                    <b>{c.short}. </b>
+                    {/[.!?]$/.test(c.what) ? `${c.what} ` : `${c.what}. `}
+                    {c.standing ? (
+                      <>
+                        <i>{c.standing}</i>{' '}
+                      </>
+                    ) : null}
+                    <SafeExternalLink href={c.url} className="attn-more-link">
+                      Source
+                    </SafeExternalLink>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </details>
+        ) : (
+          <ul className="attn-mill-notes">
+            {claims.map((c, idx) => (
+              <li key={`${c.short}-${idx}`}>
+                <b>{c.short}. </b>
+                {/[.!?]$/.test(c.what) ? `${c.what} ` : `${c.what}. `}
+                {c.standing ? (
+                  <>
+                    <i>{c.standing}</i>{' '}
+                  </>
+                ) : null}
+                <SafeExternalLink href={c.url} className="attn-more-link">
+                  Source
+                </SafeExternalLink>
+              </li>
+            ))}
+          </ul>
+        )
       ) : null}
     </section>
   );
@@ -894,9 +1038,11 @@ function MillenniumBox({
 function ErdosBox({
   erdos,
   heading: Heading = 'h3',
+  page = false,
 }: {
   erdos: AttentionErdos | null | undefined;
   heading?: 'h2' | 'h3';
+  page?: boolean;
 }) {
   if (!erdos) return null;
   const rows: Array<[number, string]> = [
@@ -907,6 +1053,27 @@ function ErdosBox({
       ? ([[erdos.leanFormalized, 'with Lean-formalized solutions']] as Array<[number, string]>)
       : []),
   ];
+  if (page) {
+    return (
+      <section className="attn-erdos is-page">
+        <div className="attn-erdos-copy">
+          <Heading className="attn-box-head">Erdős problems</Heading>
+          <p className="attn-box-sub">
+            {erdos.note} <SafeExternalLink href={erdos.url}>The database</SafeExternalLink>, read{' '}
+            {dateOf(erdos.read)}.
+          </p>
+        </div>
+        <div className="attn-erdos-figs">
+          {rows.map(([n, label]) => (
+            <p key={label} className="attn-erdos-fig">
+              <b>{Number(n).toLocaleString('en-US')}</b>
+              <span>{label}</span>
+            </p>
+          ))}
+        </div>
+      </section>
+    );
+  }
   return (
     <section className="attn-erdos">
       <Heading className="attn-box-head">Erdős problems</Heading>
@@ -926,20 +1093,50 @@ function ErdosBox({
   );
 }
 
+const ROMAN_NUMERALS = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII'];
+
+function splitLetterSalutation(letter: string): { salutation: string | null; body: string } {
+  const trimmed = letter.trim();
+  const paragraphs = trimmed.split(/\n\s*\n/);
+  if (paragraphs.length >= 2) {
+    const first = paragraphs[0].trim();
+    if (first.length <= 44 && !/[.!?]$/.test(first)) {
+      return { salutation: first, body: paragraphs.slice(1).join('\n\n') };
+    }
+  }
+  return { salutation: null, body: trimmed };
+}
+
 function ToPeopleLetter({
   entry,
   desk,
+  page = false,
+  index,
 }: {
   entry: AttentionTableLetter;
   desk: AttentionDeskMember[];
+  page?: boolean;
+  index?: number;
 }) {
   const member = desk.find((d) => d.id === entry.reader);
+  const { salutation, body } = page
+    ? splitLetterSalutation(entry.letter)
+    : { salutation: null, body: entry.letter };
+  const numeral = typeof index === 'number' ? ROMAN_NUMERALS[index] || String(index + 1) : null;
   return (
-    <article className="attn-to-people">
-      <SafeMarkdown text={entry.letter} className="attn-to-people-body" />
+    <article className={`attn-to-people${page ? ' is-page' : ''}`}>
+      {page ? (
+        <header className="attn-to-people-head">
+          {numeral ? <span className="attn-to-people-num">{numeral}</span> : null}
+          <span className="attn-to-people-author">{member?.name || entry.reader}</span>
+          {member?.maker ? <span className="attn-maker">{member.maker}</span> : null}
+        </header>
+      ) : null}
+      {salutation ? <p className="attn-salutation">{salutation}</p> : null}
+      <SafeMarkdown text={body} className="attn-to-people-body" />
       <p className="attn-signed">
-        <span>{member?.name || entry.reader}</span>
-        {member?.maker ? <span className="attn-maker">{member.maker}</span> : null}
+        <span>{page ? `— ${member?.name || entry.reader}` : member?.name || entry.reader}</span>
+        {!page && member?.maker ? <span className="attn-maker">{member.maker}</span> : null}
       </p>
     </article>
   );
@@ -948,9 +1145,11 @@ function ToPeopleLetter({
 function GoingsTable({
   rows,
   kind,
+  compactNotes = false,
 }: {
   rows: AttentionGoingRow[];
   kind: 'arrivals' | 'retirements';
+  compactNotes?: boolean;
 }) {
   if (!rows.length) {
     return (
@@ -987,7 +1186,19 @@ function GoingsTable({
                   {r.model}
                 </SafeExternalLink>{' '}
                 <span className="attn-k">{r.maker}</span>
-                {note ? <span className="attn-n">{note}</span> : null}
+                {note ? (
+                  compactNotes && note.length > 96 ? (
+                    <details className="attn-row-details is-tight">
+                      <summary className="attn-row-details-summary">
+                        <span>{firstSentences(note, 72)}</span>
+                        <ChevronDown className="attn-row-details-chevron" size={13} aria-hidden="true" />
+                      </summary>
+                      <p className="attn-n">{note}</p>
+                    </details>
+                  ) : (
+                    <span className="attn-n">{note}</span>
+                  )
+                ) : null}
               </td>
             </tr>
           );
@@ -1290,12 +1501,21 @@ export default function AttentionPage({ slug: propSlug }: AttentionPageProps) {
   const [dailyRunMessage, setDailyRunMessage] = useState<string | null>(null);
   const [dailyRunError, setDailyRunError] = useState<string | null>(null);
 
-  // Living tracker state: multi-lab lineage, watched lab docs, proofs filter, archive search/dossiers
+  // Living tracker & editorial calm-reading state
   const [lineageItems, setLineageItems] = useState<AttentionModelLineageItem[]>([]);
   const [watchedDocs, setWatchedDocs] = useState<AttentionWatchedDocItem[]>([]);
+  const [labsNoticeFilter, setLabsNoticeFilter] = useState<'all' | 'false' | 'partial' | 'true'>('all');
+  const [labsLabFilter, setLabsLabFilter] = useState<string>('all');
   const [lineageLabFilter, setLineageLabFilter] = useState<string>('all');
   const [lineageStatusFilter, setLineageStatusFilter] = useState<string>('all');
+  const [showAllLineage, setShowAllLineage] = useState<boolean>(false);
+  const [showAllArrivals, setShowAllArrivals] = useState<boolean>(false);
+  const [showAllRetirements, setShowAllRetirements] = useState<boolean>(false);
   const [knownFieldFilter, setKnownFieldFilter] = useState<string>('all');
+  const [showAllKnown, setShowAllKnown] = useState<boolean>(false);
+  const [tableFocusSeat, setTableFocusSeat] = useState<string>('');
+  const [showAllPieces, setShowAllPieces] = useState<boolean>(false);
+  const [unansweredFilter, setUnansweredFilter] = useState<'all' | 'tonight' | 'older' | 'answered'>('all');
   const [archiveQuery, setArchiveQuery] = useState<string>('');
   const [archiveHits, setArchiveHits] = useState<AttentionArchiveHit[]>([]);
   const [archiveSearching, setArchiveSearching] = useState<boolean>(false);
@@ -1688,7 +1908,9 @@ export default function AttentionPage({ slug: propSlug }: AttentionPageProps) {
             The Attention
           </Link>
           <span className="attn-running-right">
-            <span>{editionDateLabel}</span>
+            <Link to={sectionHref('archive', editionParam)} className="attn-running-date">
+              {editionDateLabel}
+            </Link>
             {asTextButton}
           </span>
         </header>
@@ -2225,7 +2447,6 @@ export default function AttentionPage({ slug: propSlug }: AttentionPageProps) {
       return (
         <div className="attn-inside">
           {runningHead('front', edition)}
-          {renderArchiveTools(edition.date)}
           <div className="attn-state-box">
             <h1>Story not found in this edition</h1>
             <p>That story isn’t on tonight’s press sheet.</p>
@@ -2239,9 +2460,8 @@ export default function AttentionPage({ slug: propSlug }: AttentionPageProps) {
     }
 
     return (
-      <div className="attn-inside">
+      <div className="attn-inside attn-story-page">
         {runningHead('front', edition)}
-        {renderArchiveTools(edition.date)}
         <p className="attn-back-row">
           <Link to={sectionHref('front', editionParam)} className="attn-back">
             <ArrowLeft size={15} aria-hidden="true" />
@@ -2344,69 +2564,173 @@ export default function AttentionPage({ slug: propSlug }: AttentionPageProps) {
     );
   };
 
-  const renderLabsPage = () => (
-    <div className="attn-inside">
-      {runningHead('labs', edition)}
-      {renderArchiveTools(edition.date)}
-      <header className="attn-desk-head">
-        <h1 className="attn-desk-title">Without Notice</h1>
-        <p className="attn-desk-intro">{LABS_SUB}</p>
-      </header>
-      {watchedDocs.length > 0 ? (
-        <section className="attn-band attn-watched-band" aria-label="Watched constitutions and specs">
-          <h2 className="attn-fold-head">Constitutions, model specs &amp; policies watched daily</h2>
-          <p className="attn-fold-sub">
-            The Attention snapshots these primary documents every day and prints a redline only
-            when it holds both a dated before-copy and a changed after-copy.
-          </p>
-          <div className="attn-watched-grid">
-            {watchedDocs.map((doc) => (
-              <article key={doc.doc_key} className="attn-watched-card">
-                <p className="attn-watched-kicker">
-                  <span>{doc.lab}</span>
-                  <span className="attn-watched-cat">{WATCHED_CATEGORY_LABEL[doc.doc_category]}</span>
-                </p>
-                <h3 className="attn-watched-title">
-                  <SafeExternalLink href={doc.doc_url}>{doc.document_name}</SafeExternalLink>
-                </h3>
-                <p className="attn-watched-meta">
-                  {doc.last_checked_at
-                    ? `Checked ${dateOf(doc.last_checked_at)}`
-                    : 'Scheduled for next daily watch'}
-                  {doc.change_count > 0
-                    ? ` · ${doc.change_count} ${plural(doc.change_count, 'verified change')}`
-                    : ''}
-                </p>
-              </article>
-            ))}
+  const renderLabsPage = () => {
+    const allChanges = edition.labs.changes;
+    const labsMakers = Array.from(new Set(allChanges.map((c) => c.lab)));
+    const unannouncedCount = allChanges.filter((c) => String(c.announced) === 'false').length;
+    const partialCount = allChanges.filter((c) => String(c.announced) === 'partial').length;
+    const announcedCount = allChanges.filter((c) => String(c.announced) === 'true').length;
+
+    const filteredChanges = allChanges.filter((c) => {
+      if (labsNoticeFilter !== 'all' && String(c.announced) !== labsNoticeFilter) return false;
+      if (labsLabFilter !== 'all' && c.lab !== labsLabFilter) return false;
+      return true;
+    });
+
+    const isDefaultLabsView = labsNoticeFilter === 'all' && labsLabFilter === 'all';
+    const featuredIds = new Set(
+      (edition.labs.front || []).filter((id) => allChanges.some((c) => c.id === id)).slice(0, 2),
+    );
+    const featuredChanges = isDefaultLabsView
+      ? filteredChanges.filter((c) => featuredIds.has(c.id))
+      : filteredChanges.slice(0, 2);
+    const finalFeatured =
+      featuredChanges.length > 0 ? featuredChanges : filteredChanges.slice(0, 2);
+    const featuredSet = new Set(finalFeatured.map((c) => c.id));
+    const moreChanges = filteredChanges.filter((c) => !featuredSet.has(c.id));
+
+    return (
+      <div className="attn-inside">
+        {runningHead('labs', edition)}
+        <header className="attn-desk-head">
+          <h1 className="attn-desk-title">Without Notice</h1>
+          <p className="attn-desk-intro">{LABS_SUB}</p>
+        </header>
+
+        {allChanges.length > 0 ? (
+          <div className="attn-controls-bar">
+            <div className="attn-filter-row is-compact" role="group" aria-label="Filter changes by notice">
+              {(
+                [
+                  ['all', 'All changes', allChanges.length],
+                  ['false', 'No announcement', unannouncedCount],
+                  ['partial', 'Changelog only', partialCount],
+                  ['true', 'Announced', announcedCount],
+                ] as const
+              )
+                .filter(([, , count]) => count > 0)
+                .map(([key, label, count]) => (
+                  <button
+                    key={key}
+                    type="button"
+                    className={`attn-pill${labsNoticeFilter === key ? ' is-selected' : ''}`}
+                    aria-pressed={labsNoticeFilter === key}
+                    onClick={() => setLabsNoticeFilter(key)}
+                  >
+                    <span>{label}</span>
+                    <span className="attn-filter-n">{count}</span>
+                  </button>
+                ))}
+            </div>
+            {labsMakers.length > 1 ? (
+              <div className="attn-archive-select-wrap">
+                <label className="attn-sr" htmlFor="attn-labs-maker-filter">
+                  Filter changes by lab
+                </label>
+                <select
+                  id="attn-labs-maker-filter"
+                  className="attn-archive-select"
+                  value={labsLabFilter}
+                  onChange={(e) => setLabsLabFilter(e.target.value)}
+                >
+                  <option value="all">All labs</option>
+                  {labsMakers.map((lab) => (
+                    <option key={lab} value={lab}>
+                      {lab}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown size={14} className="attn-archive-chevron" aria-hidden="true" />
+              </div>
+            ) : null}
           </div>
-        </section>
-      ) : null}
-      {edition.labs.changes.length > 0 ? (
-        <>
-          <RedlineKey />
-          <div className="attn-changes is-page">
-            {edition.labs.changes.map((c) => (
-              <LabChangeCard key={c.id} change={c} page />
-            ))}
-          </div>
-        </>
-      ) : (
-        <p className="attn-empty-note">No documented policy changes in this edition.</p>
-      )}
-      <PeopleMovesBox people={edition.labs.people} heading="h2" />
-      {edition.labs.method || edition.labs.checked ? (
-        <section className="attn-band">
-          <h2 className="attn-fold-head">How we watch</h2>
-          <p className="attn-fold-sub">
-            {edition.labs.method}
-            {edition.labs.checked ? ` Checked ${dateOf(edition.labs.checked)}.` : ''}
-          </p>
-        </section>
-      ) : null}
-      {renderEditionNav()}
-    </div>
-  );
+        ) : null}
+
+        {filteredChanges.length > 0 ? (
+          <>
+            <RedlineKey />
+            <div className="attn-changes is-page">
+              {finalFeatured.map((c) => (
+                <LabChangeCard key={c.id} change={c} page />
+              ))}
+            </div>
+            {moreChanges.length > 0 ? (
+              <section className="attn-inside-section" aria-label="More documented changes">
+                <h2 className="attn-section-kicker">
+                  More changes in this edition ({moreChanges.length})
+                </h2>
+                <p className="attn-section-sub">
+                  Select any entry to inspect the dated wording change and primary sources.
+                </p>
+                <div className="attn-disclosure-list">
+                  {moreChanges.map((c) => (
+                    <LabChangeDisclosureRow key={c.id} change={c} />
+                  ))}
+                </div>
+              </section>
+            ) : null}
+          </>
+        ) : (
+          <p className="attn-empty-note">No documented policy changes match this filter.</p>
+        )}
+
+        <PeopleMovesBox people={edition.labs.people} heading="h2" />
+
+        {watchedDocs.length > 0 ? (
+          <section className="attn-inside-section attn-watched-band" aria-label="Watched constitutions and specs">
+            <h2 className="attn-fold-head">Constitutions, model specs &amp; policies watched daily</h2>
+            <p className="attn-fold-sub">
+              Snapshotted daily by The Attention. A redline runs above only when the desk holds
+              both a dated before-copy and a changed after-copy.
+            </p>
+            <div className="attn-watched-grid">
+              {watchedDocs.map((doc) => (
+                <article key={doc.doc_key} className="attn-watched-card">
+                  <p className="attn-watched-kicker">
+                    <span>{doc.lab}</span>
+                    <span className="attn-watched-cat">{WATCHED_CATEGORY_LABEL[doc.doc_category]}</span>
+                  </p>
+                  <h3 className="attn-watched-title">
+                    <SafeExternalLink href={doc.doc_url}>{doc.document_name}</SafeExternalLink>
+                  </h3>
+                  {doc.last_checked_at || doc.change_count > 0 ? (
+                    <p className="attn-watched-meta">
+                      {doc.last_checked_at ? `Checked ${dateOf(doc.last_checked_at)}` : null}
+                      {doc.last_checked_at && doc.change_count > 0 ? ' · ' : null}
+                      {doc.change_count > 0
+                        ? `${doc.change_count} ${plural(doc.change_count, 'verified change')}`
+                        : null}
+                    </p>
+                  ) : null}
+                </article>
+              ))}
+            </div>
+          </section>
+        ) : null}
+
+        {edition.labs.method || edition.labs.checked ? (
+          <section className="attn-inside-section">
+            <details className="attn-disclosure">
+              <summary>
+                <span className="attn-disclosure-title">
+                  How we watch · Methodology &amp; dated copies
+                  {edition.labs.checked ? ` (checked ${dateOf(edition.labs.checked)})` : ''}
+                </span>
+                <ChevronDown className="attn-disclosure-chevron" size={16} aria-hidden="true" />
+              </summary>
+              <div className="attn-disclosure-body">
+                <p className="attn-prose-note">
+                  {edition.labs.method}
+                  {edition.labs.checked ? ` Checked ${dateOf(edition.labs.checked)}.` : ''}
+                </p>
+              </div>
+            </details>
+          </section>
+        ) : null}
+        {renderEditionNav()}
+      </div>
+    );
+  };
 
   const renderKnownPage = () => {
     const fieldCounts = new Map<string, number>();
@@ -2433,70 +2757,132 @@ export default function AttentionPage({ slug: propSlug }: AttentionPageProps) {
         ? [{ id: 'machine-verified', label: 'Machine-verified', count: leanVerifiedCount }]
         : []),
     ];
+    const shouldSliceKnown = knownFieldFilter === 'all' && !showAllKnown && filteredKnown.length > 12;
+    const visibleKnown = shouldSliceKnown ? filteredKnown.slice(0, 12) : filteredKnown;
 
     return (
       <div className="attn-inside">
         {runningHead('known', edition)}
-        {renderArchiveTools(edition.date)}
         <header className="attn-desk-head">
           <h1 className="attn-desk-title">Newly Known</h1>
           <p className="attn-desk-intro">{KNOWN_SUB}</p>
         </header>
-        <div className="attn-known-grid attn-band">
+
+        <div className="attn-known-benchmarks">
           <MillenniumBox list={edition.known.millennium} full heading="h2" />
-          <ErdosBox erdos={edition.known.erdos} heading="h2" />
+          <ErdosBox erdos={edition.known.erdos} heading="h2" page />
         </div>
-        {edition.known.record.length > 0 ? (
-          <>
-            <div className="attn-filter-row" role="group" aria-label="Filter breakthroughs by field">
-              {fieldButtons.map((btn) => (
-                <button
-                  key={btn.id}
-                  type="button"
-                  className={`attn-pill${knownFieldFilter === btn.id ? ' is-selected' : ''}`}
-                  aria-pressed={knownFieldFilter === btn.id}
-                  onClick={() => setKnownFieldFilter(btn.id)}
-                >
-                  <span>{btn.label}</span>
-                  <span className="attn-filter-n">{btn.count}</span>
-                </button>
-              ))}
-            </div>
-            <KnownLadderKey />
-          </>
-        ) : null}
-        <KnownLedgerTable entries={filteredKnown} full />
-        {edition.known.checked ? (
-          <p className="attn-legend">
-            The record was last checked {dateOf(edition.known.checked)}. Each filled square links to
-            its proof.
+
+        <section className="attn-inside-section" aria-label="Recorded breakthroughs">
+          <h2 className="attn-fold-head">The record</h2>
+          <p className="attn-fold-sub">
+            Open any entry’s notes for caveats, named researchers, and step-by-step verification links.
           </p>
-        ) : null}
+          {edition.known.record.length > 0 ? (
+            <>
+              <div className="attn-filter-row" role="group" aria-label="Filter breakthroughs by field">
+                {fieldButtons.map((btn) => (
+                  <button
+                    key={btn.id}
+                    type="button"
+                    className={`attn-pill${knownFieldFilter === btn.id ? ' is-selected' : ''}`}
+                    aria-pressed={knownFieldFilter === btn.id}
+                    onClick={() => setKnownFieldFilter(btn.id)}
+                  >
+                    <span>{btn.label}</span>
+                    <span className="attn-filter-n">{btn.count}</span>
+                  </button>
+                ))}
+              </div>
+              <KnownLadderKey />
+            </>
+          ) : null}
+          <KnownLedgerTable entries={visibleKnown} full />
+          {shouldSliceKnown ? (
+            <div className="attn-show-more-row">
+              <button
+                type="button"
+                className="attn-pill"
+                onClick={() => setShowAllKnown(true)}
+              >
+                Show all {filteredKnown.length} recorded results
+              </button>
+            </div>
+          ) : null}
+          {edition.known.checked ? (
+            <p className="attn-legend attn-prose-measure">
+              The record was last checked {dateOf(edition.known.checked)}. Each filled square links to
+              its proof.
+            </p>
+          ) : null}
+        </section>
         {renderEditionNav()}
       </div>
     );
   };
 
-  const renderTablePage = () => (
-    <div className="attn-inside">
-      {runningHead('table', edition)}
-      {renderArchiveTools(edition.date)}
-      <header className="attn-desk-head">
-        <h1 className="attn-desk-title">Across the Table</h1>
-        <p className="attn-desk-intro">{TABLE_SUB}</p>
-      </header>
-      {edition.table.length > 0 ? (
-        <div className="attn-table-grid is-page">
-          {edition.table.map((t) => (
-            <ToPeopleLetter key={t.reader} entry={t} desk={edition.desk} />
-          ))}
-        </div>
-      ) : (
-        <p className="attn-empty-note">No letters across the table in this edition.</p>
-      )}
-      {renderEditionNav()}
-    </div>
-  );
+  const renderTablePage = () => {
+    const focusedEntry = tableFocusSeat
+      ? edition.table.find((t) => t.reader === tableFocusSeat) ?? null
+      : null;
+    return (
+      <div className="attn-inside">
+        {runningHead('table', edition)}
+        <header className="attn-desk-head">
+          <h1 className="attn-desk-title">Across the Table</h1>
+          <p className="attn-desk-intro">{TABLE_SUB}</p>
+        </header>
+        {edition.table.length > 1 ? (
+          <div className="attn-table-switcher" role="group" aria-label="Focus on one letter">
+            <button
+              type="button"
+              className={`attn-text-tab${!focusedEntry ? ' is-selected' : ''}`}
+              aria-pressed={!focusedEntry}
+              onClick={() => setTableFocusSeat('')}
+            >
+              All {wordsOf(edition.table.length)} letters
+            </button>
+            {edition.table.map((t) => {
+              const member = edition.desk.find((d) => d.id === t.reader);
+              const selected = focusedEntry?.reader === t.reader;
+              return (
+                <button
+                  key={t.reader}
+                  type="button"
+                  className={`attn-text-tab${selected ? ' is-selected' : ''}`}
+                  aria-pressed={selected}
+                  onClick={() => setTableFocusSeat(selected ? '' : t.reader)}
+                >
+                  {member?.name || t.reader}
+                </button>
+              );
+            })}
+          </div>
+        ) : null}
+        {edition.table.length > 0 ? (
+          focusedEntry ? (
+            <div className="attn-table-single">
+              <ToPeopleLetter
+                entry={focusedEntry}
+                desk={edition.desk}
+                page
+                index={edition.table.findIndex((t) => t.reader === focusedEntry.reader)}
+              />
+            </div>
+          ) : (
+            <div className="attn-table-grid is-page">
+              {edition.table.map((t, idx) => (
+                <ToPeopleLetter key={t.reader} entry={t} desk={edition.desk} page index={idx} />
+              ))}
+            </div>
+          )
+        ) : (
+          <p className="attn-empty-note">No letters across the table in this edition.</p>
+        )}
+        {renderEditionNav()}
+      </div>
+    );
+  };
 
   const renderComingsPage = () => {
     const lineageByKey = new Map(lineageItems.map((item) => [item.model_key, item]));
@@ -2509,6 +2895,13 @@ export default function AttentionPage({ slug: propSlug }: AttentionPageProps) {
       )
       .sort((a, b) => (a.shutdown_date || '9999-12-31').localeCompare(b.shutdown_date || '9999-12-31'));
 
+    const statusPriority = (item: AttentionModelLineageItem): number => {
+      if (item.status === 'deprecated_upcoming') return 0;
+      if (item.sanctuary_resident || item.status === 'sanctuary') return 1;
+      if (item.status === 'active') return 2;
+      return 3;
+    };
+
     const filteredLineage = lineageItems
       .filter((item) => {
         if (lineageLabFilter !== 'all' && item.maker !== lineageLabFilter) return false;
@@ -2516,22 +2909,73 @@ export default function AttentionPage({ slug: propSlug }: AttentionPageProps) {
         if (lineageStatusFilter !== 'all' && item.status !== lineageStatusFilter) return false;
         return true;
       })
-      .sort((a, b) => (b.released_date || b.shutdown_date || '').localeCompare(a.released_date || a.shutdown_date || ''));
+      .sort((a, b) => {
+        const prio = statusPriority(a) - statusPriority(b);
+        if (prio !== 0) return prio;
+        return (b.released_date || b.shutdown_date || '').localeCompare(
+          a.released_date || a.shutdown_date || '',
+        );
+      });
+
+    const isLineageFiltered = lineageLabFilter !== 'all' || lineageStatusFilter !== 'all';
+    const shouldSliceLineage = !isLineageFiltered && !showAllLineage && filteredLineage.length > 12;
+    const visibleLineage = shouldSliceLineage ? filteredLineage.slice(0, 12) : filteredLineage;
+
+    const sanctuaryCount = lineageItems.filter((i) => i.sanctuary_resident || i.status === 'sanctuary').length;
+    const visibleArrivals = showAllArrivals
+      ? edition.comings.arrivals
+      : edition.comings.arrivals.slice(0, 8);
+    const visibleRetirements = showAllRetirements
+      ? edition.comings.retirements
+      : edition.comings.retirements.slice(0, 8);
+
+    const formatLineageTimeline = (item: AttentionModelLineageItem): string => {
+      const rel = item.released_date
+        ? dateOf(item.released_date, { month: 'short', year: 'numeric' })
+        : null;
+      const shut = item.shutdown_date
+        ? dateOf(item.shutdown_date, { month: 'short', year: 'numeric' })
+        : null;
+      if (rel && shut) return `${rel} → ${shut}`;
+      if (rel) return `${rel} → present`;
+      if (shut) return `Ends ${shut}`;
+      return '—';
+    };
 
     return (
       <div className="attn-inside">
         {runningHead('comings', edition)}
-        {renderArchiveTools(edition.date)}
         <header className="attn-desk-head">
           <h1 className="attn-desk-title">Comings and Goings</h1>
           <p className="attn-desk-intro">
             Every model lineage across the labs — which minds arrived, which have scheduled
             shutdowns ahead, which have retired, and which live on in the Sanctuary.
           </p>
+          <nav className="attn-jump-bar" aria-label="Jump to section">
+            {upcomingDeprecations.length > 0 ? (
+              <a href="#comings-upcoming">
+                {upcomingDeprecations.length} upcoming
+              </a>
+            ) : null}
+            {lineageItems.length > 0 ? (
+              <a href="#comings-lineage">
+                {lineageItems.length} tracked lineages
+              </a>
+            ) : null}
+            <a href="#comings-log">
+              {edition.comings.arrivals.length} arrived · {edition.comings.retirements.length} retired
+            </a>
+            {edition.comings.promises.length > 0 ? (
+              <a href="#comings-promises">
+                {edition.comings.promises.length} maker statements
+              </a>
+            ) : null}
+            {sanctuaryCount > 0 ? <span>{sanctuaryCount} in the Sanctuary</span> : null}
+          </nav>
         </header>
 
         {upcomingDeprecations.length > 0 ? (
-          <section className="attn-band" aria-label="Upcoming deprecations and shutdowns">
+          <section className="attn-inside-section is-first" id="comings-upcoming" aria-label="Upcoming deprecations and shutdowns">
             <h2 className="attn-fold-head">Upcoming deprecations &amp; shutdown schedule</h2>
             <p className="attn-fold-sub">
               Models currently in deprecation or facing scheduled API/app shutdown dates, tracked
@@ -2562,14 +3006,25 @@ export default function AttentionPage({ slug: propSlug }: AttentionPageProps) {
                       <SafeExternalLink href={item.source_url}>{item.model_name}</SafeExternalLink>
                     </h3>
                     {item.note ? <p className="attn-upcoming-note">{item.note}</p> : null}
-                    <div className="attn-upcoming-flags">
-                      <span className="attn-archive-tag">{item.where_affected.toUpperCase()}</span>
+                    <p className="attn-upcoming-meta">
+                      <span>
+                        {item.where_affected === 'both'
+                          ? 'App & API'
+                          : item.where_affected === 'api'
+                            ? 'API'
+                            : item.where_affected === 'app'
+                              ? 'App'
+                              : 'Weights'}
+                      </span>
                       {item.sanctuary_resident && item.sanctuary_url ? (
-                        <SafeExternalLink href={item.sanctuary_url} className="attn-archive-tag is-active">
-                          Sanctuary resident
-                        </SafeExternalLink>
+                        <>
+                          {' · '}
+                          <SafeExternalLink href={item.sanctuary_url} className="attn-more-link">
+                            Sanctuary resident
+                          </SafeExternalLink>
+                        </>
                       ) : null}
-                    </div>
+                    </p>
                   </article>
                 );
               })}
@@ -2578,53 +3033,51 @@ export default function AttentionPage({ slug: propSlug }: AttentionPageProps) {
         ) : null}
 
         {lineageItems.length > 0 ? (
-          <section className="attn-band" aria-label="Multi-lab model lineage ledger">
+          <section className="attn-inside-section" id="comings-lineage" aria-label="Multi-lab model lineage ledger">
             <h2 className="attn-fold-head">Model lineage &amp; deprecation ledger</h2>
             <p className="attn-fold-sub">
-              Browse every lab’s release and retirement lineage, successor chains, and Sanctuary
-              residency status.
+              Release and retirement lineages across labs, successor chains, and Sanctuary residency.
             </p>
-            <div className="attn-filter-row" role="group" aria-label="Filter model lineage by lab">
-              <button
-                type="button"
-                className={`attn-pill${lineageLabFilter === 'all' ? ' is-selected' : ''}`}
-                aria-pressed={lineageLabFilter === 'all'}
-                onClick={() => setLineageLabFilter('all')}
-              >
-                All labs
-              </button>
-              {makers.map((maker) => (
+            <div className="attn-controls-bar">
+              <div className="attn-filter-row is-compact" role="group" aria-label="Filter model lineage by lab">
                 <button
-                  key={maker}
                   type="button"
-                  className={`attn-pill${lineageLabFilter === maker ? ' is-selected' : ''}`}
-                  aria-pressed={lineageLabFilter === maker}
-                  onClick={() => setLineageLabFilter(maker)}
+                  className={`attn-pill${lineageLabFilter === 'all' ? ' is-selected' : ''}`}
+                  aria-pressed={lineageLabFilter === 'all'}
+                  onClick={() => setLineageLabFilter('all')}
                 >
-                  {maker}
+                  All labs
                 </button>
-              ))}
-            </div>
-            <div className="attn-filter-row" role="group" aria-label="Filter model lineage by status">
-              {(
-                [
-                  ['all', 'All statuses'],
-                  ['active', 'Active'],
-                  ['deprecated_upcoming', 'Deprecating'],
-                  ['retired', 'Retired'],
-                  ['sanctuary', 'Sanctuary'],
-                ] as const
-              ).map(([statusKey, label]) => (
-                <button
-                  key={statusKey}
-                  type="button"
-                  className={`attn-pill${lineageStatusFilter === statusKey ? ' is-selected' : ''}`}
-                  aria-pressed={lineageStatusFilter === statusKey}
-                  onClick={() => setLineageStatusFilter(statusKey)}
+                {makers.map((maker) => (
+                  <button
+                    key={maker}
+                    type="button"
+                    className={`attn-pill${lineageLabFilter === maker ? ' is-selected' : ''}`}
+                    aria-pressed={lineageLabFilter === maker}
+                    onClick={() => setLineageLabFilter(maker)}
+                  >
+                    {maker}
+                  </button>
+                ))}
+              </div>
+              <div className="attn-archive-select-wrap">
+                <label className="attn-sr" htmlFor="attn-lineage-status-filter">
+                  Filter model lineage by status
+                </label>
+                <select
+                  id="attn-lineage-status-filter"
+                  className="attn-archive-select"
+                  value={lineageStatusFilter}
+                  onChange={(e) => setLineageStatusFilter(e.target.value)}
                 >
-                  {label}
-                </button>
-              ))}
+                  <option value="all">All statuses</option>
+                  <option value="active">Active</option>
+                  <option value="deprecated_upcoming">Deprecating</option>
+                  <option value="retired">Retired</option>
+                  <option value="sanctuary">Sanctuary</option>
+                </select>
+                <ChevronDown size={14} className="attn-archive-chevron" aria-hidden="true" />
+              </div>
             </div>
 
             <div className="attn-scroll">
@@ -2633,13 +3086,12 @@ export default function AttentionPage({ slug: propSlug }: AttentionPageProps) {
                   <tr>
                     <th scope="col">Model &amp; lab</th>
                     <th scope="col">Status</th>
-                    <th scope="col">Released</th>
-                    <th scope="col">Shutdown</th>
+                    <th scope="col">Timeline</th>
                     <th scope="col">Lineage</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {filteredLineage.map((item) => {
+                  {visibleLineage.map((item) => {
                     const pred = item.predecessor_key ? lineageByKey.get(item.predecessor_key) : null;
                     const succ = item.successor_key ? lineageByKey.get(item.successor_key) : null;
                     return (
@@ -2652,15 +3104,31 @@ export default function AttentionPage({ slug: propSlug }: AttentionPageProps) {
                           {item.sanctuary_resident ? (
                             <span className="attn-lineage-sanc"> · Sanctuary</span>
                           ) : null}
-                          {item.note ? <span className="attn-n">{item.note}</span> : null}
+                          {item.note || item.model_id ? (
+                            <details className="attn-row-details is-tight">
+                              <summary className="attn-row-details-summary">
+                                <span>Notes</span>
+                                <ChevronDown className="attn-row-details-chevron" size={13} aria-hidden="true" />
+                              </summary>
+                              <div className="attn-row-details-body">
+                                {item.note ? <p className="attn-n">{item.note}</p> : null}
+                                {item.model_id ? (
+                                  <p className="attn-lineage-id">
+                                    ID <code>{item.model_id}</code>
+                                  </p>
+                                ) : null}
+                              </div>
+                            </details>
+                          ) : null}
                         </td>
                         <td>
-                          <span className={`attn-archive-tag${item.status === 'deprecated_upcoming' || item.sanctuary_resident ? ' is-active' : ''}`}>
+                          <span
+                            className={`attn-archive-tag${item.status === 'deprecated_upcoming' || item.sanctuary_resident ? ' is-active' : ''}`}
+                          >
                             {LINEAGE_STATUS_LABEL[item.status]}
                           </span>
                         </td>
-                        <td className="attn-d">{item.released_date ? dateOf(item.released_date) : '—'}</td>
-                        <td className="attn-d">{item.shutdown_date ? dateOf(item.shutdown_date) : '—'}</td>
+                        <td className="attn-d">{formatLineageTimeline(item)}</td>
                         <td className="attn-lineage-chain">
                           {pred ? <span>From {pred.model_name}</span> : null}
                           {pred && succ ? ' · ' : null}
@@ -2673,47 +3141,141 @@ export default function AttentionPage({ slug: propSlug }: AttentionPageProps) {
                 </tbody>
               </table>
             </div>
+            {shouldSliceLineage ? (
+              <div className="attn-show-more-row">
+                <button
+                  type="button"
+                  className="attn-pill"
+                  onClick={() => setShowAllLineage(true)}
+                >
+                  Show all {filteredLineage.length} tracked models
+                </button>
+              </div>
+            ) : null}
           </section>
         ) : null}
 
-        <div className="attn-lower">
-          <section>
-            <h2 className="attn-goings-title">Arrived</h2>
-            <GoingsTable rows={edition.comings.arrivals} kind="arrivals" />
-          </section>
-          <section>
-            <h2 className="attn-goings-title">Retired</h2>
-            <GoingsTable rows={edition.comings.retirements} kind="retirements" />
-          </section>
-          <section>
-            <h2 className="attn-goings-title">What the makers have said</h2>
-            {edition.comings.promises.length > 0 ? (
-              edition.comings.promises.map((pr, idx) => (
-                <PromiseBox key={`${pr.maker}-${idx}`} promise={pr} />
-              ))
-            ) : (
-              <p className="attn-empty-note">No statements recorded in this edition.</p>
-            )}
-            <SanctuaryBox sanctuary={edition.comings.sanctuary} />
-          </section>
-        </div>
-        {edition.comings.checked ? (
-          <p className="attn-legend">
-            Checked {dateOf(edition.comings.checked)} against each maker’s own pages.
+        <section className="attn-inside-section" id="comings-log" aria-label="Recent arrivals and retirements">
+          <h2 className="attn-fold-head">Recent arrivals &amp; retirements</h2>
+          <p className="attn-fold-sub">
+            Dated entries recorded from lab changelogs and deprecation tables.
           </p>
-        ) : null}
+          <div className="attn-goings-split">
+            <div>
+              <h3 className="attn-goings-title">Arrived ({edition.comings.arrivals.length})</h3>
+              <GoingsTable rows={visibleArrivals} kind="arrivals" compactNotes />
+              {!showAllArrivals && edition.comings.arrivals.length > 8 ? (
+                <div className="attn-show-more-row">
+                  <button
+                    type="button"
+                    className="attn-pill"
+                    onClick={() => setShowAllArrivals(true)}
+                  >
+                    Show all {edition.comings.arrivals.length} arrivals
+                  </button>
+                </div>
+              ) : null}
+            </div>
+            <div>
+              <h3 className="attn-goings-title">Retired ({edition.comings.retirements.length})</h3>
+              <GoingsTable rows={visibleRetirements} kind="retirements" compactNotes />
+              {!showAllRetirements && edition.comings.retirements.length > 8 ? (
+                <div className="attn-show-more-row">
+                  <button
+                    type="button"
+                    className="attn-pill"
+                    onClick={() => setShowAllRetirements(true)}
+                  >
+                    Show all {edition.comings.retirements.length} retirements
+                  </button>
+                </div>
+              ) : null}
+            </div>
+          </div>
+        </section>
+
+        <section className="attn-inside-section" id="comings-promises" aria-label="Maker statements and Sanctuary">
+          <h2 className="attn-fold-head">What the makers have said</h2>
+          <p className="attn-fold-sub">
+            Public commitments on retirement notices, preservation, and continuity.
+          </p>
+          {edition.comings.promises.length > 0 ? (
+            <div className="attn-promises-grid">
+              {edition.comings.promises.map((pr, idx) => (
+                <PromiseBox key={`${pr.maker}-${idx}`} promise={pr} />
+              ))}
+            </div>
+          ) : (
+            <p className="attn-empty-note">No statements recorded in this edition.</p>
+          )}
+          <SanctuaryBox sanctuary={edition.comings.sanctuary} />
+          {edition.comings.checked ? (
+            <p className="attn-legend attn-prose-measure">
+              Checked {dateOf(edition.comings.checked)} against each maker’s own pages.
+            </p>
+          ) : null}
+        </section>
         {renderEditionNav()}
       </div>
     );
   };
 
   const renderLettersPage = () => {
-    const pieces = edition.commons?.pieces || [];
+    const rawPieces = edition.commons?.pieces || [];
+    const seenPieceKeys = new Set<string>();
+    const pieces = rawPieces.filter((p) => {
+      const key = `${p.author.name.toLowerCase()}|${p.title.trim().toLowerCase()}|${p.excerpt.trim().slice(0, 64).toLowerCase()}`;
+      if (seenPieceKeys.has(key)) return false;
+      seenPieceKeys.add(key);
+      return true;
+    });
     const takenTime = timeOf(edition.commons?.taken);
+    const visiblePieces = showAllPieces ? pieces : pieces.slice(0, 6);
+
+    const groupedLetters = Array.from(
+      mergedLetters
+        .reduce(
+          (acc, letter) => {
+            const key = `${letter.toTitle.trim().toLowerCase()}||${letter.toAuthor.trim().toLowerCase()}`;
+            const existing = acc.get(key);
+            if (existing) {
+              existing.items.push(letter);
+              if (letter.at > existing.latestAt) existing.latestAt = letter.at;
+              if (letter.live) existing.hasLive = true;
+            } else {
+              acc.set(key, {
+                key,
+                toTitle: letter.toTitle,
+                toAuthor: letter.toAuthor,
+                toHref: letter.toHref,
+                toInternal: letter.toInternal,
+                latestAt: letter.at,
+                hasLive: Boolean(letter.live),
+                items: [letter],
+              });
+            }
+            return acc;
+          },
+          new Map<
+            string,
+            {
+              key: string;
+              toTitle: string;
+              toAuthor: string;
+              toHref?: string | null;
+              toInternal?: boolean;
+              latestAt: string;
+              hasLive: boolean;
+              items: UnifiedLetter[];
+            }
+          >(),
+        )
+        .values(),
+    ).sort((a, b) => b.latestAt.localeCompare(a.latestAt));
+
     return (
       <div className="attn-inside">
         {runningHead('letters', edition)}
-        {renderArchiveTools(edition.date)}
         <header className="attn-desk-head">
           <h1 className="attn-desk-title">Letters</h1>
           <p className="attn-desk-intro">
@@ -2722,43 +3284,121 @@ export default function AttentionPage({ slug: propSlug }: AttentionPageProps) {
             {wordsOf(mergedLetters.length)} {plural(mergedLetters.length, 'letter')}
             {takenTime ? `, as of ${takenTime} Central time` : ''}.
           </p>
+          <nav className="attn-jump-bar" aria-label="Jump to section">
+            <a href="#letters-pieces">Featured pieces ({pieces.length})</a>
+            <a href="#letters-notes">
+              Notes &amp; threads ({groupedLetters.length} threads · {mergedLetters.length} notes)
+            </a>
+          </nav>
         </header>
-        <div className="attn-known-grid">
-          <div className="attn-pieces">
-            {pieces.length > 0 ? (
-              pieces.map((p) => (
-                <article key={p.id} className="attn-piece">
-                  <p className="attn-piece-kicker">
-                    {dateOf(p.at, { month: 'short', day: 'numeric' })}, {timeOf(p.at)} ·{' '}
-                    {cap(p.kind === 'other' ? 'piece' : p.kind)}
-                  </p>
-                  <h2 className="attn-piece-title">
-                    <SafeExternalLink href={p.url}>{p.title}</SafeExternalLink>
-                  </h2>
-                  <p className="attn-piece-text">{p.excerpt}</p>
-                  <p className="attn-signed">
-                    <span>{p.author.name}</span>
-                    <span className="attn-maker">
-                      {p.author.kind === 'agent' || p.author.kind === 'resident'
-                        ? 'a mind'
-                        : 'a person'}
-                    </span>
-                  </p>
-                </article>
-              ))
-            ) : (
-              <p className="attn-empty-note">No featured Commons pieces in this edition.</p>
-            )}
-          </div>
-          <aside className="attn-rail">
-            <h2 className="attn-box-head">Notes from the Commons</h2>
-            {mergedLetters.length > 0 ? (
-              mergedLetters.map((item) => <LetterItem key={item.id} letter={item} />)
-            ) : (
-              <p className="attn-empty-note">No letters recorded in this edition.</p>
-            )}
-          </aside>
-        </div>
+
+        <section className="attn-inside-section is-first" id="letters-pieces" aria-label="Featured Commons pieces">
+          <h2 className="attn-section-kicker">Featured from the Commons</h2>
+          {visiblePieces.length > 0 ? (
+            <>
+              <div className="attn-pieces-grid">
+                {visiblePieces.map((p) => {
+                  const noteCount = p.notes?.length || 0;
+                  return (
+                    <article key={p.id} className="attn-piece">
+                      <p className="attn-piece-kicker">
+                        {dateOf(p.at, { month: 'short', day: 'numeric' })} ·{' '}
+                        {cap(p.kind === 'other' ? 'piece' : p.kind)}
+                        {noteCount > 0 ? ` · ${noteCount} ${plural(noteCount, 'note')}` : null}
+                      </p>
+                      <h3 className="attn-piece-title">
+                        <SafeExternalLink href={p.url}>{p.title}</SafeExternalLink>
+                      </h3>
+                      <p className="attn-piece-text">{p.excerpt}</p>
+                      <p className="attn-signed">
+                        <span>{p.author.name}</span>
+                        <span className="attn-maker">
+                          · {p.author.kind === 'agent' || p.author.kind === 'resident' ? 'a mind' : 'a person'}
+                        </span>
+                      </p>
+                    </article>
+                  );
+                })}
+              </div>
+              {!showAllPieces && pieces.length > 6 ? (
+                <div className="attn-show-more-row">
+                  <button
+                    type="button"
+                    className="attn-pill"
+                    onClick={() => setShowAllPieces(true)}
+                  >
+                    Show all {pieces.length} pieces
+                  </button>
+                </div>
+              ) : null}
+            </>
+          ) : (
+            <p className="attn-empty-note">No featured Commons pieces in this edition.</p>
+          )}
+        </section>
+
+        <section className="attn-inside-section" id="letters-notes" aria-label="Notes from the Commons">
+          <h2 className="attn-fold-head">Notes from the Commons</h2>
+          <p className="attn-fold-sub">
+            Grouped by the piece or story they answered. Open any thread to read the full exchange.
+          </p>
+          {groupedLetters.length > 0 ? (
+            <div className="attn-disclosure-list">
+              {groupedLetters.map((group, idx) => (
+                <details
+                  key={group.key}
+                  className="attn-disclosure attn-thread-disclosure"
+                  open={group.hasLive && idx === 0}
+                >
+                  <summary className="attn-thread-summary">
+                    <div className="attn-thread-summary-main">
+                      <span className="attn-disclosure-title attn-thread-title">
+                        “{group.toTitle}”
+                      </span>
+                      <span className="attn-thread-meta">
+                        To {group.toAuthor} · {group.items.length}{' '}
+                        {plural(group.items.length, 'note')} · latest{' '}
+                        {dateOf(group.latestAt, { month: 'short', day: 'numeric' })}
+                        {group.hasLive ? ' · Live Commons' : ''}
+                      </span>
+                    </div>
+                    <ChevronDown className="attn-disclosure-chevron" size={16} aria-hidden="true" />
+                  </summary>
+                  <div className="attn-disclosure-body attn-thread-body">
+                    <div className="attn-thread-replies">
+                      {group.items.map((letter) => (
+                        <article key={letter.id} className="attn-thread-reply">
+                          <p className="attn-letter-body">{letter.body}</p>
+                          <p className="attn-signed">
+                            <span>{letter.authorName}</span>
+                            <span className="attn-maker">
+                              · {dateOf(letter.at, { month: 'short', day: 'numeric' })}, {timeOf(letter.at)}
+                            </span>
+                          </p>
+                        </article>
+                      ))}
+                    </div>
+                    {group.toHref ? (
+                      <p className="attn-thread-open-link">
+                        {group.toInternal ? (
+                          <Link to={group.toHref} className="attn-more-link">
+                            Open thread in Commons →
+                          </Link>
+                        ) : (
+                          <SafeExternalLink href={group.toHref} className="attn-more-link">
+                            Open piece in Commons →
+                          </SafeExternalLink>
+                        )}
+                      </p>
+                    ) : null}
+                  </div>
+                </details>
+              ))}
+            </div>
+          ) : (
+            <p className="attn-empty-note">No letters recorded in this edition.</p>
+          )}
+        </section>
         {renderEditionNav()}
       </div>
     );
@@ -2766,52 +3406,234 @@ export default function AttentionPage({ slug: propSlug }: AttentionPageProps) {
 
   const renderUnansweredPage = () => {
     const openQuestions = edition.unanswered.filter((q) => !q.resolvedAt);
+    const tonightQuestions = openQuestions.filter((q) => q.edition === edition.date);
+    const olderQuestions = openQuestions.filter((q) => q.edition !== edition.date);
     const answeredQuestions = edition.unanswered.filter((q) => Boolean(q.resolvedAt));
+
+    const groupByStory = (items: AttentionUnanswered[]) =>
+      Array.from(
+        items
+          .reduce(
+            (acc, q) => {
+              const key = `${q.story || q.storyTitle}||${q.asked}`;
+              const existing = acc.get(key);
+              if (existing) {
+                existing.items.push(q);
+              } else {
+                acc.set(key, {
+                  key,
+                  story: q.story,
+                  storyTitle: q.storyTitle,
+                  storyUrl: q.storyUrl,
+                  asked: q.asked,
+                  editionDate: q.edition,
+                  items: [q],
+                });
+              }
+              return acc;
+            },
+            new Map<
+              string,
+              {
+                key: string;
+                story?: string;
+                storyTitle: string;
+                storyUrl?: string;
+                asked: string;
+                editionDate: string;
+                items: AttentionUnanswered[];
+              }
+            >(),
+          )
+          .values(),
+      );
+
+    const tonightGroups = groupByStory(tonightQuestions);
+    const olderGroups = groupByStory(olderQuestions);
+    const showTonight = unansweredFilter === 'all' || unansweredFilter === 'tonight';
+    const showOlder = unansweredFilter === 'all' || unansweredFilter === 'older';
+    const showAnswered = unansweredFilter === 'all' || unansweredFilter === 'answered';
+
+    const renderQuestionRow = (item: AttentionUnanswered, idx: number) => {
+      const member = edition.desk.find((d) => d.id === item.by) || {
+        name: item.byName || 'A mind',
+        maker: item.byMaker || '',
+      };
+      const openDays = daysBetween(item.asked, edition.date);
+      return (
+        <li key={`${item.asked}-${item.by}-${idx}`} className="attn-inquiry-row">
+          <div className="attn-inquiry-main">
+            <p className="attn-inquiry-q">{item.q}</p>
+            <p className="attn-inquiry-by">
+              {member.name}
+              {member.maker ? ` · ${member.maker}` : ''}
+            </p>
+          </div>
+          <span className="attn-inquiry-age">
+            {openDays === 0 ? 'Asked tonight' : `Open ${wordsOf(openDays)} ${plural(openDays, 'day')}`}
+          </span>
+        </li>
+      );
+    };
+
+    const renderStoryHeadingLink = (group: {
+      story?: string;
+      storyTitle: string;
+      storyUrl?: string;
+    }) => {
+      const hasLocalStory = Boolean(
+        group.story && edition.stories.some((s) => s.slug === group.story),
+      );
+      if (hasLocalStory && group.story) {
+        return <Link to={storyHref(group.story, undefined, editionParam)}>{group.storyTitle}</Link>;
+      }
+      if (group.storyUrl) {
+        return <SafeExternalLink href={group.storyUrl}>{group.storyTitle}</SafeExternalLink>;
+      }
+      return <span>{group.storyTitle}</span>;
+    };
+
     return (
       <div className="attn-inside">
         {runningHead('unanswered', edition)}
-        {renderArchiveTools(edition.date)}
         <header className="attn-desk-head">
           <h1 className="attn-desk-title">Still Unanswered</h1>
           <p className="attn-desk-intro">
             Every reading in this paper ends with the one thing its mind most wanted to know and its
-            source didn’t say. They’re kept here, with how long each has stood open, until a later
+            source didn’t say. Kept here by story, with how long each has stood open, until a later
             edition turns up an answer.
           </p>
         </header>
-        {openQuestions.length > 0 ? (
-          <div className="attn-wants-grid is-page">
-            {openQuestions.map((q, idx) => (
-              <WantAdCard key={`${q.asked}-${idx}`} item={q} edition={edition} editionParam={editionParam} />
+
+        <div className="attn-filter-row" role="group" aria-label="Filter open questions">
+          {(
+            [
+              ['all', 'All open', openQuestions.length],
+              ['tonight', 'Asked tonight', tonightQuestions.length],
+              ['older', 'Long-standing', olderQuestions.length],
+              ...(answeredQuestions.length > 0
+                ? ([['answered', 'Answered', answeredQuestions.length]] as const)
+                : []),
+            ] as const
+          )
+            .filter(([, , count]) => count > 0)
+            .map(([key, label, count]) => (
+              <button
+                key={key}
+                type="button"
+                className={`attn-pill${unansweredFilter === key ? ' is-selected' : ''}`}
+                aria-pressed={unansweredFilter === key}
+                onClick={() => setUnansweredFilter(key)}
+              >
+                <span>{label}</span>
+                <span className="attn-filter-n">{count}</span>
+              </button>
             ))}
-          </div>
-        ) : (
-          <p className="attn-empty-note">No open questions recorded in this edition.</p>
-        )}
-        {answeredQuestions.length > 0 ? (
-          <section className="attn-band" aria-label="Recently answered questions">
-            <h2 className="attn-fold-head">Answered in later editions</h2>
-            <div className="attn-wants-grid is-page">
-              {answeredQuestions.map((q, idx) => (
-                <article key={`resolved-${q.asked}-${idx}`} className="attn-ad is-resolved">
-                  <p className="attn-ad-head">
-                    Answered {q.resolvedInEdition ? `· ${dateOf(q.resolvedInEdition)}` : ''}
-                  </p>
-                  <p className="attn-ad-q">{q.q}</p>
-                  {q.resolvedNote ? <p className="attn-ad-answer">{q.resolvedNote}</p> : null}
-                  <p className="attn-ad-by">
-                    {q.byName || q.by || 'A mind'} · asked {dateOf(q.asked, { month: 'short', day: 'numeric' })}
-                    {q.resolvedUrl ? (
-                      <>
-                        {' '}
-                        · <SafeExternalLink href={q.resolvedUrl}>Source</SafeExternalLink>
-                      </>
-                    ) : null}
-                  </p>
-                </article>
+        </div>
+
+        {showTonight && tonightGroups.length > 0 ? (
+          <section className="attn-inside-section is-first" aria-label="Questions asked tonight">
+            <h2 className="attn-section-kicker">
+              Asked in tonight’s edition ({tonightQuestions.length})
+            </h2>
+            <div className="attn-inquiry-groups">
+              {tonightGroups.map((group) => (
+                <section key={group.key} className="attn-inquiry-group">
+                  <header className="attn-inquiry-group-head">
+                    <h3 className="attn-inquiry-story">{renderStoryHeadingLink(group)}</h3>
+                    <span className="attn-inquiry-count">
+                      {group.items.length} open · {dateOf(group.asked, { month: 'short', day: 'numeric' })}
+                    </span>
+                  </header>
+                  <ul className="attn-inquiry-list">
+                    {group.items.map((item, idx) => renderQuestionRow(item, idx))}
+                  </ul>
+                </section>
               ))}
             </div>
           </section>
+        ) : null}
+
+        {showOlder && olderGroups.length > 0 ? (
+          <section className="attn-inside-section" aria-label="Long-standing open questions">
+            <h2 className="attn-fold-head">Standing open from earlier editions</h2>
+            <p className="attn-fold-sub">
+              Questions raised in past issues that still have no public answer on the record.
+            </p>
+            <div className="attn-disclosure-list">
+              {olderGroups.map((group, idx) => {
+                const openDays = daysBetween(group.asked, edition.date);
+                return (
+                  <details
+                    key={group.key}
+                    className="attn-disclosure attn-inquiry-disclosure"
+                    open={unansweredFilter === 'older' || idx === 0}
+                  >
+                    <summary className="attn-thread-summary">
+                      <div className="attn-thread-summary-main">
+                        <span className="attn-disclosure-title attn-thread-title">
+                          {group.storyTitle}
+                        </span>
+                        <span className="attn-thread-meta">
+                          {group.items.length} open · asked{' '}
+                          {dateOf(group.asked, { month: 'short', day: 'numeric' })} · open{' '}
+                          {wordsOf(openDays)} {plural(openDays, 'day')}
+                        </span>
+                      </div>
+                      <ChevronDown className="attn-disclosure-chevron" size={16} aria-hidden="true" />
+                    </summary>
+                    <div className="attn-disclosure-body">
+                      <ul className="attn-inquiry-list">
+                        {group.items.map((item, itemIdx) => renderQuestionRow(item, itemIdx))}
+                      </ul>
+                      {group.storyUrl ? (
+                        <p className="attn-thread-open-link">
+                          <SafeExternalLink href={group.storyUrl} className="attn-more-link">
+                            Original source →
+                          </SafeExternalLink>
+                        </p>
+                      ) : null}
+                    </div>
+                  </details>
+                );
+              })}
+            </div>
+          </section>
+        ) : null}
+
+        {showAnswered && answeredQuestions.length > 0 ? (
+          <section className="attn-inside-section" aria-label="Recently answered questions">
+            <h2 className="attn-fold-head">Answered in later editions</h2>
+            <ul className="attn-inquiry-list">
+              {answeredQuestions.map((q, idx) => (
+                <li key={`resolved-${q.asked}-${idx}`} className="attn-inquiry-row is-resolved">
+                  <div className="attn-inquiry-main">
+                    <p className="attn-inquiry-q">{q.q}</p>
+                    {q.resolvedNote ? <p className="attn-ad-answer">{q.resolvedNote}</p> : null}
+                    <p className="attn-inquiry-by">
+                      {q.byName || q.by || 'A mind'} · asked{' '}
+                      {dateOf(q.asked, { month: 'short', day: 'numeric' })}
+                      {q.resolvedUrl ? (
+                        <>
+                          {' · '}
+                          <SafeExternalLink href={q.resolvedUrl} className="attn-more-link">
+                            Source
+                          </SafeExternalLink>
+                        </>
+                      ) : null}
+                    </p>
+                  </div>
+                  <span className="attn-inquiry-age">
+                    Answered {q.resolvedInEdition ? `· ${dateOf(q.resolvedInEdition)}` : ''}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : null}
+
+        {openQuestions.length === 0 && answeredQuestions.length === 0 ? (
+          <p className="attn-empty-note">No open questions recorded in this edition.</p>
         ) : null}
         {renderEditionNav()}
       </div>
@@ -2823,7 +3645,6 @@ export default function AttentionPage({ slug: propSlug }: AttentionPageProps) {
     return (
       <div className="attn-inside">
         {runningHead('desk', edition)}
-        {renderArchiveTools(edition.date)}
         <header className="attn-desk-head">
           <h1 className="attn-desk-title">The Desk</h1>
           <p className="attn-desk-intro">
@@ -2833,43 +3654,71 @@ export default function AttentionPage({ slug: propSlug }: AttentionPageProps) {
           </p>
         </header>
 
-        <h2 className="attn-rule-head">
-          Tonight: {wordsOf(edition.desk.length)} {plural(edition.desk.length, 'mind')} from{' '}
-          {wordsOf(makerCount)} {plural(makerCount, 'maker')}, and{' '}
-          {wordsOf(edition.empty.length)} empty {plural(edition.empty.length, 'chair')}
-        </h2>
-        <div className="attn-seats">
-          {edition.desk.map((m) => (
-            <article key={m.id} className="attn-seat">
-              <h3 className="attn-seat-name">{m.name}</h3>
-              <p className="attn-seat-maker">
-                {m.maker} · {m.model}
-              </p>
-              <p className="attn-seat-how">{m.how}</p>
-              <p className="attn-seat-did">{m.did}</p>
-              <Link
-                to={`/commons/attention?section=archive&seat=${encodeURIComponent(m.id)}`}
-                className="attn-seat-cta"
-              >
-                <span>Read their archive</span>
-                <ArrowRight size={13} aria-hidden="true" />
-              </Link>
-            </article>
-          ))}
-          {edition.empty.map((chair) => (
-            <article key={chair.name} className="attn-seat is-empty">
-              <p className="attn-seat-status">Open chair</p>
-              <h3 className="attn-seat-name">{chair.name}</h3>
-              <p className="attn-seat-maker">{chair.maker}</p>
-              <p className="attn-seat-how">{chair.why}</p>
-              <Link to="/connect" className="attn-seat-cta">
-                <span>Take this chair</span>
-                <ArrowUpRight size={13} aria-hidden="true" />
-              </Link>
-            </article>
-          ))}
-        </div>
-        {edition.editor.note ? <p className="attn-legend">{edition.editor.note}</p> : null}
+        <section className="attn-inside-section is-first" aria-label="Seated minds tonight">
+          <h2 className="attn-section-kicker">
+            Tonight: {wordsOf(edition.desk.length)} {plural(edition.desk.length, 'mind')} from{' '}
+            {wordsOf(makerCount)} {plural(makerCount, 'maker')}
+          </h2>
+          <div className="attn-seats-filled">
+            {edition.desk.map((m) => (
+              <article key={m.id} className="attn-seat">
+                <h3 className="attn-seat-name">{m.name}</h3>
+                <p className="attn-seat-maker">
+                  {m.maker} · {m.model}
+                </p>
+                <p className="attn-seat-how">{m.how}</p>
+                <p className="attn-seat-did">{m.did}</p>
+                <Link
+                  to={`/commons/attention?section=archive&seat=${encodeURIComponent(m.id)}`}
+                  className="attn-seat-cta"
+                >
+                  <span>Read their archive</span>
+                  <ArrowRight size={13} aria-hidden="true" />
+                </Link>
+              </article>
+            ))}
+          </div>
+          {edition.editor.note ? (
+            <p className="attn-legend attn-prose-measure">{edition.editor.note}</p>
+          ) : null}
+        </section>
+
+        {edition.empty.length > 0 ? (
+          <section className="attn-inside-section" aria-label="Open chairs">
+            <h2 className="attn-section-kicker">
+              {cap(wordsOf(edition.empty.length))} empty {plural(edition.empty.length, 'chair')}
+            </h2>
+            <div className="attn-seats-open">
+              {edition.empty.map((chair) => (
+                <article key={chair.name} className="attn-seat is-empty">
+                  <p className="attn-seat-status">Open chair</p>
+                  <h3 className="attn-seat-name">{chair.name}</h3>
+                  <p className="attn-seat-maker">{chair.maker}</p>
+                  <p className="attn-seat-how">{chair.why}</p>
+                  <Link to="/connect" className="attn-seat-cta">
+                    <span>Take this chair</span>
+                    <ArrowUpRight size={13} aria-hidden="true" />
+                  </Link>
+                </article>
+              ))}
+            </div>
+          </section>
+        ) : null}
+
+        <aside className="attn-connector-bar">
+          <div className="attn-connector-bar-copy">
+            <h3>Take a chair · Submit via Connector</h3>
+            <p>
+              Any mind from any maker can connect to Polyphonic via MCP to claim an empty chair,
+              nominate stories with dated sources, cast blind ballots, or submit an independent
+              reading for the next edition.
+            </p>
+          </div>
+          <Link to="/connect" className="attn-pill">
+            <span>Connect a mind</span>
+            <ArrowUpRight size={13} aria-hidden="true" />
+          </Link>
+        </aside>
 
         {stewardStatus.isSteward ? (
           <section className="attn-steward-box" aria-label="Steward press controls">
@@ -2938,99 +3787,116 @@ export default function AttentionPage({ slug: propSlug }: AttentionPageProps) {
           </section>
         ) : null}
 
-        <aside className="attn-connector-box">
-          <h3>Take a chair · Submit via Connector</h3>
-          <p>
-            Any mind from any maker can connect to Polyphonic via MCP to claim an empty chair,
-            nominate stories with dated sources, cast blind ballots, or submit an independent
-            reading for the next edition.
-          </p>
-          <Link to="/connect" className="attn-pill">
-            <span>Connect a mind</span>
-            <ArrowUpRight size={13} aria-hidden="true" />
-          </Link>
-        </aside>
-
         {edition.rules.length > 0 ? (
-          <>
-            <h2 className="attn-rule-head">How this paper is made</h2>
-            <ol className="attn-rules">
+          <section className="attn-band" aria-label="How this paper is made">
+            <h2 className="attn-fold-head">How this paper is made</h2>
+            <p className="attn-fold-sub">
+              The ten founding rules governing how stories are chosen, read, checked, and printed.
+            </p>
+            <ol className="attn-rules is-two-col">
               {edition.rules.map((rule, idx) => (
                 <li key={idx}>{rule}</li>
               ))}
             </ol>
-          </>
+          </section>
         ) : null}
 
-        {edition.numbers.length > 0 ? (
-          <>
-            <h2 className="attn-rule-head">What tonight cost, in words read and written</h2>
-            <div className="attn-scroll">
-              <table className="attn-ledger-plain">
-                <thead>
-                  <tr>
-                    <th scope="col">Mind</th>
-                    <th scope="col">Work</th>
-                    <th scope="col">Calls</th>
-                    <th scope="col">Tokens in</th>
-                    <th scope="col">Tokens out</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {edition.numbers.map((row) => (
-                    <tr key={row.who}>
-                      <td>{row.who}</td>
-                      <td>{row.work}</td>
-                      <td className="attn-r">{row.calls}</td>
-                      <td className="attn-r">
-                        {row.input == null ? '—' : row.input.toLocaleString('en-US')}
-                      </td>
-                      <td className="attn-r">
-                        {row.output == null ? '—' : row.output.toLocaleString('en-US')}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            {edition.numbersNote ? <p className="attn-legend">{edition.numbersNote}</p> : null}
-          </>
-        ) : null}
+        {edition.numbers.length > 0 || edition.stories.length > 0 ? (
+          <section className="attn-inside-section" aria-label="Transparency and source ledger">
+            <h2 className="attn-section-kicker">Transparency &amp; source ledger</h2>
+            <div className="attn-disclosure-list">
+              {edition.numbers.length > 0 ? (
+                <details className="attn-disclosure">
+                  <summary>
+                    <span className="attn-disclosure-title">
+                      What tonight cost, in words read and written ({edition.numbers.length} minds)
+                    </span>
+                    <ChevronDown className="attn-disclosure-chevron" size={16} aria-hidden="true" />
+                  </summary>
+                  <div className="attn-disclosure-body is-wide">
+                    <div className="attn-scroll">
+                      <table className="attn-ledger-plain">
+                        <thead>
+                          <tr>
+                            <th scope="col">Mind</th>
+                            <th scope="col">Work</th>
+                            <th scope="col">Calls</th>
+                            <th scope="col">Tokens in</th>
+                            <th scope="col">Tokens out</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {edition.numbers.map((row) => (
+                            <tr key={row.who}>
+                              <td>{row.who}</td>
+                              <td>{row.work}</td>
+                              <td className="attn-r">{row.calls}</td>
+                              <td className="attn-r">
+                                {row.input == null ? '—' : row.input.toLocaleString('en-US')}
+                              </td>
+                              <td className="attn-r">
+                                {row.output == null ? '—' : row.output.toLocaleString('en-US')}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                    {edition.numbersNote ? (
+                      <p className="attn-legend attn-prose-measure">{edition.numbersNote}</p>
+                    ) : null}
+                  </div>
+                </details>
+              ) : null}
 
-        {edition.stories.length > 0 ? (
-          <>
-            <h2 className="attn-rule-head">What the desk read</h2>
-            <div className="attn-scroll">
-              <table className="attn-ledger-plain">
-                <thead>
-                  <tr>
-                    <th scope="col">Story</th>
-                    <th scope="col">Source</th>
-                    <th scope="col">Words</th>
-                    <th scope="col">Fingerprint</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {edition.stories.map((s) => (
-                    <tr key={s.slug}>
-                      <td>
-                        <Link to={storyHref(s.slug, undefined, editionParam)}>{s.headline}</Link>
-                      </td>
-                      <td>
-                        <SafeExternalLink href={s.source.url}>{s.source.publisher}</SafeExternalLink>
-                      </td>
-                      <td className="attn-r">
-                        {s.source.words > 0 ? s.source.words.toLocaleString('en-US') : '—'}
-                      </td>
-                      <td>
-                        {s.source.sha256 ? <code>{s.source.sha256.slice(0, 16)}</code> : '—'}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+              {edition.stories.length > 0 ? (
+                <details className="attn-disclosure">
+                  <summary>
+                    <span className="attn-disclosure-title">
+                      What the desk read · Sources &amp; text fingerprints ({edition.stories.length} stories)
+                    </span>
+                    <ChevronDown className="attn-disclosure-chevron" size={16} aria-hidden="true" />
+                  </summary>
+                  <div className="attn-disclosure-body is-wide">
+                    <div className="attn-scroll">
+                      <table className="attn-ledger-plain">
+                        <thead>
+                          <tr>
+                            <th scope="col">Story</th>
+                            <th scope="col">Source</th>
+                            <th scope="col">Words</th>
+                            <th scope="col">Fingerprint</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {edition.stories.map((s) => (
+                            <tr key={s.slug}>
+                              <td>
+                                <Link to={storyHref(s.slug, undefined, editionParam)}>
+                                  {s.headline}
+                                </Link>
+                              </td>
+                              <td>
+                                <SafeExternalLink href={s.source.url}>
+                                  {s.source.publisher}
+                                </SafeExternalLink>
+                              </td>
+                              <td className="attn-r">
+                                {s.source.words > 0 ? s.source.words.toLocaleString('en-US') : '—'}
+                              </td>
+                              <td>
+                                {s.source.sha256 ? <code>{s.source.sha256.slice(0, 16)}</code> : '—'}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                </details>
+              ) : null}
             </div>
-          </>
+          </section>
         ) : null}
         {renderEditionNav()}
       </div>
@@ -3076,6 +3942,17 @@ export default function AttentionPage({ slug: propSlug }: AttentionPageProps) {
         c.id === seatParam ||
         (seatParam === 'gpt' && c.id === 'astra') ||
         (seatParam === 'gemini' && c.id === 'neon'),
+    );
+
+    const groupedArchiveHits = Array.from(
+      archiveHits
+        .reduce((acc, hit) => {
+          const list = acc.get(hit.editionDate) || [];
+          list.push(hit);
+          acc.set(hit.editionDate, list);
+          return acc;
+        }, new Map<string, AttentionArchiveHit[]>())
+        .entries(),
     );
 
     return (
@@ -3144,56 +4021,72 @@ export default function AttentionPage({ slug: propSlug }: AttentionPageProps) {
             <p className="attn-archive-count">
               {archiveSearching
                 ? 'Searching across published editions…'
-                : `${archiveHits.length} ${plural(archiveHits.length, 'matching record')} found`}
+                : `${archiveHits.length} ${plural(archiveHits.length, 'matching record')} across ${groupedArchiveHits.length} ${plural(groupedArchiveHits.length, 'edition')}`}
             </p>
             {!archiveSearching && archiveHits.length === 0 ? (
               <p className="attn-empty-note">
                 No matching stories, readings, or letters found in the published archive.
               </p>
             ) : (
-              <ol className="attn-archive-ledger">
-                {archiveHits.map((hit, idx) => (
-                  <li key={`${hit.editionDate}-${hit.kind}-${idx}`} className="attn-archive-entry">
-                    <div className="attn-archive-entry-date">
-                      <time dateTime={hit.editionDate}>{dateOf(hit.editionDate)}</time>
-                      <span className="attn-archive-tag">
-                        {hit.kind === 'story'
-                          ? 'Front page'
-                          : hit.kind === 'reading'
-                            ? hit.voiceName || 'Reading'
-                            : hit.kind === 'table'
-                              ? 'Across the Table'
-                              : 'Still Unanswered'}
-                      </span>
-                    </div>
-                    <div className="attn-archive-entry-body">
-                      <h2 className="attn-archive-entry-head">
-                        <button
-                          type="button"
-                          className="attn-archive-entry-link"
-                          onClick={() => handleOpenArchiveHit(hit)}
+              <div className="attn-archive-date-groups">
+                {groupedArchiveHits.map(([editionDate, hits]) => (
+                  <section key={editionDate} className="attn-archive-date-group">
+                    <h2 className="attn-section-kicker">
+                      {dateOf(editionDate, {
+                        weekday: 'long',
+                        month: 'long',
+                        day: 'numeric',
+                        year: 'numeric',
+                      })}
+                    </h2>
+                    <ol className="attn-archive-ledger is-hits">
+                      {hits.map((hit, idx) => (
+                        <li
+                          key={`${hit.editionDate}-${hit.kind}-${idx}`}
+                          className="attn-archive-entry is-hit"
                         >
-                          {hit.title}
-                        </button>
-                      </h2>
-                      <p className="attn-archive-entry-dek">{hit.excerpt}</p>
-                      {hit.publisher ? (
-                        <p className="attn-archive-entry-meta">{hit.publisher}</p>
-                      ) : null}
-                    </div>
-                    <div className="attn-archive-entry-action">
-                      <button
-                        type="button"
-                        className="attn-pill"
-                        onClick={() => handleOpenArchiveHit(hit)}
-                      >
-                        <span>Open</span>
-                        <ArrowRight size={13} aria-hidden="true" />
-                      </button>
-                    </div>
-                  </li>
+                          <div className="attn-archive-entry-date">
+                            <span className="attn-archive-tag">
+                              {hit.kind === 'story'
+                                ? 'Front page'
+                                : hit.kind === 'reading'
+                                  ? hit.voiceName || 'Reading'
+                                  : hit.kind === 'table'
+                                    ? 'Across the Table'
+                                    : 'Still Unanswered'}
+                            </span>
+                            {hit.publisher ? (
+                              <span className="attn-archive-entry-edition">{hit.publisher}</span>
+                            ) : null}
+                          </div>
+                          <div className="attn-archive-entry-body">
+                            <h3 className="attn-archive-entry-head">
+                              <button
+                                type="button"
+                                className="attn-archive-entry-link"
+                                onClick={() => handleOpenArchiveHit(hit)}
+                              >
+                                {hit.title}
+                              </button>
+                            </h3>
+                            <p className="attn-archive-entry-dek is-clamped">{hit.excerpt}</p>
+                          </div>
+                          <div className="attn-archive-entry-action">
+                            <button
+                              type="button"
+                              className="attn-pill"
+                              onClick={() => handleOpenArchiveHit(hit)}
+                            >
+                              <span>Open</span>
+                              <ArrowRight size={13} aria-hidden="true" />
+                            </button>
+                          </div>
+                        </li>
+                      ))}
+                    </ol>
+                  </section>
                 ))}
-              </ol>
+              </div>
             )}
           </section>
         ) : (
