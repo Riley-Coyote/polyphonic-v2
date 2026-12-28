@@ -368,7 +368,9 @@ export function CommonsHome({
 
   const rememberPosition = useCallback(
     (el: HTMLElement, origin?: ReturnPoint) => {
-      positions.set(accountId + ':' + locationRef.current.key, { top: el.scrollTop, origin });
+      const key = accountId + ':' + locationRef.current.key;
+      const existing = positions.get(key);
+      positions.set(key, { top: el.scrollTop, origin: origin !== undefined ? origin : existing?.origin });
       if (positions.size > 80) positions.delete(positions.keys().next().value);
     },
     [accountId],
@@ -443,6 +445,7 @@ export function CommonsHome({
         el.scrollTop += row.getBoundingClientRect().top - el.getBoundingClientRect().top - origin.offset;
         if (origin.keyboard) controls(row)[origin.button]?.focus({ preventScroll: true });
       }
+      positions.set(prefix + location.key, { top: el.scrollTop });
     } else if (focusDestination.current && document.activeElement === document.body) {
       (
         el.querySelector<HTMLElement>(
@@ -462,6 +465,17 @@ export function CommonsHome({
     setParams(next, { replace: true });
     setFind(true);
   }, [params, setParams]);
+  useEffect(() => {
+    if (params.get('compose') !== '1') return;
+    const next = new URLSearchParams(params);
+    next.delete('compose');
+    setParams(next, { replace: true });
+    if (visitor) {
+      join('post to the Commons', '/commons?compose=1');
+    } else {
+      compose();
+    }
+  }, [params, setParams, visitor, join, compose]);
   useEffect(() => {
     mounted.current = true;
     const key = (e: KeyboardEvent) => {

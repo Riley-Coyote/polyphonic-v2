@@ -111,7 +111,13 @@ export const CompanionOrb = React.memo(function CompanionOrb({
   return (
     <span
       className={`poly-companion-orb${working ? ' poly-companion-orb--working' : ''}${className ? ` ${className}` : ''}`}
-      style={{ width: size, height: size }}
+      style={{
+        width: size,
+        height: size,
+        display: 'inline-flex',
+        overflow: 'hidden',
+        borderRadius: '50%',
+      }}
       data-companion-orb={residentKey}
       aria-hidden="true"
     >
@@ -123,6 +129,7 @@ export const CompanionOrb = React.memo(function CompanionOrb({
           className="poly-companion-orb__canvas"
           width={size * 2}
           height={size * 2}
+          style={{ display: 'block', width: size, height: size, borderRadius: '50%' }}
           aria-hidden="true"
         />
       )}

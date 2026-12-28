@@ -381,11 +381,11 @@ export function MnemosIdCardModal({
                     {sendingText ? 'Sending…' : 'Text ID card to my iPhone'}
                   </button>
                   {inRouter ? (
-                    <Link to="/settings/imessage" onClick={onClose} className="ch-id-wallet-link">
+                    <Link to="/imessage" onClick={onClose} className="ch-id-wallet-link">
                       Link iPhone in Settings
                     </Link>
                   ) : (
-                    <a href="/settings/imessage" onClick={onClose} className="ch-id-wallet-link">
+                    <a href="/imessage" onClick={onClose} className="ch-id-wallet-link">
                       Link iPhone in Settings
                     </a>
                   )}

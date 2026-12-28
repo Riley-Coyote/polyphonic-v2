@@ -964,7 +964,7 @@ export default function CommonsFrame({
     }
     anchor.current = undefined;
     const shell = box.closest('.pc-shell');
-    const button = shell?.querySelector<HTMLElement>('.ch-frame-switch');
+    const button = shell?.querySelector<HTMLElement>('.ch-frame-switch[aria-pressed]');
     (button ?? box).focus({ preventScroll: true });
     // Reveal the return control on a short display without scrolling the paper.
     const nav = button?.closest('.ch-nav');

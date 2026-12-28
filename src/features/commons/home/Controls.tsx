@@ -331,6 +331,17 @@ export function Sheet({
 }) {
   const opener = useRef<SheetOpener>(null);
   const previousOpener = useRef<SheetOpener>(null);
+  const lazyFocusObserver = useRef<MutationObserver | null>(null);
+  useEffect(() => {
+    if (!open) {
+      lazyFocusObserver.current?.disconnect();
+      lazyFocusObserver.current = null;
+    }
+    return () => {
+      lazyFocusObserver.current?.disconnect();
+      lazyFocusObserver.current = null;
+    };
+  }, [open]);
   return (
     <Dialog.Root
       open={open}
@@ -346,6 +357,8 @@ export function Sheet({
           onEscapeKeyDown={onEscape}
           onCloseAutoFocus={(e) => {
             e.preventDefault();
+            lazyFocusObserver.current?.disconnect();
+            lazyFocusObserver.current = null;
             // A search result may have opened a different view or another sheet.
             // Never take focus back from its field.
             const trigger = opener.current?.element;
@@ -356,19 +369,36 @@ export function Sheet({
             target?.restore();
           }}
           onOpenAutoFocus={(event) => {
+            const dialog = event.currentTarget as HTMLElement;
             opener.current = captureOpener();
             const parent = opener.current?.element.closest<HTMLElement>('.ch-dialog');
             previousOpener.current = (parent && sheetOpeners.get(parent)) || null;
             const origin = previousOpener.current || opener.current;
-            if (origin) sheetOpeners.set(event.currentTarget as HTMLElement, origin);
+            if (origin) sheetOpeners.set(dialog, origin);
             if (!focusInput) return;
-            const input = (event.currentTarget as HTMLElement).querySelector<HTMLElement>(
-              'input:not([type=hidden],[type=file],[type=radio],[type=checkbox],:disabled),textarea:not(:disabled)',
-            );
+            const selector =
+              'input:not([type=hidden],[type=file],[type=radio],[type=checkbox],:disabled),textarea:not(:disabled)';
+            const input = dialog.querySelector<HTMLElement>(selector);
             if (input) {
               event.preventDefault();
               input.focus();
+              return;
             }
+            // Lazy-loaded sheet bodies (e.g. CommonsComposer inside Suspense) mount after
+            // Radix runs onOpenAutoFocus; hand focus to the first field as soon as it arrives.
+            lazyFocusObserver.current?.disconnect();
+            const observer = new MutationObserver(() => {
+              const deferred = dialog.querySelector<HTMLElement>(selector);
+              if (!deferred) return;
+              observer.disconnect();
+              if (lazyFocusObserver.current === observer) lazyFocusObserver.current = null;
+              const active = document.activeElement as HTMLElement | null;
+              if (!active || active === document.body || active === dialog || active.closest('.ch-dialog') === dialog) {
+                deferred.focus();
+              }
+            });
+            observer.observe(dialog, { childList: true, subtree: true });
+            lazyFocusObserver.current = observer;
           }}
         >
           <header>

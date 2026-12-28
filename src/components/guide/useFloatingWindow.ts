@@ -39,14 +39,14 @@ function bounds(panel: HTMLElement, host: HTMLElement | null, card: HTMLElement 
   const style = getComputedStyle(panel);
   const left = parseFloat(style.left);
   const top = parseFloat(style.top);
-  const width = rect?.width ?? viewport?.width ?? window.innerWidth;
-  const height = rect?.height ?? viewport?.height ?? window.innerHeight;
+  const width = card?.clientWidth || rect?.width || viewport?.width || window.innerWidth;
+  const height = card?.clientHeight || rect?.height || viewport?.height || window.innerHeight;
   return {
     // The card includes the sidebar. CSS margins start inside the stage.
     origin: { x: (stage?.x ?? 0) + left, y: (stage?.y ?? 0) + top },
     area: {
-      x: (rect?.x ?? viewport?.offsetLeft ?? 0) + left,
-      y: (rect?.y ?? viewport?.offsetTop ?? 0) + top,
+      x: (rect ? rect.x + (card?.clientLeft ?? 0) : viewport?.offsetLeft ?? 0) + left,
+      y: (rect ? rect.y + (card?.clientTop ?? 0) : viewport?.offsetTop ?? 0) + top,
       width: Math.max(0, width - left - parseFloat(style.right)),
       height: Math.max(0, height - top - parseFloat(style.bottom)),
     },

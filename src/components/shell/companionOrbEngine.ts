@@ -667,7 +667,7 @@ export class CompanionOrbRenderer {
           this.draw();
         }
       });
-      this.ro.observe(canvas);
+      this.ro.observe(canvas.parentElement ?? canvas);
     }
 
     if (still) {
@@ -714,13 +714,14 @@ export class CompanionOrbRenderer {
   }
 
   private size(): void {
-    const rect = this.canvas.getBoundingClientRect();
+    const host = this.canvas.parentElement ?? this.canvas;
+    const rect = host.getBoundingClientRect();
     const rawDpr = (typeof window !== 'undefined' ? window.devicePixelRatio : 2) || 2;
     const dpr = this.softwareGpu ? 1 : Math.min(2, Math.max(1.5, rawDpr));
-    const cssW = rect.width || this.canvas.clientWidth || 44;
-    const cssH = rect.height || this.canvas.clientHeight || 44;
-    const w = Math.max(2, Math.round(cssW * dpr));
-    const h = Math.max(2, Math.round(cssH * dpr));
+    const cssW = Math.min(512, rect.width || host.clientWidth || 44);
+    const cssH = Math.min(512, rect.height || host.clientHeight || 44);
+    const w = Math.min(1024, Math.max(2, Math.round(cssW * dpr)));
+    const h = Math.min(1024, Math.max(2, Math.round(cssH * dpr)));
     if (this.canvas.width !== w || this.canvas.height !== h) {
       this.canvas.width = w;
       this.canvas.height = h;

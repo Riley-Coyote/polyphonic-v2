@@ -137,6 +137,9 @@
     --chat-limit: min(50dvh, 448px, 100% - 16px);
     --chat-rest: 274px;
   }
+  .poly-shell:has(> .ch-phone-head) .ch-agent-chat[data-workspace]:not([hidden], [data-docked]) {
+    top: calc(55px + env(safe-area-inset-top) + 8px);
+  }
   .poly-shell[data-keyboard-open] .ch-agent-chat:not([hidden]) {
     inset-block: 6px;
     --chat-limit: min(430px, 100% - 12px);
@@ -1201,11 +1204,11 @@
       inset 0 1px 0 var(--glass-light),
       0 8px 24px -8px rgb(0 0 0 / 0.4);
   }
-  /* A sheet is a layer above the page: while the reading chat is up as a sheet, the tab bar steps down
-     out of view beneath it, as a tab bar goes under an iOS sheet, and comes back as the sheet leaves.
-     The sheet then owns the bottom edge. */
+  /* Agent chat (docked sheet or floating window) sits above the page: while it is open on a phone,
+     the tab bar steps down out of view beneath it so it never blocks the chat composer controls,
+     and comes back as soon as the chat closes. */
   :root[data-luca-shell]
-    .poly-shell:has(> .ch-phone-head):has(.ch-agent-chat[data-docked='sheet']:not([hidden], [data-exiting]))
+    .poly-shell:has(> .ch-phone-head):has(.ch-agent-chat:not([hidden], [data-exiting]))
     > .poly-mobile-tabbar {
     translate: 0 calc(100% + 32px);
     visibility: hidden;
@@ -1242,7 +1245,7 @@
       visibility 0s;
   }
   :root[data-luca-shell]
-    .poly-shell:has(> .ch-phone-head):has(.ch-agent-chat[data-docked='sheet']:not([hidden], [data-exiting]))
+    .poly-shell:has(> .ch-phone-head):has(.ch-agent-chat:not([hidden], [data-exiting]))
     > .poly-mobile-tabbar {
     transition:
       translate var(--ch-spring-time) var(--ch-spring),

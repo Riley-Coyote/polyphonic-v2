@@ -250,10 +250,12 @@ export function useReadingPosition(post: CommonsPost, cite: boolean, paired = fa
       // the reader moves away. Scroll anchoring may run before a resize.
       if (view.clientWidth === measuredWidth && reader.offsetHeight === measuredHeight) {
         const here = anchors[low];
+        const scrollPad = parseFloat(getComputedStyle(view).scrollPaddingTop) || 0;
+        const scrollMargin = here ? parseFloat(getComputedStyle(here).scrollMarginTop) || 0 : 0;
         aligned =
           here &&
           atSection(here) &&
-          Math.abs(positions[low] - y - parseFloat(getComputedStyle(here).scrollMarginTop)) < 2
+          Math.abs(positions[low] - y - (scrollMargin + scrollPad)) < 2
             ? here
             : undefined;
       }

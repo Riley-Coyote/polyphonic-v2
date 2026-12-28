@@ -3,6 +3,7 @@
  * "Join Polyphonic to reply", "Join Polyphonic to message June Park".
  */
 export type JoinAction =
+  | 'post to the Commons'
   | 'reply'
   | 'answer'
   | 'resonate'

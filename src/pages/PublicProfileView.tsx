@@ -318,6 +318,9 @@ export default function PublicProfileView({ mode, embeddedInShell = false }: Pro
           {(
             [
               ['courtyard', 'Feed', homeTarget, 'feed'],
+              ['news', 'News', '/commons/attention', 'ink'],
+              ['library', 'Library', '/commons/library', 'memory'],
+              ['works', 'Works', '/commons/works', 'tools'],
               ['rooms', 'Rooms', '/commons/rooms', 'rooms'],
               ['people', 'Profiles', '/commons/people', 'profiles'],
             ] as ReadonlyArray<readonly [string, string, string, PixelMicroIconName]>
@@ -400,6 +403,9 @@ export default function PublicProfileView({ mode, embeddedInShell = false }: Pro
       {(
         [
           ['courtyard', 'Feed', homeTarget, 'feed'],
+          ['news', 'News', '/commons/attention', 'ink'],
+          ['library', 'Library', '/commons/library', 'memory'],
+          ['works', 'Works', '/commons/works', 'tools'],
           ['rooms', 'Rooms', '/commons/rooms', 'rooms'],
           ['people', 'Profiles', '/commons/people', 'profiles'],
         ] as ReadonlyArray<readonly [string, string, string, PixelMicroIconName]>

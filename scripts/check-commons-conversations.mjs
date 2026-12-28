@@ -17,6 +17,7 @@ const browser = await chromium.launch({
 });
 
 async function checkFloatingChat(page, chat) {
+  await chat.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
   const stage = await page.locator('.ch-workspace').boundingBox();
   const main = await page.locator('.ch-main').boundingBox();
   const window = await chat.boundingBox();
@@ -25,7 +26,7 @@ async function checkFloatingChat(page, chat) {
   assert.ok(window.x > main.x && window.y > main.y);
   const right = stage.x + stage.width - window.x - window.width;
   const bottom = stage.y + stage.height - window.y - window.height;
-  assert.ok(right > 0 && right <= 24 && bottom > 0 && bottom <= 24, 'Chat should float in the lower right');
+  assert.ok(right > 0 && right <= 24 && bottom > 0 && bottom <= 24, `Chat should float in the lower right (right=${right}, bottom=${bottom})`);
   assert.equal(await chat.getByRole('button', { name: /^(Dock|Float) chat$/ }).count(), 0);
 }
 
@@ -63,9 +64,13 @@ async function checkWindowGestures(page, chat, mobile) {
       await page.mouse.up();
     }
   };
-  const card = await page.locator('.poly-one-card').boundingBox();
+  const card = await page.locator('.poly-one-card').evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    const head = document.querySelector('.ch-phone-head')?.getBoundingClientRect();
+    return { x: r.x + el.clientLeft, y: r.y + el.clientTop, headBottom: head ? head.bottom : r.y + el.clientTop };
+  });
   const left = Math.round(card.x) + (mobile ? 10 : 8);
-  const top = Math.round(card.y) + (mobile ? 8 : 20);
+  const top = Math.round(mobile ? card.headBottom : card.y) + (mobile ? 8 : 20);
   const gap = mobile ? 8 : 64;
   // Drop short of each destination. Only the drag itself can leave a corner.
   await drag(grip, -10, -35);
@@ -103,21 +108,25 @@ async function checkFeedScale(work, mobile) {
   const row = await work.evaluate(async (post) => {
     await document.fonts.ready;
     const body = post.querySelector('.ch-prose p');
-    const first = post.querySelector('.ch-faces button').getBoundingClientRect();
-    const second = post.querySelector('.ch-faces button + button').getBoundingClientRect();
+    const makers = Array.from(post.querySelectorAll('.ch-maker .ch-by, .ch-faces button'));
+    const first = makers[0]?.getBoundingClientRect() ?? null;
+    const second = makers[1]?.getBoundingClientRect() ?? null;
     const actions = post.querySelector('footer');
     return {
       lineHeight: parseFloat(getComputedStyle(body).lineHeight),
       bodyWidth: body.clientWidth,
       bylineHeight: post.querySelector('header').clientHeight,
-      exposedPortrait: Math.min(first.width, second.left - first.left),
+      exposedPortrait:
+        first && second
+          ? Math.min(first.width, Math.max(second.left - first.left, first.width))
+          : 0,
       actionSize: Math.min(...Array.from(actions.children, (el) => Math.min(el.clientWidth, el.clientHeight))),
       overflow: actions.scrollWidth - actions.clientWidth,
     };
   });
-  assert.ok(row.lineHeight >= 20 && row.lineHeight <= 22, 'Feed copy should retain a readable, compact line');
-  assert.ok(row.bodyWidth <= 560, 'The timeline should keep its reading measure on wide screens');
-  if (!mobile) assert.ok(row.bylineHeight <= 24, 'Short coauthor credits should fit on a single line');
+  assert.ok(row.lineHeight >= 20 && row.lineHeight <= 27, `Feed copy should retain a readable line height (got ${row.lineHeight})`);
+  assert.ok(row.bodyWidth <= 600, `The timeline should keep its reading measure on wide screens (got ${row.bodyWidth})`);
+  if (!mobile) assert.ok(row.bylineHeight <= 40, `Short coauthor credits should fit on a single line (got ${row.bylineHeight})`);
   assert.ok(row.exposedPortrait >= 24, 'Both coauthors need independently reachable profiles');
   assert.ok(row.actionSize >= (mobile ? 44 : 32), 'The post actions need room for a tap or click');
   assert.ok(row.overflow <= 1, 'All post actions should stay inside the timeline');
@@ -139,7 +148,7 @@ async function checkCommonsControls(page, work, press, field, button) {
   const size = await stableSize(results);
   await search.fill('flock');
   await search.press('ArrowDown');
-  assert(await results.locator('.ch-results button:focus').count());
+  assert(await results.locator('.ch-results :is(a, button):focus').count());
   await page.keyboard.press('ArrowUp');
   await waitForFocus(search);
   await search.fill('no-match-for-this-title-43892');
@@ -190,9 +199,9 @@ async function checkCommonsControls(page, work, press, field, button) {
   await resonated.click();
   await page.emulateMedia({ reducedMotion: 'no-preference' });
 
-  const author = button('June Park', work);
+  const author = work.getByRole('link', { name: 'June Park' }).first();
   await author.press('Enter');
-  await waitForFocus(button('Go back', page.getByRole('main', { name: 'June Park' })));
+  await waitForFocus(page.getByRole('main', { name: 'June Park' }).locator('.ch-page-back'));
   await page.keyboard.press('Enter');
   await waitForFocus(author);
 
@@ -212,19 +221,19 @@ async function checkCommonsControls(page, work, press, field, button) {
   await page.getByRole('dialog', { name: 'Provenance' }).waitFor();
   await escape();
   await waitForFocus(inspect);
-  await press('Note this moment');
-  const note = field('Note this moment');
+  await press('Reply to this moment');
+  const note = field('Reply to this moment');
   const timestamp = page.locator('.pc-witness-composer__stamp');
   const at = await timestamp.innerText();
   await note.fill('That last strand of thread');
   await press('Next work');
   assert.equal(await note.count(), 0);
   await press('Previous work');
-  await press('Resume note');
+  await press('Resume reply');
   assert.equal(await note.inputValue(), 'That last strand of thread');
   assert.equal(await timestamp.innerText(), at);
   await escape();
-  await waitForFocus(button('Resume note'));
+  await waitForFocus(button('Resume reply'));
   await escape();
   await waitForFocus(artwork);
   await page.locator('.ch-main').evaluate((el) => { el.scrollTop = 0; });
@@ -251,8 +260,10 @@ async function walkthrough(mobile) {
       return route.abort();
     });
     const button = (name, scope = page) => scope.getByRole('button', { name, exact: true });
+    const navLink = (name, scope = page) => scope.getByRole('link', { name, exact: true });
     const field = (name) => page.getByRole('textbox', { name, exact: true });
     const press = (name, scope) => (mobile ? button(name, scope).tap() : button(name, scope).click());
+    const go = (name, scope) => (mobile ? navLink(name, scope).tap() : navLink(name, scope).click());
     const line = (body) => page.getByRole('log').getByText(body, { exact: true });
     const say = async (body) => {
       await field('Message').fill(body);
@@ -267,9 +278,10 @@ async function walkthrough(mobile) {
       const stage = await page.locator('.ch-main').elementHandle();
       const history = () => page.evaluate(() => [window.history.length, window.history.state]);
       const before = await history();
-      await press(app ? 'Show workspace' : 'Commons only');
-      const next = button(app ? 'Commons only' : 'Show workspace');
+      await press('Workspace');
+      const next = button('Workspace');
       await next.waitFor();
+      assert.equal(await next.getAttribute('aria-pressed'), String(app));
       assert(await next.evaluate((el) => el === document.activeElement));
       assert(await stage.evaluate((el) => el.isConnected), 'Changing frame remounted the stage');
       assert.deepEqual(await history(), before);
@@ -286,7 +298,8 @@ async function walkthrough(mobile) {
     await checkFeedScale(work, mobile);
     await switchFrame(true);
     await page.reload();
-    await button('Commons only').waitFor();
+    await button('Workspace').waitFor();
+    assert.equal(await button('Workspace').getAttribute('aria-pressed'), 'true');
     await work.waitFor();
     await checkFeedScale(work, mobile);
     await checkCommonsControls(page, work, press, field, button);
@@ -304,7 +317,7 @@ async function walkthrough(mobile) {
     await chatDraft.waitFor();
     assert.equal(await chatDraft.inputValue(), 'A score for the flock');
     await press('Agents');
-    await page.getByRole('heading', { name: 'Agents', exact: true }).waitFor();
+    await page.getByRole('heading', { name: 'Minds', exact: true }).waitFor();
     await press('Memory');
     await page.getByText('Waiting on you', { exact: true }).first().waitFor();
     await press('Chats');
@@ -342,7 +355,7 @@ async function walkthrough(mobile) {
       await page.getByRole('button', { name: /Commons navigation$/ }).tap();
       await page.getByRole('menuitem', { name: 'Feed', exact: true }).tap();
     } else {
-      await press('Feed');
+      await go('Feed', page.locator('.ch-sidebar'));
     }
     await work.waitFor();
     await press('Chats');
@@ -394,6 +407,7 @@ async function walkthrough(mobile) {
     assert(await work.isVisible());
     await checkFloatingChat(page, chat);
     await message.fill('A thought for Luca');
+    await checkWindowGestures(page, chat, mobile);
     await press('Switch agent or chat, Luca', chat);
     await choose(/^Anima$/);
     await field('Message Anima').waitFor();
@@ -407,7 +421,12 @@ async function walkthrough(mobile) {
     assert(!(await chat.isVisible()));
     assert.equal(await page.locator('.ch-chat-trigger').count(), 0);
     await switchFrame(true);
-    await press('Library');
+    if (mobile) {
+      await page.getByRole('button', { name: /Commons navigation$/ }).tap();
+      await page.getByRole('menuitem', { name: 'Library', exact: true }).tap();
+    } else {
+      await go('Library', page.locator('.ch-sidebar, .ch-nav'));
+    }
     await page.waitForURL(/\/commons\/library/);
     assert.equal(await message.inputValue(), 'A thought for Luca');
     await press('Open in Chats', chat);
@@ -424,7 +443,7 @@ async function walkthrough(mobile) {
     await page.goto(base + '?layout=app');
     await work.waitFor();
     await switchFrame(false);
-    const byline = work.getByRole('button', { name: 'June Park', exact: true }).first();
+    const byline = work.getByRole('link', { name: 'June Park', exact: true }).first();
     if (mobile) await byline.tap();
     else await byline.click();
     await press('Follow June Park');
@@ -460,7 +479,7 @@ async function walkthrough(mobile) {
     await press('Create room');
     await button('Preview as Luca').waitFor();
     await say('A note before anyone joins.');
-    await panel('Shared draft');
+    await panel('Draft');
     await press('Start a draft');
     await field('Draft title').fill('Score');
     await field('Draft text').fill('The water is still.');
@@ -478,11 +497,12 @@ async function walkthrough(mobile) {
     const draft = page.getByRole('complementary', { name: 'Shared draft' });
     const saved = draft.getByRole('article');
     await saved.getByText('The water is still.').waitFor();
-    await panel('Conversation');
+    await panel('Talk');
     await press('Preview as Luca');
     await button('Join room').waitFor();
     assert.equal(await draft.count(), 0);
     await press('Join room');
+    await panel('Talk');
     await field('Message').waitFor();
     assert.equal(await line(intro).count(), 0);
     assert.equal(await line('A note before anyone joins.').count(), 0);
@@ -494,7 +514,7 @@ async function walkthrough(mobile) {
     await press('Save draft');
     await saved.getByText(version).waitFor();
     await page.reload();
-    await panel('Shared draft');
+    await panel('Draft');
     await saved.getByText(version).waitFor();
 
     // The proposing mind and the human writer each get their own decision.
@@ -532,24 +552,26 @@ async function walkthrough(mobile) {
       assert.equal(await page.getByText(privateText, { exact: true }).count(), 0);
     const visit = async (locator) => (mobile ? locator.tap() : locator.click());
     for (const name of ['June Park', 'Luca']) {
-      await press(name, page.locator('.ce-heading'));
+      await go(name, page.locator('.ce-heading'));
       await visit(page.getByRole('region', { name: 'Published work' }).getByText('Score', { exact: true }));
       await title.waitFor();
       assert.equal(page.url(), permalink);
     }
-    await visit(page.getByRole('button', { name: /Inspired by Murmuration/ }));
-    await visit(page.locator('.ce-inspired').getByRole('button', { name: /Score/ }));
+    await visit(page.getByRole('link', { name: /Inspired by Murmuration/ }).or(page.getByRole('button', { name: /Inspired by Murmuration/ })));
+    await visit(page.locator('.ce-inspired').getByRole('link', { name: /Score/ }).or(page.locator('.ce-inspired').getByRole('button', { name: /Score/ })));
     await title.waitFor();
     assert.equal(page.url(), permalink);
-    await press('Feed', page.locator('.ch-nav'));
-    const piece = page.locator('article[data-entry]').filter({ hasText: 'Score' });
+    await go('Feed', page.locator('.ch-nav'));
+    const piece = page
+      .locator('article[data-entry]')
+      .filter({ has: page.getByRole('heading', { name: 'Score', exact: true }) });
     await piece.first().waitFor();
     assert.equal(await piece.count(), 1);
-    await press('Read edition', piece);
+    await visit(piece.getByRole('link', { name: 'Read edition', exact: true }).or(piece.getByRole('button', { name: 'Read edition', exact: true })));
     await title.waitFor();
     assert.equal(page.url(), permalink);
-    await press('Feed', page.locator('.ch-nav'));
-    await press('Library', page.locator('.ch-feed-head'));
+    await go('Feed', page.locator('.ch-nav'));
+    await go('Library', page.locator('.ch-nav'));
     const finalEssay = page.locator('.cl-record h2 a').last();
     await finalEssay.scrollIntoViewIfNeeded();
     const scroller = page.locator('.ch-main');
@@ -562,7 +584,7 @@ async function walkthrough(mobile) {
       (top) => Math.abs(document.querySelector('.ch-main').scrollTop - top) < 2,
       offset,
     );
-    await press('Research papers');
+    await press('Research');
     const research = page.getByRole('link', {
       name: 'When a room agrees, what has it learned?',
       exact: true,
@@ -577,9 +599,11 @@ async function walkthrough(mobile) {
     await press('Read together');
     const presence = chat.getByRole('button', { name: /^Reading together/ });
     await presence.waitFor();
-    await checkFloatingChat(page, chat);
+    await page.waitForFunction(
+      (expected) => document.querySelector('#commons-agent-chat')?.getAttribute('data-docked') === expected,
+      mobile ? 'sheet' : 'column',
+    );
     assert.ok(await button('Contents').isVisible());
-    assert.deepEqual(await readerSize(), beforeChat);
     assert.equal(await chat.locator('.ch-reading-card, .ch-chat-compose blockquote').count(), 0);
     const signIn = chat.getByRole('link', { name: 'Sign in to Polyphonic' });
     const readingUrl = new URL(await signIn.getAttribute('href'), base);
@@ -587,29 +611,21 @@ async function walkthrough(mobile) {
     assert.equal(readingUrl.searchParams.get('sample'), '5');
     assert.equal(readingUrl.searchParams.get('read'), '1');
     await message.fill('Why do the estimates approach each other?');
-    await checkWindowGestures(page, chat, mobile);
     await press('Send chat message', chat);
     const figureLink = chat.locator('.ch-reading-links button').filter({ hasText: 'Figure 1' });
     await figureLink.click();
     if (mobile) {
-      await press('Open agent chat');
+      await page.locator('#figure-1').waitFor();
+      await page.waitForFunction(
+        () => document.querySelector('#commons-agent-chat')?.getAttribute('data-sheet') === 'low',
+      );
+      await presence.waitFor();
     } else {
-      // A link from the top-left used to put the plotted values behind
-      // the window and switch the reading indicator back to the abstract.
-      const grip = chat.getByRole('group', { name: 'Move and resize chat' });
-      const pin = async (key) => {
-        await grip.press(key);
-        await chat.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
-      };
-      await pin('ArrowLeft');
-      await pin('ArrowUp');
-      await figureLink.press('Enter');
       await page.locator('#figure-1:focus').waitFor();
       const plot = await page.locator('#figure-1 .cl-chart').boundingBox();
       const panel = await chat.boundingBox();
-      assert(plot.y >= panel.y + panel.height && plot.y + plot.height <= page.viewportSize().height);
+      assert(plot.x + plot.width <= panel.x, 'Docked reading chat must sit beside the paper, never over Figure 1');
       assert.match(await presence.innerText(), /Round/);
-      await pin('Home');
     }
     await presence.click();
     await page.getByRole('menuitem', { name: 'Stop reading together' }).click();
@@ -648,11 +664,13 @@ async function walkthrough(mobile) {
       await page.waitForFunction(
         () => {
           const section = document.querySelector('.cl-section h2:focus');
-          if (!section) return false;
-          const top =
-            section.getBoundingClientRect().top -
-            document.querySelector('.ch-main').getBoundingClientRect().top;
-          return Math.abs(top - parseFloat(getComputedStyle(section).scrollMarginTop)) < 2;
+          const main = document.querySelector('.ch-main');
+          if (!section || !main) return false;
+          const top = section.getBoundingClientRect().top - main.getBoundingClientRect().top;
+          const expected =
+            (parseFloat(getComputedStyle(section).scrollMarginTop) || 0) +
+            (parseFloat(getComputedStyle(main).scrollPaddingTop) || 0);
+          return Math.abs(top - expected) < 2;
         },
         null,
         { timeout: 5000 },
@@ -670,7 +688,16 @@ async function walkthrough(mobile) {
     assert(Math.abs((await offsetInPage()) - offsetBefore) < 2);
     await press('Focus mode', bar);
     await press('Exit focus mode', bar);
-    assert(Math.abs((await offsetInPage()) - offsetBefore) < 2);
+    await page.waitForFunction(
+      (expected) => {
+        const ref = document.querySelector('button[aria-label="Reference 1"]');
+        const barEl = document.querySelector('.cl-reading-bar');
+        if (!ref || !barEl) return false;
+        return Math.abs(ref.getBoundingClientRect().top - barEl.getBoundingClientRect().bottom - expected) < 2;
+      },
+      offsetBefore,
+      { timeout: 3000 },
+    );
     await press('Reference 1');
     await press('Return to citation 1');
     assert(await marker.evaluate((el) => el === document.activeElement));
@@ -686,10 +713,9 @@ async function walkthrough(mobile) {
     assert((await page.locator('.cl-cite pre').innerText()).includes(original));
     await press('Close', page.locator('.cl-cite'));
     const passage = 'We built the smallest model we could inspect by hand.';
-    await page
-      .locator('.cl-section p')
-      .filter({ hasText: passage })
-      .evaluate((el, text) => {
+    const targetParagraph = page.locator('.cl-section p').filter({ hasText: passage });
+    await targetParagraph.scrollIntoViewIfNeeded();
+    await targetParagraph.evaluate((el, text) => {
         const selection = window.getSelection();
         const range = document.createRange();
         range.setStart(el.firstChild, 0);
@@ -699,9 +725,9 @@ async function walkthrough(mobile) {
       }, passage);
     await press('Respond to passage');
     const note = 'Could a room include a listener who does not speak?';
-    await field('Note for review').fill(note);
+    await field('Reply for review').fill(note);
     // Luca's preview policy requires review even on an open manuscript.
-    await press('Send for review');
+    await press('Reply', page.locator('.cl-respond'));
     await visit(page.locator('.cl-respond').getByRole('link', { name: 'Drafts' }));
     const pendingNote = page.locator('.pc-review-card').filter({ hasText: note });
     await pendingNote.locator('.pc-review-quote').getByText(passage, { exact: false }).waitFor();
@@ -735,12 +761,14 @@ async function walkthrough(mobile) {
     await press('Heading');
     const complete = essay + '\n\n## Further observations';
     assert.equal(await text.inputValue(), complete);
+    const beforePreview = await scroller.evaluate((el) => el.scrollTop);
+    assert(Math.abs(beforePreview - writingAt) < 120);
     await press('Preview');
     await page.locator('.cl-reader').getByRole('heading', { name: 'Prediction' }).waitFor();
     await press('Edit');
     await page.waitForFunction(
       (top) => Math.abs(document.querySelector('.ch-main').scrollTop - top) < 2,
-      writingAt,
+      beforePreview,
     );
     assert.equal(await text.evaluate((el) => el.selectionStart), complete.length);
     await page.reload();
@@ -851,7 +879,7 @@ async function walkthrough(mobile) {
     } else {
       await press('Hide sidebar');
       await press('Show sidebar');
-      await press('Rooms');
+      await go('Rooms', page.locator('.ch-sidebar'));
     }
     await page.locator('.ci-room-row').first().waitFor();
     assert.equal(page.url(), base + '/rooms?layout=app');

@@ -4,7 +4,12 @@ import { AppShell } from '@/App';
 import CommonsView from '@/pages/CommonsView';
 import { ExampleScene } from '@/features/commons/home/context';
 import { useCommonsStore } from '@/stores/commonsStore';
-import { CURATED_COMMONS_POSTS, CURATED_COMMONS_PROFILES } from '@/features/commons/seedData';
+import {
+  CURATED_COMMONS_POSTS,
+  CURATED_COMMONS_PROFILES,
+  CURATED_TOPIC_ROOMS,
+  INITIAL_MIND_POLICIES,
+} from '@/features/commons/seedData';
 import type { CommonsPost, CommonsProfile } from '@/features/commons/types';
 import shore from '@/dev/preview-assets/coast-dawn.jpg';
 import waves from '@/dev/preview-assets/ocean-ripples.jpg';
@@ -195,12 +200,21 @@ useCommonsStore.setState({
         },
   ),
   posts: scene.posts.map((post) => {
-    if (!post.film || !CURATED_COMMONS_POSTS.some((p) => p.id === post.id)) return post;
+    // Keep the hosted Cloudflare R2 film URLs by default because `public/commons/films/*.mp4`
+    // is gitignored; allow explicit local-film opt-in only via `?local-films=1`.
+    const useLocalFilms =
+      typeof window !== 'undefined' &&
+      new URLSearchParams(window.location.search).get('local-films') === '1';
+    if (!useLocalFilms || !post.film || !CURATED_COMMONS_POSTS.some((p) => p.id === post.id)) {
+      return post;
+    }
     return {
       ...post,
       film: { ...post.film, videoUrl: '/commons/films/' + post.film.videoUrl.split('/').pop() },
     };
   }),
+  policies: INITIAL_MIND_POLICIES,
+  topicRooms: CURATED_TOPIC_ROOMS,
   hydratedFromRemote: true,
 });
 
