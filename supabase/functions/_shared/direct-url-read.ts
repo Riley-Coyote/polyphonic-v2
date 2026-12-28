@@ -58,40 +58,59 @@ export async function directFetchAndExtract(
   }
 
   const format = normalizeDirectReadFormat(options.format);
-  const maxChars = clampInteger(options.maxChars, 1_000, 40_000, DEFAULT_MAX_CHARS);
+  const maxChars = clampInteger(options.maxChars, 1_000, 250_000, DEFAULT_MAX_CHARS);
   const maxBytes = clampInteger(options.maxBytes, 32_000, 1_500_000, DEFAULT_MAX_BYTES);
   const timeoutMs = clampInteger(options.timeoutMs, 2_000, 45_000, DEFAULT_TIMEOUT_MS);
 
   let response: Response;
   let finalUrl = url;
-  try {
-    const fetched = await fetchWithSafeRedirects(url, timeoutMs);
-    response = fetched.response;
-    finalUrl = fetched.finalUrl;
-  } catch (err) {
-    console.error("[direct-url-read] fetch failed:", err);
-    return { ok: false, status: 502, error: "Failed to fetch the URL", url };
-  }
-
-  const contentType = response.headers.get("content-type") || "";
-  const status = response.status;
-  if (!response.ok) {
-    return {
-      ok: false,
-      status: status >= 400 && status < 600 ? 502 : 502,
-      error: `Failed to fetch URL: ${status}`,
-      url,
-      finalUrl,
-      contentType,
-    };
-  }
-
   let body: LimitedText;
-  try {
-    body = await readResponseTextLimited(response, maxBytes);
-  } catch (err) {
-    console.error("[direct-url-read] body read failed:", err);
-    return { ok: false, status: 502, error: "Failed to read the URL response", url, finalUrl, contentType };
+  let contentType = "";
+  let status = 200;
+
+  let currentUrl = url;
+  let metaHops = 0;
+
+  while (true) {
+    try {
+      const fetched = await fetchWithSafeRedirects(currentUrl, timeoutMs);
+      response = fetched.response;
+      finalUrl = fetched.finalUrl;
+    } catch (err) {
+      console.error("[direct-url-read] fetch failed:", err);
+      return { ok: false, status: 502, error: "Failed to fetch the URL", url };
+    }
+
+    contentType = response.headers.get("content-type") || "";
+    status = response.status;
+    if (!response.ok) {
+      return {
+        ok: false,
+        status: status >= 400 && status < 600 ? 502 : 502,
+        error: `Failed to fetch URL: ${status}`,
+        url,
+        finalUrl,
+        contentType,
+      };
+    }
+
+    try {
+      body = await readResponseTextLimited(response, maxBytes);
+    } catch (err) {
+      console.error("[direct-url-read] body read failed:", err);
+      return { ok: false, status: 502, error: "Failed to read the URL response", url, finalUrl, contentType };
+    }
+
+    const detectedFmt = detectBodyFormat(contentType, body.text);
+    if (detectedFmt === "html" && metaHops < MAX_REDIRECTS) {
+      const metaTarget = extractMetaRefreshUrl(body.text, finalUrl);
+      if (metaTarget && metaTarget !== finalUrl && isSafePublicUrl(metaTarget)) {
+        metaHops += 1;
+        currentUrl = metaTarget;
+        continue;
+      }
+    }
+    break;
   }
 
   const detectedFormat = detectBodyFormat(contentType, body.text);
@@ -157,6 +176,36 @@ export function extractDirectContent(
     detectedFormat: detectedFormat === "unknown" && looksLikeText(rawText) ? "text" : detectedFormat,
     truncated,
   };
+}
+
+/**
+ * Extracts a safe redirect URL from an HTML `<meta http-equiv="refresh" content="0; url=...">` tag.
+ * Only follows immediate/short refreshes (<= 5s) so normal timed auto-reload pages aren't redirected.
+ */
+export function extractMetaRefreshUrl(html: string, baseUrl: string): string | null {
+  if (!html || html.length === 0) return null;
+  const headSlice = html.slice(0, 16_384);
+  const metaTagRe = /<meta\b[^>]*http-equiv\s*=\s*["']?refresh["']?[^>]*>/gi;
+  let match: RegExpExecArray | null;
+  while ((match = metaTagRe.exec(headSlice)) !== null) {
+    const tag = match[0];
+    const contentMatch = /\bcontent\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i.exec(tag);
+    const contentVal = (contentMatch?.[1] ?? contentMatch?.[2] ?? contentMatch?.[3] ?? "").trim();
+    if (!contentVal) continue;
+    const delayMatch = /^\s*(\d+(?:\.\d+)?)/.exec(contentVal);
+    const delaySec = delayMatch ? Number(delayMatch[1]) : 0;
+    if (Number.isFinite(delaySec) && delaySec > 5) continue;
+    const urlMatch = /(?:^|[;,]\s*)url\s*=\s*(?:'([^']+)'|"([^"]+)"|([^;\s"']+))/i.exec(contentVal);
+    const rawTarget = (urlMatch?.[1] ?? urlMatch?.[2] ?? urlMatch?.[3] ?? "").trim();
+    if (!rawTarget) continue;
+    try {
+      const resolved = new URL(rawTarget, baseUrl).toString();
+      if (isSafePublicUrl(resolved)) return resolved;
+    } catch {
+      continue;
+    }
+  }
+  return null;
 }
 
 async function fetchWithSafeRedirects(

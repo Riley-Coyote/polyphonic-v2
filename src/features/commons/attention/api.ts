@@ -490,34 +490,44 @@ export async function listEditions(signal?: AbortSignal): Promise<AttentionEditi
           typeof masthead?.story_count === 'number' && Number.isFinite(masthead.story_count)
             ? masthead.story_count
             : null;
+        const isInaugural = isSeedEditionKey(edition_date || slug);
+        const rawLeadHeadline =
+          typeof masthead?.lead_headline === 'string' && masthead.lead_headline.trim()
+            ? masthead.lead_headline.trim()
+            : null;
+        const rawLeadDek =
+          typeof masthead?.lead_dek === 'string' && masthead.lead_dek.trim()
+            ? masthead.lead_dek.trim()
+            : null;
+        const rawLeadSlug =
+          typeof masthead?.lead_slug === 'string' && masthead.lead_slug.trim()
+            ? masthead.lead_slug.trim()
+            : null;
+        const backfillSeed = isInaugural && !rawLeadHeadline;
         mapped.push({
           edition_date: edition_date || slug,
           slug: slug || edition_date,
           edition:
             (typeof r.edition === 'string' && r.edition) ||
             (typeof masthead?.edition === 'string' && masthead.edition) ||
-            undefined,
+            (backfillSeed ? SEED_EDITION_SUMMARY.edition : undefined),
           motto:
             (typeof r.motto === 'string' && r.motto) ||
             (typeof masthead?.motto === 'string' && masthead.motto) ||
-            undefined,
+            (backfillSeed ? SEED_EDITION_SUMMARY.motto : undefined),
           published_at: typeof r.published_at === 'string' ? r.published_at : null,
           status: typeof r.status === 'string' ? r.status : 'published',
-          leadHeadline:
-            typeof masthead?.lead_headline === 'string' && masthead.lead_headline.trim()
-              ? masthead.lead_headline.trim()
-              : null,
-          leadDek:
-            typeof masthead?.lead_dek === 'string' && masthead.lead_dek.trim()
-              ? masthead.lead_dek.trim()
-              : null,
-          leadSlug:
-            typeof masthead?.lead_slug === 'string' && masthead.lead_slug.trim()
-              ? masthead.lead_slug.trim()
-              : null,
-          storyCount,
-          deskNames,
-          isInaugural: isSeedEditionKey(edition_date || slug),
+          leadHeadline: rawLeadHeadline ?? (isInaugural ? SEED_EDITION_SUMMARY.leadHeadline : null),
+          leadDek: rawLeadDek ?? (isInaugural ? SEED_EDITION_SUMMARY.leadDek : null),
+          leadSlug: rawLeadSlug ?? (isInaugural ? SEED_EDITION_SUMMARY.leadSlug : null),
+          storyCount: storyCount ?? (isInaugural ? SEED_EDITION_SUMMARY.storyCount : null),
+          deskNames:
+            deskNames && deskNames.length > 0
+              ? deskNames
+              : isInaugural
+                ? SEED_EDITION_SUMMARY.deskNames
+                : undefined,
+          isInaugural,
         });
       }
       if (mapped.length > 0) {

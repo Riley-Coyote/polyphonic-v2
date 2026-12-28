@@ -175,7 +175,7 @@ describe('The Attention daily desk', () => {
     const twoReadings = [...oneReading, { reader: 'astra' as const, id: 'a', reading: 'Another reading.', missing: 'What happens next?' }];
     const edition = buildDailyEdition({ date: '2026-12-22', asOf: '2026-12-22T23:00:00Z', ranked, readings: twoReadings, edits });
     expect(edition.stories).toHaveLength(1);
-    expect(edition.stories[0].editor.by).toBe('astra');
+    expect(edition.stories[0].editor.by).toBe('GPT-6.3 Astra, OpenAI');
     expect(edition.front.lead).toBe(edition.stories[0].slug);
     expect(edition.unanswered[0].q).toBe('What happens next?');
   });
@@ -526,7 +526,8 @@ There are 1221 problems in total, of which
 
     expect(merged.labs.changes[0].title).toContain('Claude’s Constitution');
     expect(merged.known.record[0].title).toContain('partial Riemann');
-    expect(merged.known.millennium.find((m) => m.short === 'Riemann')?.aiClaims).toHaveLength(1);
+    // Baseline carries 3 verified Dec 20 Riemann claims + 1 newly extracted claim = 4
+    expect(merged.known.millennium.find((m) => m.short === 'Riemann')?.aiClaims).toHaveLength(4);
     expect(merged.comings.retirements[0].model).toBe('GPT-5.2 Legacy');
     expect(merged.newLineageEntries[0].status).toBe('deprecated_upcoming');
     expect(merged.newLineageEntries[0].shutdown_date).toBe('2027-06-01');

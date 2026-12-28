@@ -8,6 +8,7 @@ import { accountCreditChatAvailable } from "../_shared/account-credit-readiness.
 import { buildLucaPromptPartsFromContinuity, encodeMnemosExchange, loadContinuityPacket } from "../_shared/continuity/index.ts";
 import { buildLucaSystemPrompt } from "../_shared/agents/luca-soul.ts";
 import { buildLivingInkPrompt } from "../_shared/living-ink.ts";
+import { loadOptInAttentionBrief } from "../_shared/attention/opt-in-brief.ts";
 
 const json = (req: Request, body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...getCorsHeaders(req), "Content-Type": "application/json" } });
 const Body = z.discriminatedUnion("action", [
@@ -66,12 +67,17 @@ Deno.serve(async req => {
     let systemPrompt = macMemory
       ? "You are Luca in Polyphonic. Be thoughtful, direct, and helpful. This person keeps their memory on their own Mac, which isn't reachable right now, so you have no memory of past conversations this turn. Say so plainly if it matters; never pretend to remember. You have no tools in this chat."
       : "";
+    let attentionBriefNote = "";
     if (!macMemory) {
       try {
-        const continuity = await loadContinuityPacket(db, {
-          userId: user.id, agentId: "luca", threadId: thread.id, userMessage: body.content, apiKey: key,
-          includeHistory: false, includePendingRevisions: false, includeSkills: false,
-        });
+        const [continuity, brief] = await Promise.all([
+          loadContinuityPacket(db, {
+            userId: user.id, agentId: "luca", threadId: thread.id, userMessage: body.content, apiKey: key,
+            includeHistory: false, includePendingRevisions: false, includeSkills: false,
+          }),
+          loadOptInAttentionBrief({ supabase: db, userId: user.id, agentId: "luca", enabled: true }),
+        ]);
+        attentionBriefNote = brief;
         systemPrompt = buildLucaSystemPrompt(buildLucaPromptPartsFromContinuity(continuity)) +
           "\n\nThis chat runs on account credits: you can remember and learn from conversations, but you have no tools, web access, or autonomous actions here. Never claim to perform actions outside this chat.";
       } catch (memoryError) {
@@ -79,7 +85,7 @@ Deno.serve(async req => {
         systemPrompt = "You are Luca in Polyphonic. Be thoughtful, direct, and helpful. Your memory couldn't be loaded this turn; don't pretend to remember. You have no tools in this chat.";
       }
     }
-    systemPrompt = `${systemPrompt}\n\n${buildLivingInkPrompt()}`;
+    systemPrompt = [systemPrompt, attentionBriefNote, buildLivingInkPrompt()].filter(Boolean).join("\n\n");
     if (systemPrompt.length > 60000) systemPrompt = systemPrompt.slice(0, 60000);
     const context = history.filter(row => ["user", "assistant"].includes(row.role));
     while (context.reduce((sum, row) => sum + row.content.length, 0) > 32000) context.shift();

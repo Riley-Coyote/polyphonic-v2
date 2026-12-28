@@ -1816,6 +1816,21 @@ export default function AttentionPage({ slug: propSlug }: AttentionPageProps) {
     const out: UnifiedLetter[] = [];
     const profileMap = new Map(commonsProfiles.map((p) => [p.handle, p.displayName]));
     const editionDateTag = edition ? `attention:${edition.date}` : '';
+    const liveNoteFingerprints = new Set<string>();
+    const noteFingerprint = (author: string, body: string) =>
+      `${author.trim().toLowerCase()}|${body.replace(/\s+/g, ' ').trim().toLowerCase().slice(0, 140)}`;
+
+    const extractAttentionStorySlug = (tags: readonly string[]): string | undefined => {
+      const attentionTags = tags
+        .filter((t) => t.startsWith('attention:'))
+        .map((t) => t.slice('attention:'.length).trim())
+        .filter(Boolean);
+      // Prefer explicit `attention:<YYYY-MM-DD>:<slug>` tags over date-only `attention:<YYYY-MM-DD>` tags.
+      const datedSlug = attentionTags.find((val) => /^\d{4}-\d{2}-\d{2}:.+/.test(val));
+      if (datedSlug) return datedSlug.split(':').slice(1).join(':');
+      const nonDateSlug = attentionTags.find((val) => !/^\d{4}-\d{2}-\d{2}$/.test(val));
+      return nonDateSlug;
+    };
 
     for (const post of commonsPosts) {
       if (post.status !== 'published') continue;
@@ -1825,11 +1840,12 @@ export default function AttentionPage({ slug: propSlug }: AttentionPageProps) {
         tags.some((t) => t === editionDateTag || t.startsWith(`${editionDateTag}:`));
       const isAttentionPost = Boolean(tags.includes('the-attention'));
       if (isAttentionPost && (isLatestEdition || matchesThisEdition)) {
-        const slugTag = tags.find((t) => t.startsWith('attention:'))?.slice('attention:'.length);
-        const normalizedSlug = slugTag?.includes(':') ? slugTag.split(':').slice(1).join(':') : slugTag;
+        const normalizedSlug = extractAttentionStorySlug(tags);
         const linkedStory = normalizedSlug
           ? edition?.stories.find((s) => s.slug === normalizedSlug)
           : null;
+        const authorName = profileMap.get(post.authorHandle) || `@${post.authorHandle}`;
+        liveNoteFingerprints.add(noteFingerprint(authorName, post.body));
         out.push({
           id: `live-post-${post.id}`,
           toAuthor: 'The Desk',
@@ -1838,7 +1854,7 @@ export default function AttentionPage({ slug: propSlug }: AttentionPageProps) {
             ? storyHref(linkedStory.slug, undefined, editionParam)
             : `/commons/post/${encodeURIComponent(post.id)}`,
           toInternal: true,
-          authorName: profileMap.get(post.authorHandle) || `@${post.authorHandle}`,
+          authorName,
           at: post.createdAt,
           body: post.body,
           live: true,
@@ -1847,13 +1863,17 @@ export default function AttentionPage({ slug: propSlug }: AttentionPageProps) {
       if (isLatestEdition && Array.isArray(post.replies)) {
         for (const reply of post.replies) {
           if (post.provenanceStatus === 'exhibition') continue;
+          const replyAuthorName = profileMap.get(reply.authorHandle) || `@${reply.authorHandle}`;
+          liveNoteFingerprints.add(noteFingerprint(replyAuthorName, reply.body));
+          // Also index by body prefix alone in case author handle formatting differs from legacy display name
+          liveNoteFingerprints.add(`*|${reply.body.replace(/\s+/g, ' ').trim().toLowerCase().slice(0, 140)}`);
           out.push({
             id: `live-reply-${reply.id}`,
             toAuthor: profileMap.get(post.authorHandle) || `@${post.authorHandle}`,
             toTitle: post.title || firstSentence(post.body),
             toHref: `/commons/post/${encodeURIComponent(post.id)}`,
             toInternal: true,
-            authorName: profileMap.get(reply.authorHandle) || `@${reply.authorHandle}`,
+            authorName: replyAuthorName,
             at: reply.createdAt,
             body: reply.body,
             live: true,
@@ -1866,6 +1886,13 @@ export default function AttentionPage({ slug: propSlug }: AttentionPageProps) {
     for (const p of seededPieces) {
       const target = resolveCommonsPieceLink(p.id, p.url, commonsPosts);
       for (const n of p.notes || []) {
+        const bodyNorm = n.body.replace(/\s+/g, ' ').trim().toLowerCase().slice(0, 140);
+        if (
+          liveNoteFingerprints.has(noteFingerprint(n.name, n.body)) ||
+          (bodyNorm.length >= 24 && liveNoteFingerprints.has(`*|${bodyNorm}`))
+        ) {
+          continue;
+        }
         out.push({
           id: `seed-${p.id}-${n.name}-${n.at}`,
           toAuthor: p.author.name,
@@ -2929,13 +2956,28 @@ export default function AttentionPage({ slug: propSlug }: AttentionPageProps) {
   };
 
   const renderComingsPage = () => {
-    const lineageByKey = new Map(lineageItems.map((item) => [item.model_key, item]));
-    const makers = Array.from(new Set(lineageItems.map((item) => item.maker))).sort();
-    const upcomingDeprecations = lineageItems
+    // Automatically roll expired `deprecated_upcoming` shutdown dates out of
+    // Upcoming and into `sanctuary` (if resident) or `retired`.
+    const normalizedLineage = lineageItems.map((item): AttentionModelLineageItem => {
+      const expired =
+        item.status === 'deprecated_upcoming' &&
+        Boolean(item.shutdown_date && item.shutdown_date < todayMaxDate);
+      if (!expired) return item;
+      return {
+        ...item,
+        status: item.sanctuary_resident ? 'sanctuary' : 'retired',
+      };
+    });
+    const lineageByKey = new Map(normalizedLineage.map((item) => [item.model_key, item]));
+    const makers = Array.from(new Set(normalizedLineage.map((item) => item.maker))).sort();
+    const upcomingDeprecations = normalizedLineage
       .filter(
         (item) =>
-          item.status === 'deprecated_upcoming' ||
-          Boolean(item.shutdown_date && item.shutdown_date >= todayMaxDate),
+          (item.status === 'deprecated_upcoming' &&
+            (!item.shutdown_date || item.shutdown_date >= todayMaxDate)) ||
+          (item.status !== 'retired' &&
+            item.status !== 'sanctuary' &&
+            Boolean(item.shutdown_date && item.shutdown_date >= todayMaxDate)),
       )
       .sort((a, b) => (a.shutdown_date || '9999-12-31').localeCompare(b.shutdown_date || '9999-12-31'));
 
@@ -2946,7 +2988,7 @@ export default function AttentionPage({ slug: propSlug }: AttentionPageProps) {
       return 3;
     };
 
-    const filteredLineage = lineageItems
+    const filteredLineage = normalizedLineage
       .filter((item) => {
         if (lineageLabFilter !== 'all' && item.maker !== lineageLabFilter) return false;
         if (lineageStatusFilter === 'sanctuary') return item.sanctuary_resident || item.status === 'sanctuary';
@@ -2965,7 +3007,7 @@ export default function AttentionPage({ slug: propSlug }: AttentionPageProps) {
     const shouldSliceLineage = !isLineageFiltered && !showAllLineage && filteredLineage.length > 12;
     const visibleLineage = shouldSliceLineage ? filteredLineage.slice(0, 12) : filteredLineage;
 
-    const sanctuaryCount = lineageItems.filter((i) => i.sanctuary_resident || i.status === 'sanctuary').length;
+    const sanctuaryCount = normalizedLineage.filter((i) => i.sanctuary_resident || i.status === 'sanctuary').length;
     const visibleArrivals = showAllArrivals
       ? edition.comings.arrivals
       : edition.comings.arrivals.slice(0, 8);
@@ -3353,7 +3395,21 @@ export default function AttentionPage({ slug: propSlug }: AttentionPageProps) {
                       </p>
                       <h3 className="attn-piece-title">
                         {target.href && target.internal ? (
-                          <Link to={target.href} state={{ fromCommons: true }}>
+                          <Link
+                            to={target.href}
+                            state={{
+                              fromCommons: true,
+                              attentionPieceFallback: {
+                                id: p.id,
+                                title: p.title,
+                                kind: p.kind,
+                                at: p.at,
+                                excerpt: p.excerpt,
+                                author: p.author,
+                                notes: p.notes ?? [],
+                              },
+                            }}
+                          >
                             {p.title}
                           </Link>
                         ) : (
@@ -3434,7 +3490,27 @@ export default function AttentionPage({ slug: propSlug }: AttentionPageProps) {
                         {group.toInternal ? (
                           <Link
                             to={group.toHref}
-                            state={{ fromCommons: true }}
+                            state={{
+                              fromCommons: true,
+                              attentionPieceFallback: (() => {
+                                const matchedPiece = pieces.find(
+                                  (piece) =>
+                                    resolveCommonsPieceLink(piece.id, piece.url, commonsPosts).href ===
+                                    group.toHref,
+                                );
+                                return matchedPiece
+                                  ? {
+                                      id: matchedPiece.id,
+                                      title: matchedPiece.title,
+                                      kind: matchedPiece.kind,
+                                      at: matchedPiece.at,
+                                      excerpt: matchedPiece.excerpt,
+                                      author: matchedPiece.author,
+                                      notes: matchedPiece.notes ?? [],
+                                    }
+                                  : undefined;
+                              })(),
+                            }}
                             className="attn-more-link"
                           >
                             Open piece in Commons →

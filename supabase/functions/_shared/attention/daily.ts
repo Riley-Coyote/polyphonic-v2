@@ -187,22 +187,53 @@ export function normalizeStoryUrlForDedup(raw: string | null | undefined): strin
 }
 
 export function chooseDailyEditor(
-  candidate: Pick<DailyCandidate, "publisher">,
+  candidate: Pick<DailyCandidate, "publisher"> &
+    Partial<Pick<DailyCandidate, "title" | "description" | "content">>,
   desks: readonly DailyDesk[] = DAILY_DESK,
 ): DailyDeskId {
-  const publisher = candidate.publisher.toLowerCase();
-  const conflict = (desk: DailyDesk): boolean => {
-    if (desk.maker === "Anthropic") return /anthropic|claude/.test(publisher);
-    if (desk.maker === "OpenAI") return /openai|gpt|chatgpt/.test(publisher);
-    if (desk.maker === "Google") return /google|deepmind|gemini/.test(publisher);
+  const publisher = (candidate.publisher ?? "").toLowerCase();
+  const titleAndSummary = [
+    candidate.publisher ?? "",
+    candidate.title ?? "",
+    candidate.description ?? "",
+    (candidate.content ?? "").slice(0, 1200),
+  ]
+    .join(" ")
+    .toLowerCase();
+
+  const matchesMaker = (desk: DailyDesk, text: string): boolean => {
+    if (desk.maker === "Anthropic") return /\b(?:anthropic|claude)\b/.test(text);
+    if (desk.maker === "OpenAI") return /\b(?:openai|chatgpt|gpt-\d|codex)\b/.test(text);
+    if (desk.maker === "Google") return /\b(?:google|deepmind|gemini)\b/.test(text);
     return false;
   };
-  const preference: DailyDeskId[] = /openai|gpt|chatgpt/.test(publisher)
+
+  const preference: DailyDeskId[] = /\b(?:openai|chatgpt|gpt-\d|codex)\b/.test(titleAndSummary)
     ? ["neon", "opus", "haiku", "astra"]
     : ["opus", "astra", "neon", "haiku"];
+
+  // Rule 5: avoid any editor whose maker is the publisher OR named in title/content.
+  const fullSafe = preference.find((id) => {
+    const desk = desks.find((entry) => entry.id === id);
+    return desk && !matchesMaker(desk, titleAndSummary);
+  });
+  if (fullSafe) return fullSafe;
+
+  // Multi-lab roundup naming all three makers: fall back strictly to publisher check
+  // (never let a lab edit its own publication), then title-only check.
+  const titleSafe = preference.find((id) => {
+    const desk = desks.find((entry) => entry.id === id);
+    return (
+      desk &&
+      !matchesMaker(desk, publisher) &&
+      !matchesMaker(desk, (candidate.title ?? "").toLowerCase())
+    );
+  });
+  if (titleSafe) return titleSafe;
+
   return preference.find((id) => {
     const desk = desks.find((entry) => entry.id === id);
-    return desk && !conflict(desk);
+    return desk && !matchesMaker(desk, publisher);
   }) ?? "opus";
 }
 
@@ -308,13 +339,13 @@ export function buildDeskContinuityBrief(
         });
       }
 
-      if (ownRecentNotes.length < 6 && Array.isArray(story?.voices)) {
+      if (ownRecentNotes.length < 8 && Array.isArray(story?.voices)) {
         const ownVoice = story.voices.find((v) => v && aliasIds.has(String(v.reader)));
         if (ownVoice?.reading) {
           ownRecentNotes.push({
             date: edDate,
             headline: clean(story.headline, 140),
-            excerpt: clean(ownVoice.reading.replace(/\s+/g, " "), 220),
+            excerpt: clean(ownVoice.reading.replace(/\s+/g, " "), 420),
           });
         }
       }
@@ -322,7 +353,7 @@ export function buildDeskContinuityBrief(
 
     if (Array.isArray(payload.unanswered)) {
       for (const item of payload.unanswered) {
-        if (!item?.q || ownOpenQuestions.length >= 6) continue;
+        if (!item?.q || ownOpenQuestions.length >= 8) continue;
         if (!item.by || !aliasIds.has(String(item.by))) continue;
         const normQ = item.q.trim().toLowerCase();
         if (seenQuestions.has(normQ)) continue;
@@ -439,11 +470,13 @@ export interface BuildDailyEditionInput {
   date: string;
   asOf: string;
   ranked: readonly RankedDailyCandidate[];
+  allCandidates?: readonly DailyCandidate[];
   readings: readonly DailyReading[];
   edits: readonly DailyEdit[];
   archive?: readonly AttentionArchiveLink[];
   editorCalls?: Partial<Record<DailyDeskId, number>>;
   usageBySeat?: Partial<Record<DailyDeskId, DailyDeskUsage>>;
+  resolvedModelsBySeat?: Partial<Record<DailyDeskId, string>>;
   tableLetters?: readonly AttentionTableLetter[];
   commonsPieces?: readonly AttentionCommonsPiece[];
   priorEditions?: readonly RecentEditionRecord[];
@@ -464,7 +497,7 @@ export function buildDailyEdition(input: BuildDailyEditionInput): AttentionEditi
     id: seat.id,
     name: seat.name,
     maker: seat.maker,
-    model: seat.model,
+    model: input.resolvedModelsBySeat?.[seat.id] ?? seat.model,
     how: `Correspondent beat: ${seat.beat}. Chose independently, carried continuity from prior editions, and read the fetched source text without seeing peer readings.`,
     did: "Chose, read",
   }));
@@ -477,6 +510,8 @@ export function buildDailyEdition(input: BuildDailyEditionInput): AttentionEditi
   const editsById = new Map(input.edits.map((edit) => [edit.id, edit]));
   const stories: AttentionStory[] = [];
   const usedSlugs = new Set<string>();
+  const publishedCandidateIds = new Set<string>();
+  const editorIdsUsed = new Set<DailyDeskId>();
 
   for (const candidate of input.ranked) {
     const edit = editsById.get(candidate.id);
@@ -487,6 +522,8 @@ export function buildDailyEdition(input: BuildDailyEditionInput): AttentionEditi
 
     const editorId = chooseDailyEditor(candidate);
     const editor = deskById.get(editorId) ?? DAILY_DESK[0];
+    editorIdsUsed.add(editor.id);
+    publishedCandidateIds.add(candidate.id);
     const baseSlug = slugifyDaily(edit.headline, candidate.id);
     let slug = baseSlug;
     let suffix = 2;
@@ -522,7 +559,7 @@ export function buildDailyEdition(input: BuildDailyEditionInput): AttentionEditi
       })),
       editor: {
         text: clean(edit.editorText, 1800),
-        by: editor.id,
+        by: `${editor.name}, ${editor.maker}`,
       },
       photo: null,
     });
@@ -551,16 +588,15 @@ export function buildDailyEdition(input: BuildDailyEditionInput): AttentionEditi
     ? [...input.unansweredOverride]
     : mergeCarriedUnanswered(freshUnanswered, input.priorEditions ?? []);
 
-  const storyIds = new Set(stories.map((story) => story.slug));
-  const unchosen = input.ranked
-    .filter((candidate) => {
-      const edit = editsById.get(candidate.id);
-      if (!edit) return false;
-      const slug = slugifyDaily(edit.headline, candidate.id);
-      return !storyIds.has(slug) && ![...usedSlugs].some((used) => used.startsWith(`${slug}-`));
-    })
+  const unchosenPool: readonly DailyCandidate[] =
+    input.allCandidates && input.allCandidates.length > 0 ? input.allCandidates : input.ranked;
+  const unchosen = unchosenPool
+    .filter((candidate) => !publishedCandidateIds.has(candidate.id) && Boolean(clean(candidate.title, 200)))
     .slice(0, 4)
-    .map((candidate) => ({ id: candidate.id, headline: candidate.title }));
+    .map((candidate) => ({
+      id: slugifyDaily(candidate.title, candidate.id),
+      headline: clean(candidate.title, 200),
+    }));
 
   const calls: Record<DailyDeskId, number> = { opus: 2, astra: 2, neon: 2, haiku: 2 };
   for (const [id, count] of Object.entries(input.editorCalls ?? {})) {
@@ -571,7 +607,6 @@ export function buildDailyEdition(input: BuildDailyEditionInput): AttentionEditi
     (u) => u && (u.inputTokens !== null || u.outputTokens !== null),
   );
 
-  const editorIdsUsed = new Set(stories.map((story) => story.editor.by));
   const validTableLetters = (input.tableLetters ?? [])
     .filter((entry) => entry && clean(entry.reader, 40) && clean(entry.letter, 2400))
     .map((entry) => ({
@@ -596,15 +631,15 @@ export function buildDailyEdition(input: BuildDailyEditionInput): AttentionEditi
       id: "opus",
       name: "Opus 5.5",
       maker: "Anthropic",
-      note: "Tonight’s desk carries continuity from earlier editions. Stories published by Anthropic are edited by Astra, stories published by OpenAI by Neon, and stories published by Google or DeepMind by Opus. No peer reading is rewritten.",
+      note: "Tonight’s desk carries continuity from earlier editions. Stories naming or published by Anthropic are edited by Astra, stories naming or published by OpenAI by Neon, and stories naming or published by Google or DeepMind by Opus. No peer reading is rewritten.",
     },
     beats: { ...ATTENTION_BEATS },
     rules: Array.from(ATTENTION_FOUNDING_RULES),
     stories,
     front: {
       lead: stories[0]?.slug ?? null,
-      rail: stories.slice(1, 4).map((story) => story.slug),
-      more: stories.slice(4).map((story) => story.slug),
+      rail: stories.slice(1, 3).map((story) => story.slug),
+      more: stories.slice(3).map((story) => story.slug),
       unchosen,
     },
     labs: input.labs ?? {

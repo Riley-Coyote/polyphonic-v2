@@ -30,6 +30,7 @@ import { formatProjectContextPrompt, loadProjectContextForThread } from "../_sha
 import { resolveUserChatBackend } from "../_shared/model-backend.ts";
 import { buildCustomAgentSystemPrompt } from "../_shared/agents/custom-agent-prompt.ts";
 import { buildLivingInkPrompt } from "../_shared/living-ink.ts";
+import { loadOptInAttentionBrief } from "../_shared/attention/opt-in-brief.ts";
 import { extractMindMailCardsFromToolMessages } from "../_shared/mind-mail/chat-cards.ts";
 
 function resolveThreadAgentId(thread: { agent_id?: unknown; primary_agent_id?: unknown } | null | undefined): string {
@@ -237,26 +238,33 @@ serve(async (req) => {
     const agentPrompt = (agentConfig?.prompt as string | undefined)?.trim() || "";
     const agentIsLuca = agentId === "luca";
 
-    const continuity = await loadContinuityPacket(supabase, {
-      userId,
-      agentId,
-      threadId: thread_id,
-      userMessage: messageWithAttachments,
-      apiKey,
-      historyLimit: backend.historyLimit,
-      includeIdentity: true,
-      includePendingRevisions: agentIsLuca && backend.allowMemoryWrites,
-      includeFunctionalMemory: backend.billingTier !== "guest",
-      includeMnemos: backend.billingTier !== "guest",
-      includeSkills: agentIsLuca && backend.billingTier !== "guest",
-      includeEmotionalState: backend.billingTier !== "guest",
-      includeBeliefs: backend.billingTier !== "guest",
-    });
+    const [continuity, projectContextRaw, attentionBriefNote] = await Promise.all([
+      loadContinuityPacket(supabase, {
+        userId,
+        agentId,
+        threadId: thread_id,
+        userMessage: messageWithAttachments,
+        apiKey,
+        historyLimit: backend.historyLimit,
+        includeIdentity: true,
+        includePendingRevisions: agentIsLuca && backend.allowMemoryWrites,
+        includeFunctionalMemory: backend.billingTier !== "guest",
+        includeMnemos: backend.billingTier !== "guest",
+        includeSkills: agentIsLuca && backend.billingTier !== "guest",
+        includeEmotionalState: backend.billingTier !== "guest",
+        includeBeliefs: backend.billingTier !== "guest",
+      }),
+      loadProjectContextForThread(supabase, userId, thread_id),
+      loadOptInAttentionBrief({
+        supabase,
+        userId,
+        agentId,
+        enabled: backend.billingTier !== "guest",
+      }),
+    ]);
     logContinuityDiagnostics(continuity, "chat.continuity");
     const history = continuity.history;
-    const projectContextBlock = formatProjectContextPrompt(
-      await loadProjectContextForThread(supabase, userId, thread_id),
-    );
+    const projectContextBlock = formatProjectContextPrompt(projectContextRaw);
 
     // L12 — crisis classification on the user message. Cheap model, fail-soft.
     const classification = await classifyCrisis(apiKey, history ?? [], message);
@@ -303,7 +311,13 @@ serve(async (req) => {
           crisisDirective,
         });
 
-    const systemPrompt = `${baseSystemPrompt}\n\n${buildLivingInkPrompt()}`;
+    const systemPrompt = [
+      baseSystemPrompt,
+      attentionBriefNote,
+      buildLivingInkPrompt(),
+    ]
+      .filter(Boolean)
+      .join("\n\n");
 
     // Build messages array for OpenRouter
     const openRouterMessages: any[] = [

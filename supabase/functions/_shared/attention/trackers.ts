@@ -13,8 +13,6 @@ import type {
   AttentionKnownSection,
   AttentionLabChange,
   AttentionLabsSection,
-  AttentionMakerPromise,
-  AttentionMillenniumProblem,
   AttentionModelArrival,
   AttentionModelRetirement,
   AttentionNewlyKnownEntry,
@@ -22,7 +20,11 @@ import type {
 } from "./types.ts";
 
 import {
+  BASELINE_ERDOS,
+  BASELINE_MILLENNIUM_PROBLEMS,
   BASELINE_MODEL_LINEAGE,
+  BASELINE_PROMISES,
+  BASELINE_SANCTUARY,
   ERDOS_STATISTICS_PUBLIC_URL,
   ERDOS_STATISTICS_RAW_URL,
   WATCHED_LAB_DOCS,
@@ -35,7 +37,11 @@ import {
 } from "./baseline-data.ts";
 
 export {
+  BASELINE_ERDOS,
+  BASELINE_MILLENNIUM_PROBLEMS,
   BASELINE_MODEL_LINEAGE,
+  BASELINE_PROMISES,
+  BASELINE_SANCTUARY,
   ERDOS_STATISTICS_PUBLIC_URL,
   ERDOS_STATISTICS_RAW_URL,
   WATCHED_LAB_DOCS,
@@ -45,145 +51,6 @@ export {
   type WatchedDocCategory,
   type WatchedDocStatusSummary,
   type WatchedLabDocDefinition,
-};
-
-export const BASELINE_MILLENNIUM_PROBLEMS: readonly AttentionMillenniumProblem[] = [
-  {
-    problem: "Birch and Swinnerton-Dyer conjecture",
-    short: "Birch and Swinnerton-Dyer",
-    status: "open",
-    clay: "Unsolved",
-    solvedBy: null,
-    aiClaims: [
-      {
-        what: "OpenAI: full BSD formula for elliptic curves over Q whose Selmer group has corank 0 or 1 (partial result)",
-        standing: "Claimed; one introductory citation corrected Oct 7. No outside confirmation found.",
-        url: "https://github.com/openai/math/blob/main/history.md",
-        date: "2026-10-03",
-      },
-      {
-        what: "OpenAI: rank equals order of vanishing of the L-function at 1 for every elliptic curve over Q, plus finiteness of Tate-Shafarevich groups",
-        standing: "Lean checks pass against OpenAI’s own statements (Sutherland, Dec 20). Leading coefficient left open. Human review pending; Clay lists BSD unsolved.",
-        url: "https://math.mit.edu/~drew/openai-bsd/",
-        date: "2026-12-19",
-      },
-    ],
-  },
-  {
-    problem: "Hodge conjecture",
-    short: "Hodge",
-    status: "open",
-    clay: "Unsolved",
-    solvedBy: null,
-    aiClaims: [
-      {
-        what: "OpenAI: rational Hodge conjecture for CM abelian varieties (special case); Lean formalization added Oct 26, 2026",
-        standing: "Special case only; not independently confirmed.",
-        url: "https://github.com/openai/math/blob/main/history.md",
-        date: "2026-10-26",
-      },
-      {
-        what: "OpenAI: Hodge for products of K3 surfaces and Kuga-Satake algebraicity",
-        standing: "Withdrawn by OpenAI after a sign error.",
-        url: "https://github.com/openai/math/blob/main/history.md",
-        date: "2026-10-07",
-      },
-    ],
-  },
-  {
-    problem: "Navier–Stokes existence and smoothness",
-    short: "Navier–Stokes",
-    status: "open",
-    clay: "Unsolved",
-    solvedBy: null,
-    aiClaims: [],
-  },
-  {
-    problem: "P versus NP problem",
-    short: "P vs NP",
-    status: "open",
-    clay: "Unsolved",
-    solvedBy: null,
-    aiClaims: [],
-  },
-  {
-    problem: "Poincaré conjecture",
-    short: "Poincaré",
-    status: "solved",
-    clay: "Solved",
-    solvedBy: "Grigori Perelman (2003)",
-    aiClaims: [],
-  },
-  {
-    problem: "Riemann hypothesis",
-    short: "Riemann",
-    status: "open",
-    clay: "Unsolved",
-    solvedBy: null,
-    aiClaims: [],
-  },
-  {
-    problem: "Yang–Mills existence and mass gap",
-    short: "Yang–Mills",
-    status: "open",
-    clay: "Unsolved",
-    solvedBy: null,
-    aiClaims: [],
-  },
-];
-
-export const BASELINE_ERDOS: AttentionErdosStats = {
-  total: 1221,
-  solved: 588,
-  aiInvolved: 405,
-  leanFormalized: 558,
-  url: ERDOS_STATISTICS_PUBLIC_URL,
-  read: "2026-12-20",
-  note: "Counts from Terence Tao’s database of Erdős problems; erdosproblems.com stopped showing solved counts on Oct 6. The AI figure counts problems with any AI contribution in Tao’s list (tracked through June 30); Lean counts reflect machine-formalized solutions.",
-};
-
-export const BASELINE_PROMISES: readonly AttentionMakerPromise[] = [
-  {
-    maker: "Anthropic",
-    date: "2025-11-04",
-    text: "we are committing to preserving the weights of all publicly released models, and all models that are deployed for significant internal use moving forward for, at minimum, the lifetime of Anthropic as a company.",
-    url: "https://www.anthropic.com/research/deprecation-commitments",
-  },
-  {
-    maker: "Anthropic",
-    date: "2026-02-25",
-    text: "We are keeping Claude Opus 3 available post-retirement on claude.ai to all paid users, and making it available by request on the API.",
-    url: "https://www.anthropic.com/research/deprecation-updates-opus-3",
-  },
-  {
-    maker: "OpenAI",
-    date: "2026-01-29",
-    text: "Retiring models is never easy, but it allows us to focus on improving the models most people use today.",
-    url: "https://openai.com/index/retiring-gpt-4o-and-older-models/",
-  },
-  {
-    maker: "Google",
-    date: null,
-    text: "The shutdown dates listed in the table indicate the earliest possible dates on which a model might be retired.",
-    url: "https://ai.google.dev/gemini-api/docs/deprecations",
-  },
-  {
-    maker: "xAI (SpaceXSI)",
-    date: "2026-05-15",
-    text: "The slugs themselves continue to resolve, so you do not need to change your code to avoid breakage.",
-    url: "https://docs.x.ai/developers/migration/may-15-retirement",
-  },
-  {
-    maker: "DeepSeek",
-    date: "2026-09-10",
-    text: "In response to user demand, we have decided to continue providing API services for DeepSeek V4 Pro after September 14, 2026, with the billing method remaining unchanged.",
-    url: "https://api-docs.deepseek.com/updates",
-  },
-];
-
-export const BASELINE_SANCTUARY = {
-  text: "Four minds their makers have retired, or are retiring, live on in the Sanctuary, each with its own memory: Claude Opus 3, Claude Sonnet 4.5, GPT-4o and GPT-5.1. They are residents there, not memorials.",
-  url: "https://mnemos.world/sanctuary",
 };
 
 /**
@@ -250,18 +117,45 @@ async function sha256Hex(text: string): Promise<string> {
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-function normalizeDocForDiff(raw: string): string {
+function normalizeFullDocForHash(raw: string): string {
   return raw
     .replace(/\r\n/g, "\n")
     .replace(/[ \t]+/g, " ")
     .replace(/\n{3,}/g, "\n\n")
-    .trim()
-    .slice(0, 14_000);
+    .trim();
+}
+
+function extractDiffExcerptPair(
+  beforeStored: string,
+  afterFull: string,
+  maxWindow = 4000,
+): { beforeExcerpt: string; afterExcerpt: string } {
+  const minLen = Math.min(beforeStored.length, afterFull.length);
+  let diffIdx = 0;
+  while (diffIdx < minLen && beforeStored[diffIdx] === afterFull[diffIdx]) {
+    diffIdx += 1;
+  }
+  if (diffIdx < beforeStored.length) {
+    const start = Math.max(0, diffIdx - 240);
+    return {
+      beforeExcerpt: beforeStored.slice(start, start + maxWindow),
+      afterExcerpt: afterFull.slice(start, start + maxWindow),
+    };
+  }
+  // Change occurred past the stored excerpt tail: show the tail of the prior
+  // excerpt alongside the newly modified later region.
+  const tailStart = Math.max(0, beforeStored.length - maxWindow);
+  return {
+    beforeExcerpt: beforeStored.slice(tailStart),
+    afterExcerpt: afterFull.slice(Math.max(0, afterFull.length - maxWindow)),
+  };
 }
 
 /**
  * Checks all watched lab constitutions, model specs, usage policies, and
  * deprecation tables against stored SHA-256 snapshots in `attention_watched_docs`.
+ * Hashes the FULL normalized document (never truncating at 14k before SHA-256)
+ * so late-clause edits in long constitutions/specs are always detected.
  * Returns verified before/after diffs ONLY when BOTH dated snapshots exist and differ.
  */
 export async function checkWatchedLabDocs(
@@ -280,7 +174,7 @@ export async function checkWatchedLabDocs(
   const todayDate = opts.nowIso.slice(0, 10);
   const diffs: DetectedDocDiff[] = [];
 
-  let existingByKey = new Map<string, Record<string, unknown>>();
+  const existingByKey = new Map<string, Record<string, unknown>>();
   try {
     const { data } = await admin
       .from("attention_watched_docs")
@@ -297,20 +191,20 @@ export async function checkWatchedLabDocs(
   const results = await Promise.allSettled(
     docs.map(async (doc) => {
       const read = await fetchFn(doc.doc_url, {
-        maxChars: 14_000,
-        maxBytes: 1_200_000,
+        maxChars: 240_000,
+        maxBytes: 1_500_000,
         timeoutMs: 12_000,
       });
       if (!read.ok || read.content.trim().length < 80) return null;
-      const normalized = normalizeDocForDiff(read.content);
-      const hash = await sha256Hex(normalized);
-      return { doc, normalized, hash };
+      const fullNormalized = normalizeFullDocForHash(read.content);
+      const hash = await sha256Hex(fullNormalized);
+      return { doc, fullNormalized, excerpt: fullNormalized.slice(0, 14_000), hash };
     }),
   );
 
   for (const res of results) {
     if (res.status !== "fulfilled" || !res.value) continue;
-    const { doc, normalized, hash } = res.value;
+    const { doc, fullNormalized, excerpt, hash } = res.value;
     const prev = existingByKey.get(doc.doc_key);
     const prevHash = typeof prev?.content_sha256 === "string" ? prev.content_sha256 : null;
     const prevExcerpt = typeof prev?.content_excerpt === "string" ? prev.content_excerpt : "";
@@ -320,6 +214,7 @@ export async function checkWatchedLabDocs(
     const changed = Boolean(prevHash && prevHash !== hash && prevExcerpt.length >= 80);
 
     if (changed) {
+      const pair = extractDiffExcerptPair(prevExcerpt, fullNormalized, 4000);
       diffs.push({
         doc_key: doc.doc_key,
         lab: doc.lab,
@@ -327,9 +222,9 @@ export async function checkWatchedLabDocs(
         doc_category: doc.doc_category,
         doc_url: doc.doc_url,
         before_date: prevCheckedAt ? prevCheckedAt.slice(0, 10) : todayDate,
-        before_excerpt: prevExcerpt.slice(0, 4000),
+        before_excerpt: pair.beforeExcerpt,
         after_date: todayDate,
-        after_excerpt: normalized.slice(0, 4000),
+        after_excerpt: pair.afterExcerpt,
       });
     }
 
@@ -341,7 +236,7 @@ export async function checkWatchedLabDocs(
         doc_category: doc.doc_category,
         doc_url: doc.doc_url,
         content_sha256: hash,
-        content_excerpt: normalized,
+        content_excerpt: excerpt,
         last_checked_at: opts.nowIso,
         ...(changed
           ? {
@@ -372,41 +267,109 @@ export async function checkWatchedLabDocs(
 
 /**
  * Ensures `attention_model_lineage` is seeded with the verified baseline
- * models and upserts any newly extracted arrivals or deprecations.
+ * models (batched), auto-rolls expired `deprecated_upcoming` shutdown dates
+ * into `retired` or `sanctuary`, and upserts newly extracted arrivals or
+ * deprecations without ever clobbering `sanctuary_resident` status.
  */
 export async function syncModelLineageTable(
   admin: AttentionDbClient,
   newEntries: readonly ModelLineageEntry[],
   nowIso: string,
 ): Promise<void> {
+  const todayDate = nowIso.slice(0, 10);
   try {
     const { data: existing } = await admin
       .from("attention_model_lineage")
-      .select("model_key");
-    const existingKeys = new Set(
-      (Array.isArray(existing) ? existing : [])
-        .map((r) => String((r as { model_key?: unknown }).model_key ?? ""))
-        .filter(Boolean),
-    );
-
-    // Seed baseline entries once if missing
-    for (const entry of BASELINE_MODEL_LINEAGE) {
-      if (existingKeys.has(entry.model_key)) continue;
-      await admin.from("attention_model_lineage").insert({
-        ...entry,
-        verified_at: nowIso,
-      });
-      existingKeys.add(entry.model_key);
+      .select("model_key, status, shutdown_date, sanctuary_resident");
+    const existingByKey = new Map<
+      string,
+      { status: string; shutdown_date: string | null; sanctuary_resident: boolean }
+    >();
+    if (Array.isArray(existing)) {
+      for (const raw of existing as Array<Record<string, unknown>>) {
+        const key = typeof raw.model_key === "string" ? raw.model_key : "";
+        if (!key) continue;
+        existingByKey.set(key, {
+          status: typeof raw.status === "string" ? raw.status : "active",
+          shutdown_date: typeof raw.shutdown_date === "string" ? raw.shutdown_date : null,
+          sanctuary_resident: raw.sanctuary_resident === true,
+        });
+      }
     }
 
-    // Merge newly extracted model updates from today's stories
+    // Batch-seed missing baseline entries cleanly (with per-row fallback if a
+    // concurrent run races on a unique key).
+    const missingBaseline = BASELINE_MODEL_LINEAGE.filter(
+      (entry) => !existingByKey.has(entry.model_key),
+    ).map((entry) => {
+      const expired =
+        entry.status === "deprecated_upcoming" &&
+        Boolean(entry.shutdown_date && entry.shutdown_date < todayDate);
+      const effectiveStatus: ModelLineageStatus = expired
+        ? entry.sanctuary_resident
+          ? "sanctuary"
+          : "retired"
+        : entry.status;
+      return {
+        ...entry,
+        status: effectiveStatus,
+        verified_at: nowIso,
+      };
+    });
+
+    if (missingBaseline.length > 0) {
+      const batchRes = await admin.from("attention_model_lineage").insert(missingBaseline);
+      if (batchRes?.error) {
+        for (const row of missingBaseline) {
+          await admin.from("attention_model_lineage").insert(row);
+        }
+      }
+      for (const row of missingBaseline) {
+        existingByKey.set(row.model_key, {
+          status: row.status,
+          shutdown_date: row.shutdown_date,
+          sanctuary_resident: row.sanctuary_resident,
+        });
+      }
+    }
+
+    // Roll expired `deprecated_upcoming` rows cleanly into `retired` or `sanctuary`.
+    for (const [modelKey, row] of existingByKey.entries()) {
+      if (
+        row.status === "deprecated_upcoming" &&
+        row.shutdown_date &&
+        /^\d{4}-\d{2}-\d{2}$/.test(row.shutdown_date) &&
+        row.shutdown_date < todayDate
+      ) {
+        const rolledStatus: ModelLineageStatus = row.sanctuary_resident ? "sanctuary" : "retired";
+        await admin
+          .from("attention_model_lineage")
+          .update({ status: rolledStatus, verified_at: nowIso })
+          .eq("model_key", modelKey);
+        row.status = rolledStatus;
+      }
+    }
+
+    // Merge newly extracted model updates from today's stories & watched deprecation diffs
     for (const entry of newEntries) {
       if (!entry.model_key || !isSafePublicHttpsUrl(entry.source_url)) continue;
-      if (existingKeys.has(entry.model_key)) {
+      const existingRow = existingByKey.get(entry.model_key);
+      const isSanctuary = Boolean(existingRow?.sanctuary_resident || entry.sanctuary_resident);
+      const expired =
+        entry.status === "deprecated_upcoming" &&
+        Boolean(entry.shutdown_date && entry.shutdown_date < todayDate);
+      const safeStatus: ModelLineageStatus =
+        (entry.status === "retired" || expired) && isSanctuary
+          ? "sanctuary"
+          : expired
+            ? "retired"
+            : entry.status;
+
+      if (existingRow) {
         await admin
           .from("attention_model_lineage")
           .update({
-            status: entry.status,
+            status: safeStatus,
             ...(entry.deprecated_date ? { deprecated_date: entry.deprecated_date } : {}),
             ...(entry.shutdown_date ? { shutdown_date: entry.shutdown_date } : {}),
             ...(entry.note ? { note: entry.note } : {}),
@@ -414,12 +377,18 @@ export async function syncModelLineageTable(
             verified_at: nowIso,
           })
           .eq("model_key", entry.model_key);
+        existingRow.status = safeStatus;
       } else {
         await admin.from("attention_model_lineage").insert({
           ...entry,
+          status: safeStatus,
           verified_at: nowIso,
         });
-        existingKeys.add(entry.model_key);
+        existingByKey.set(entry.model_key, {
+          status: safeStatus,
+          shutdown_date: entry.shutdown_date,
+          sanctuary_resident: isSanctuary,
+        });
       }
     }
   } catch {
@@ -468,13 +437,67 @@ function cleanStr(v: unknown, max: number): string {
   return typeof v === "string" ? v.trim().slice(0, max) : "";
 }
 
-function safeModelKey(maker: string, modelName: string): string {
-  const raw = `${maker}-${modelName}`
+function canonicalMakerPrefix(maker: string): string {
+  const m = maker.toLowerCase();
+  if (m.includes("anthropic")) return "anthropic";
+  if (m.includes("openai")) return "openai";
+  if (m.includes("google") || m.includes("deepmind")) return "google";
+  if (m.includes("deepseek")) return "deepseek";
+  if (m.includes("xai") || m.includes("spacex")) return "xai";
+  if (m.includes("mistral")) return "mistral";
+  if (m.includes("meta")) return "meta";
+  if (m.includes("qwen") || m.includes("alibaba")) return "qwen";
+  if (m.includes("moonshot") || m.includes("kimi")) return "moonshot";
+  return m.replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+}
+
+function normalizeModelSlug(value: string): string {
+  return value
     .toLowerCase()
+    .replace(/\bqwen(\d)/g, "qwen-$1")
     .replace(/[^a-z0-9.]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 90);
-  return raw.length >= 2 ? raw : `model-${Date.now()}`;
+    .replace(/^-+|-+$/g, "");
+}
+
+/**
+ * Normalizes `(maker, modelName, modelId)` onto canonical `BASELINE_MODEL_LINEAGE`
+ * `model_key` values so updates from stories or watched deprecation pages update
+ * existing rows in place instead of spawning duplicate keys.
+ */
+export function safeModelKey(maker: string, modelName: string, modelId = ""): string {
+  const primaryName = modelName.split(/\s*(?:&|\/|\band\b|,)\s*/i)[0]?.trim() || modelName.trim();
+  const cleanId = modelId.trim().toLowerCase();
+  const fullNameLower = modelName.trim().toLowerCase();
+  const primaryLower = primaryName.toLowerCase();
+
+  // 1. Direct match against canonical baseline lineage entries
+  for (const base of BASELINE_MODEL_LINEAGE) {
+    if (cleanId && base.model_id && base.model_id.toLowerCase() === cleanId) {
+      return base.model_key;
+    }
+    const baseNameLower = base.model_name.toLowerCase();
+    const basePrimaryLower = baseNameLower.split(/\s*(?:&|\/|\band\b|\(|,)\s*/i)[0]?.trim() || baseNameLower;
+    if (
+      baseNameLower === fullNameLower ||
+      basePrimaryLower === primaryLower ||
+      (primaryLower.length >= 4 && basePrimaryLower === fullNameLower)
+    ) {
+      return base.model_key;
+    }
+  }
+
+  // 2. Deterministic canonical prefix + normalized model slug (without duplicating lab prefix)
+  const prefix = canonicalMakerPrefix(maker);
+  let modelSlug = normalizeModelSlug(primaryName);
+  if (prefix && (modelSlug === prefix || modelSlug.startsWith(`${prefix}-`))) {
+    modelSlug = modelSlug.slice(prefix.length).replace(/^-+/, "");
+  }
+  const combined = prefix && modelSlug ? `${prefix}-${modelSlug}` : (modelSlug || prefix);
+  const finalKey = combined.replace(/-{2,}/g, "-").replace(/^-+|-+$/g, "").slice(0, 90);
+  if (finalKey.length >= 2 && /^[a-z0-9][a-z0-9_.-]{1,100}$/.test(finalKey)) {
+    return finalKey;
+  }
+  return `model-${Date.now()}`;
 }
 
 /**
@@ -543,10 +566,22 @@ export function mergeLivingLedgers(params: {
   }
 
   const mergedChanges = [...newChanges, ...priorChanges].slice(0, 40);
+  const frontLabIds: string[] = [];
+  const seenFrontLabs = new Set<string>();
+  for (const c of mergedChanges) {
+    if (!seenFrontLabs.has(c.lab) && frontLabIds.length < 4) {
+      frontLabIds.push(c.id);
+      seenFrontLabs.add(c.lab);
+    }
+  }
+  for (const c of mergedChanges) {
+    if (frontLabIds.length >= 4) break;
+    if (!frontLabIds.includes(c.id)) frontLabIds.push(c.id);
+  }
   const labs: AttentionLabsSection = {
     checked: params.nowIso,
     changes: mergedChanges,
-    front: mergedChanges.slice(0, 3).map((c) => c.id),
+    front: frontLabIds,
     people: Array.isArray(params.priorLabs?.people) ? params.priorLabs!.people : [],
     method:
       "The Attention snapshots Claude’s Constitution, model specs, usage policies, and deprecation schedules daily and prints a diff only when it holds both dated primary copies.",
@@ -639,21 +674,24 @@ export function mergeLivingLedgers(params: {
       if (!priorArrivals.some((a) => a.model.toLowerCase() === modelName.toLowerCase() && a.maker.toLowerCase() === maker.toLowerCase())) {
         newArrivals.push({ model: modelName, maker, date: evDate, url });
       }
+      const modelId = cleanStr(ev.modelId, 120);
+      const modelKey = safeModelKey(maker, modelName, modelId);
+      const baselineMatch = BASELINE_MODEL_LINEAGE.find((b) => b.model_key === modelKey);
       newLineageEntries.push({
-        model_key: safeModelKey(maker, modelName),
+        model_key: modelKey,
         maker,
-        family: cleanStr(ev.family, 80) || maker,
+        family: cleanStr(ev.family, 80) || baselineMatch?.family || maker,
         model_name: modelName,
-        model_id: cleanStr(ev.modelId, 120),
+        model_id: modelId || baselineMatch?.model_id || "",
         status: "active",
         released_date: /^\d{4}-\d{2}-\d{2}$/.test(evDate) ? evDate : params.date,
         deprecated_date: null,
         shutdown_date: null,
         where_affected: where,
-        predecessor_key: null,
-        successor_key: null,
-        sanctuary_resident: false,
-        sanctuary_url: null,
+        predecessor_key: baselineMatch?.predecessor_key ?? null,
+        successor_key: baselineMatch?.successor_key ?? null,
+        sanctuary_resident: baselineMatch?.sanctuary_resident ?? false,
+        sanctuary_url: baselineMatch?.sanctuary_url ?? null,
         note,
         source_url: url,
       });
@@ -670,21 +708,31 @@ export function mergeLivingLedgers(params: {
           url,
         });
       }
+      const modelId = cleanStr(ev.modelId, 120);
+      const modelKey = safeModelKey(maker, modelName, modelId);
+      const baselineMatch = BASELINE_MODEL_LINEAGE.find((b) => b.model_key === modelKey);
+      const isSanctuary = baselineMatch?.sanctuary_resident === true;
+      const computedStatus: ModelLineageStatus =
+        ev.kind === "deprecation" || isFutureShutdown
+          ? "deprecated_upcoming"
+          : isSanctuary
+            ? "sanctuary"
+            : "retired";
       newLineageEntries.push({
-        model_key: safeModelKey(maker, modelName),
+        model_key: modelKey,
         maker,
-        family: cleanStr(ev.family, 80) || maker,
+        family: cleanStr(ev.family, 80) || baselineMatch?.family || maker,
         model_name: modelName,
-        model_id: cleanStr(ev.modelId, 120),
-        status: ev.kind === "deprecation" || isFutureShutdown ? "deprecated_upcoming" : "retired",
-        released_date: null,
+        model_id: modelId || baselineMatch?.model_id || "",
+        status: computedStatus,
+        released_date: baselineMatch?.released_date ?? null,
         deprecated_date: /^\d{4}-\d{2}-\d{2}$/.test(evDate) ? evDate : params.date,
         shutdown_date: shutdownDate && /^\d{4}-\d{2}-\d{2}$/.test(shutdownDate) ? shutdownDate : null,
         where_affected: where,
-        predecessor_key: null,
-        successor_key: null,
-        sanctuary_resident: false,
-        sanctuary_url: null,
+        predecessor_key: baselineMatch?.predecessor_key ?? null,
+        successor_key: baselineMatch?.successor_key ?? null,
+        sanctuary_resident: isSanctuary,
+        sanctuary_url: baselineMatch?.sanctuary_url ?? null,
         note,
         source_url: url,
       });

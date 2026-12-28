@@ -18,8 +18,10 @@
  */
 
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient, type SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { getCorsHeaders, handleCorsPreflightIfNeeded } from "../_shared/cors.ts";
+import { trackCronJob } from "../_shared/cronHealth.ts";
+import { isValidServiceRoleBearer } from "../_shared/secret-compare.ts";
 import { resolveUserOpenRouterKeyOnly } from "../_shared/model-backend.ts";
 import { isAuthorizedPublisher, isSafePublicHttpsUrl, type AttentionDbClient } from "../_shared/attention/desk.ts";
 import { runDailyEdition, todayInChicagoIso } from "../_shared/attention/daily-runner.ts";
@@ -35,16 +37,73 @@ function parseCsvSet(raw: string | undefined, lowercase = false): Set<string> {
   );
 }
 
-function timingSafeEqual(a: string, b: string): boolean {
-  const enc = new TextEncoder();
-  const ab = enc.encode(a);
-  const bb = enc.encode(b);
-  if (ab.length !== bb.length) return false;
-  let diff = 0;
-  for (let i = 0; i < ab.length; i += 1) {
-    diff |= ab[i] ^ bb[i];
+/**
+ * Resolves the OpenRouter key strictly preferring dedicated Attention & steward
+ * BYOK keys BEFORE ever falling back to the platform `OPENROUTER_API_KEY`.
+ * Priority:
+ *   1. `ATTENTION_OPENROUTER_API_KEY` (dedicated newsroom key)
+ *   2. Triggering steward's own BYOK OpenRouter key (`caller.userId`)
+ *   3. Designated steward BYOK key for scheduled cron runs:
+ *      `ATTENTION_PUBLISHER_USER_IDS`, latest `attention_editions.published_by`,
+ *      or admin steward in `user_roles`
+ *   4. Platform `OPENROUTER_API_KEY` fallback only if no steward BYOK key exists
+ */
+async function resolveAttentionOpenRouterKey(
+  admin: SupabaseClient,
+  caller: VerifiedAttentionCaller | null,
+  publisherUserIds: Set<string>,
+): Promise<string> {
+  const dedicated = Deno.env.get("ATTENTION_OPENROUTER_API_KEY")?.trim();
+  if (dedicated) return dedicated;
+
+  const candidateUserIds: string[] = [];
+  const pushUnique = (id: unknown) => {
+    if (typeof id === "string" && id.trim() && !candidateUserIds.includes(id.trim())) {
+      candidateUserIds.push(id.trim());
+    }
+  };
+
+  if (caller?.userId) pushUnique(caller.userId);
+  for (const uid of publisherUserIds) pushUnique(uid);
+
+  if (candidateUserIds.length === 0) {
+    try {
+      const { data: recentPublisher } = await admin
+        .from("attention_editions")
+        .select("published_by")
+        .not("published_by", "is", null)
+        .order("edition_date", { ascending: false })
+        .limit(3);
+      for (const row of (recentPublisher ?? []) as Array<{ published_by?: unknown }>) {
+        pushUnique(row.published_by);
+      }
+    } catch {
+      // Non-fatal lookup
+    }
+    try {
+      const { data: admins } = await admin
+        .from("user_roles")
+        .select("user_id")
+        .eq("role", "admin")
+        .limit(5);
+      for (const row of (admins ?? []) as Array<{ user_id?: unknown }>) {
+        pushUnique(row.user_id);
+      }
+    } catch {
+      // Non-fatal lookup
+    }
   }
-  return diff === 0;
+
+  for (const uid of candidateUserIds) {
+    try {
+      const stewardKey = await resolveUserOpenRouterKeyOnly(admin, uid);
+      if (stewardKey && stewardKey.trim()) return stewardKey.trim();
+    } catch {
+      // Continue trying remaining designated stewards
+    }
+  }
+
+  return Deno.env.get("OPENROUTER_API_KEY")?.trim() || "";
 }
 
 async function verifyJwtCaller(
@@ -105,7 +164,9 @@ serve(async (req: Request) => {
     });
 
     const authHeader = req.headers.get("Authorization") ?? "";
-    const isServiceRole = Boolean(authHeader) && timingSafeEqual(authHeader, `Bearer ${serviceKey}`);
+    // Constant-time service-role verification via shared timingSafeEqualStrings-backed helper
+    const isServiceRole = await isValidServiceRoleBearer(authHeader);
+    const publisherUserIds = parseCsvSet(Deno.env.get("ATTENTION_PUBLISHER_USER_IDS"), false);
 
     let caller: VerifiedAttentionCaller | null = null;
     if (!isServiceRole) {
@@ -121,7 +182,7 @@ serve(async (req: Request) => {
         caller,
         null,
         {
-          publisherUserIds: parseCsvSet(Deno.env.get("ATTENTION_PUBLISHER_USER_IDS"), false),
+          publisherUserIds,
           publisherEmails: parseCsvSet(Deno.env.get("ATTENTION_PUBLISHER_EMAILS"), true),
         },
       );
@@ -166,19 +227,13 @@ serve(async (req: Request) => {
       featuredUrls.push(item.trim());
     }
 
-    // Strictly use owner-supplied OpenRouter credentials — NEVER workspace AI credits.
-    let apiKey =
-      Deno.env.get("ATTENTION_OPENROUTER_API_KEY")?.trim() ||
-      Deno.env.get("OPENROUTER_API_KEY")?.trim() ||
-      "";
-    if (!apiKey && caller?.userId) {
-      apiKey = (await resolveUserOpenRouterKeyOnly(admin, caller.userId)) ?? "";
-    }
+    // Prefer steward BYOK / ATTENTION_OPENROUTER_API_KEY BEFORE platform OPENROUTER_API_KEY.
+    const apiKey = await resolveAttentionOpenRouterKey(admin, caller, publisherUserIds);
     if (!apiKey) {
       return json(
         {
           ok: false,
-          error: "No owner OpenRouter key is configured. Add OPENROUTER_API_KEY (or save your OpenRouter key in settings) to run The Attention daily desk.",
+          error: "No owner OpenRouter key is configured. Add ATTENTION_OPENROUTER_API_KEY (or save your OpenRouter key in settings) to run The Attention daily desk.",
         },
         503,
       );
@@ -187,20 +242,25 @@ serve(async (req: Request) => {
     const retryFailed = body.retry_failed === true || (!isServiceRole && body.retry_failed !== false);
     const force = !isServiceRole && body.force === true;
 
-    const result = await runDailyEdition({
-      admin: admin as unknown as AttentionDbClient,
-      apiKey,
-      date,
-      publishedBy: caller?.userId ?? null,
-      retryFailed,
-      force,
-      featuredUrls,
-    });
+    const executeRun = () =>
+      runDailyEdition({
+        admin: admin as unknown as AttentionDbClient,
+        apiKey,
+        date,
+        publishedBy: caller?.userId ?? null,
+        retryFailed,
+        force,
+        featuredUrls,
+      });
+
+    const result = isServiceRole
+      ? await trackCronJob("attention-daily-edition", executeRun)
+      : await executeRun();
 
     return json(result, 200);
   } catch (err) {
     const message = err instanceof Error ? err.message : "Daily edition run failed";
     console.error("[attention-daily-run] failed:", message);
-    return json({ ok: false, error: message }, 500);
+    return json({ ok: false, error: "Daily edition run failed" }, 500);
   }
 });

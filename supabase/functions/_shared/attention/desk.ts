@@ -5,6 +5,12 @@
  */
 
 import { readRequestTextBounded } from "../url-guard.ts";
+import {
+  BASELINE_ERDOS,
+  BASELINE_MILLENNIUM_PROBLEMS,
+  BASELINE_PROMISES,
+  BASELINE_SANCTUARY,
+} from "./baseline-data.ts";
 import type {
   AttentionAcrossTableRow,
   AttentionAnnouncedStatus,
@@ -1080,6 +1086,16 @@ export function compileEditionFromTables(input: {
   const primaryEditorSeat =
     (preferredEditorSlug ? seatBySlug.get(preferredEditorSlug) : undefined) ?? seatedRows[0];
 
+  const priorPayload =
+    edition.edition_payload && typeof edition.edition_payload === "object"
+      ? (edition.edition_payload as Partial<AttentionEditionPayload>)
+      : null;
+  const existingMillennium = Array.isArray(priorPayload?.known?.millennium) && priorPayload.known.millennium.length > 0
+    ? priorPayload.known.millennium
+    : BASELINE_MILLENNIUM_PROBLEMS.map((m) => ({ ...m, aiClaims: [...m.aiClaims] }));
+  const existingErdos = priorPayload?.known?.erdos ?? BASELINE_ERDOS;
+  const existingComings = priorPayload?.comings ?? null;
+
   const payload: AttentionEditionPayload = {
     date: edition.edition_date,
     edition: typeof masthead.edition === "string" ? masthead.edition : "Evening edition",
@@ -1106,7 +1122,7 @@ export function compileEditionFromTables(input: {
       checked: new Date().toISOString(),
       changes: sortedChanges,
       front: frontLabIds,
-      people: [],
+      people: Array.isArray(priorPayload?.labs?.people) ? priorPayload.labs.people : [],
       method:
         typeof masthead.labs_method === "string"
           ? masthead.labs_method
@@ -1115,15 +1131,18 @@ export function compileEditionFromTables(input: {
     known: {
       checked: new Date().toISOString(),
       record: knownRecord,
-      millennium: [],
-      erdos: null,
+      millennium: existingMillennium,
+      erdos: existingErdos,
     },
     comings: {
       checked: new Date().toISOString(),
-      arrivals: [],
-      retirements: [],
-      promises: [],
-      sanctuary: null,
+      arrivals: Array.isArray(existingComings?.arrivals) ? existingComings.arrivals : [],
+      retirements: Array.isArray(existingComings?.retirements) ? existingComings.retirements : [],
+      promises:
+        Array.isArray(existingComings?.promises) && existingComings.promises.length > 0
+          ? existingComings.promises
+          : [...BASELINE_PROMISES],
+      sanctuary: existingComings?.sanctuary ?? BASELINE_SANCTUARY,
     },
     table,
     unanswered,

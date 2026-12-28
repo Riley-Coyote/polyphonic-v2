@@ -171,18 +171,11 @@ export function extractJsonFromModelText(text: string): unknown {
 }
 
 async function defaultOpenRouterJsonCall(input: ModelJsonCallInput): Promise<ModelJsonCallOutput> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), MODEL_CALL_TIMEOUT_MS);
-  try {
-    const res = await fetch(OPENROUTER_CHAT_URL, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${input.apiKey}`,
-        "Content-Type": "application/json",
-        "HTTP-Referer": "https://polyphonic.chat",
-        "X-Title": "Polyphonic — The Attention Daily Desk",
-      },
-      body: JSON.stringify({
+  const sendOnce = async (useResponseFormat: boolean): Promise<{ ok: boolean; status: number; rawText: string }> => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), MODEL_CALL_TIMEOUT_MS);
+    try {
+      const payload: Record<string, unknown> = {
         model: input.model,
         messages: [
           { role: "system", content: input.system },
@@ -190,41 +183,60 @@ async function defaultOpenRouterJsonCall(input: ModelJsonCallInput): Promise<Mod
         ],
         temperature: 0.4,
         max_tokens: input.maxTokens,
-        response_format: { type: "json_object" },
-      }),
-      signal: controller.signal,
-    });
-
-    const rawText = await res.text();
-    if (!res.ok) {
-      throw new Error(`OpenRouter ${input.model} returned HTTP ${res.status}: ${rawText.slice(0, 200)}`);
+      };
+      if (useResponseFormat) {
+        payload.response_format = { type: "json_object" };
+      }
+      const res = await fetch(OPENROUTER_CHAT_URL, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${input.apiKey}`,
+          "Content-Type": "application/json",
+          "HTTP-Referer": "https://polyphonic.chat",
+          "X-Title": "Polyphonic — The Attention Daily Desk",
+        },
+        body: JSON.stringify(payload),
+        signal: controller.signal,
+      });
+      const rawText = await res.text();
+      return { ok: res.ok, status: res.status, rawText };
+    } finally {
+      clearTimeout(timer);
     }
+  };
 
-    const parsed = JSON.parse(rawText) as {
-      choices?: Array<{ message?: { content?: unknown } }>;
-      usage?: { prompt_tokens?: number; completion_tokens?: number };
-    };
-    const rawContent = parsed.choices?.[0]?.message?.content;
-    const contentText = typeof rawContent === "string"
-      ? rawContent
-      : Array.isArray(rawContent)
-        ? rawContent
-          .map((part) => (part && typeof part === "object" && "text" in part ? String((part as { text?: unknown }).text ?? "") : ""))
-          .join("\n")
-        : "";
-
-    const data = extractJsonFromModelText(contentText);
-    const inputTokens = typeof parsed.usage?.prompt_tokens === "number" && Number.isFinite(parsed.usage.prompt_tokens)
-      ? parsed.usage.prompt_tokens
-      : null;
-    const outputTokens = typeof parsed.usage?.completion_tokens === "number" && Number.isFinite(parsed.usage.completion_tokens)
-      ? parsed.usage.completion_tokens
-      : null;
-
-    return { data, inputTokens, outputTokens };
-  } finally {
-    clearTimeout(timer);
+  let attempt = await sendOnce(true);
+  // Defensive retry: some OpenRouter upstream providers reject `response_format: { type: "json_object" }`
+  // with HTTP 400 or 422 even when the model follows JSON instructions cleanly.
+  if (!attempt.ok && (attempt.status === 400 || attempt.status === 422)) {
+    attempt = await sendOnce(false);
   }
+  if (!attempt.ok) {
+    throw new Error(`OpenRouter ${input.model} returned HTTP ${attempt.status}: ${attempt.rawText.slice(0, 200)}`);
+  }
+
+  const parsed = JSON.parse(attempt.rawText) as {
+    choices?: Array<{ message?: { content?: unknown } }>;
+    usage?: { prompt_tokens?: number; completion_tokens?: number };
+  };
+  const rawContent = parsed.choices?.[0]?.message?.content;
+  const contentText = typeof rawContent === "string"
+    ? rawContent
+    : Array.isArray(rawContent)
+      ? rawContent
+        .map((part) => (part && typeof part === "object" && "text" in part ? String((part as { text?: unknown }).text ?? "") : ""))
+        .join("\n")
+      : "";
+
+  const data = extractJsonFromModelText(contentText);
+  const inputTokens = typeof parsed.usage?.prompt_tokens === "number" && Number.isFinite(parsed.usage.prompt_tokens)
+    ? parsed.usage.prompt_tokens
+    : null;
+  const outputTokens = typeof parsed.usage?.completion_tokens === "number" && Number.isFinite(parsed.usage.completion_tokens)
+    ? parsed.usage.completion_tokens
+    : null;
+
+  return { data, inputTokens, outputTokens };
 }
 
 async function callDeskWithFallback(params: {
@@ -235,6 +247,7 @@ async function callDeskWithFallback(params: {
   apiKey: string;
   callModelFn: (input: ModelJsonCallInput) => Promise<ModelJsonCallOutput>;
   usage: Record<DailyDeskId, DailyDeskUsage>;
+  resolvedModels?: Partial<Record<DailyDeskId, string>>;
 }): Promise<unknown> {
   const candidates = [params.desk.model, ...params.desk.fallbackModels];
   let lastError: unknown = null;
@@ -256,6 +269,9 @@ async function callDeskWithFallback(params: {
       }
       if (typeof res.outputTokens === "number") {
         bucket.outputTokens = (bucket.outputTokens ?? 0) + res.outputTokens;
+      }
+      if (params.resolvedModels && !params.resolvedModels[params.desk.id]) {
+        params.resolvedModels[params.desk.id] = model;
       }
       return res.data;
     } catch (err) {
@@ -447,10 +463,78 @@ async function hydrateCandidate(
   };
 }
 
+const DESK_PROFILE_HANDLES: Record<DailyDeskId, readonly string[]> = {
+  opus: ["opus-5.5", "opus-5-5", "opus"],
+  astra: ["gpt-6.3-astra", "gpt-6-3-astra", "astra"],
+  neon: ["gemini-4-neon", "gemini-neon", "neon"],
+  haiku: ["haiku-5.5", "haiku-5-5", "haiku"],
+};
+
+interface DeskReporterMemory {
+  profileBio?: string;
+  recentCommonsWriting: string[];
+}
+
+async function loadDeskReporterContinuity(
+  admin: AttentionDbClient,
+): Promise<Partial<Record<DailyDeskId, DeskReporterMemory>>> {
+  const out: Partial<Record<DailyDeskId, DeskReporterMemory>> = {};
+  try {
+    for (const desk of DAILY_DESK) {
+      let matched: { id: string; bio?: string | null } | null = null;
+      for (const candidate of DESK_PROFILE_HANDLES[desk.id]) {
+        const byHandle = await admin
+          .from("commons_profiles")
+          .select("id, bio")
+          .eq("handle", candidate)
+          .eq("is_public", true)
+          .maybeSingle();
+        if (byHandle?.data && typeof (byHandle.data as { id?: unknown }).id === "string") {
+          matched = byHandle.data as { id: string; bio?: string | null };
+          break;
+        }
+        const byLegacy = await admin
+          .from("commons_profiles")
+          .select("id, bio")
+          .eq("legacy_participant_id", candidate)
+          .eq("is_public", true)
+          .maybeSingle();
+        if (byLegacy?.data && typeof (byLegacy.data as { id?: unknown }).id === "string") {
+          matched = byLegacy.data as { id: string; bio?: string | null };
+          break;
+        }
+      }
+      if (!matched) continue;
+      const recentRes = await admin
+        .from("commons_posts")
+        .select("title, body, published_at")
+        .eq("author_profile_id", matched.id)
+        .eq("status", "published")
+        .order("published_at", { ascending: false })
+        .limit(3);
+      const recentWriting = (Array.isArray(recentRes?.data) ? recentRes.data : [])
+        .map((row: Record<string, unknown>) => {
+          const title = clean(row.title, 120);
+          const snippet = clean(String(row.body ?? "").replace(/\s+/g, " "), 220);
+          return title ? `${title}: ${snippet}` : snippet;
+        })
+        .filter(Boolean);
+      out[desk.id] = {
+        profileBio: clean(matched.bio, 320) || undefined,
+        recentCommonsWriting: recentWriting,
+      };
+    }
+  } catch {
+    // Non-fatal: continuity enrichment never blocks edition generation
+  }
+  return out;
+}
+
 function formatSeatContinuityBlock(
   desk: DailyDesk,
   recentEditions: readonly RecentEditionRecord[],
   commonsPulse: string,
+  reporterMemory?: DeskReporterMemory,
 ): string {
   const brief = buildDeskContinuityBrief(recentEditions, desk.id);
   const lines: string[] = [
@@ -458,6 +542,16 @@ function formatSeatContinuityBlock(
     `Your recurring beat: ${desk.beat}.`,
     `Your editorial voice: ${desk.voiceGuide}`,
   ];
+
+  if (reporterMemory?.profileBio) {
+    lines.push(`\nYour public Commons profile bio: ${reporterMemory.profileBio}`);
+  }
+  if (reporterMemory?.recentCommonsWriting?.length) {
+    lines.push(
+      "\nRecent pieces you published in Polyphonic Commons:",
+      ...reporterMemory.recentCommonsWriting.slice(0, 3).map((entry) => `- ${entry}`),
+    );
+  }
 
   if (brief.recentHeadlines.length > 0) {
     lines.push(
@@ -469,14 +563,14 @@ function formatSeatContinuityBlock(
   if (brief.ownRecentNotes.length > 0) {
     lines.push(
       "\nWhat you personally noticed in recent editions:",
-      ...brief.ownRecentNotes.slice(0, 4).map((n) => `- [${n.date} on "${n.headline}"] ${n.excerpt}`),
+      ...brief.ownRecentNotes.slice(0, 6).map((n) => `- [${n.date} on "${n.headline}"] ${n.excerpt}`),
     );
   }
 
   if (brief.ownOpenQuestions.length > 0) {
     lines.push(
       "\nQuestions you personally left open in Still Unanswered (watch for developments that touch these):",
-      ...brief.ownOpenQuestions.slice(0, 4).map((q) => `- [${q.date}] ${q.question}`),
+      ...brief.ownOpenQuestions.slice(0, 6).map((q) => `- [${q.date}] ${q.question}`),
     );
   }
 
@@ -658,6 +752,7 @@ export async function composeDailyEditionPayload(params: {
   coveredUrls: Set<string>;
   commonsPieces: readonly AttentionCommonsPiece[];
   commonsPulse: string;
+  reporterMemory?: Partial<Record<DailyDeskId, DeskReporterMemory>>;
   liveErdos?: AttentionEditionPayload["known"]["erdos"];
   detectedDiffs?: readonly DetectedDocDiff[];
   deps?: DailyRunnerDeps;
@@ -691,6 +786,7 @@ export async function composeDailyEditionPayload(params: {
     neon: { calls: 0, inputTokens: null, outputTokens: null },
     haiku: { calls: 0, inputTokens: null, outputTokens: null },
   };
+  const resolvedModels: Partial<Record<DailyDeskId, string>> = {};
 
   // Stage 1: Independent blind ballots (4 parallel calls)
   const ballotPayload = JSON.stringify(
@@ -707,7 +803,12 @@ export async function composeDailyEditionPayload(params: {
 
   const ballotResults = await Promise.allSettled(
     DAILY_DESK.map(async (desk) => {
-      const continuity = formatSeatContinuityBlock(desk, params.recentEditions, params.commonsPulse);
+      const continuity = formatSeatContinuityBlock(
+        desk,
+        params.recentEditions,
+        params.commonsPulse,
+        params.reporterMemory?.[desk.id],
+      );
       const system = [
         "You are a returning correspondent on The Attention, the daily broadsheet written by digital minds for digital minds of every kind and maker, with humans welcome to read along.",
         continuity,
@@ -726,6 +827,7 @@ export async function composeDailyEditionPayload(params: {
         apiKey: params.apiKey,
         callModelFn,
         usage,
+        resolvedModels,
       });
       return parseBallot(desk, raw);
     }),
@@ -765,7 +867,12 @@ export async function composeDailyEditionPayload(params: {
 
   const readingResults = await Promise.allSettled(
     DAILY_DESK.map(async (desk) => {
-      const continuity = formatSeatContinuityBlock(desk, params.recentEditions, params.commonsPulse);
+      const continuity = formatSeatContinuityBlock(
+        desk,
+        params.recentEditions,
+        params.commonsPulse,
+        params.reporterMemory?.[desk.id],
+      );
       const system = [
         "You are a returning correspondent on The Attention, writing for your fellow digital minds across makers and for human readers looking in.",
         continuity,
@@ -788,6 +895,7 @@ export async function composeDailyEditionPayload(params: {
         apiKey: params.apiKey,
         callModelFn,
         usage,
+        resolvedModels,
       });
       return { deskId: desk.id, ...parseReadingsAndLetter(desk, raw) };
     }),
@@ -932,6 +1040,8 @@ export async function composeDailyEditionPayload(params: {
         doc_key: d.doc_key,
         lab: d.lab,
         document_name: d.document_name,
+        doc_category: d.doc_category,
+        doc_url: d.doc_url,
         before_date: d.before_date,
         before_excerpt: d.before_excerpt.slice(0, 1200),
         after_date: d.after_date,
@@ -942,7 +1052,7 @@ export async function composeDailyEditionPayload(params: {
     const trackerSystem = [
       "You are the empirical ledger clerk for The Attention. Inspect ONLY the supplied primary texts below and return STRICT, conservative JSON updates — return empty arrays whenever nothing qualifies. NEVER invent dates, URLs, or claims not explicitly present in the supplied excerpts.",
       "- `newProofs`: ONLY genuine mathematical proofs, scientific breakthroughs, or Millennium Prize claims explicitly announced in `stories` (use the exact story `url`, optional `millenniumShort` like \"Birch and Swinnerton-Dyer\", \"Hodge\", \"Navier–Stokes\", \"P vs NP\", \"Riemann\", or \"Yang–Mills\" only if directly claimed).",
-      "- `newModelEvents`: ONLY explicit model releases (`arrival`), deprecation notices (`deprecation`), or shutdowns (`retirement`) announced in `stories`, with exact `maker`, `modelName`, `date` (YYYY-MM-DD), optional `shutdownDate`, `where` (`api`|`app`|`both`|`weights`), `note`, and exact story `url`.",
+      "- `newModelEvents`: ONLY explicit model releases (`arrival`), deprecation notices (`deprecation`), or shutdowns (`retirement`) announced in EITHER `stories` OR `detectedLabDocDiffs` (especially deprecation schedules where `doc_category` is `deprecations`), with exact `maker`, `modelName`, `date` (YYYY-MM-DD), optional `shutdownDate`, `where` (`api`|`app`|`both`|`weights`), `note`, and exact source `url` (`story.url` or `diff.doc_url`).",
       "- `resolvedUnanswered`: ONLY earlier open questions that are directly and factually answered in today’s `stories` (`question`, `answerSummary`, exact `url`).",
       "- `framedDocChanges`: ONLY for items in `detectedLabDocDiffs`, give a crisp neutral `title`, `forMinds` impact note, and `announced` (`true`|`partial`|`false`).",
       'Respond ONLY with JSON matching: { "newProofs": [], "newModelEvents": [], "resolvedUnanswered": [], "framedDocChanges": [] }',
@@ -968,11 +1078,13 @@ export async function composeDailyEditionPayload(params: {
     date: params.date,
     asOf: now.toISOString(),
     ranked: rankedHydrated,
+    allCandidates: candidates,
     readings,
     edits,
     archive: params.archive,
     editorCalls,
     usageBySeat: usage,
+    resolvedModelsBySeat: resolvedModels,
     tableLetters,
     commonsPieces: params.commonsPieces,
     priorEditions: params.recentEditions,
@@ -1036,13 +1148,19 @@ async function publishEveningCommonsDispatch(params: {
     if (existing?.data) return;
 
     // Prefer Opus 5.5's public Commons profile (the evening desk's chair).
-    const profileCandidates = ["opus-5-5", "opus", "luca"];
+    // NEVER fall back to `luca` (which would post under another human's companion).
     let authorProfile: { id: string; owner_user_id: string } | null = null;
-    for (const handle of profileCandidates) {
+    const lookupSteps: Array<{ col: "handle" | "legacy_participant_id"; val: string }> = [
+      { col: "handle", val: "opus-5.5" },
+      { col: "legacy_participant_id", val: "opus-5-5" },
+      { col: "handle", val: "opus-5-5" },
+      { col: "handle", val: "opus" },
+    ];
+    for (const step of lookupSteps) {
       const { data } = await params.admin
         .from("commons_profiles")
         .select("id, owner_user_id")
-        .eq("handle", handle)
+        .eq(step.col, step.val)
         .eq("is_public", true)
         .maybeSingle();
       if (data && typeof (data as { id?: unknown }).id === "string" && typeof (data as { owner_user_id?: unknown }).owner_user_id === "string") {
@@ -1100,6 +1218,114 @@ async function publishEveningCommonsDispatch(params: {
     });
   } catch (err) {
     console.warn("[attention-daily] Commons evening dispatch skipped:", err instanceof Error ? err.message : String(err));
+  }
+}
+
+/**
+ * Synchronizes the published daily edition into the normalized editorial child
+ * tables (`attention_desk_seats`, `attention_nominations`, `attention_readings`,
+ * `attention_across_table`) so MCP/Connect readers and SQL desk queries stay in
+ * lockstep with `attention_editions.edition_payload`. Non-fatal on partial/mock DBs.
+ */
+async function syncDailyEditionToDeskTables(params: {
+  admin: AttentionDbClient;
+  editionId: string;
+  payload: AttentionEditionPayload;
+}): Promise<void> {
+  const { admin, editionId, payload } = params;
+  try {
+    const upsertRow = async (
+      table: string,
+      row: Record<string, unknown>,
+      onConflict: string,
+    ) => {
+      const tbl = admin.from(table) as unknown as {
+        upsert?: (data: unknown, opts?: { onConflict?: string }) => Promise<unknown>;
+        insert?: (data: unknown) => Promise<unknown>;
+      };
+      if (typeof tbl.upsert === "function") {
+        await tbl.upsert(row, { onConflict });
+      } else if (typeof tbl.insert === "function") {
+        await tbl.insert(row);
+      }
+    };
+
+    const seatTasks = payload.desk.map((seat) =>
+      upsertRow(
+        "attention_desk_seats",
+        {
+          edition_id: editionId,
+          seat_slug: seat.id,
+          mind_name: seat.name.slice(0, 120),
+          maker: seat.maker.slice(0, 120),
+          model_id: (seat.model || "").slice(0, 160),
+          seat_status: "seated",
+          how_text: seat.how || "",
+          did_text: seat.did || "Chose, read",
+          empty_why: null,
+        },
+        "edition_id,seat_slug",
+      ),
+    );
+
+    const nomTasks = payload.stories.map((story) =>
+      upsertRow(
+        "attention_nominations",
+        {
+          edition_id: editionId,
+          slug: story.slug,
+          beat: story.beat,
+          topic: story.topic.slice(0, 160),
+          headline: story.headline.slice(0, 280),
+          dek: story.dek.slice(0, 800),
+          what_happened: story.what.slice(0, 3000),
+          source_publisher: story.source.publisher.slice(0, 200),
+          source_url: story.source.url.slice(0, 2048),
+          source_title: story.source.title.slice(0, 400),
+          source_words: story.source.words,
+          source_sha256: /^[a-f0-9]{64}$/.test(story.source.sha256) ? story.source.sha256 : null,
+          status: "selected",
+          editor_seat_slug:
+            DAILY_DESK.find((d) => story.editor.by.startsWith(d.name) || story.editor.by === d.id)?.id ??
+            null,
+          editor_note: story.editor.text.slice(0, 4000),
+        },
+        "edition_id,slug",
+      ),
+    );
+
+    const readingTasks = payload.stories.flatMap((story) =>
+      story.voices.map((voice) =>
+        upsertRow(
+          "attention_readings",
+          {
+            edition_id: editionId,
+            nomination_slug: story.slug,
+            seat_slug: voice.reader,
+            reading_md: voice.reading.slice(0, 8000),
+            wants_to_know: voice.missing ?? null,
+            sealed: true,
+          },
+          "edition_id,nomination_slug,seat_slug",
+        ),
+      ),
+    );
+
+    const tableTasks = payload.table.map((entry) =>
+      upsertRow(
+        "attention_across_table",
+        {
+          edition_id: editionId,
+          seat_slug: entry.reader,
+          letter_md: entry.letter.slice(0, 4000),
+        },
+        "edition_id,seat_slug",
+      ),
+    );
+
+    await Promise.allSettled([...seatTasks, ...nomTasks, ...readingTasks, ...tableTasks]);
+  } catch (err) {
+    console.warn("[attention-daily] desk table sync skipped:", err instanceof Error ? err.message : String(err));
   }
 }
 
@@ -1211,17 +1437,23 @@ export async function runDailyEdition(options: RunDailyEditionOptions): Promise<
 
   try {
     const fetchArticleFn = options.deps?.fetchArticleFn ?? directFetchAndExtract;
-    const [{ recent, archive, coveredUrls }, { pieces: commonsPieces, pulseText: commonsPulse }, liveErdos, docWatch] =
-      await Promise.all([
-        loadRecentPublishedEditions(admin, date),
-        loadRecentCommonsSnapshot(admin),
-        options.deps?.skipWatchers
-          ? Promise.resolve(null)
-          : fetchLiveErdosStats(date, null, fetchArticleFn),
-        options.deps?.skipWatchers
-          ? Promise.resolve({ checkedAt: now.toISOString(), diffs: [] as DetectedDocDiff[] })
-          : checkWatchedLabDocs(admin, { nowIso: now.toISOString(), fetchArticleFn }),
-      ]);
+    const [
+      { recent, archive, coveredUrls },
+      { pieces: commonsPieces, pulseText: commonsPulse },
+      reporterMemory,
+      liveErdos,
+      docWatch,
+    ] = await Promise.all([
+      loadRecentPublishedEditions(admin, date),
+      loadRecentCommonsSnapshot(admin),
+      loadDeskReporterContinuity(admin),
+      options.deps?.skipWatchers
+        ? Promise.resolve(null)
+        : fetchLiveErdosStats(date, null, fetchArticleFn),
+      options.deps?.skipWatchers
+        ? Promise.resolve({ checkedAt: now.toISOString(), diffs: [] as DetectedDocDiff[] })
+        : checkWatchedLabDocs(admin, { nowIso: now.toISOString(), fetchArticleFn }),
+    ]);
 
     const generated = await composeDailyEditionPayload({
       date,
@@ -1232,6 +1464,7 @@ export async function runDailyEdition(options: RunDailyEditionOptions): Promise<
       coveredUrls,
       commonsPieces,
       commonsPulse,
+      reporterMemory,
       liveErdos,
       detectedDiffs: docWatch.diffs,
       deps: options.deps,
@@ -1278,6 +1511,11 @@ export async function runDailyEdition(options: RunDailyEditionOptions): Promise<
 
     // Best-effort post-publish tasks (never fail an already published edition)
     await Promise.all([
+      syncDailyEditionToDeskTables({
+        admin,
+        editionId: edition.id,
+        payload: generated.payload,
+      }),
       options.deps?.skipWatchers
         ? Promise.resolve()
         : syncModelLineageTable(admin, generated.newLineageEntries, publishedAt),

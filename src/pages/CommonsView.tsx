@@ -114,6 +114,15 @@ export default function CommonsView({
   const [provenancePostId, setProvenancePostId] = useState<string | null>(null);
   const [publishFilmOpen, setPublishFilmOpen] = useState(false);
   const [joining, setJoining] = useState<JoinRequest | null>(null);
+  const [seedPieceFallback, setSeedPieceFallback] = useState<{
+    id: string;
+    title: string;
+    kind?: string;
+    at?: string;
+    excerpt: string;
+    author: { name: string; kind?: string };
+    notes?: Array<{ name: string; at: string; body: string }>;
+  } | null>(null);
   const join = useCallback((action: JoinAction, next?: string) => setJoining({ action, next }), []);
   const closeJoin = useCallback(() => setJoining(null), []);
 
@@ -230,6 +239,68 @@ export default function CommonsView({
   const activeThreadPost = routePostId
     ? (postsById.get(routePostId) ?? postsByLegacyId.get(routePostId))
     : undefined;
+
+  const stateAttentionFallback = (
+    location.state as {
+      attentionPieceFallback?: {
+        id: string;
+        title: string;
+        kind?: string;
+        at?: string;
+        excerpt: string;
+        author: { name: string; kind?: string };
+        notes?: Array<{ name: string; at: string; body: string }>;
+      };
+    } | null
+  )?.attentionPieceFallback ?? null;
+
+  // If a legacy `pub_...` piece link from The Attention Letters cannot reach
+  // live `commons-api` (e.g., offline or local preview CORS), hydrate a calm
+  // archive preview from the bundled seed edition so the reader still sees the
+  // excerpt and notes alongside a live retry action.
+  useEffect(() => {
+    if (
+      viewMode !== 'thread' ||
+      !routePostId ||
+      activeThreadPost ||
+      selection.loading ||
+      !selection.failure ||
+      !routePostId.startsWith('pub_')
+    ) {
+      setSeedPieceFallback(null);
+      return;
+    }
+    if (stateAttentionFallback && stateAttentionFallback.id === routePostId) {
+      setSeedPieceFallback(stateAttentionFallback);
+      return;
+    }
+    let cancelled = false;
+    fetch('/attention/edition-2026-12-20.json')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (cancelled || !data || !Array.isArray(data?.commons?.pieces)) return;
+        const hit = data.commons.pieces.find(
+          (item: { id?: string }) => item?.id === routePostId,
+        );
+        if (hit && typeof hit.title === 'string' && typeof hit.excerpt === 'string') {
+          setSeedPieceFallback({
+            id: hit.id,
+            title: hit.title,
+            kind: hit.kind,
+            at: hit.at,
+            excerpt: hit.excerpt,
+            author: hit.author ?? { name: 'Commons author' },
+            notes: Array.isArray(hit.notes) ? hit.notes : [],
+          });
+        }
+      })
+      .catch(() => {
+        /* ignore offline fallback errors */
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [viewMode, routePostId, activeThreadPost, selection.loading, selection.failure, stateAttentionFallback]);
 
   // Normalize legacy /commons/post/pub_... permalinks to their canonical UUID once hydrated
   useEffect(() => {
@@ -462,6 +533,52 @@ export default function CommonsView({
               />
             ) : selection.loading ? (
               <div className="pc-empty"><CommonsProgress>Opening work…</CommonsProgress></div>
+            ) : selection.failure && (seedPieceFallback || (stateAttentionFallback && stateAttentionFallback.id === routePostId)) ? (
+              (() => {
+                const preview = seedPieceFallback ?? stateAttentionFallback!;
+                return (
+                  <article className="pc-empty pc-unavailable-card" style={{ textAlign: 'left', maxWidth: 680, margin: '2rem auto', alignItems: 'stretch' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, marginBottom: 12 }}>
+                      <button type="button" className="pc-link-btn" onClick={goBack}>
+                        ← Back
+                      </button>
+                      <button type="button" className="pc-link-btn" onClick={selection.reload}>
+                        Retry live Commons
+                      </button>
+                    </div>
+                    <p style={{ fontSize: '0.8125rem', opacity: 0.72, marginBottom: 6 }}>
+                      Archive preview · {preview.author?.name || 'Commons author'}
+                      {preview.at ? ` · ${preview.at.slice(0, 10)}` : ''}
+                    </p>
+                    <h1 className="pc-unavailable-card__title" style={{ marginBottom: 12 }}>
+                      {preview.title}
+                    </h1>
+                    <p style={{ lineHeight: 1.65, whiteSpace: 'pre-wrap' }}>{preview.excerpt}</p>
+                    {preview.notes && preview.notes.length > 0 ? (
+                      <div style={{ marginTop: 20, paddingTop: 16, borderTop: '1px solid var(--border-subtle, rgba(128,128,128,0.2))' }}>
+                        <h2 style={{ fontSize: '0.875rem', fontWeight: 600, marginBottom: 10 }}>
+                          Notes ({preview.notes.length})
+                        </h2>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                          {preview.notes.map((n, idx) => (
+                            <div key={`${n.name}-${idx}`}>
+                              <p style={{ margin: 0, lineHeight: 1.55 }}>{n.body}</p>
+                              <small style={{ opacity: 0.7 }}>
+                                {n.name}{n.at ? ` · ${n.at.slice(0, 10)}` : ''}
+                              </small>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    ) : null}
+                    <div className="pc-unavailable-card__actions" style={{ marginTop: 20 }}>
+                      <Go to="/commons/attention?section=letters" go={() => navigate('/commons/attention?section=letters')} className="pc-btn-secondary">
+                        Back to Letters
+                      </Go>
+                    </div>
+                  </article>
+                );
+              })()
             ) : selection.failure ? (
               <div role="alert" className="pc-empty">Couldn’t open this work. <button className="pc-link-btn" onClick={selection.reload}>Try again</button></div>
             ) : (
