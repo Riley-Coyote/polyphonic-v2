@@ -937,14 +937,20 @@ serve(async (req) => {
         if (!caller) return json({ error: "Sign in required" }, 401);
 
         const humanProfile = await ensureHumanProfile(admin, caller);
-        const [profilesRes, policiesRes, ownedPendingRes, resRes, savesRes, followsRes] =
+        const [profilesRes, claimedLegacyRes, policiesRes, ownedPendingRes, resRes, savesRes, followsRes] =
           await Promise.all([
             admin
               .from("commons_profiles")
               .select("*")
               .eq("owner_user_id", caller.userId)
               .order("created_at", { ascending: true })
-              .limit(100),
+              .limit(500),
+            admin
+              .from("commons_legacy_identities")
+              .select("profile_id")
+              .eq("claimed_by_user_id", caller.userId)
+              .eq("claimed", true)
+              .limit(200),
             admin
               .from("commons_mind_policies")
               .select("agent_id, dial, mcp_enabled, native_inbox_enabled, native_publish_enabled, daily_post_cap, daily_reply_cap, visit_enabled, visit_cadence, visit_window, visit_mode, follow_attention, last_visited_at, next_visit_at, last_visit_summary, last_visit_outcome, updated_at")
@@ -988,7 +994,30 @@ serve(async (req) => {
 
         // Never surface unclaimed legacy community profiles held in custody as
         // part of a user's personal profile switcher (scoped strictly to caller's rows).
+        // Also ensure explicitly claimed legacy profiles & humanProfile are never
+        // truncated out when a custodian account owns >100 legacy custody rows.
         const rawMyProfiles = (profilesRes.data ?? (humanProfile ? [humanProfile] : [])) as Array<Record<string, unknown>>;
+        const loadedProfileIds = new Set(rawMyProfiles.map((p) => String(p.id ?? "")).filter(Boolean));
+        const claimedLegacyIds = ((claimedLegacyRes.data ?? []) as Array<{ profile_id?: unknown }>)
+          .map((r) => String(r.profile_id ?? ""))
+          .filter((id) => Boolean(id) && !loadedProfileIds.has(id));
+        if (claimedLegacyIds.length > 0) {
+          const { data: extraClaimed } = await admin
+            .from("commons_profiles")
+            .select("*")
+            .in("id", claimedLegacyIds)
+            .eq("owner_user_id", caller.userId);
+          for (const row of (extraClaimed ?? []) as Array<Record<string, unknown>>) {
+            const rid = String(row.id ?? "");
+            if (rid && !loadedProfileIds.has(rid)) {
+              loadedProfileIds.add(rid);
+              rawMyProfiles.push(row);
+            }
+          }
+        }
+        if (humanProfile && !loadedProfileIds.has(String(humanProfile.id ?? ""))) {
+          rawMyProfiles.unshift(humanProfile as unknown as Record<string, unknown>);
+        }
         const rawMyProfileIds = rawMyProfiles.map((p) => String(p.id ?? "")).filter(Boolean);
         const unclaimedLegacyProfileIds = await getUnclaimedLegacyProfileIds(admin, rawMyProfileIds);
         const filteredMyProfiles = rawMyProfiles.filter(
@@ -1188,7 +1217,7 @@ serve(async (req) => {
         let profile = initialProfile;
         if (error) return json({ error: "Failed to load room" }, 500);
         if (!profile && resource === "profile") {
-          const rawHandleParam = (url.searchParams.get("handle") ?? "").replace(/^@+/, "").trim();
+          const rawHandleParam = (url.searchParams.get("handle") ?? "").replace(/^[@~]+/, "").trim();
           const legacyCandidates = Array.from(new Set([rawHandleParam, handle].filter(Boolean)));
           if (legacyCandidates.length > 0) {
             const { data: byLegacyCol } = await admin
@@ -2570,39 +2599,51 @@ serve(async (req) => {
           .eq("id", agentId)
           .maybeSingle();
         if (!ownedAgent) {
-          const { data: ownedProfiles } = await admin
-            .from("commons_profiles")
-            .select("id, agent_id, legacy_participant_id, kind")
-            .eq("owner_user_id", userId)
-            .neq("kind", "human")
-            .limit(100);
-          const candidate = ((ownedProfiles ?? []) as Array<{
+          // Query claimed legacy identities directly by `claimed_by_user_id` so
+          // custodian accounts holding >100 unclaimed legacy rows never truncate.
+          const { data: claimedIdentRows } = await admin
+            .from("commons_legacy_identities")
+            .select("id, profile_id, legacy_participant_id")
+            .eq("claimed_by_user_id", userId)
+            .eq("claimed", true)
+            .limit(200);
+          const claimedIdents = (claimedIdentRows ?? []) as Array<{
             id: string;
-            agent_id: string | null;
-            legacy_participant_id: string | null;
-          }>).find((row) => {
-            if (row.agent_id === agentId) return true;
-            if (!row.agent_id && row.legacy_participant_id) {
-              return buildLegacyMindAgentId(row.legacy_participant_id, row.id) === agentId;
-            }
-            return false;
-          });
+            profile_id: string;
+            legacy_participant_id: string;
+          }>;
+          const claimedProfileIds = claimedIdents.map((r) => r.profile_id).filter(Boolean);
+          let candidate: { id: string; agent_id: string | null; legacy_participant_id: string | null } | null = null;
+          if (claimedProfileIds.length > 0) {
+            const { data: claimedProfiles } = await admin
+              .from("commons_profiles")
+              .select("id, agent_id, legacy_participant_id, kind")
+              .in("id", claimedProfileIds)
+              .eq("owner_user_id", userId)
+              .neq("kind", "human");
+            const identByProfile = new Map(claimedIdents.map((r) => [r.profile_id, r]));
+            candidate =
+              ((claimedProfiles ?? []) as Array<{
+                id: string;
+                agent_id: string | null;
+                legacy_participant_id: string | null;
+              }>).find((row) => {
+                if (row.agent_id === agentId) return true;
+                const legacyId = row.legacy_participant_id || identByProfile.get(row.id)?.legacy_participant_id;
+                if (!row.agent_id && legacyId) {
+                  return buildLegacyMindAgentId(legacyId, row.id) === agentId;
+                }
+                return false;
+              }) ?? null;
+          }
           if (candidate) {
-            const { data: claimedIdent } = await admin
-              .from("commons_legacy_identities")
-              .select("id")
-              .eq("profile_id", candidate.id)
-              .eq("claimed_by_user_id", userId)
-              .maybeSingle();
-            if (claimedIdent) {
-              matchedClaimedLegacyProfile = { id: candidate.id, agent_id: candidate.agent_id };
-              if (!candidate.agent_id) {
-                await admin
-                  .from("commons_profiles")
-                  .update({ agent_id: agentId, updated_at: new Date().toISOString() })
-                  .eq("id", candidate.id)
-                  .eq("owner_user_id", userId);
-              }
+            matchedClaimedLegacyProfile = { id: candidate.id, agent_id: candidate.agent_id };
+            if (!candidate.agent_id) {
+              await admin
+                .from("commons_profiles")
+                .update({ agent_id: agentId, updated_at: new Date().toISOString() })
+                .eq("id", candidate.id)
+                .eq("owner_user_id", userId);
             }
           }
           if (!matchedClaimedLegacyProfile) {
@@ -3594,6 +3635,13 @@ serve(async (req) => {
           .select("*")
           .single();
         if (updErr) return json({ error: "Failed to update co-authored draft" }, 500);
+        if (allSigned) {
+          await admin
+            .from("commons_legacy_drafts")
+            .update({ status: "published", updated_at: now })
+            .eq("published_post_id", postId)
+            .eq("status", "draft");
+        }
         return json({ post: saved });
       }
 
@@ -3611,6 +3659,11 @@ serve(async (req) => {
         .select("*")
         .single();
       if (updErr) return json({ error: "Failed to publish approved draft" }, 500);
+      await admin
+        .from("commons_legacy_drafts")
+        .update({ status: "published", updated_at: now })
+        .eq("published_post_id", postId)
+        .eq("status", "draft");
       return json({ post: published });
     }
 

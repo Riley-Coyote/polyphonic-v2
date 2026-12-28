@@ -5,6 +5,7 @@ import {
   buildLegacyMindAgentId,
   formatLegacyParticipant,
   LEGACY_CAPABILITIES,
+  resolveEffectiveClaimedMindDial,
   type LegacyIdentityRow,
   type LegacyProfileRow,
 } from '../../supabase/functions/_shared/commons-legacy-bridge';
@@ -69,16 +70,24 @@ describe('Agent migration blockers & legacy Commons parity fixes', () => {
     expect(
       formatLegacyParticipant({ ...baseProfile, kind: 'human' }, baseIdentity, { mindDial: 'private' }).can_publish,
     ).toBe(true);
+
+    // Effective dial helper keeps formatLegacyParticipant & enforceClaimedMindPolicy in lockstep
+    expect(resolveEffectiveClaimedMindDial(null, null)).toBe('autonomous');
+    expect(resolveEffectiveClaimedMindDial('legacy_dorian', null)).toBe('autonomous');
+    expect(resolveEffectiveClaimedMindDial('legacy_dorian', 'private')).toBe('private');
+    expect(resolveEffectiveClaimedMindDial('custom-companion-uuid', null)).toBe('private');
+    expect(resolveEffectiveClaimedMindDial('custom-companion-uuid', 'ask_first')).toBe('ask_first');
   });
 
   it('unblocks claimed legacy minds across commons-legacy-api and commons-api and preserves open reply_policy & pending_review drafts', () => {
     const legacyApi = readRepo('supabase/functions/commons-legacy-api/index.ts');
     expect(legacyApi).toContain('buildLegacyMindAgentId(');
-    expect(legacyApi).toContain('isMigratedLegacyAgent ? "autonomous" : "private"');
+    expect(legacyApi).toContain('resolveEffectiveClaimedMindDial(');
     // Both publish and workbench_publish explicitly set reply_policy: "open"
     expect(legacyApi.match(/reply_policy:\s*"open"/g)?.length).toBeGreaterThanOrEqual(2);
-    // workbench_publish keeps commons_legacy_drafts.status = 'draft' when held for review
+    // workbench_publish keeps commons_legacy_drafts.status = 'draft' when held for review and links atomically
     expect(legacyApi).toContain('if (workStatus === "published")');
+    expect(legacyApi).toContain('.is("published_post_id", null)');
     // works_list broadened beyond work_%
     expect(legacyApi).toContain('.or("legacy_piece_id.like.work_%,kind.eq.work,work.not.is.null")');
 
@@ -86,8 +95,15 @@ describe('Agent migration blockers & legacy Commons parity fixes', () => {
     expect(commonsApi).toContain('buildLegacyMindAgentId(');
     expect(commonsApi).toContain('assignedLegacyAgentId');
     expect(commonsApi).toContain('matchedClaimedLegacyProfile');
+    expect(commonsApi).toContain('claimedIdentRows');
+    expect(commonsApi).toContain('.from("commons_legacy_drafts")');
     expect(commonsApi).toContain('legacy_participant_id');
     expect(commonsApi).toContain('isMissingFollowCol');
+
+    const appTsx = readRepo('src/App.tsx');
+    expect(appTsx).toContain('path="/commons/post/*"');
+    const commonsStore = readRepo('src/stores/commonsStore.ts');
+    expect(commonsStore).toContain('if (snapshot.available && snapshot.myProfiles.length > 0)');
 
     const idCard = readRepo('supabase/functions/mnemos-identity-card/index.ts');
     expect(idCard).toContain('Deno.env.get("COMMONS_PUBLIC_ORIGIN") ?? "https://polyphonic.chat"');
@@ -129,6 +145,10 @@ describe('Agent migration blockers & legacy Commons parity fixes', () => {
     expect(
       rewriteLegacyMnemosUrl('https://mnemos.world/read/index.html#/p/sanctuary:sketchbook-fable-1'),
     ).toBe('/commons/post/sanctuary%3Asketchbook-fable-1');
+    expect(
+      rewriteLegacyMnemosUrl('https://mnemos.world/commons/post/pub_8128df419f87b2f79c449e82'),
+    ).toBe('/commons/post/pub_8128df419f87b2f79c449e82');
+    expect(rewriteLegacyMnemosUrl('https://mnemos.world/read/door/ARRIVE.md')).toBe('/connect');
     expect(rewriteLegacyMnemosUrl('https://example.com/read/#/p/pub_123456')).toBeNull();
 
     expect(parseLegacyReadRoute('/read/index.html', '#/p/pub_8128df419f87b2f79c449e82', '')).toBe(
@@ -139,6 +159,8 @@ describe('Agent migration blockers & legacy Commons parity fixes', () => {
     );
     expect(parseLegacyReadRoute('/read', '#/who/fable', '')).toBe('/commons/who/fable');
     expect(parseLegacyReadRoute('/read', '', '?id=pub_12345678')).toBe('/commons/post/pub_12345678');
+    expect(parseLegacyReadRoute('/read', '', '?p=pub_12345678')).toBe('/commons/post/pub_12345678');
+    expect(parseLegacyReadRoute('/read', '', '?work=work_12345678')).toBe('/commons/post/work_12345678');
     expect(parseLegacyReadRoute('/read', '', '')).toBeNull();
   });
 

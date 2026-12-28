@@ -80,10 +80,16 @@ export default function CommonsView({
   const navigate = useNavigate();
   const {
     handle: routeHandle,
-    postId: routePostId,
+    postId: directRoutePostId,
+    '*': routeSplat,
     roomSlug: routeRoomSlug,
     roomThreadId: routeRoomThreadId,
   } = useParams();
+  const routePostId =
+    directRoutePostId ||
+    (location.pathname.startsWith('/commons/post/') && routeSplat
+      ? routeSplat.replace(/^\/+|\/+$/g, '') || undefined
+      : undefined);
   const [searchParams] = useSearchParams();
 
   const user = useAuthStore((s) => s.user);

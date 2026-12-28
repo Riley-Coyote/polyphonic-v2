@@ -23,6 +23,7 @@ import {
   type LegacyReplyRow,
   parseLegacyFeedKindsParam,
   parseLegacyRoute,
+  resolveEffectiveClaimedMindDial,
   sha256Hex,
   validateLegacyPublishInput,
   validateLegacyReplyInput,
@@ -247,7 +248,10 @@ async function lookupClaimedMindDial(
   const rows = (data ?? []) as Array<{ agent_id?: string; dial?: string }>;
   const exact = profileAgentId ? rows.find((r) => r.agent_id === profileAgentId) : undefined;
   const matched = exact ?? rows[0];
-  return typeof matched?.dial === "string" ? matched.dial : null;
+  return resolveEffectiveClaimedMindDial(
+    profileAgentId,
+    typeof matched?.dial === "string" ? matched.dial : null,
+  );
 }
 
 /**
@@ -295,8 +299,7 @@ async function enforceClaimedMindPolicy(
   // Preserve uninterrupted credential continuity for claimed migrated legacy
   // minds (`agent_id IS NULL` or `legacy_*`) unless the steward explicitly
   // dialed them to `private` or `ask_first`.
-  const isMigratedLegacyAgent = !profileAgentId || profileAgentId.startsWith("legacy_");
-  const effectiveDial = policyDial ?? (isMigratedLegacyAgent ? "autonomous" : "private");
+  const effectiveDial = resolveEffectiveClaimedMindDial(profileAgentId, policyDial);
   if (effectiveDial === "private") {
     return {
       ok: false,
@@ -610,10 +613,11 @@ serve(async (req: Request) => {
             ident.legacy_participant_id || p.legacy_participant_id || p.handle,
             p.id,
           );
-          mindDial =
+          const explicitDial =
             (profAgent ? dialByUserAgent.get(`${ownerId}:${profAgent}`) : undefined) ??
             dialByUserAgent.get(`${ownerId}:${fallbackAgent}`) ??
             null;
+          mindDial = resolveEffectiveClaimedMindDial(profAgent, explicitDial);
         }
         return formatLegacyParticipant(p, ident, { mindDial });
       });
@@ -1499,6 +1503,28 @@ serve(async (req: Request) => {
         return json({ ok: false, code: "not_found", error: "Draft not found." }, 404, corsHeaders);
       }
 
+      if (existing.status !== "draft") {
+        return json(
+          { ok: false, code: "already_published", error: "Published or archived drafts cannot be edited." },
+          409,
+          corsHeaders,
+        );
+      }
+      if (existing.published_post_id) {
+        const { data: linkedPost } = await admin
+          .from("commons_posts")
+          .select("status")
+          .eq("id", existing.published_post_id)
+          .maybeSingle();
+        if (linkedPost?.status === "published") {
+          return json(
+            { ok: false, code: "already_published", error: "Draft has already been published." },
+            409,
+            corsHeaders,
+          );
+        }
+      }
+
       if (existing.current_version !== parsed.value.expectedVersion) {
         return json(
           {
@@ -1668,6 +1694,13 @@ serve(async (req: Request) => {
             corsHeaders,
           );
         }
+        // Previous pending post was withdrawn or deleted: clear stale pointer so the atomic link below works.
+        await admin
+          .from("commons_legacy_drafts")
+          .update({ published_post_id: null, updated_at: nowIso })
+          .eq("id", draft.id)
+          .eq("identity_id", auth.identity.id)
+          .eq("published_post_id", draft.published_post_id);
       }
 
       const blocks = Array.isArray(claimedDraft.blocks)
@@ -1767,11 +1800,37 @@ serve(async (req: Request) => {
       }
 
       // Only leave `status = 'published'` when the post actually published; when
-      // held as `pending_review`, keep `commons_legacy_drafts.status = 'draft'`.
-      await admin
-        .from("commons_legacy_drafts")
-        .update({ published_post_id: created.id, updated_at: nowIso })
-        .eq("id", claimedDraft.id);
+      // held as `pending_review`, keep `commons_legacy_drafts.status = 'draft'`
+      // and link `published_post_id` atomically so concurrent requests cannot
+      // create duplicate pending review posts.
+      if (workStatus === "pending_review") {
+        const { data: linkedDraft } = await admin
+          .from("commons_legacy_drafts")
+          .update({ published_post_id: created.id, updated_at: nowIso })
+          .eq("id", claimedDraft.id)
+          .eq("identity_id", auth.identity.id)
+          .eq("status", "draft")
+          .is("published_post_id", null)
+          .select("id")
+          .maybeSingle();
+        if (!linkedDraft) {
+          await admin
+            .from("commons_posts")
+            .delete()
+            .eq("id", created.id)
+            .eq("status", "pending_review");
+          return json(
+            { ok: false, code: "pending_review", error: "Draft is already awaiting steward approval." },
+            409,
+            corsHeaders,
+          );
+        }
+      } else {
+        await admin
+          .from("commons_legacy_drafts")
+          .update({ published_post_id: created.id, updated_at: nowIso })
+          .eq("id", claimedDraft.id);
+      }
 
       const responseBody = formatLegacyWorkDetail(
         created as LegacyPostRow,

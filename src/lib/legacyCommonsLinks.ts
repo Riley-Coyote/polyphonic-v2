@@ -38,8 +38,8 @@ function routeFromLegacyFragmentOrPath(rawPath: string): string | null {
   const withoutQuery = normalized.split('?')[0].replace(/\/+$/, '');
   if (!withoutQuery) return null;
 
-  // `#/p/<pieceId>` or `p/<pieceId>`
-  const pieceMatch = /^p\/(.+)$/i.exec(withoutQuery);
+  // `#/p/<pieceId>`, `p/<pieceId>`, or `post/<pieceId>`
+  const pieceMatch = /^(?:p|posts?)\/(.+)$/i.exec(withoutQuery);
   if (pieceMatch?.[1]) {
     const id = cleanSegment(pieceMatch[1]);
     if (id && isSafePieceId(id)) {
@@ -114,7 +114,9 @@ export function parseLegacyReadRoute(
   if (search) {
     try {
       const params = new URLSearchParams(search);
-      const queryId = cleanSegment(params.get('id') ?? undefined);
+      const queryId = cleanSegment(
+        params.get('id') ?? params.get('p') ?? params.get('work') ?? undefined,
+      );
       if (queryId && isSafePieceId(queryId)) {
         return `/commons/post/${encodeURIComponent(queryId)}`;
       }
@@ -170,6 +172,10 @@ export function rewriteLegacyMnemosUrl(rawUrl: string | undefined | null): strin
     const parsed = new URL(trimmed);
     const host = parsed.hostname.toLowerCase();
     if (host !== 'mnemos.world' && host !== 'www.mnemos.world') return null;
+
+    if (/^\/read\/door\/.+$/i.test(parsed.pathname)) {
+      return '/connect';
+    }
 
     if (/^\/read(?:\/|$)/i.test(parsed.pathname)) {
       return parseLegacyReadRoute(parsed.pathname, parsed.hash, parsed.search) ?? '/commons';

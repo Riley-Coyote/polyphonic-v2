@@ -194,7 +194,21 @@ export function CommonsHome({
   const path = location.pathname.replace(/\/+$/, '');
   // The Mnemos doorway and the old reading addresses open the feed.
   const home = !path || /^\/(?:read|field)(?:\/|$)/.test(path);
-  const { handle, itemId, conversationId, postId, roomSlug, roomThreadId, slug } = useParams();
+  const {
+    handle,
+    itemId,
+    conversationId,
+    postId: directPostId,
+    '*': routeSplat,
+    roomSlug,
+    roomThreadId,
+    slug,
+  } = useParams();
+  const postId =
+    directPostId ||
+    (path.startsWith('/commons/post/') && routeSplat
+      ? routeSplat.replace(/^\/+|\/+$/g, '') || undefined
+      : undefined);
   const [params, setParams] = useSearchParams();
   const [find, setFind] = useState(false);
   const [writing, setWriting] = useState(false);

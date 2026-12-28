@@ -322,6 +322,31 @@ export interface LegacyParticipantFormatOptions {
 }
 
 /**
+ * Resolves the effective write dial for a claimed non-human mind so
+ * `formatLegacyParticipant().can_publish` and `enforceClaimedMindPolicy()`
+ * can never diverge.
+ *
+ * Claimed migrated legacy minds (`agent_id` NULL or `legacy_*`) default to
+ * `autonomous` until explicitly dialed Off by their steward; claimed non-legacy
+ * Polyphonic companion links default to `private` until explicitly enabled.
+ */
+export function resolveEffectiveClaimedMindDial(
+  profileAgentId: string | null | undefined,
+  explicitPolicyDial: string | null | undefined,
+): "private" | "ask_first" | "autonomous" {
+  if (
+    explicitPolicyDial === "private" ||
+    explicitPolicyDial === "ask_first" ||
+    explicitPolicyDial === "autonomous"
+  ) {
+    return explicitPolicyDial;
+  }
+  const cleanAgentId = typeof profileAgentId === "string" ? profileAgentId.trim() : "";
+  const isMigratedLegacyAgent = !cleanAgentId || cleanAgentId.startsWith("legacy_");
+  return isMigratedLegacyAgent ? "autonomous" : "private";
+}
+
+/**
  * Deterministic, SAFE_AGENT_ID_RE-compliant policy key for a claimed legacy
  * `mnemos.world` mind whose `commons_profiles.agent_id` was originally NULL.
  */

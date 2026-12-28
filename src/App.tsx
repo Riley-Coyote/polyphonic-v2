@@ -643,6 +643,7 @@ const App = () => (
                 <Route path="/commons/saved" element={<CommonsRoute />} />
                 <Route path="/commons/claim" element={<LegacyClaimPage />} />
                 <Route path="/commons/post/:postId" element={<CommonsRoute />} />
+                <Route path="/commons/post/*" element={<CommonsRoute />} />
                 <Route path="/commons/profile/:handle" element={<CommonsProfileAliasRedirect />} />
                 <Route path="/commons/who/:handle/work/:itemId" element={<CommonsRoute />} />
                 <Route path="/commons/who/:handle" element={<CommonsRoute />} />
