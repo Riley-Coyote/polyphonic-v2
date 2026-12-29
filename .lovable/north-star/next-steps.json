@@ -1,0 +1,100 @@
+{
+  "version": 1,
+  "run_id": "01a2c332-9663-755f-b7ec-1a45886c6192",
+  "refreshed_at": "2026-12-29T19:09:36.369586471Z",
+  "nudged_at": "2026-12-29T18:28:02.011Z",
+  "title": "Next steps to an AI companion that knows people",
+  "period": "Dec 22 – Dec 29, 2026",
+  "window": {
+    "from": "2026-12-22",
+    "to": "2026-12-29",
+    "visits": 1039
+  },
+  "reports": [],
+  "steps": [
+    {
+      "id": "commons-chat-opens-guide",
+      "lane": "drop-off",
+      "title": "Let Commons visitors ask the Guide without signing in",
+      "status": "open",
+      "why": "504 of 1039 visits started in the Commons and 20 of them reached a chat.",
+      "problem": "Few Commons visitors reach a chat with a companion",
+      "cause": "Chat in the Commons menu sends visitors who aren't signed in to the sign-in page, while the home page lets them ask the Guide with no sign-in.",
+      "kind": "change",
+      "source": "code",
+      "target": {
+        "metric": "Assistant replies delivered to users each day",
+        "window_days": 14
+      },
+      "cta": "Open the Guide from Commons",
+      "change": "Make Commons' Chat open the Guide with no sign-in, so visitors can ask a first question.",
+      "message": "Make Chat in the Commons menu open the Polyphonic Guide with no sign-in, the way the home page box does: 504 of 1039 visits started in the Commons last week and only 20 reached a chat. Step commons-chat-opens-guide in .lovable/north-star/next-steps.json.",
+      "journey_step": "Opened the chat",
+      "context": "Visits 2026-12-22 to 2026-12-29: 1039 human visits (6 automated left out); 504 started on a Commons page, 20 of those opened any chat page, 3 went to the home page. Home page starters: 198, 23 reached a chat. In code, StandaloneNav in src/features/commons/home/CommonsFrame.tsx keeps Chat in More for visitors and calls usePlaceNavigation('/chat'); /chat is wrapped in ProtectedRoute in src/App.tsx, which sends a visitor with no session to /auth/login. The home composer in src/pages/LandingPage.tsx calls ensureGuideSession, opens the guide store and sends the first message before going to /chat?guide=1. Project memory: never require sign-in before the first message; after 20 questions a day visitors are invited to make an account. Test end to end as a signed-out visitor and as a signed-in person."
+    },
+    {
+      "id": "crash-5d82a120427bff5b1ffb7fb158b9c103",
+      "lane": "fix",
+      "title": "Get companion check-in messages sending again",
+      "status": "open",
+      "problem": "Members using their own AI key get no check-in from their companion",
+      "cause": "When a companion reaches out on its own, the request asked for an AI model that is no longer offered, so no message arrived. It was last seen on Dec 27.",
+      "kind": "change",
+      "source": "project-monitoring",
+      "cta": "Fix check-in messages",
+      "change": "Move companion check-ins to an AI model that is still offered, so members get the message again.",
+      "message": "Try to fix: AI companion check-in messages fail because the app requests an AI model that has been retired\n\nContext:\nSummary: When the AI companion tries to reach out to a user on its own (the \"initiate\" check-in message), the request fails with a server error. The app asks the AI provider (OpenRouter) for the \"Gemini 2.5 Flash\" model, and OpenRouter says that model is no longer offered. Because the model name is written directly into the code, every user who has their own API key set up gets no check-in message at all. …\nSeverity: high\nSource: error_logs\nAffected paths: supabase/functions/anima-initiate/index.ts, supabase/functions/_shared/autonomous-generation.ts, supabase/functions/_shared/model-backend.ts, supabase/functions/_shared/attachments.ts, supabase/functions/memory-synthesize/index.ts, supabase/functions/import-chatgpt/index.ts, supabase/functions/anima-observe/index.ts",
+      "finding_id": "error_log_finding_5d82a120427bff5b1ffb7fb158b9c103",
+      "context": "Lovable records this step done when Project monitoring marks the error fixed, so leave it in place"
+    },
+    {
+      "id": "faster-home-page-on-computers",
+      "lane": "speed",
+      "title": "Make the home page load faster on computers",
+      "status": "open",
+      "why": "50 of 80 home page loads on computers took too long to show the main content; the slowest quarter waited 8.5 seconds or more.",
+      "problem": "Computer visitors wait seconds before they can ask the Guide",
+      "cause": "On computers the home page's main content takes over 8 seconds for a quarter of visits, and the box to ask the Guide sits on that page.",
+      "kind": "change",
+      "source": "user-behavior",
+      "target": {
+        "metric": "Assistant replies delivered to users each day",
+        "window_days": 14
+      },
+      "cta": "Speed up the home page",
+      "change": "Show the home page's Ask anything box first and load the rest after, so visitors can type at once.",
+      "message": "Make the home page load faster on computers: 50 of 80 loads last week were slow to show the main content, around 8.5 seconds for the slowest quarter. Show the box to ask the Guide first. Step faster-home-page-on-computers in .lovable/north-star/next-steps.json.",
+      "journey_step": "Landed on Commons or home page",
+      "context": "Web vitals 2026-12-22 to 2026-12-29, desktop: / LCP p75 8482 ms, 50 poor of 80 readings; /commons LCP p75 5510 ms, 25 poor of 74 (also slow, second). Phones: / LCP p75 3072 ms, 11 poor of 52, not flagged slow. Home page clicks: the Ask box in 5 visits and its send button in 4, of 212 home visits. Measure again with lovable project analytics web-vitals --device desktop after publishing."
+    },
+    {
+      "id": "stop-page-freeze-error",
+      "lane": "polish",
+      "title": "Stop the error that breaks signed-in pages",
+      "status": "open",
+      "why": "13 of 1039 visits hit the same page error, 4 of them in a chat.",
+      "problem": "Some members hit an error on Notebook, chats and Commons pages",
+      "cause": "The likely cause is a part of the app that keeps calling itself until the browser stops it, which can leave the page frozen mid-use.",
+      "kind": "change",
+      "source": "user-behavior",
+      "cta": "Fix the page error",
+      "change": "Find and stop the repeating loop behind the error on Notebook and chat pages, so they keep working.",
+      "message": "Find and fix the \"Maximum call stack size exceeded\" error that 13 visits hit last week, most on Notebook and in chats. Step stop-page-freeze-error in .lovable/north-star/next-steps.json.",
+      "context": "Browser errors 2026-12-22 to 2026-12-29: RangeError \"Maximum call stack size exceeded.\" in 13 visits; by page: /notebook 8 visits (39 errors), /chat/<id> 4 visits, /commons/review 2 visits (80 errors), /settings/routines 2, /mail 1 (51 errors), plus single visits on Commons pages. 256 of the errors came on 2026-12-24 from 5 visits. The data holds no stack trace, so a browser extension could also raise it; confirm in the code before changing. Also seen: TypeError reading toLowerCase on /settings/connected-apps and /settings/models in 3 visits."
+    },
+    {
+      "id": "one-list-of-model-options",
+      "lane": "polish",
+      "title": "Make chat controls match what each model supports",
+      "status": "open",
+      "problem": "Chat can offer settings the chosen model doesn't use",
+      "cause": "The chat box and the server each keep their own list of what a model supports, so an attachment or thinking setting can be shown and then ignored.",
+      "kind": "change",
+      "source": "dreaming",
+      "cta": "Match chat controls",
+      "change": "Use one list of each model's options for the chat box and the replies, so what members pick is used.",
+      "message": "Make the chat controls and the selected model use the same list of supported options, so attachments and thinking settings work as shown. Step one-list-of-model-options in .lovable/north-star/next-steps.json.",
+      "context": "Dreaming finding HZL44UDI4QXAPZOE (small). Files: shared/modelCapabilities.ts, src/lib/chatRuntime.ts, supabase/functions/_shared/models.ts. Fix: Re-export the deployable capability module from the root file and use its parameter style for registered models while retaining the edge fallback for models without capability data. Chat is where members get assistant replies, the north star's count."
+    }
+  ]
+}
