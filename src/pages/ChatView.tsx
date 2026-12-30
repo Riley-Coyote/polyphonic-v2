@@ -4882,7 +4882,9 @@ export default function ChatView({ preview, compact }: ChatViewProps = {}) {
     return groups;
   }, [messages]);
   const isFirstTurnHandoff = !!displayFirstTurnHandoff && messages.length === 0 && !isStreaming;
-  const landingHandoffPending = landingThreadEnter && messages.length === 0 && !isStreaming;
+  // The Guide keeps its own conversation, so on its address no first message is on its way here.
+  const landingHandoffPending = landingThreadEnter && searchParams.get('guide') !== '1'
+    && messages.length === 0 && !isStreaming;
   const isEmpty = !threadId && messages.length === 0 && !isStreaming && !displayFirstTurnHandoff && !landingHandoffPending;
   /* The send affordance arms only with content, and only when nothing blocks
      the send. It is the exact inverse of the old button's `disabled`, kept in

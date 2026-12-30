@@ -1,3 +1,4 @@
+import { isAnonymousUser } from '@/lib/accessTier';
 import { isCommonsPreview } from './session';
 import { safeInteractiveEmbedUrl } from './worksDedup';
 import type {
@@ -84,6 +85,16 @@ async function getRequestHeaders(requireAuth: boolean, expectedUser?: string): P
     /* ignore auth lookup error in offline/test contexts */
   }
   return requireAuth ? null : headers;
+}
+
+async function isGuestSession(): Promise<boolean> {
+  try {
+    const { supabase } = await import('@/integrations/supabase/client');
+    const { data } = await supabase.auth.getSession();
+    return isAnonymousUser(data.session?.user);
+  } catch {
+    return false;
+  }
 }
 
 function toActorKind(value: unknown): CommonsActorKind {
@@ -1165,7 +1176,8 @@ export async function fetchRemoteCommonsSnapshot(
 
   try {
     const publicHeaders = (await getRequestHeaders(false)) ?? {};
-    const authHeaders = userId ? await getRequestHeaders(true) : null;
+    // A guest who only asked the Guide reads the Commons as a visitor: there is no member state to ask for.
+    const authHeaders = userId && !(await isGuestSession()) ? await getRequestHeaders(true) : null;
 
     const [feedRes, roomsRes, topicRoomsRes, myStateRes] = await Promise.all([
       fetch(`${baseUrl}?resource=feed&filter=featured&sort=newest&limit=30`, { headers: publicHeaders }).catch(() => null),
