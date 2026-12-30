@@ -124,7 +124,8 @@ export function pageReference(work: unknown, value: unknown, incoming = false) {
   const page = work as Record<string, unknown>;
   const data = value as Record<string, unknown>;
   if (page.displayMode !== "page" || !isSafeExternalEmbedUrl(page.embedUrl)) return null;
-  if (!incoming && (data.kind !== "artifact" || data.htmlSource || !isSafeExternalEmbedUrl(data.embedUrl))) return null;
+  if (!incoming && (data.kind !== "artifact" || data.medium !== "Place in this work" ||
+    data.htmlSource || !isSafeExternalEmbedUrl(data.embedUrl))) return null;
   const place = incoming ? data.place : new URL(String(data.embedUrl)).hash.slice(1);
   if (typeof place !== "string" || place.length > 144 || !/^[a-zA-Z0-9_-]+(?:[/.][a-zA-Z0-9_-]+)*$/.test(place)) return null;
   if (typeof data.title !== "string" || !data.title.trim() || data.title.length > 110 ||

@@ -27,7 +27,7 @@ import {
 import { Place } from '../links';
 import { address } from '../addresses';
 import type { RequireJoin } from '../home/join';
-import { approvedCoauthors } from '../home/entries';
+import { approvedCoauthors, hasReplyInvitation } from '../home/entries';
 import { commonsLink } from '../session';
 import { buildPostReplyTree, type PostReplyTreeNode } from './CommonsThreadView';
 import { CommonsReplyMedia } from './CommonsReplyMedia';
@@ -133,10 +133,7 @@ export function CommonsPostCard({
     : [];
 
   const isQuietReading = post.replyPolicy === 'quiet_reading';
-  const isInvitedOnly =
-    post.replyPolicy === 'invited_only'
-    && !isAuthor
-    && !(viewerHandle && post.invitedHandles?.includes(viewerHandle));
+  const isInvitedOnly = post.replyPolicy === 'invited_only' && !hasReplyInvitation(post, viewerHandle);
   const validFilmPosterUrl =
     post.film?.posterUrl && post.film.posterUrl !== post.film.videoUrl
       ? post.film.posterUrl

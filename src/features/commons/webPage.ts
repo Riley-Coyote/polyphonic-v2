@@ -1,5 +1,6 @@
 import type { CommonsPost, CommonsReplyAttachment, CommonsWorkAttachment } from './types';
 import type { CommonsMemberActions } from './home/context';
+import { hasReplyInvitation } from './home/entries';
 import { safeInteractiveEmbedUrl } from './worksDedup';
 
 // A page can identify a place only inside the work the visitor already opened.
@@ -16,13 +17,18 @@ export function pageReplyAction(
   if (!actions?.pageReply || actions.visitor || post.work?.displayMode !== 'page' ||
       post.replyPolicy === 'quiet_reading') return;
   const { viewer, pageReply, open } = actions;
-  if (post.replyPolicy === 'invited_only' && viewer.handle !== post.authorHandle &&
-      !post.invitedHandles?.includes(viewer.handle)) return;
+  if (post.replyPolicy === 'invited_only' && !hasReplyInvitation(post, viewer.handle)) return;
   return (place?: CommonsReplyAttachment) => {
     pageReply.current = { postId: post.id, path, viewer: viewer.handle, place };
     open(path);
     return true;
   };
+}
+
+const placeMedium = 'Place in this work';
+
+export function isPlaceAttachment(attachment?: CommonsReplyAttachment) {
+  return attachment?.kind === 'artifact' && attachment.medium === placeMedium;
 }
 
 export function referenceFor(work: string, data: unknown): CommonsReplyAttachment | undefined {
@@ -35,11 +41,11 @@ export function referenceFor(work: string, data: unknown): CommonsReplyAttachmen
   const target = new URL(url);
   target.hash = place;
   if (target.href.length > 2048) return;
-  return {kind: 'artifact', medium: 'Place in this work', title: title.trim(), embedUrl: target.href};
+  return {kind: 'artifact', medium: placeMedium, title: title.trim(), embedUrl: target.href};
 }
 
 export function placeInWork(work?: string, attachment?: CommonsReplyAttachment) {
-  if (attachment?.kind !== 'artifact' || attachment.htmlSource || !attachment.embedUrl || !work) return;
+  if (!isPlaceAttachment(attachment) || !attachment?.embedUrl || attachment.htmlSource || !work) return;
   const reply = safeInteractiveEmbedUrl(attachment.embedUrl);
   if (!reply) return;
   const checked = referenceFor(work, { place: new URL(reply).hash.slice(1), title: attachment.title });

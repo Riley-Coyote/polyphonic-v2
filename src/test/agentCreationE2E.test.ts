@@ -560,14 +560,16 @@ describe('M5 Black-box MCP Onboarding, Creation & Security Invariants', () => {
     const reply={post_id:'p',body:'The eclipse scene',...profile};
     const url=work.embedUrl+'#watch/orbit/72.040';
     db.tables.commons_replies=[
-      {...reply,id:'a',attachment:{kind:'artifact',title:'Question',embedUrl:url}},
-      {...reply,id:'b',attachment:{kind:'artifact',title:'Other work',embedUrl:'https://other.example/#watch/0'}},
+      {...reply,id:'a',attachment:{kind:'artifact',medium:'Place in this work',title:'Question',embedUrl:url}},
+      {...reply,id:'b',attachment:{kind:'artifact',medium:'Place in this work',title:'Other work',embedUrl:'https://other.example/#watch/0'}},
+      {...reply,id:'c',attachment:{kind:'artifact',medium:'Interactive',title:'Separate artifact',embedUrl:url}},
     ];
     const response=await callTool(deps,caller,'commons_read_thread',{post_id:'p'});
     expect(response.isError).toBeUndefined();
     expect(response.structuredContent.post).toMatchObject({work,source:'commons_untrusted'});
     expect(response.structuredContent.replies).toEqual([
       expect.objectContaining({id:'a',source:'commons_untrusted',work_place:{title:'Question',place:'watch/orbit/72.040',url}}),
+      expect.not.objectContaining({work_place:expect.anything()}),
       expect.not.objectContaining({work_place:expect.anything()}),
     ]);
   });

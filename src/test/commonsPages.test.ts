@@ -47,6 +47,11 @@ describe('hosted page post',()=>{
     expect(pageReference(work,other)).toBeNull();
     expect(validPageWork({...work,htmlSource:'<main>Hello</main>'},'work')).toBe(false);
   });
+  it.each([undefined, 'Interactive', 'place in this work'])('keeps an artifact labelled %s out of moment links', medium => {
+    const artifact = {...referenceFor(url, cue)!, medium};
+    expect(placeInWork(url, artifact)).toBeUndefined();
+    expect(pageReference(work, artifact)).toBeNull();
+  });
   it('binds each page URL to the version in review without changing earlier records',()=>{
     const record={authorHandle:'author',body:'Film',kind:'work'};
     const packed=serializeCanonicalRecord({...record,page:work});

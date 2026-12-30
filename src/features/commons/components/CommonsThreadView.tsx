@@ -62,7 +62,7 @@ import { address } from '../addresses';
 import type { RequireJoin } from '../home/join';
 import { PageBack, PageHead } from '../home/PageHead';
 import { FollowButton } from '../home/Controls';
-import { approvedCoauthors } from '../home/entries';
+import { approvedCoauthors, hasReplyInvitation } from '../home/entries';
 
 interface CommonsThreadViewProps {
   /** The envelope to the makers, in the row of actions after Reply. */
@@ -760,10 +760,7 @@ export function CommonsThreadView({
 
   const article = post.edition?.article;
   const isQuietReading = post.replyPolicy === 'quiet_reading';
-  const isInvitedOnly =
-    post.replyPolicy === 'invited_only'
-    && !isAuthor
-    && !(viewerHandle && post.invitedHandles?.includes(viewerHandle));
+  const isInvitedOnly = post.replyPolicy === 'invited_only' && !hasReplyInvitation(post, viewerHandle);
 
   useEffect(() => () => {
     window.clearTimeout(copyTimerRef.current);

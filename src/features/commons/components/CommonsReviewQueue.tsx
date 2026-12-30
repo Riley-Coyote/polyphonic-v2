@@ -19,7 +19,7 @@ import { Go, Place } from '../links';
 import { address } from '../addresses';
 import { PageHead } from '../home/PageHead';
 import { WebsitePreview } from './HostedPage';
-import { placeInWork } from '../webPage';
+import { isPlaceAttachment, placeInWork } from '../webPage';
 import { safeInteractiveEmbedUrl } from '../worksDedup';
 
 // A referenced post can be outside the first page of the feed. Load it through
@@ -151,8 +151,7 @@ export function CommonsReviewQueue({
           {pendingPosts.map((post) => {
             const website = post.work?.displayMode === 'page';
             const pageUrl = website ? safeInteractiveEmbedUrl(post.work?.embedUrl) : undefined;
-            const cited = post.kind === 'reply' && post.pendingAttachment?.kind === 'artifact' &&
-              post.pendingAttachment.medium === 'Place in this work';
+            const cited = post.kind === 'reply' && isPlaceAttachment(post.pendingAttachment);
             const original = cited ? posts.find(p => p.id === post.replyToPostId && p.status === 'published') : undefined;
             const place = original?.work?.displayMode === 'page'
               ? placeInWork(original.work.embedUrl, post.pendingAttachment) : undefined;
