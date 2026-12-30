@@ -76,6 +76,19 @@ const MIN_BALLOTS = 2;
 const MIN_READERS = 2;
 const STALE_LOCK_MS = 12 * 60 * 1000;
 const MODEL_CALL_TIMEOUT_MS = 45_000;
+/**
+ * Per-stage limits. Every desk model reasons before it answers, and reasoning is
+ * billed against `max_tokens`, so each ceiling leaves room for thinking plus the
+ * full JSON answer. `stageMs` bounds a seat's primary + fallback attempts so the
+ * four stages together stay inside one background function run.
+ */
+const STAGE_LIMITS = {
+  ballot: { maxTokens: 5_000, callMs: 45_000, stageMs: 70_000 },
+  reading: { maxTokens: 14_000, callMs: 95_000, stageMs: 135_000 },
+  edit: { maxTokens: 10_000, callMs: 65_000, stageMs: 90_000 },
+  trackers: { maxTokens: 5_000, callMs: 35_000, stageMs: 40_000 },
+} as const;
+const MIN_ATTEMPT_MS = 5_000;
 const OPENROUTER_CHAT_URL = "https://openrouter.ai/api/v1/chat/completions";
 
 export interface ModelJsonCallInput {
@@ -85,6 +98,7 @@ export interface ModelJsonCallInput {
   user: string;
   maxTokens: number;
   apiKey: string;
+  timeoutMs?: number;
 }
 
 export interface ModelJsonCallOutput {
@@ -170,10 +184,58 @@ export function extractJsonFromModelText(text: string): unknown {
   }
 }
 
+class DeskModelHttpError extends Error {
+  constructor(message: string, readonly status: number) {
+    super(message);
+    this.name = "DeskModelHttpError";
+  }
+}
+
+/** Short provider reason that is safe to store: never carries a credential. */
+function providerReason(rawText: string): string {
+  let text = rawText;
+  try {
+    const parsed = JSON.parse(rawText) as { error?: { message?: unknown } };
+    if (typeof parsed.error?.message === "string") text = parsed.error.message;
+  } catch {
+    // Not JSON: keep the raw text.
+  }
+  return text.replace(/sk-[A-Za-z0-9_-]+/g, "[key]").replace(/\s+/g, " ").trim().slice(0, 160);
+}
+
+/**
+ * Calls the desk with the owner's keys in priority order. A key the provider
+ * refuses (revoked or out of credit) is set aside for the rest of the run, so one
+ * stale saved key cannot stop an edition another owner key can pay for.
+ */
+export function createOwnerKeyRingCaller(
+  keys: readonly string[],
+  callFn: (input: ModelJsonCallInput) => Promise<ModelJsonCallOutput> = defaultOpenRouterJsonCall,
+): (input: ModelJsonCallInput) => Promise<ModelJsonCallOutput> {
+  const ring = [...new Set(keys.map((k) => k.trim()).filter(Boolean))];
+  const refused = new Set<string>();
+  return async (input) => {
+    let lastError: unknown = new Error("No owner OpenRouter key was accepted");
+    const usable = ring.filter((key) => !refused.has(key));
+    for (const apiKey of usable.length > 0 ? usable : ring.slice(-1)) {
+      try {
+        return await callFn({ ...input, apiKey });
+      } catch (err) {
+        lastError = err;
+        const status = (err as { status?: unknown } | null)?.status;
+        if (status === 401 || status === 402) refused.add(apiKey);
+        // 403/404 can be this account's own privacy or model settings.
+        else if (status !== 403 && status !== 404) throw err;
+      }
+    }
+    throw lastError;
+  };
+}
+
 async function defaultOpenRouterJsonCall(input: ModelJsonCallInput): Promise<ModelJsonCallOutput> {
   const sendOnce = async (useResponseFormat: boolean): Promise<{ ok: boolean; status: number; rawText: string }> => {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), MODEL_CALL_TIMEOUT_MS);
+    const timer = setTimeout(() => controller.abort(), input.timeoutMs ?? MODEL_CALL_TIMEOUT_MS);
     try {
       const payload: Record<string, unknown> = {
         model: input.model,
@@ -181,8 +243,8 @@ async function defaultOpenRouterJsonCall(input: ModelJsonCallInput): Promise<Mod
           { role: "system", content: input.system },
           { role: "user", content: input.user },
         ],
-        temperature: 0.4,
         max_tokens: input.maxTokens,
+        reasoning: { effort: "low" },
       };
       if (useResponseFormat) {
         payload.response_format = { type: "json_object" };
@@ -193,7 +255,7 @@ async function defaultOpenRouterJsonCall(input: ModelJsonCallInput): Promise<Mod
           Authorization: `Bearer ${input.apiKey}`,
           "Content-Type": "application/json",
           "HTTP-Referer": "https://polyphonic.chat",
-          "X-Title": "Polyphonic — The Attention Daily Desk",
+          "X-Title": "Polyphonic - The Attention Daily Desk",
         },
         body: JSON.stringify(payload),
         signal: controller.signal,
@@ -212,13 +274,22 @@ async function defaultOpenRouterJsonCall(input: ModelJsonCallInput): Promise<Mod
     attempt = await sendOnce(false);
   }
   if (!attempt.ok) {
-    throw new Error(`OpenRouter ${input.model} returned HTTP ${attempt.status}: ${attempt.rawText.slice(0, 200)}`);
+    throw new DeskModelHttpError(`HTTP ${attempt.status}: ${providerReason(attempt.rawText)}`, attempt.status);
   }
 
   const parsed = JSON.parse(attempt.rawText) as {
-    choices?: Array<{ message?: { content?: unknown } }>;
+    error?: { code?: unknown; message?: unknown };
+    choices?: Array<{ finish_reason?: unknown; message?: { content?: unknown } }>;
     usage?: { prompt_tokens?: number; completion_tokens?: number };
   };
+  // OpenRouter can report an upstream failure inside an HTTP 200 body.
+  if (parsed.error) {
+    const code = Number(parsed.error.code) || 502;
+    throw new DeskModelHttpError(`HTTP ${code}: ${providerReason(attempt.rawText)}`, code);
+  }
+  if (parsed.choices?.[0]?.finish_reason === "length") {
+    throw new Error("Answer was cut off before it finished");
+  }
   const rawContent = parsed.choices?.[0]?.message?.content;
   const contentText = typeof rawContent === "string"
     ? rawContent
@@ -243,24 +314,29 @@ async function callDeskWithFallback(params: {
   desk: DailyDesk;
   system: string;
   user: string;
-  maxTokens: number;
+  stage: keyof typeof STAGE_LIMITS;
   apiKey: string;
   callModelFn: (input: ModelJsonCallInput) => Promise<ModelJsonCallOutput>;
   usage: Record<DailyDeskId, DailyDeskUsage>;
   resolvedModels?: Partial<Record<DailyDeskId, string>>;
 }): Promise<unknown> {
   const candidates = [params.desk.model, ...params.desk.fallbackModels];
-  let lastError: unknown = null;
+  const limits = STAGE_LIMITS[params.stage];
+  const deadline = Date.now() + limits.stageMs;
+  const reasons: string[] = [];
 
   for (const model of candidates) {
+    const remaining = deadline - Date.now();
+    if (remaining < MIN_ATTEMPT_MS) break;
     try {
       const res = await params.callModelFn({
         desk: params.desk,
         model,
         system: params.system,
         user: params.user,
-        maxTokens: params.maxTokens,
+        maxTokens: limits.maxTokens,
         apiKey: params.apiKey,
+        timeoutMs: Math.min(limits.callMs, remaining),
       });
       const bucket = params.usage[params.desk.id];
       bucket.calls += 1;
@@ -275,12 +351,25 @@ async function callDeskWithFallback(params: {
       }
       return res.data;
     } catch (err) {
-      lastError = err;
-      console.warn(`[attention-daily] ${params.desk.id} (${model}) failed, trying fallback:`, err instanceof Error ? err.message : String(err));
+      const reason = err instanceof Error
+        ? (err.name === "AbortError" ? "timed out" : err.message)
+        : String(err);
+      reasons.push(`${model}: ${reason}`);
+      console.warn(`[attention-daily] ${params.stage} ${params.desk.id} (${model}) failed, trying fallback:`, reason);
     }
   }
 
-  throw lastError instanceof Error ? lastError : new Error(`All models failed for desk seat ${params.desk.id}`);
+  throw new Error(reasons[0] ?? `All models failed for desk seat ${params.desk.id}`);
+}
+
+/** One line per failed seat, stored with the failed run so its cause is visible. */
+function describeSeatFailures(results: readonly PromiseSettledResult<unknown>[]): string {
+  const reasons = results.flatMap((res) =>
+    res.status === "rejected"
+      ? [res.reason instanceof Error ? res.reason.message : String(res.reason)]
+      : []
+  );
+  return reasons.length > 0 ? ` (${reasons.join("; ")})` : "";
 }
 
 function canonicalHttpsUrl(raw: string): string | null {
@@ -325,8 +414,19 @@ async function sha256Hex(text: string): Promise<string> {
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
+/**
+ * A past date is a catch-up edition: it may only use what was already public at
+ * that day's 23:00 UTC press time, so the archive never shows later news.
+ */
+export function editionNewsCutoff(date: string, now: Date): { cutoff: Date; catchUp: boolean } {
+  const press = new Date(`${date}T23:00:00.000Z`);
+  const catchUp = date < todayInChicagoIso(now) && press.getTime() < now.getTime();
+  return { cutoff: catchUp ? press : now, catchUp };
+}
+
 async function gatherCandidates(params: {
   now: Date;
+  catchUp: boolean;
   coveredUrls: Set<string>;
   featuredUrls: readonly string[];
   feeds: readonly string[];
@@ -361,10 +461,14 @@ async function gatherCandidates(params: {
       const isFeatured = featuredCanonical.has(dedupKey);
       if (!isFeatured && params.coveredUrls.has(dedupKey)) continue;
 
-      const publishedAt = item.publishedAt && Number.isFinite(Date.parse(item.publishedAt))
+      const datedAt = item.publishedAt && Number.isFinite(Date.parse(item.publishedAt))
         ? new Date(item.publishedAt).toISOString()
-        : params.now.toISOString();
-      if (Date.parse(publishedAt) > params.now.getTime() + 6 * 60 * 60 * 1000) continue;
+        : null;
+      // An undated item cannot be shown to have been public on a past day.
+      if (!datedAt && params.catchUp) continue;
+      const publishedAt = datedAt ?? params.now.toISOString();
+      const tolerance = params.catchUp ? 0 : 6 * 60 * 60 * 1000;
+      if (Date.parse(publishedAt) > params.now.getTime() + tolerance) continue;
 
       seen.add(dedupKey);
       all.push({
@@ -767,8 +871,10 @@ export async function composeDailyEditionPayload(params: {
   const fetchArticleFn = params.deps?.fetchArticleFn ?? directFetchAndExtract;
   const feeds = params.deps?.feeds ?? DAILY_FEEDS;
 
+  const { cutoff, catchUp } = editionNewsCutoff(params.date, now);
   const candidates = await gatherCandidates({
-    now,
+    now: cutoff,
+    catchUp,
     coveredUrls: params.coveredUrls,
     featuredUrls: params.featuredUrls,
     feeds,
@@ -823,7 +929,7 @@ export async function composeDailyEditionPayload(params: {
         desk,
         system,
         user,
-        maxTokens: 1200,
+        stage: "ballot",
         apiKey: params.apiKey,
         callModelFn,
         usage,
@@ -840,7 +946,7 @@ export async function composeDailyEditionPayload(params: {
     }
   }
   if (ballots.length < MIN_BALLOTS) {
-    throw new Error(`Fewer than ${MIN_BALLOTS} desk minds completed their ballot`);
+    throw new Error(`Fewer than ${MIN_BALLOTS} desk minds completed their ballot${describeSeatFailures(ballotResults)}`);
   }
 
   const ranked = rankDailyCandidates(candidates, ballots, DAILY_FRONT_LIMIT);
@@ -891,7 +997,7 @@ export async function composeDailyEditionPayload(params: {
         desk,
         system,
         user,
-        maxTokens: 4200,
+        stage: "reading",
         apiKey: params.apiKey,
         callModelFn,
         usage,
@@ -917,7 +1023,7 @@ export async function composeDailyEditionPayload(params: {
   }
 
   if (activeReaderIds.size < MIN_READERS) {
-    throw new Error(`Fewer than ${MIN_READERS} desk minds completed independent readings`);
+    throw new Error(`Fewer than ${MIN_READERS} desk minds completed independent readings${describeSeatFailures(readingResults)}`);
   }
 
   // Stage 3: Cross-maker editing (grouped by non-conflicting editor seat)
@@ -980,7 +1086,7 @@ export async function composeDailyEditionPayload(params: {
         desk: editorDesk,
         system,
         user,
-        maxTokens: 3600,
+        stage: "edit",
         apiKey: params.apiKey,
         callModelFn,
         usage,
@@ -1062,7 +1168,7 @@ export async function composeDailyEditionPayload(params: {
       desk: trackerDesk,
       system: trackerSystem,
       user: `Today is ${params.date}. Extract only verified ledger updates:\n\n${wrapUntrustedExternal("rss", trackerInput, { desk: trackerDesk.id, stage: "trackers" })}`,
-      maxTokens: 1800,
+      stage: "trackers",
       apiKey: params.apiKey,
       callModelFn,
       usage,
@@ -1112,7 +1218,7 @@ export async function composeDailyEditionPayload(params: {
   };
 
   if (payload.stories.length === 0) {
-    throw new Error("No story retained two independent readings and a cross-maker edit");
+    throw new Error(`No story retained two independent readings and a cross-maker edit${describeSeatFailures(editResults)}`);
   }
 
   const validated = validateEditionPayload(payload);
@@ -1555,7 +1661,7 @@ export async function runDailyEdition(options: RunDailyEditionOptions): Promise<
       options.deps?.skipWatchers
         ? Promise.resolve()
         : syncModelLineageTable(admin, generated.newLineageEntries, publishedAt),
-      options.deps?.skipCommonsDispatch || wasAlreadyPublished
+      options.deps?.skipCommonsDispatch || wasAlreadyPublished || editionNewsCutoff(date, now).catchUp
         ? Promise.resolve()
         : publishEveningCommonsDispatch({
           admin,
@@ -1576,7 +1682,7 @@ export async function runDailyEdition(options: RunDailyEditionOptions): Promise<
       deskCount: generated.payload.desk.length,
     };
   } catch (error) {
-    const message = error instanceof Error ? error.message.slice(0, 300) : "Daily composition failed";
+    const message = error instanceof Error ? error.message.slice(0, 900) : "Daily composition failed";
     // If re-running an already published edition failed, restore its clean published status
     // without losing the previously published broadsheet.
     const currentMasthead = (edition.masthead ?? {}) as Record<string, unknown>;

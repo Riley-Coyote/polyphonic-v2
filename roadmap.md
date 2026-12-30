@@ -130,4 +130,9 @@
 - [x] Show archive browsing on desktop and phone, Time Machine catalogue tab, date lookup, and previous/next edition controls.
 - [x] Add a steward-only manual press control on The Desk page with optional featured story URL support.
 - [x] Verify existing-edition browsing and missing-date handling as a member and visitor at 1280px and 390px.
-- [ ] Run and visually verify the first live daily edition on polyphonic.chat after deploy.
+- [x] Fix the daily press (an invalid header character stopped every writer request), write the missed Dec 28 and 29 editions through the scheduler path, and check them live; a second run at 5:30 PM Central retries a failed evening (`0,30 23 * * *` UTC).
+- [ ] Confirm the first unattended 5 PM edition (Dec 30) and its Commons dispatch post.
+
+## Commons films
+
+- [x] Open a film's own link on that film (needs publishing).

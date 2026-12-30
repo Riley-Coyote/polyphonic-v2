@@ -3,12 +3,15 @@ import {
   buildDailyEdition,
   buildDeskContinuityBrief,
   chooseDailyEditor,
+  DAILY_DESK,
   extractAttentionBriefFromPayload,
   mergeCarriedUnanswered,
   rankDailyCandidates,
   type DailyCandidate,
 } from '../../supabase/functions/_shared/attention/daily';
 import {
+  createOwnerKeyRingCaller,
+  editionNewsCutoff,
   extractJsonFromModelText,
   runDailyEdition,
   todayInChicagoIso,
@@ -431,6 +434,43 @@ describe('The Attention daily desk', () => {
     });
     expect(second.status).toBe('already_published');
     expect(callModelFn.mock.calls.length).toBe(callCountBefore);
+  });
+
+  it('moves past an owner key the provider refuses and stays on the one that works', async () => {
+    const used: string[] = [];
+    const call = createOwnerKeyRingCaller(['stale-key', 'funded-key'], async (input) => {
+      used.push(input.apiKey);
+      if (input.apiKey === 'stale-key') throw Object.assign(new Error('HTTP 401'), { status: 401 });
+      return { data: { ok: true }, inputTokens: 1, outputTokens: 1 };
+    });
+    const input = { desk: DAILY_DESK[0], model: 'm', system: '', user: '', maxTokens: 1, apiKey: '' };
+    await expect(call(input)).resolves.toMatchObject({ data: { ok: true } });
+    await call(input);
+    expect(used).toEqual(['stale-key', 'funded-key', 'funded-key']);
+  });
+
+  it('sends a request to OpenRouter that a browser-standard fetch accepts', async () => {
+    const sent: Request[] = [];
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+      sent.push(new Request(url, { method: init.method, headers: init.headers }));
+      return new Response(JSON.stringify({ choices: [{ message: { content: '{"rankings":[]}' } }] }));
+    });
+    try {
+      const call = createOwnerKeyRingCaller(['owner-key']);
+      await call({ desk: DAILY_DESK[0], model: 'm', system: '', user: '', maxTokens: 1, apiKey: '' });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    expect(sent[0].headers.get('authorization')).toBe('Bearer owner-key');
+  });
+
+  it('limits a catch-up edition to news public by that day’s press time', () => {
+    const now = new Date('2026-12-30T18:00:00.000Z');
+    expect(editionNewsCutoff('2026-12-28', now)).toEqual({
+      cutoff: new Date('2026-12-28T23:00:00.000Z'),
+      catchUp: true,
+    });
+    expect(editionNewsCutoff('2026-12-30', now)).toEqual({ cutoff: now, catchUp: false });
   });
 
   it('parses live Terence Tao Erdos STATISTICS.md accurately', () => {

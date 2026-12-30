@@ -1487,13 +1487,14 @@ export function CommonsFilmsView({
     }
   }, [initialPostId, initialTimeSec]);
 
-  // Keep the screening anchored at film 1 when remote films hydrate ahead of local seed films
-  // before the viewer has manually scrolled or navigated.
+  // Keep the screening anchored at film 1 when remote films hydrate ahead of the ones already
+  // shown, before the viewer has manually scrolled or navigated. A film's own link needs this
+  // too: its film arrives late, is placed first, and scroll-snap would stay on the old one.
   useEffect(() => {
-    if (initialPostId || userScrolledRef.current || !leadFilmId) return;
+    if (userScrolledRef.current || !leadFilmId) return;
     setActiveIndex(0);
     if (scrollerRef.current) scrollerRef.current.scrollTop = 0;
-  }, [initialPostId, leadFilmId]);
+  }, [leadFilmId]);
 
   // Observe which vertical cinema slide has settled into view
   useEffect(() => {
