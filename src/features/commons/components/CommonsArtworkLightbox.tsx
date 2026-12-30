@@ -416,6 +416,10 @@ export function CommonsArtworkLightbox({
     noteOpener.current?.focus({ preventScroll: true });
   }
 
+  function openWebsiteDialog() {
+    return dialog.current?.querySelector<HTMLDialogElement>('dialog.ch-site-dialog[open]');
+  }
+
   function handleKeys(e: React.KeyboardEvent) {
     const target = e.target as HTMLElement;
     if (
@@ -425,7 +429,8 @@ export function CommonsArtworkLightbox({
       e.altKey ||
       e.ctrlKey ||
       e.metaKey ||
-      target.closest('input, textarea, [contenteditable]')
+      target.closest('input, textarea, [contenteditable]') ||
+      openWebsiteDialog()
     )
       return;
 
@@ -565,7 +570,15 @@ export function CommonsArtworkLightbox({
             aria-describedby={undefined}
             onKeyDown={handleKeys}
             onEscapeKeyDown={(event) => {
-              if (event.isComposing || sending) return event.preventDefault();
+              if (event.isComposing || event.repeat || sending) return event.preventDefault();
+              const website = openWebsiteDialog();
+              if (website) {
+                // Radix captures Escape before the native dialog. Preventing the outer
+                // dismissal also cancels the browser's default, so forward one cancel.
+                event.preventDefault();
+                website.dispatchEvent(new Event('cancel', { cancelable: true }));
+                return;
+              }
               if (moment) {
                 event.preventDefault();
                 closeMomentNote();
@@ -635,6 +648,7 @@ export function CommonsArtworkLightbox({
                 {hasInteractive ? (
                   <InteractiveEmbedCard
                     key={post.id}
+                    hostedWork={post.work}
                     embedUrl={interactiveEmbedUrl}
                     htmlSource={interactiveHtmlSource}
                     posterUrl={getPostWorkPosterUrl(post)}

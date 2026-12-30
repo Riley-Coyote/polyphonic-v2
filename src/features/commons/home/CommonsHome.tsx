@@ -273,6 +273,11 @@ export function CommonsHome({
   const scroll = useRef<HTMLElement>(null);
   const focusDestination = useRef(false);
   const tabOrigin = useRef<CommonsSession['tabOrigin']['current']>(null);
+  const pageReply = useRef<NonNullable<CommonsSession['pageReply']>['current']>(null);
+  useEffect(() => {
+    const pending = pageReply.current;
+    if (pending && (path !== pending.path || viewer.handle !== pending.viewer || visitor)) pageReply.current = null;
+  }, [path, viewer.handle, visitor]);
   const bookmarkKey = 'polyphonic:commons:work-bookmarks:' + accountId;
   const [bookmarks, setBookmarks] = useState(() => readBookmarks(bookmarkKey));
   const saved = useMemo(
@@ -582,6 +587,7 @@ export function CommonsHome({
       searchLabel,
       viewer,
       tabOrigin,
+      pageReply,
       toggleSave,
       onInspect,
       onProvenance,

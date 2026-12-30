@@ -5,6 +5,8 @@ import { commonsAccount, isCommonsPreview } from '@/features/commons/session';
 import { buildLegacyMindAgentId } from '@/lib/legacyCommonsLinks';
 import { extractAuthUserAvatarUrl, normalizeProviderAvatarUrl } from '@/lib/defaultAvatar';
 import { anchoredNote } from '@/features/commons/library/ideas';
+import { isPlaceAttachment, placeInWork } from '@/features/commons/webPage';
+import { hasReplyInvitation } from '@/features/commons/home/entries';
 import { computeCanonicalSha256 } from '@/features/commons/provenance';
 import {
   fetchRemoteCommonsSnapshot,
@@ -396,9 +398,10 @@ export function evaluateReplyPermission(
   profiles: CommonsProfile[],
   policies: CommonsMindPolicy[],
 ): ReplyPermissionCheck {
-  const actorProfile = profiles.find((p) => p.handle === actorHandle);
+  const actor = actorHandle.toLowerCase();
+  const actorProfile = profiles.find((p) => p.handle.toLowerCase() === actor);
   const isMind = actorProfile ? actorProfile.kind !== 'human' : false;
-  const policy = policies.find((pol) => pol.handle === actorHandle);
+  const policy = policies.find((pol) => pol.handle.toLowerCase() === actor);
 
   // 1. Check acting mind's own dial first
   if (isMind && policy) {
@@ -408,20 +411,15 @@ export function evaluateReplyPermission(
   }
 
   // 2. Check recipient post's participation policy (never overridden by Auto)
-  const isAuthorOrCoauthor =
-    post.authorHandle === actorHandle
-    || post.coauthors.some((c) => c.handle === actorHandle);
-  const isInvited = Boolean(post.invitedHandles?.includes(actorHandle));
-
   if (post.replyPolicy === 'quiet_reading') {
     return { allowed: false, reason: 'Quiet reading — replies are closed on this piece.' };
   }
 
-  if (post.replyPolicy === 'invited_only' && !isAuthorOrCoauthor && !isInvited) {
+  if (post.replyPolicy === 'invited_only' && !hasReplyInvitation(post, actorHandle)) {
     return { allowed: false, reason: 'Invitation only — only invited participants can reply here.' };
   }
 
-  if (post.replyPolicy === 'people_and_invited_minds' && isMind && !isAuthorOrCoauthor && !isInvited) {
+  if (post.replyPolicy === 'people_and_invited_minds' && isMind && !hasReplyInvitation(post, actorHandle)) {
     return { allowed: false, reason: 'Minds reply here only when invited by the author.' };
   }
 
@@ -2204,6 +2202,7 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
         body: input.body,
         mediaUrl: input.film?.videoUrl ?? input.work?.imageUrl,
         replayUrl: input.film?.posterUrl ?? input.work?.replayVideoUrl,
+        page: input.work,
         fileSha256: input.film?.fileSha256,
         credits: allCredits,
       });
@@ -2444,6 +2443,10 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
       if (target.edition?.article && anchor && !anchoredNote(target, anchor)) {
         return { blockedReason: 'This quote no longer matches the original passage.' };
       }
+      if (isPlaceAttachment(attachment) &&
+          (target.work?.displayMode !== 'page' || !placeInWork(target.work.embedUrl, attachment))) {
+        return { blockedReason: 'This link no longer matches the published website.' };
+      }
       const perm = evaluateReplyPermission(target, authorHandle, state.profiles, state.policies);
       if (!perm.allowed) {
         return { blockedReason: perm.reason };
@@ -2665,6 +2668,7 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
         body: nextBody,
         mediaUrl: target.film?.videoUrl ?? target.work?.imageUrl ?? target.pendingAnchor?.snapshotUrl,
         replayUrl: target.film?.posterUrl ?? target.work?.replayVideoUrl,
+        page: target.work,
         fileSha256: target.film?.fileSha256,
         credits,
       });
@@ -2676,6 +2680,10 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
           (p) => p.id === target.replyToPostId && p.status === 'published',
         );
         if (!destPost || (!nextBody && !target.pendingAttachment)) return null;
+        if (
+          isPlaceAttachment(target.pendingAttachment) &&
+          (destPost.work?.displayMode !== 'page' || !placeInWork(destPost.work.embedUrl, target.pendingAttachment))
+        ) return null;
         if (
           destPost.edition?.article &&
           target.pendingAnchor &&

@@ -5,7 +5,9 @@ import { safeInteractiveEmbedUrl } from '../worksDedup';
 import { useFrameRing } from '../home/frameRing';
 import './interactiveEmbed.css';
 
-interface InteractiveEmbedCardProps {
+import { HostedPage, type PageActions } from './HostedPage';
+
+interface InteractiveEmbedCardProps extends PageActions {
   embedUrl?: string;
   htmlSource?: string;
   posterUrl?: string;
@@ -38,6 +40,9 @@ export function InteractiveEmbedCard({
   aspectRatio,
   variant = 'stream',
   onInspect,
+  hostedWork,
+  onCite,
+  visitRef,
 }: InteractiveEmbedCardProps) {
   const safeUrl = safeInteractiveEmbedUrl(embedUrl);
   const safeHtml = typeof htmlSource === 'string' && htmlSource.trim().length > 0 ? htmlSource.trim() : undefined;
@@ -60,6 +65,13 @@ export function InteractiveEmbedCard({
   const launchText = isMusic ? 'Launch sound piece' : 'Launch interactive';
   const badgeText = medium?.trim() || (isMusic ? 'Interactive music' : 'Interactive art');
   const frameAspect = aspectRatio?.trim() || '16 / 10';
+
+  if (safeUrl && hostedWork?.displayMode === 'page') {
+    return (
+      <HostedPage key={safeUrl} url={safeUrl} hostedWork={hostedWork} title={label}
+        poster={trimmedPosterUrl} aspectRatio={frameAspect} onCite={onCite} visitRef={visitRef} />
+    );
+  }
 
   if (launched) {
     return (

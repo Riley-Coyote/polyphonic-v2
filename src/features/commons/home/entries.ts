@@ -196,6 +196,15 @@ export function approvedCoauthors(post: CommonsPost) {
   );
 }
 
+/** Authors, current co-authors and named invitees can join an invitation-only discussion. */
+export function hasReplyInvitation(post: CommonsPost, handle?: string | null) {
+  if (!handle) return false;
+  const reader = handle.toLowerCase();
+  return post.authorHandle.toLowerCase() === reader
+    || approvedCoauthors(post).some((credit) => credit.handle.toLowerCase() === reader)
+    || Boolean(post.invitedHandles?.some((invited) => invited.toLowerCase() === reader));
+}
+
 export function postEntry(post: CommonsPost): Entry {
   const cached = postEntryCache.get(post);
   if (cached) return cached;

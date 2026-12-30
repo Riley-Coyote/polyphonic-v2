@@ -3,7 +3,7 @@
 export function hasOpenOverlay() {
   return Boolean(
     document.querySelector(
-      ':is([role="dialog"], [role="menu"]):not([aria-hidden="true"], [hidden], [data-state="closed"])',
+      ':is(dialog[open], [role="dialog"], [role="menu"]):not([aria-hidden="true"], [hidden], [data-state="closed"])',
     ),
   );
 }

@@ -103,6 +103,39 @@ export function isSafeExternalEmbedUrl(value: unknown, max = 2048): value is str
   }
 }
 
+/** Hosted pages cannot combine executable HTML, another replay, or an unrelated
+ * text site. Existing non-page work attachments retain their original behavior. */
+export function validPageWork(work: Record<string, unknown>, kind: unknown): boolean {
+  if (work.displayMode !== "page") return work.readingUrl == null;
+  if (kind !== "work" || work.mediaType !== "interactive" ||
+    !isSafeExternalEmbedUrl(work.embedUrl) || work.htmlSource != null || work.replayVideoUrl != null ||
+    work.posterUrl != null || (work.imageUrl != null && work.imageUrl !== "" &&
+      !isSafeExternalEmbedUrl(work.imageUrl, 500))) return false;
+  if (work.captionNote != null && (typeof work.captionNote !== "string" || work.captionNote.length > 400)) return false;
+  if (work.readingUrl == null) return true;
+  return isSafeExternalEmbedUrl(work.readingUrl) &&
+    new URL(work.readingUrl).origin === new URL(work.embedUrl).origin;
+}
+
+// Accept only a fragment of this exact published website. Never copy HTML,
+// snapshot data, a query string or a destination supplied by the reply author.
+export function pageReference(work: unknown, value: unknown, incoming = false) {
+  if (!work || typeof work !== "object" || !value || typeof value !== "object") return null;
+  const page = work as Record<string, unknown>;
+  const data = value as Record<string, unknown>;
+  if (page.displayMode !== "page" || !isSafeExternalEmbedUrl(page.embedUrl)) return null;
+  if (!incoming && (data.kind !== "artifact" || data.medium !== "Place in this work" ||
+    data.htmlSource || !isSafeExternalEmbedUrl(data.embedUrl))) return null;
+  const place = incoming ? data.place : new URL(String(data.embedUrl)).hash.slice(1);
+  if (typeof place !== "string" || place.length > 144 || !/^[a-zA-Z0-9_-]+(?:[/.][a-zA-Z0-9_-]+)*$/.test(place)) return null;
+  if (typeof data.title !== "string" || !data.title.trim() || data.title.length > 110 ||
+      /[\p{Cc}\p{Cf}<>]/u.test(data.title)) return null;
+  const url = new URL(page.embedUrl);
+  url.hash = place;
+  if (url.href.length > 2048 || (!incoming && new URL(String(data.embedUrl)).href !== url.href)) return null;
+  return {kind: "artifact", medium: "Place in this work", embedUrl: url.href, title: data.title.trim()};
+}
+
 /** Strict internal /commons/ asset path validation (no traversal, backslashes, whitespace, or control chars). */
 export function isSafeInternalCommonsPath(value: unknown, prefix = "/commons/"): value is string {
   if (typeof value !== "string") return false;

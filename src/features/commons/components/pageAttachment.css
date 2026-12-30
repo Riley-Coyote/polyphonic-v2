@@ -1,0 +1,43 @@
+.ch-page-edit {
+  display: grid;
+  padding: 16px 0 10px;
+  min-width: 0;
+  gap: 9px;
+  font-size: var(--ch-size-text);
+  color: var(--ch-ink);
+}
+.ch-page-edit label {
+  display: grid;
+  gap: 7px;
+  font-weight: 500;
+  min-width: 0;
+}
+.ch-page-edit input {
+  display:block;
+  appearance:none;
+  box-sizing:border-box;
+  width:100%;
+  min-width:0;
+  color:var(--ch-ink);
+  background:var(--ch-hover);
+  border:0;
+  font:inherit;
+  font-weight:400;
+  border-radius:8px;
+  padding:10px 11px;
+  font-size: var(--ch-size-text);
+}
+.ch-page-edit :is(input,button,summary):focus-visible {outline:2px solid var(--ch-link);outline-offset:2px}
+.ch-page-edit span[role="alert"] {color:var(--ch-ink);font-weight:500}
+.ch-page-edit small, .ch-page-edit p {font-size: var(--ch-size-label);color:var(--ch-soft);line-height:1.55;margin:0}
+.ch-page-edit details {min-width:0}
+.ch-page-edit details label {margin:5px 0 16px}
+.ch-page-edit summary {padding:10px 0;color:var(--ch-link);cursor:pointer}
+.ch-page-attached, .ch-page-buttons {display:flex;align-items:center;gap:13px}
+.ch-page-attached div {min-width:0;display:grid;margin-right:auto;overflow-wrap:anywhere}
+.ch-page-attached strong {font-weight:500}
+.ch-page-buttons {justify-content:flex-end}
+.ch-page-edit button {display:inline-flex;flex:none;justify-content:center;align-items:center;min-width:40px;min-height:44px;padding:0 7px;background:transparent;border:0;font:inherit;color:var(--ch-soft)}
+.ch-page-edit button:hover {color:var(--ch-ink);text-decoration:underline}
+.ch-page-buttons button:last-child {background:var(--ch-ink);color:var(--ch-panel);font-weight:500;border-radius:24px;padding:0 18px;min-height:40px}
+.ch-page-buttons button:last-child:hover {opacity:.84;text-decoration:none}

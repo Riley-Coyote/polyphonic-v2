@@ -16,6 +16,7 @@ import { deduplicateWorkPosts, hasPostInteractiveWork } from '../worksDedup';
 import { useMember } from './context';
 import { StreamEntry } from './Stream';
 import { WorkTile, WorkTiles } from '../components/WorkTile';
+import { HostedPageTile } from '../components/HostedPage';
 import type { CommonsProfile } from '../types';
 import { CommonsProfileEditModal } from '../components/CommonsProfileEditModal';
 import { MnemosIdCardModal } from '../components/MnemosIdCardModal';
@@ -96,6 +97,13 @@ function Opens({
   children: ReactNode;
 }) {
   const { onInspect } = useMember();
+  if (entry.post?.work?.displayMode === 'page' && !entry.post.film) {
+    return (
+      <HostedPageTile post={entry.post} path={entry.path} className={className}>
+        {children}
+      </HostedPageTile>
+    );
+  }
   if (entry.post && (entry.post.work || hasPostInteractiveWork(entry.post)) && !entry.post.film)
     return (
       <button

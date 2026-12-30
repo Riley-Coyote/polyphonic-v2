@@ -31,6 +31,7 @@ import { formatFilmDuration } from '../provenance';
 import { BookmarkGlyph, ResonateGlyph } from '../components/CommonsBadges';
 import { ReplayChip } from '../components/CommonsPostCard';
 import { InteractiveEmbedCard } from '../components/InteractiveEmbedCard';
+import { pageReplyAction } from '../webPage';
 import {
   getPostInteractiveEmbedUrl,
   getPostInteractiveHtmlSource,
@@ -176,7 +177,8 @@ function SceneMedia({ title, path, source }: { title: string; path: string; sour
 }
 
 function Media({ entry }: { entry: Entry }) {
-  const { onInspect } = useMemberActions();
+  const actions = useMemberActions();
+  const { onInspect } = actions;
   const scene = useContext(ExampleScene);
   const { post, work, title, thumbnail } = entry;
   const [failed, setFailed] = useState(false);
@@ -195,6 +197,8 @@ function Media({ entry }: { entry: Entry }) {
   if (post && (interactiveEmbedUrl || interactiveHtmlSource)) {
     return (
       <InteractiveEmbedCard
+        hostedWork={post.work}
+        onCite={pageReplyAction(post, entry.path, actions)}
         embedUrl={interactiveEmbedUrl}
         htmlSource={interactiveHtmlSource}
         posterUrl={getPostWorkPosterUrl(post)}

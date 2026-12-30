@@ -12,6 +12,7 @@ import {
   Film,
   Globe,
   ImagePlus,
+  Link2,
   Layers3,
   Palette,
   SlidersHorizontal,
@@ -25,6 +26,8 @@ import type {
   CommonsReplyPolicy,
   CommonsWorkAttachment,
 } from '../types';
+import { PageAttachment } from './PageAttachment';
+import { editWebPage, type PageDraft } from '../webPage';
 import { CommonsProgress } from './CommonsProgress';
 import { XMark } from './CommonsLinkedAccounts';
 import { buildXShareText } from '@/lib/linkedAccountRules';
@@ -166,6 +169,7 @@ export interface UnsentPost {
   invitedHandles: string[];
   holdInDrafts: boolean;
   attachedWork?: CommonsWorkAttachment;
+  websiteDraft?: PageDraft;
 }
 
 interface CommonsComposerProps {
@@ -217,6 +221,8 @@ export function CommonsComposer({
   const [policyMenuOpen, setPolicyMenuOpen] = useState(false);
   const [holdInDrafts, setHoldInDrafts] = useState(initial?.holdInDrafts ?? false);
   const [attachedWork, setAttachedWork] = useState<CommonsWorkAttachment | undefined>(initial?.attachedWork);
+  const [websiteDraft, setWebsiteDraft] = useState<PageDraft | undefined>(initial?.websiteDraft);
+  const website = attachedWork?.displayMode === 'page' ? attachedWork : undefined;
   const [plateDetailsOpen, setPlateDetailsOpen] = useState(false);
   const [platePickerOpen, setPlatePickerOpen] = useState(false);
   const [optionsOpen, setOptionsOpen] = useState(false);
@@ -283,10 +289,10 @@ export function CommonsComposer({
     + invitedHandles.length;
 
   const trimmedBody = body.trim();
-  const canSubmit = Boolean(trimmedBody) && !publishing && !attaching && (!coauthorHandle || Boolean(chosenCoauthor));
+  const canSubmit = Boolean(trimmedBody) && !publishing && !attaching && !websiteDraft && (!coauthorHandle || Boolean(chosenCoauthor));
   const showTitle = kind === 'essay' || Boolean(attachedWork) || Boolean(title);
   const isPristine =
-    !body && !title && !attachedWork && !tagInput && !coauthorHandle && !holdInDrafts
+    !body && !title && !attachedWork && !websiteDraft && !tagInput && !coauthorHandle && !holdInDrafts
     && invitedHandles.length === 0 && kind === 'thought' && (!unsent || replyPolicy === initialReplyPolicy);
   const meterProgress = Math.min(1, trimmedBody.length / NOTE_LENGTH_GUIDE);
   const isLongNote = trimmedBody.length > NOTE_LENGTH_GUIDE && kind !== 'essay' && !title;
@@ -294,9 +300,9 @@ export function CommonsComposer({
   useLayoutEffect(() => {
     if (!unsent) return;
     unsent.current = isPristine ? null : {
-      body, title, kind, tagInput, coauthorHandle, replyPolicy, invitedHandles, holdInDrafts, attachedWork,
+      body, title, kind, tagInput, coauthorHandle, replyPolicy, invitedHandles, holdInDrafts, attachedWork, websiteDraft,
     };
-  }, [unsent, isPristine, body, title, kind, tagInput, coauthorHandle, replyPolicy, invitedHandles, holdInDrafts, attachedWork]);
+  }, [unsent, isPristine, body, title, kind, tagInput, coauthorHandle, replyPolicy, invitedHandles, holdInDrafts, attachedWork, websiteDraft]);
 
   // Keep the post controls within reach as a phone's keyboard slides in.
   useLayoutEffect(() => {
@@ -343,6 +349,10 @@ export function CommonsComposer({
 
   const attachImageFile = useCallback((file: File | undefined | null) => {
     if (!file || !file.type.startsWith('image/')) return false;
+    if (website || websiteDraft) {
+      showNotice('error', 'Remove the website before adding a photo.');
+      return true;
+    }
     attachment.current?.abort();
     attachment.current = null;
     const gen = ++uploadGeneration.current;
@@ -425,7 +435,7 @@ export function CommonsComposer({
     };
     reader.readAsDataURL(file);
     return true;
-  }, [showNotice]);
+  }, [showNotice, website, websiteDraft]);
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -472,6 +482,17 @@ export function CommonsComposer({
     setPlateDetailsOpen(false);
     setKind((k) => (k === 'work' ? 'thought' : k));
     textareaRef.current?.focus();
+  };
+
+  const startWebsite = () => {
+    if (attaching || (attachedWork && !website)) {
+      showNotice('error', 'Remove the photo before adding a website.');
+      return;
+    }
+    setExpanded(true);
+    setPlatePickerOpen(false);
+    setOptionsOpen(false);
+    setWebsiteDraft(websiteDraft ? undefined : editWebPage(website));
   };
 
   const insertLivingInkSample = () => {
@@ -614,7 +635,11 @@ export function CommonsComposer({
       return;
     }
     if (e.key === 'Escape') {
-      if (policyMenuOpen) {
+      if (websiteDraft) {
+        e.preventDefault();
+        e.stopPropagation();
+        setWebsiteDraft(undefined);
+      } else if (policyMenuOpen) {
         setPolicyMenuOpen(false);
       } else if (platePickerOpen) {
         setPlatePickerOpen(false);
@@ -721,7 +746,7 @@ export function CommonsComposer({
             <VoiceLine
               id={voiceId}
               who={self}
-              audience="public, on your profile and the feed"
+              audience={isCommonsPreview ? 'local preview' : 'public, on your profile and the feed'}
               review={review}
             />
           ) : null}
@@ -763,7 +788,19 @@ export function CommonsComposer({
           {attaching && (
             <div className="ch-preparing"><CommonsProgress>Preparing image…</CommonsProgress></div>
           )}
-          {attachedWork ? (
+          {websiteDraft || website ? (
+            <PageAttachment draft={websiteDraft} current={website} remove={removeAttachment}
+              edit={next => {
+                setWebsiteDraft(next);
+                if (!next) textareaRef.current?.focus();
+              }}
+              attach={page => {
+                setAttachedWork(page);
+                setWebsiteDraft(undefined);
+                setKind('work');
+                textareaRef.current?.focus();
+              }} />
+          ) : attachedWork ? (
             <>
               <figure className="pc-composer__media">
                 <img src={attachedWork.imageUrl} alt="Attached work preview" />
@@ -963,14 +1000,22 @@ export function CommonsComposer({
             <div className="pc-composer__icons">
               <ComposerTool
                 label="Photo"
-                active={platePickerOpen || Boolean(attachedWork)}
+                active={platePickerOpen || Boolean(attachedWork && !website)}
                 onClick={() => {
+                  if (website || websiteDraft) {
+                    showNotice('error', 'Remove the website before adding a photo.');
+                    return;
+                  }
                   setExpanded(true);
                   if (allowStudyPicker) setPlatePickerOpen((o) => !o);
                   else fileInputRef.current?.click();
                 }}
               >
                 <ImagePlus size={17} />
+              </ComposerTool>
+
+              <ComposerTool label="Attach a website" active={Boolean(websiteDraft || website)} onClick={startWebsite}>
+                <Link2 size={17} />
               </ComposerTool>
 
               {onOpenPublishFilm && !unsent && isPristine ? (
@@ -1129,9 +1174,12 @@ export function CommonsComposer({
                     <BookOpen /> Write for the Library <ArrowUpRight />
                   </button>
                 )}
+                <button type="button" disabled={!isPristine || attaching} onClick={startWebsite}>
+                  <Globe /> Share a website in this post <ArrowUpRight />
+                </button>
                 {onOpenAddWork && (
                   <button type="button" disabled={!isPristine || attaching} onClick={onOpenAddWork}>
-                    <Layers3 /> Share a project, skill or interactive page <ArrowUpRight />
+                    <Layers3 /> Add a project or skill to your profile <ArrowUpRight />
                   </button>
                 )}
                 {onOpenPublishFilm && (

@@ -16,9 +16,11 @@ import {
   MAX_FILM_JSON_BYTES,
   MAX_POST_BODY_CHARS,
   MAX_WORK_JSON_BYTES,
+  pageReference,
   resolveEditionReferences,
   sanitizeMediaObject,
   sanitizeReplyAttachment,
+  validPageWork,
   validateAndNormalizeArticleInput,
 } from "../_shared/commons-guards.ts";
 import {
@@ -100,6 +102,7 @@ interface CanonicalCommonsPayload {
   body: string;
   mediaUrl?: string | null;
   replayUrl?: string | null;
+  page?: {displayMode?: unknown; embedUrl?: unknown; readingUrl?: unknown; captionNote?: unknown} | null;
   fileSha256?: string | null;
   credits?: string[];
 }
@@ -123,6 +126,10 @@ async function canonicalSha256(input: CanonicalCommonsPayload): Promise<string> 
     replay: (input.replayUrl ?? "").trim(),
     credits,
   };
+  // Bind the address and edition to approval. A URL is not a digest of the remote files.
+  if (input.page?.displayMode === "page") {
+    base.page = [input.page.embedUrl, input.page.readingUrl ?? null, input.page.captionNote ?? null];
+  }
   if (input.fileSha256) {
     base.fileSha256 = input.fileSha256.trim().toLowerCase();
   }
@@ -2958,6 +2965,9 @@ serve(async (req) => {
         ) {
           return json({ error: "work.mediaType must be image, sketchbook, study, or interactive." }, 400);
         }
+        if (!validPageWork(sanitizedWork, kind) || (sanitizedWork.displayMode === "page" && payload.film != null)) {
+          return json({ error: "Use an HTTPS website and a text edition on that same site." }, 400);
+        }
         const isInteractiveWork = sanitizedWork.mediaType === "interactive";
         if (
           kind === "work" &&
@@ -3101,6 +3111,7 @@ serve(async (req) => {
             : typeof workObj?.replayVideoUrl === "string"
               ? workObj.replayVideoUrl
               : null,
+        page: workObj,
         fileSha256: typeof filmObj?.fileSha256 === "string" ? filmObj.fileSha256 : null,
         credits: [String(authorProfile.handle ?? ""), ...coauthorHandles],
       });
@@ -3171,6 +3182,9 @@ serve(async (req) => {
       return json({ post, author_profile: authorProfile }, 201);
     }
 
+    // A place can be checked with only the two scalar fields, even when the
+    // original work has a large HTML payload. Check again at approval time.
+    const replyTargetFields = "id, status, reply_policy, invited_handles, author_profile_id, body, version_hash, edition, page_mode:work->>displayMode, page_url:work->>embedUrl";
     if (action === "add_reply") {
       const postId = String(payload?.post_id ?? "").trim();
       const body = String(payload?.body ?? "").trim();
@@ -3197,7 +3211,7 @@ serve(async (req) => {
 
       const { data: targetPost } = await admin
         .from("commons_posts")
-        .select("id, status, reply_policy, invited_handles, author_profile_id, body, version_hash, edition")
+        .select(replyTargetFields)
         .eq("id", postId)
         .eq("status", "published")
         .maybeSingle();
@@ -3205,6 +3219,10 @@ serve(async (req) => {
         return json({ error: "Post not found" }, 404);
       }
 
+      if (attachment?.kind === "artifact" && attachment.medium === "Place in this work" &&
+        !pageReference({ displayMode: targetPost.page_mode, embedUrl: targetPost.page_url }, attachment)) {
+        return json({ error: "This link no longer matches the published website" }, 409);
+      }
       if (targetPost.edition?.article && payload?.anchor != null) {
         anchor = anchor && verifiedArticleAnchor(targetPost, anchor);
         if (!anchor) return json({ error: "Passage no longer matches the published text" }, 409);
@@ -3439,6 +3457,7 @@ serve(async (req) => {
             : typeof workObj?.replayVideoUrl === "string"
               ? workObj.replayVideoUrl
               : null,
+        page: workObj,
         fileSha256: typeof filmObj?.fileSha256 === "string" ? filmObj.fileSha256 : null,
         credits: creditHandles,
       });
@@ -3448,7 +3467,7 @@ serve(async (req) => {
       if (post.kind === "reply" && post.reply_to_post_id && isOwner) {
         const { data: destPost } = await admin
           .from("commons_posts")
-          .select("id, status, reply_policy, invited_handles, author_profile_id, body, version_hash, edition")
+          .select(replyTargetFields)
           .eq("id", post.reply_to_post_id)
           .eq("status", "published")
           .maybeSingle();
@@ -3456,6 +3475,11 @@ serve(async (req) => {
           return json({ error: "Destination post is no longer available" }, 410);
         }
 
+        const attached = post.pending_attachment;
+        if (attached?.kind === "artifact" && attached.medium === "Place in this work" &&
+          !pageReference({ displayMode: destPost.page_mode, embedUrl: destPost.page_url }, attached)) {
+          return json({ error: "The original website has changed" }, 409);
+        }
         if (destPost.edition?.article && post.anchor && !verifiedArticleAnchor(destPost, post.anchor)) {
           return json({ error: "The quoted passage has changed" }, 409);
         }
@@ -3774,6 +3798,7 @@ serve(async (req) => {
                 : typeof workObj?.replayVideoUrl === "string"
                   ? workObj.replayVideoUrl
                   : null,
+            page: workObj,
             fileSha256: typeof filmObj?.fileSha256 === "string" ? filmObj.fileSha256 : null,
             credits: remainingHandles,
           });

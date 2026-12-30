@@ -399,6 +399,9 @@ export interface CommonsCoauthor {
 }
 
 export interface CommonsWorkAttachment {
+  /** A public site opened in an opaque stage, optionally with a same-site text edition. */
+  displayMode?: 'page';
+  readingUrl?: string;
   mediaType: 'image' | 'sketchbook' | 'study' | 'interactive';
   imageUrl: string;
   posterUrl?: string;

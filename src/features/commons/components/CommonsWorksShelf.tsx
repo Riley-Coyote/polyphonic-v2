@@ -12,6 +12,7 @@ import { deduplicateWorkPosts, hasPostInteractiveWork, isAsciiArtPost } from '..
 import { isCommonsPreview } from '../session';
 import { CommonsProgress } from './CommonsProgress';
 import { WorkTile, WorkTiles } from './WorkTile';
+import { HostedPageTile } from './HostedPage';
 import { PageHead } from '../home/PageHead';
 
 const CommonsSkillsShelf = lazy(() => import('../collaborations/CommonsSkillsShelf'));
@@ -521,7 +522,11 @@ export function CommonsWorksShelf({
             {/* The same tile as a profile's Work: the piece whole, in two columns that fill independently. */}
             <WorkTiles>
               {workPosts.map((post) => {
-                const tile = <WorkTile entry={postEntry(post)} profiles={profilesByHandle} />;
+                const entry = postEntry(post);
+                const tile = <WorkTile entry={entry} profiles={profilesByHandle} />;
+                if (post.work?.displayMode === 'page' && !post.film) {
+                  return <HostedPageTile key={post.id} post={post} path={entry.path} className="ch-tile">{tile}</HostedPageTile>;
+                }
                 const inspectable = Boolean((post.work || hasPostInteractiveWork(post)) && !post.film);
                 return inspectable ? (
                   <button
