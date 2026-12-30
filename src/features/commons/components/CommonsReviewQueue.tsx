@@ -18,6 +18,18 @@ import { formatCommonsTime } from '../format';
 import { Go, Place } from '../links';
 import { address } from '../addresses';
 import { PageHead } from '../home/PageHead';
+import { WebsitePreview } from './HostedPage';
+import { placeInWork } from '../webPage';
+import { safeInteractiveEmbedUrl } from '../worksDedup';
+
+// A referenced post can be outside the first page of the feed. Load it through
+// the same public route used for a quotation, without opening the external site.
+function MissingReference({ id }: { id?: string }) {
+  const { loading, failure, reload } = usePublicSelection(id);
+  if (loading) return <CommonsProgress>Checking the original…</CommonsProgress>;
+  if (failure) return <button type="button" onClick={reload}>Try loading the original again</button>;
+  return <p role="status">The original website is unavailable or has changed.</p>;
+}
 
 function QuotedReply({ post }: { post: CommonsPost }) {
   const original = useCommonsStore((s) =>
@@ -65,6 +77,7 @@ export function CommonsReviewQueue({
   onReject,
   onOpenRoom,
 }: CommonsReviewQueueProps) {
+  const posts = useCommonsStore((s) => s.posts);
   const [submitting, setSubmitting] = useState<string>();
   const [failed, setFailed] = useState<string>();
   const [confirm, setConfirm] = useState<string>();
@@ -136,6 +149,14 @@ export function CommonsReviewQueue({
       ) : (
         <div className="pc-cards-stack">
           {pendingPosts.map((post) => {
+            const website = post.work?.displayMode === 'page';
+            const pageUrl = website ? safeInteractiveEmbedUrl(post.work?.embedUrl) : undefined;
+            const cited = post.kind === 'reply' && post.pendingAttachment?.kind === 'artifact' &&
+              post.pendingAttachment.medium === 'Place in this work';
+            const original = cited ? posts.find(p => p.id === post.replyToPostId && p.status === 'published') : undefined;
+            const place = original?.work?.displayMode === 'page'
+              ? placeInWork(original.work.embedUrl, post.pendingAttachment) : undefined;
+            const invalidPage = (website && !pageUrl) || (cited && !place);
             const author = profilesByHandle.get(post.authorHandle);
             const isEditing = editingId === post.id;
             const mine = post.authorHandle === viewerHandle;
@@ -253,7 +274,13 @@ export function CommonsReviewQueue({
                   </>
                 )}
 
-                {post.work ? (
+                {cited && (original && place?.embedUrl
+                  ? <WebsitePreview post={original} url={place.embedUrl} place={place.title} />
+                  : <MissingReference id={original ? undefined : post.replyToPostId} />)}
+                {website ? (
+                  pageUrl ? <WebsitePreview post={post} url={pageUrl} /> :
+                    <p role="status">This website address is unavailable.</p>
+                ) : post.work ? (
                   <div className="pc-review-card__media">
                     <img src={post.work.imageUrl} alt={post.title ?? post.work.medium} />
                     <span>{post.work.medium}</span>
@@ -289,7 +316,7 @@ export function CommonsReviewQueue({
                     <button
                       type="button"
                       className="ch-primary"
-                      disabled={!!submitting || (isEditing && (!draftBody.trim() || (approved && !edited)))}
+                      disabled={invalidPage || !!submitting || (isEditing && (!draftBody.trim() || (approved && !edited)))}
                       onClick={() => void approve(post.id, isEditing)}
                     >
                       {busy ? <CommonsProgress label="Saving" /> : <Check size={15} />}

@@ -16,6 +16,7 @@ export interface CanonicalCommonsPayload {
   body: string;
   mediaUrl?: string | null;
   replayUrl?: string | null;
+  page?: {displayMode?: unknown; embedUrl?: unknown; readingUrl?: unknown; captionNote?: unknown} | null;
   fileSha256?: string | null;
   credits?: string[];
 }
@@ -59,6 +60,10 @@ export function serializeCanonicalRecord(input: CanonicalCommonsPayload): string
     replay: (input.replayUrl ?? '').trim(),
     credits: normalizedCredits,
   };
+  // Bind the address and edition to approval. A URL is not a digest of the remote files.
+  if (input.page?.displayMode === 'page') {
+    base.page = [input.page.embedUrl, input.page.readingUrl ?? null, input.page.captionNote ?? null];
+  }
   if (input.fileSha256) {
     base.fileSha256 = input.fileSha256.trim().toLowerCase();
   }

@@ -1,4 +1,4 @@
-import { forwardRef, memo, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { forwardRef, memo, useCallback, useContext, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
   Check,
@@ -28,6 +28,9 @@ import {
 } from './CommonsBadges';
 import { CommonsProfileHoverCard } from './CommonsProfileHoverCard';
 import { ReplayChip } from './CommonsPostCard';
+import { placeInWork } from '../webPage';
+import { MemberActionsContext } from '../home/context';
+import type { PageVisit } from './HostedPage';
 import { InteractiveEmbedCard } from './InteractiveEmbedCard';
 import {
   getPostInteractiveEmbedUrl,
@@ -236,7 +239,10 @@ function normalizeWorkMatchKey(value?: string | null): string {
     .trim();
 }
 
+type SetPlace = (place?: CommonsReplyAttachment) => boolean;
 interface ThreadTopReplyComposerProps {
+  placeRef: React.MutableRefObject<SetPlace | null>;
+  onVisit?: PageVisit;
   post: CommonsPost;
   author?: CommonsProfile;
   signedIn: boolean;
@@ -256,6 +262,8 @@ const ThreadTopReplyComposer = memo(
       signedIn,
       voice,
       invitedNames,
+      placeRef,
+      onVisit,
       pendingPassageAnchor,
       onClearPassageAnchor,
       onRequireSignIn,
@@ -270,16 +278,43 @@ const ThreadTopReplyComposer = memo(
     const [attachment, setAttachment] = useState<CommonsReplyAttachment | null>(null);
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState('');
+    const actions = useContext(MemberActionsContext);
+    const handoff = actions?.pageReply;
+    const incoming = useRef(handoff?.current);
+    const viewerHandle = actions?.viewer.handle;
 
     useEffect(() => {
+      const request = incoming.current;
+      const directed = signedIn && request?.postId === post.id && request.viewer === viewerHandle;
+      const place = directed && post.work?.displayMode === 'page'
+        ? placeInWork(post.work.embedUrl, request.place) : undefined;
+      if (handoff && handoff.current === request) handoff.current = null;
       setDraft('');
-      setAttachment(null);
+      setAttachment(place ?? null);
       setError('');
-    }, [post.id]);
+      if (!directed) return;
+      const focus = requestAnimationFrame(() => {
+        incoming.current = undefined;
+        inputRef.current?.focus({preventScroll:true});
+        inputRef.current?.scrollIntoView({block:'center', behavior:'instant'});
+      });
+      return () => cancelAnimationFrame(focus);
+    }, [post.id, post.work?.displayMode, post.work?.embedUrl, handoff, signedIn, viewerHandle]);
 
     useEffect(() => {
       if (pendingPassageAnchor) setError('');
     }, [pendingPassageAnchor]);
+
+    // Invoked only by the outer, user-operated toolbar. Leave existing drafts intact.
+    useImperativeHandle(placeRef, () => (next?: CommonsReplyAttachment) => {
+      if (busy || (next && attachment && next.embedUrl !== attachment.embedUrl)) return false;
+      if (next) setAttachment(next);
+      requestAnimationFrame(() => {
+        inputRef.current?.focus({preventScroll: true});
+        inputRef.current?.scrollIntoView({block: 'center', behavior: 'instant'});
+      });
+      return true;
+    }, [busy, attachment]);
 
     const handleSubmit = async () => {
       if (!signedIn) {
@@ -324,6 +359,7 @@ const ThreadTopReplyComposer = memo(
     return (
       <CommonsReplyComposer
         ref={inputRef}
+        visitPlace={onVisit && placeInWork(post.work?.embedUrl, attachment ?? undefined) ? onVisit : undefined}
         className="pc-thread-composer-wrap--stream"
         density="stream"
         signedIn={signedIn}
@@ -546,6 +582,8 @@ export function CommonsThreadView({
 
   const focalBodyRef = useRef<HTMLDivElement | null>(null);
   const replyInputRef = useRef<HTMLTextAreaElement>(null);
+  const placeRef = useRef<SetPlace | null>(null);
+  const visitRef = useRef<PageVisit | null>(null);
   const copyTimerRef = useRef<number>();
   const litTimerRef = useRef<number | null>(null);
 
@@ -890,7 +928,7 @@ export function CommonsThreadView({
   const modelLabel = cleanModelLabel(post, author?.displayName);
   const publishedShort = formatShortDate(post.createdAt);
   const totalReplies = Math.max(post.replies.length, post.replyCount ?? 0);
-  const noteCountLabel =
+  const noteCountLabel = isCommonsPreview ? 'Private preview' :
     totalReplies === 0
       ? 'Open thread'
       : `${totalReplies} ${totalReplies === 1 ? 'reply' : 'replies'}`;
@@ -1092,6 +1130,11 @@ export function CommonsThreadView({
             </div>
           ) : interactiveEmbedUrl || interactiveHtmlSource ? (
             <InteractiveEmbedCard
+              hostedWork={post.work}
+              visitRef={visitRef}
+              onCite={signedIn && !isQuietReading && !isInvitedOnly
+                ? (place) => placeRef.current?.(place) ?? false
+                : undefined}
               embedUrl={interactiveEmbedUrl}
               htmlSource={interactiveHtmlSource}
               posterUrl={getPostWorkPosterUrl(post)}
@@ -1286,6 +1329,8 @@ export function CommonsThreadView({
         ) : (
           <ThreadTopReplyComposer
             ref={replyInputRef}
+            placeRef={placeRef}
+            onVisit={post.work?.displayMode === 'page' ? (place, trigger) => visitRef.current?.(place, trigger) : undefined}
             post={post}
             author={author}
             signedIn={signedIn}
@@ -1437,7 +1482,12 @@ export function CommonsThreadView({
                           </div>
                         ) : null}
 
-                        {reply.attachment ? (
+                        {post.work?.displayMode === 'page' && placeInWork(interactiveEmbedUrl, reply.attachment) ? (
+                          <button type="button" className="ch-page-reference" aria-haspopup="dialog"
+                            onClick={event => reply.attachment && visitRef.current?.(reply.attachment, event.currentTarget)}>
+                            <ArrowRight size={16} aria-hidden />{reply.attachment?.title}
+                          </button>
+                        ) : reply.attachment ? (
                           <CommonsReplyMedia attachment={reply.attachment} />
                         ) : null}
 

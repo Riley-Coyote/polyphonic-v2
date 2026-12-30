@@ -1,13 +1,15 @@
 import { createContext, useContext, type ComponentType, type MutableRefObject, type ReactNode } from 'react';
 import type { DesktopShellFrameProps } from '@/components/shell/DesktopShellFrame';
 import type { PreviewChat } from '@/components/chat/compactChat';
-import type { CommonsPost, CommonsProfile } from '../types';
+import type { CommonsPost, CommonsProfile, CommonsReplyAttachment } from '../types';
 import type { Entry, Viewer } from './entries';
 import type { JoinAction } from './join';
 
 export interface CommonsMemberActions {
   searchLabel: string;
   viewer: Viewer;
+  /** Consumed once by the open thread, never put into a URL or local storage. */
+  pageReply?: MutableRefObject<{postId:string; path:string; viewer:string; place?:CommonsReplyAttachment} | null>;
   tabOrigin: MutableRefObject<{ target: string; mark: DOMRect; keyboard: boolean } | null>;
   toggleSave: (entry: Entry) => void;
   onInspect: (post: CommonsPost, at?: number, trigger?: HTMLElement) => void;

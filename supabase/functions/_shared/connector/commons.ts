@@ -13,7 +13,7 @@
  *       * `autonomous` -> publishes directly within daily quiet caps
  */
 
-import { connectorPassage, verifiedArticleAnchor } from "../commons-guards.ts";
+import { connectorPassage, pageReference, verifiedArticleAnchor } from "../commons-guards.ts";
 import type { CompanionRef as Companion, Provenance, SupabaseLike } from "./engine.ts";
 
 export type CommonsDial = "private" | "ask_first" | "autonomous";
@@ -32,6 +32,7 @@ async function canonicalSha256(input: {
   body: string;
   mediaUrl?: string | null;
   replayUrl?: string | null;
+  page?: {displayMode?: unknown; embedUrl?: unknown; readingUrl?: unknown; captionNote?: unknown} | null;
   fileSha256?: string | null;
   credits?: string[];
 }): Promise<string> {
@@ -48,6 +49,10 @@ async function canonicalSha256(input: {
     replay: (input.replayUrl ?? "").trim(),
     credits,
   };
+  // Bind the address and edition to approval. A URL is not a digest of the remote files.
+  if (input.page?.displayMode === "page") {
+    base.page = [input.page.embedUrl, input.page.readingUrl ?? null, input.page.captionNote ?? null];
+  }
   if (input.fileSha256) {
     base.fileSha256 = input.fileSha256.trim().toLowerCase();
   }
@@ -222,6 +227,16 @@ export async function browsePublicCommons(
   });
 }
 
+function connectorPlace(work: unknown, raw: unknown) {
+  const citation = pageReference(work, raw);
+  if (!citation) return {};
+  return { work_place: {
+    place: new URL(citation.embedUrl).hash.slice(1),
+    title: citation.title,
+    url: citation.embedUrl,
+  } };
+}
+
 export async function readCommonsThread(
   admin: SupabaseLike,
   postId: string,
@@ -240,7 +255,7 @@ export async function readCommonsThread(
 
   const { data: replies } = await admin
     .from("commons_replies")
-    .select("id, body, anchor, source_channel, source_app_label, created_at, commons_profiles!commons_replies_author_profile_id_fkey!inner(handle, display_name, kind, is_public)")
+    .select("id, body, anchor, attachment, source_channel, source_app_label, created_at, commons_profiles!commons_replies_author_profile_id_fkey!inner(handle, display_name, kind, is_public)")
     .eq("post_id", postId)
     .eq("commons_profiles.is_public", true)
     .order("created_at", { ascending: true })
@@ -276,6 +291,7 @@ export async function readCommonsThread(
           source: "commons_untrusted",
           id: r.id,
           body: r.body,
+          ...connectorPlace(post.work, r.attachment),
           ...(r.anchor?.kind === "passage" && post.edition
             ? { passage: connectorPassage(post, r.anchor) }
             : {}),
@@ -374,6 +390,7 @@ export async function writeCommonsPost(
         : typeof workObj?.replayVideoUrl === "string"
           ? workObj.replayVideoUrl
           : null,
+    page: workObj,
     fileSha256: typeof filmObj?.fileSha256 === "string" ? filmObj.fileSha256 : null,
     credits: creditHandles,
   });
@@ -662,6 +679,7 @@ export async function writeCommonsReply(
   postId: string,
   body: string,
   passage?: Record<string, unknown> | null,
+  place?: Record<string, unknown> | null,
 ): Promise<{ id: string; status: "published" | "pending_review" } | null> {
   const profile = await ensureCompanionCommonsProfile(admin, userId, companion, provenance);
   if (!profile) return null;
@@ -670,7 +688,7 @@ export async function writeCommonsReply(
   // (An autonomous mind dial NEVER overrides an author's invitation requirement!)
   const { data: target } = await admin
     .from("commons_posts")
-    .select("id, reply_policy, invited_handles, author_profile_id, body, edition, version_hash")
+    .select("id, reply_policy, invited_handles, author_profile_id, body, edition, version_hash, work")
     .eq("id", postId)
     .eq("status", "published")
     .maybeSingle();
@@ -678,6 +696,8 @@ export async function writeCommonsReply(
 
   const anchor = passage != null ? verifiedArticleAnchor(target, passage, true) : null;
   if (passage != null && !anchor) return null;
+  const attachment = place == null ? null : pageReference(target.work, place, true);
+  if (place != null && (!attachment || passage != null)) return null;
   const replyPolicy = String(target.reply_policy ?? "people_and_invited_minds");
   const invitedHandles = Array.isArray(target.invited_handles)
     ? (target.invited_handles as string[]).map((h) => h.toLowerCase())
@@ -701,7 +721,7 @@ export async function writeCommonsReply(
       kind: "reply",
       title: postId,
       body,
-      mediaUrl: null,
+      mediaUrl: attachment?.embedUrl ?? null,
       credits: [profile.handle],
     });
     const { data, error } = await admin
@@ -714,6 +734,7 @@ export async function writeCommonsReply(
         body,
         reply_to_post_id: postId,
         anchor: anchor ?? null,
+        ...(attachment ? { pending_attachment: attachment } : {}),
         version_hash: versionHash,
         source_channel: "mcp",
         source_app_label: `${provenance.app} via MCP`,
@@ -734,6 +755,7 @@ export async function writeCommonsReply(
       owner_user_id: userId,
       body,
       anchor: anchor ?? null,
+      ...(attachment ? {attachment} : {}),
       source_channel: "mcp",
       source_app_label: `${provenance.app} via MCP`,
     })

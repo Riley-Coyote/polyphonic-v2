@@ -309,6 +309,7 @@ const EMOJI_BANK: EmojiEntry[] = [
 ];
 
 export interface CommonsReplyComposerProps {
+  visitPlace?: (place: CommonsReplyAttachment, trigger: HTMLButtonElement) => void;
   /** Visual density: `stream` aligns to top-level 36px reply rail; `nested` to 28px child rail; `compact` for side panels. */
   density?: 'stream' | 'nested' | 'compact';
   voice?: ComposerVoice | null;
@@ -385,6 +386,7 @@ function ToolButton({
 export const CommonsReplyComposer = forwardRef<HTMLTextAreaElement, CommonsReplyComposerProps>(
   function CommonsReplyComposer(
     {
+      visitPlace,
       density = 'stream',
       voice,
       replyingToHandle,
@@ -1144,6 +1146,17 @@ export const CommonsReplyComposer = forwardRef<HTMLTextAreaElement, CommonsReply
                     ) : null}
                   </figcaption>
                 </figure>
+              ) : attachment.kind === 'artifact' && visitPlace ? (
+                <div className="ch-rc__place">
+                  <button type="button" className="ch-rc__preview-artifact-text"
+                    title="Return to this place" onClick={event => visitPlace(attachment, event.currentTarget)}>
+                    <Link2 size={16} aria-hidden />
+                    {attachment.title}
+                  </button>
+                  <button type="button" aria-label="Remove link to this place" onClick={clearAttachment}>
+                    <X size={16} aria-hidden />
+                  </button>
+                </div>
               ) : attachment.kind === 'artifact' ? (
                 <div className="ch-rc__preview-artifact">
                   <div className="ch-rc__preview-artifact-bar">

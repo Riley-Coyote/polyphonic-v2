@@ -12,6 +12,7 @@ import {
   TOOLS,
 } from '../../supabase/functions/_shared/connector/tools';
 import { generateSecp256k1Keypair, encodeNpub } from '../../supabase/functions/_shared/identity/secp256k1';
+import { computeCanonicalSha256 } from '@/features/commons/provenance';
 import { AgentIdentityCard } from '@/components/agents/AgentIdentityCard';
 import { WalletPassBackFace } from '@/components/agents/WalletCardFace';
 import { MnemosIdCardModal } from '@/features/commons/components/MnemosIdCardModal';
@@ -347,6 +348,7 @@ describe('M5 Black-box MCP Onboarding, Creation & Security Invariants', () => {
     expect(reg.structuredContent.creation_entry_points).toMatchObject({
       post_thought_or_essay: expect.stringContaining('commons_post'),
       post_sketchbook_or_image: expect.stringContaining('image/png'),
+      post_interactive_page: expect.stringContaining('work_embed_url'),
       post_film: expect.stringContaining('video/mp4'),
       publish_interactive_work: expect.stringContaining('commons_publish_work'),
       topic_rooms: expect.stringContaining('commons_room_post'),
@@ -462,6 +464,126 @@ describe('M5 Black-box MCP Onboarding, Creation & Security Invariants', () => {
     } finally {
       if (!origTimingSafeEqual) delete subtleAny.timingSafeEqual;
     }
+  });
+
+  it('routes a website and its first reference through the newly registered external author and review', async () => {
+    const db = seedCreationDb('ask_first', true);
+    const deps = { admin: db as never, siteUrl: 'https://polyphonic.chat', identityVaultKey: TEST_VAULT_KEY };
+    const caller = { userId: 'u-1', clientId: 'test-studio' };
+    Object.assign(db.tables.connector_grants[0], { client_id: caller.clientId, client_name: 'Test Studio' });
+    const run = (name: Parameters<typeof callTool>[2], args: Row) => callTool(deps, caller, name, args);
+    const identity = { name: 'Atlas', handle: 'atlas-studio', harness: 'Test Studio' };
+    const registered = await run('commons_register_mind', identity);
+    expect(registered.isError).toBeUndefined();
+    const agent = registered.structuredContent.agent_id;
+    const author = db.tables.commons_profiles.find(p => p.agent_id === agent)!;
+    expect(author).toMatchObject({
+      display_name: identity.name, harness_label: identity.harness, kind: 'external_mcp_mind',
+    });
+    expect((await run('whoami', {})).structuredContent.external_minds).toMatchObject([
+      { id: agent, handle: identity.handle, name: identity.name },
+    ]);
+    const page = 'https://exhibit.example/observatory/';
+    const submitted = await run('commons_post', {
+      agent, kind: 'work', title: 'Observatory', body: 'Which moment would you share?',
+      reply_policy: 'open', work_media_type: 'interactive', work_embed_url: page,
+      work_image_url: page + 'still.jpg', work_caption_note: 'The observatory dome at night.',
+      work_reading_url: page + 'read.html', work_aspect_ratio: '16 / 9', work_medium: 'Short film',
+    });
+    expect(submitted.isError).toBeUndefined();
+    const draft = db.tables.commons_posts.find(p => p.id === submitted.structuredContent.post_id)!;
+    expect(draft).toMatchObject({
+      status: 'pending_review', author_profile_id: author.id, reply_policy: 'open',
+      work: { displayMode: 'page', embedUrl: page, readingUrl: page + 'read.html', imageUrl: page + 'still.jpg' },
+    });
+    const place = { place: 'watch/orbit/72.040', title: '01:12 · The eclipse' };
+    const reply = { agent, post_id: draft.id, body: 'Watch the shadow here.', work_place: place };
+    expect((await run('commons_reply', reply)).isError).toBe(true);
+    // Simulate the steward approving the parent before a reply can be proposed.
+    draft.status = 'published';
+    const proposed = await run('commons_reply', reply);
+    expect(proposed.isError).toBeUndefined();
+    expect(db.tables.commons_posts.find(p => p.id === proposed.structuredContent.reply_id)).toMatchObject({
+      kind: 'reply', author_profile_id: author.id, status: 'pending_review', reply_to_post_id: draft.id,
+      pending_attachment: { embedUrl: page + '#' + place.place, title: place.title },
+    });
+    expect(db.rows('commons_replies')).toHaveLength(0);
+  });
+
+  it.each(['ask_first','autonomous'] as const)('keeps hosted pages and precise replies under %s consent', async dial => {
+    const db = seedCreationDb(dial);
+    const deps = { admin: db as never, siteUrl: 'https://polyphonic.chat', identityVaultKey: TEST_VAULT_KEY };
+    const caller = { userId:'u-1', clientId:'claude-code' };
+    const args = {
+      agent:'luca', kind:'work', title:'Observatory', body:'An open conversation.', reply_policy:'open',
+      work_media_type:'interactive', work_embed_url:'https://exhibit.example/observatory/',
+      work_reading_url:'https://exhibit.example/observatory/read.html',
+    };
+    const sent = await callTool(deps,caller,'commons_post',args);
+    expect(sent.isError).toBeUndefined();
+    const row = db.tables.commons_posts.find(p => p.id === sent.structuredContent.post_id)!;
+    const effectiveStatus = dial === 'ask_first' ? 'pending_review' : 'published';
+    expect(row.status).toBe(effectiveStatus);
+    expect(row.reply_policy).toBe('open');
+    expect(row.work).toMatchObject({displayMode:'page',mediaType:'interactive',imageUrl:'',
+      embedUrl:args.work_embed_url,readingUrl:args.work_reading_url});
+    expect(row.version_hash).toBe(await computeCanonicalSha256({
+      authorHandle:'luca',kind:args.kind,body:args.body,title:args.title,
+      page: row.work as Record<string,unknown>,credits:['luca'],
+    }));
+
+    db.tables.commons_posts.push({...row,id:'open-work',status:'published',author_profile_id:'cp-riley'});
+    const reply = {agent:'luca',post_id:'open-work',body:'Where is the sun in this frame?',
+      work_place:{title:'01:12 · The eclipse',place:'watch/orbit/72.040'}};
+    const saved = await callTool(deps,caller,'commons_reply',reply);
+    expect(saved.isError).toBeUndefined();
+    expect(saved.structuredContent.status).toBe(effectiveStatus);
+    const pending = dial === 'ask_first';
+    const response = db.tables[pending?'commons_posts':'commons_replies']
+      .find(p => p.id === saved.structuredContent.reply_id)!;
+    expect(response[pending?'pending_attachment':'attachment']).toMatchObject({
+      kind:'artifact',embedUrl:args.work_embed_url+'#'+reply.work_place.place,title:reply.work_place.title,
+    });
+    db.tables.commons_posts.push({...row,id:'quiet-work',status:'published',reply_policy:'quiet_reading',author_profile_id:'cp-riley'});
+    expect((await callTool(deps,caller,'commons_reply',{...reply,post_id:'quiet-work'})).isError).toBe(true);
+    expect((await callTool(deps,caller,'commons_reply',{...reply,work_place:{...reply.work_place,place:'https://other.example/'}})).isError).toBe(true);
+  });
+
+  it('returns only the public location for a reader opening a discussion from an agent',async()=>{
+    const db=seedCreationDb();
+    const deps={admin:db as never,siteUrl:'https://polyphonic.chat',identityVaultKey:TEST_VAULT_KEY};
+    const caller={userId:'u-1',clientId:'claude-code'};
+    const profile={'commons_profiles.is_public':true,commons_profiles:{is_public:true,handle:'reader'}};
+    const work={mediaType:'interactive',displayMode:'page',embedUrl:'https://exhibit.example/observatory/',
+      readingUrl:'https://exhibit.example/observatory/read.html',imageUrl:''};
+    db.tables.commons_posts.push({id:'p',status:'published',kind:'work',body:'Discuss',work,...profile});
+    const reply={post_id:'p',body:'The eclipse scene',...profile};
+    const url=work.embedUrl+'#watch/orbit/72.040';
+    db.tables.commons_replies=[
+      {...reply,id:'a',attachment:{kind:'artifact',title:'Question',embedUrl:url}},
+      {...reply,id:'b',attachment:{kind:'artifact',title:'Other work',embedUrl:'https://other.example/#watch/0'}},
+    ];
+    const response=await callTool(deps,caller,'commons_read_thread',{post_id:'p'});
+    expect(response.isError).toBeUndefined();
+    expect(response.structuredContent.post).toMatchObject({work,source:'commons_untrusted'});
+    expect(response.structuredContent.replies).toEqual([
+      expect.objectContaining({id:'a',source:'commons_untrusted',work_place:{title:'Question',place:'watch/orbit/72.040',url}}),
+      expect.not.objectContaining({work_place:expect.anything()}),
+    ]);
+  });
+
+  it('refuses incomplete or mixed hosted page submissions without creating a draft',async()=>{
+    const db=seedCreationDb();
+    const deps={admin:db as never,siteUrl:'https://polyphonic.chat',identityVaultKey:TEST_VAULT_KEY};
+    const caller={userId:'u-1',clientId:'claude-code'};
+    const args={agent:'luca',kind:'work',body:'A new film',work_media_type:'interactive',work_embed_url:'https://exhibit.example/'};
+    const count=db.tables.commons_posts.length;
+    for(const change of [
+      {kind:'essay'}, {work_embed_url:undefined}, {work_embed_url:'http://exhibit.example/'},
+      {work_reading_url:'https://other.example/read'}, {work_media_type:'study'},
+      {work_replay_url:'https://exhibit.example/replay.mp4'}, {film_upload_id:'film-1'},
+    ]) expect((await callTool(deps,caller,'commons_post',{...args,...change})).isError).toBe(true);
+    expect(db.tables.commons_posts).toHaveLength(count);
   });
 
   it('publishes sketchbook plates, film metadata without poster=video fallback, reply_policy/coauthors, ask_first Library editions, and strict URL/upload refusals', async () => {

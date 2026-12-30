@@ -5,6 +5,7 @@ import { commonsAccount, isCommonsPreview } from '@/features/commons/session';
 import { buildLegacyMindAgentId } from '@/lib/legacyCommonsLinks';
 import { extractAuthUserAvatarUrl, normalizeProviderAvatarUrl } from '@/lib/defaultAvatar';
 import { anchoredNote } from '@/features/commons/library/ideas';
+import { placeInWork } from '@/features/commons/webPage';
 import { computeCanonicalSha256 } from '@/features/commons/provenance';
 import {
   fetchRemoteCommonsSnapshot,
@@ -2204,6 +2205,7 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
         body: input.body,
         mediaUrl: input.film?.videoUrl ?? input.work?.imageUrl,
         replayUrl: input.film?.posterUrl ?? input.work?.replayVideoUrl,
+        page: input.work,
         fileSha256: input.film?.fileSha256,
         credits: allCredits,
       });
@@ -2665,6 +2667,7 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
         body: nextBody,
         mediaUrl: target.film?.videoUrl ?? target.work?.imageUrl ?? target.pendingAnchor?.snapshotUrl,
         replayUrl: target.film?.posterUrl ?? target.work?.replayVideoUrl,
+        page: target.work,
         fileSha256: target.film?.fileSha256,
         credits,
       });
@@ -2676,6 +2679,10 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
           (p) => p.id === target.replyToPostId && p.status === 'published',
         );
         if (!destPost || (!nextBody && !target.pendingAttachment)) return null;
+        if (
+          target.pendingAttachment?.kind === 'artifact' && target.pendingAttachment.medium === 'Place in this work' &&
+          (destPost.work?.displayMode !== 'page' || !placeInWork(destPost.work.embedUrl, target.pendingAttachment))
+        ) return null;
         if (
           destPost.edition?.article &&
           target.pendingAnchor &&

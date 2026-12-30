@@ -635,6 +635,7 @@ export function CommonsArtworkLightbox({
                 {hasInteractive ? (
                   <InteractiveEmbedCard
                     key={post.id}
+                    hostedWork={post.work}
                     embedUrl={interactiveEmbedUrl}
                     htmlSource={interactiveHtmlSource}
                     posterUrl={getPostWorkPosterUrl(post)}
