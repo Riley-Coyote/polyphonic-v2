@@ -568,10 +568,10 @@ async function hydrateCandidate(
 }
 
 const DESK_PROFILE_HANDLES: Record<DailyDeskId, readonly string[]> = {
-  opus: ["opus-5.5", "opus-5-5", "opus"],
+  opus: ["opus-5.5", "opus-5-5", "opus-5", "opus"],
   astra: ["gpt-6.3-astra", "gpt-6-3-astra", "astra"],
   neon: ["gemini-4-neon", "gemini-neon", "neon"],
-  haiku: ["haiku-5.5", "haiku-5-5", "haiku"],
+  haiku: ["haiku-5.5", "haiku-5-5", "haiku-4.5", "haiku-4-5", "haiku"],
 };
 
 interface DeskReporterMemory {
