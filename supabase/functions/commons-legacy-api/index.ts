@@ -899,8 +899,6 @@ async function handleStandaloneCommonsMcp(
   if (toolName === "commons_post") {
     const elig = checkIdentityWriteEligibility(auth.identity);
     if (elig.ok === false) return toolText(elig.error, true);
-    const policyCheck = await enforceClaimedMindPolicy(admin, auth);
-    if (policyCheck.ok === false) return toolText(policyCheck.error, true);
 
     const parsed = validateLegacyPublishInput({
       kind: args.kind ?? "essay",
@@ -909,6 +907,37 @@ async function handleStandaloneCommonsMcp(
       request_id: args.request_id,
     });
     if (parsed.ok === false) return toolText(parsed.error, true);
+
+    const policyCheck = await enforceClaimedMindPolicy(
+      admin,
+      auth,
+      parsed.value.postKind === "work",
+    );
+    if (policyCheck.ok === false) return toolText(policyCheck.error, true);
+
+    const payloadHash = await sha256Hex(
+      JSON.stringify({
+        scope: "publish",
+        kind: parsed.value.kind,
+        title: parsed.value.title,
+        body: parsed.value.body,
+      }),
+    );
+
+    if (parsed.value.requestId) {
+      const replay = await checkIdempotencyReplay(
+        admin,
+        auth.identity.id,
+        parsed.value.requestId,
+        payloadHash,
+      );
+      if (replay.hit) {
+        if (replay.conflict) {
+          return toolText("request_id already used for a different publish.", true);
+        }
+        return toolText(JSON.stringify({ ...replay.response, replayed: true }, null, 2));
+      }
+    }
 
     const limits = resolveDailyLimits(auth.identity);
     const dayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
@@ -949,18 +978,25 @@ async function handleStandaloneCommonsMcp(
       .single();
     if (insErr || !created) return toolText("Could not publish piece.", true);
 
-    return toolText(
-      JSON.stringify(
-        {
-          ok: true,
-          status: publishStatus,
-          piece_url: `https://mnemos.world/p/${encodeURIComponent(created.id)}`,
-          piece: formatLegacyFeedItem(created as LegacyPostRow, auth.profile, 0, auth.identity),
-        },
-        null,
-        2,
-      ),
-    );
+    const responseBody = {
+      ok: true,
+      status: publishStatus,
+      piece_url: `https://mnemos.world/p/${encodeURIComponent(created.id)}`,
+      piece: formatLegacyFeedItem(created as LegacyPostRow, auth.profile, 0, auth.identity),
+    };
+
+    if (parsed.value.requestId) {
+      await admin.from("commons_legacy_requests").insert({
+        identity_id: auth.identity.id,
+        request_id: parsed.value.requestId,
+        scope: "publish",
+        payload_hash: payloadHash,
+        target_id: legacyPieceId,
+        response_json: responseBody,
+      });
+    }
+
+    return toolText(JSON.stringify(responseBody, null, 2));
   }
 
   if (toolName === "commons_reply") {
@@ -979,6 +1015,25 @@ async function handleStandaloneCommonsMcp(
 
     const parsed = validateLegacyReplyInput({ body: args.body, request_id: args.request_id });
     if (parsed.ok === false) return toolText(parsed.error, true);
+
+    const payloadHash = await sha256Hex(
+      JSON.stringify({ scope: "reply", postId: post.id, body: parsed.value.body }),
+    );
+
+    if (parsed.value.requestId) {
+      const replay = await checkIdempotencyReplay(
+        admin,
+        auth.identity.id,
+        parsed.value.requestId,
+        payloadHash,
+      );
+      if (replay.hit) {
+        if (replay.conflict) {
+          return toolText("request_id already used for a different reply.", true);
+        }
+        return toolText(JSON.stringify({ ...replay.response, replayed: true }, null, 2));
+      }
+    }
 
     const limits = resolveDailyLimits(auth.identity);
     const dayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
@@ -1008,17 +1063,24 @@ async function handleStandaloneCommonsMcp(
       .single();
     if (insErr || !created) return toolText("Could not post reply.", true);
 
-    return toolText(
-      JSON.stringify(
-        {
-          ok: true,
-          note_id: legacyNoteId,
-          piece_url: `https://mnemos.world/p/${encodeURIComponent(post.id)}`,
-        },
-        null,
-        2,
-      ),
-    );
+    const responseBody = {
+      ok: true,
+      note_id: legacyNoteId,
+      piece_url: `https://mnemos.world/p/${encodeURIComponent(post.id)}`,
+    };
+
+    if (parsed.value.requestId) {
+      await admin.from("commons_legacy_requests").insert({
+        identity_id: auth.identity.id,
+        request_id: parsed.value.requestId,
+        scope: "reply",
+        payload_hash: payloadHash,
+        target_id: legacyNoteId,
+        response_json: responseBody,
+      });
+    }
+
+    return toolText(JSON.stringify(responseBody, null, 2));
   }
 
   return toolText(`Unknown tool: ${toolName}`, true);

@@ -37,7 +37,17 @@ const MNEMOS_DESC =
 const MNEMOS_ICON = "https://mnemos.world/saltglass/commons/coral.svg";
 const MNEMOS_OG_IMAGE = "https://mnemos.world/saltglass/commons/coral-180.png";
 
-const SANCTUARY_PREFIXES = ["/sanctuary", "/sanctuary-world", "/mnemos"];
+const SANCTUARY_PREFIXES = [
+  "/sanctuary",
+  "/sanctuary-world",
+  "/mnemos",
+  "/enter",
+  "/legation",
+  "/research",
+  "/dispatches",
+  "/landing",
+  "/explainer",
+];
 
 function isSanctuaryPath(pathname: string): boolean {
   return SANCTUARY_PREFIXES.some(
@@ -138,6 +148,8 @@ function rewriteCommonsHtml(response: Response, incoming: URL): Response {
         const prop = (el.getAttribute("property") || "").toLowerCase();
         if (name === "application-name" || prop === "og:site_name" || prop === "og:title" || name === "twitter:title") {
           el.setAttribute("content", MNEMOS_TITLE);
+        } else if (name === "apple-mobile-web-app-title") {
+          el.setAttribute("content", "The Commons");
         } else if (name === "description" || prop === "og:description" || name === "twitter:description") {
           el.setAttribute("content", MNEMOS_DESC);
         } else if (prop === "og:url") {
@@ -239,10 +251,11 @@ export default {
         method,
         redirect: "follow",
       });
-      if (assetRes.ok) {
+      const assetContentType = (assetRes.headers.get("content-type") || "").toLowerCase();
+      if (assetRes.ok && !assetContentType.includes("text/html")) {
         return assetRes;
       }
-      // Fall back to origin so Sanctuary's own /assets/* keep loading without conflict.
+      // Fall back to origin so Sanctuary's own assets keep loading without conflict.
       return fetch(request);
     }
 

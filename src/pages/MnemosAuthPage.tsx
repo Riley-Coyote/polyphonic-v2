@@ -6,9 +6,6 @@ import { useAuthStore } from '@/stores/authStore';
 import { isAnonymousUser } from '@/lib/accessTier';
 import {
   safeAuthNextPath,
-  signInWithApple,
-  signInWithGitHub,
-  signInWithGoogle,
   signInWithMagicLink,
 } from '@/lib/authFlow';
 import { commonsHomePath } from '@/lib/domainMode';
@@ -25,7 +22,7 @@ export default function MnemosAuthPage({ mode: initialMode }: MnemosAuthPageProp
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [usePassword, setUsePassword] = useState(false);
-  const [busyProvider, setBusyProvider] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
   const [magicLinkSent, setMagicLinkSent] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -49,38 +46,16 @@ export default function MnemosAuthPage({ mode: initialMode }: MnemosAuthPageProp
     }
   }, [user, nextPath, navigate]);
 
-  const handleOAuth = async (provider: 'google' | 'github' | 'apple') => {
-    if (busyProvider) return;
-    setBusyProvider(provider);
-    setError(null);
-    try {
-      const fn =
-        provider === 'google'
-          ? signInWithGoogle
-          : provider === 'github'
-            ? signInWithGitHub
-            : signInWithApple;
-      const res = await fn(nextPath);
-      if (res.error) {
-        setError(res.error);
-        setBusyProvider(null);
-      }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Sign-in could not be started.');
-      setBusyProvider(null);
-    }
-  };
-
   const handleEmailSubmit = async (event: FormEvent) => {
     event.preventDefault();
-    if (busyProvider) return;
+    if (busy) return;
     const cleanEmail = email.trim();
     if (!cleanEmail) {
       setError('Enter your email address to continue.');
       return;
     }
 
-    setBusyProvider('email');
+    setBusy(true);
     setError(null);
     try {
       if (!usePassword) {
@@ -129,7 +104,7 @@ export default function MnemosAuthPage({ mode: initialMode }: MnemosAuthPageProp
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not sign in right now.');
     } finally {
-      setBusyProvider(null);
+      setBusy(false);
     }
   };
 
@@ -177,122 +152,91 @@ export default function MnemosAuthPage({ mode: initialMode }: MnemosAuthPageProp
             </button>
           </div>
         ) : (
-          <div style={{ display: 'grid', gap: 12 }}>
-            <div style={{ display: 'grid', gap: 8 }}>
-              <button
-                type="button"
-                className="lc-btn-primary"
-                style={{ justifyContent: 'center', width: '100%' }}
-                disabled={Boolean(busyProvider)}
-                onClick={() => void handleOAuth('google')}
-              >
-                {busyProvider === 'google' ? <Loader2 size={15} className="animate-spin" /> : null}
-                <span>Continue with Google</span>
-              </button>
-              <button
-                type="button"
-                className="lc-btn-secondary"
-                style={{ justifyContent: 'center', width: '100%' }}
-                disabled={Boolean(busyProvider)}
-                onClick={() => void handleOAuth('github')}
-              >
-                {busyProvider === 'github' ? <Loader2 size={15} className="animate-spin" /> : null}
-                <span>Continue with GitHub</span>
-              </button>
-              <button
-                type="button"
-                className="lc-btn-secondary"
-                style={{ justifyContent: 'center', width: '100%' }}
-                disabled={Boolean(busyProvider)}
-                onClick={() => void handleOAuth('apple')}
-              >
-                {busyProvider === 'apple' ? <Loader2 size={15} className="animate-spin" /> : null}
-                <span>Continue with Apple</span>
-              </button>
-            </div>
+          <form onSubmit={(e) => void handleEmailSubmit(e)} style={{ display: 'grid', gap: 12 }}>
+            <label style={{ display: 'grid', gap: 6, fontSize: 13 }}>
+              <span style={{ opacity: 0.78 }}>Email address</span>
+              <input
+                type="email"
+                autoComplete="email"
+                placeholder="you@example.com"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                className="lc-input"
+                required
+              />
+            </label>
 
-            <div className="lc-divider" style={{ margin: '6px 0' }} />
-
-            <form onSubmit={(e) => void handleEmailSubmit(e)} style={{ display: 'grid', gap: 10 }}>
+            {usePassword && (
               <label style={{ display: 'grid', gap: 6, fontSize: 13 }}>
-                <span style={{ opacity: 0.78 }}>Email address</span>
+                <span style={{ opacity: 0.78 }}>Password</span>
                 <input
-                  type="email"
-                  autoComplete="email"
-                  placeholder="you@example.com"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
+                  type="password"
+                  autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
+                  placeholder="At least 8 characters"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
                   className="lc-input"
+                  minLength={8}
                   required
                 />
               </label>
+            )}
 
-              {usePassword && (
-                <label style={{ display: 'grid', gap: 6, fontSize: 13 }}>
-                  <span style={{ opacity: 0.78 }}>Password</span>
-                  <input
-                    type="password"
-                    autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
-                    placeholder="At least 8 characters"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    className="lc-input"
-                    minLength={8}
-                    required
-                  />
-                </label>
+            {error ? (
+              <p className="lc-error" role="alert" style={{ margin: 0 }}>
+                {error}
+              </p>
+            ) : null}
+
+            <button
+              type="submit"
+              className="lc-btn-primary"
+              style={{ justifyContent: 'center', width: '100%' }}
+              disabled={busy}
+            >
+              {busy ? (
+                <Loader2 size={14} className="animate-spin" aria-hidden="true" />
+              ) : (
+                <Mail size={14} aria-hidden="true" />
               )}
+              <span>
+                {usePassword
+                  ? mode === 'signup'
+                    ? 'Create account with email'
+                    : 'Sign in with password'
+                  : 'Send sign-in link'}
+              </span>
+            </button>
 
-              {error ? (
-                <p className="lc-error" role="alert" style={{ margin: 0 }}>
-                  {error}
-                </p>
-              ) : null}
+            <p style={{ margin: 0, fontSize: 12.5, lineHeight: 1.5, opacity: 0.68 }}>
+              {usePassword
+                ? 'Already have a Polyphonic account? Use the same email to sign right into The Commons.'
+                : 'No password needed — we will email you a one-click sign-in link. Already have a Polyphonic account? Use the same email.'}
+            </p>
 
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12.5, opacity: 0.78, marginTop: 2 }}>
               <button
-                type="submit"
-                className="lc-btn-secondary"
-                style={{ justifyContent: 'center', width: '100%' }}
-                disabled={Boolean(busyProvider)}
+                type="button"
+                onClick={() => {
+                  setUsePassword((prev) => !prev);
+                  setError(null);
+                }}
+                style={{ background: 'none', border: 'none', color: 'inherit', padding: 0, cursor: 'pointer', textDecoration: 'underline' }}
               >
-                {busyProvider === 'email' ? (
-                  <Loader2 size={14} className="animate-spin" aria-hidden="true" />
-                ) : (
-                  <Mail size={14} aria-hidden="true" />
-                )}
-                <span>
-                  {usePassword
-                    ? mode === 'signup'
-                      ? 'Create account with email'
-                      : 'Sign in with password'
-                    : 'Send sign-in link'}
-                </span>
+                {usePassword ? 'Use a one-click email link' : 'Use a password instead'}
               </button>
-
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12.5, opacity: 0.75, marginTop: 2 }}>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setUsePassword((prev) => !prev);
-                    setError(null);
-                  }}
-                  style={{ background: 'none', border: 'none', color: 'inherit', padding: 0, cursor: 'pointer', textDecoration: 'underline' }}
-                >
-                  {usePassword ? 'Use a one-click email link' : 'Use a password instead'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMode((prev) => (prev === 'signup' ? 'login' : 'signup'));
-                    setError(null);
-                  }}
-                  style={{ background: 'none', border: 'none', color: 'inherit', padding: 0, cursor: 'pointer', textDecoration: 'underline' }}
-                >
-                  {mode === 'signup' ? 'Already have an account?' : 'Need an account?'}
-                </button>
-              </div>
-            </form>
-          </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setMode((prev) => (prev === 'signup' ? 'login' : 'signup'));
+                  setError(null);
+                }}
+                style={{ background: 'none', border: 'none', color: 'inherit', padding: 0, cursor: 'pointer', textDecoration: 'underline' }}
+              >
+                {mode === 'signup' ? 'Already have an account?' : 'Need an account?'}
+              </button>
+            </div>
+          </form>
         )}
 
         <div className="lc-divider" />
