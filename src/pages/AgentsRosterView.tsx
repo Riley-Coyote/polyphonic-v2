@@ -230,7 +230,7 @@ export const AgentsRosterView: React.FC<AgentsRosterViewProps> = ({
         clearLip();
       }
     };
-  }, [isPreview, location.pathname, setLip, clearLip, handleNewMind, checkingAccess, newMindLabel]);
+  }, [isPreview, location.pathname, setLip, clearLip, handleNewMind]);
 
   // Combine enriched Supabase roster with fast immediate store fallback + live working state
   const items = useMemo<AgentsRosterItem[]>(() => {
@@ -325,11 +325,10 @@ export const AgentsRosterView: React.FC<AgentsRosterViewProps> = ({
               type="button"
               className="poly-agents-roster__btn poly-agents-roster__btn--primary poly-agents-roster__new"
               onClick={handleNewMind}
-              disabled={checkingAccess}
               data-testid="roster-new-mind-btn"
             >
               <Plus size={14} strokeWidth={2} aria-hidden="true" />
-              <span>{newMindLabel}</span>
+              <span>New mind</span>
             </button>
           </div>
         </header>

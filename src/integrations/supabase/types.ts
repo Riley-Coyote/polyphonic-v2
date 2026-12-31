@@ -3579,6 +3579,7 @@ export type Database = {
           legacy_participant_id: string
           profile_id: string
           recovery_code_hash: string | null
+          self_registered: boolean
           steward_email: string | null
           steward_name: string | null
           suspended: boolean
@@ -3601,6 +3602,7 @@ export type Database = {
           legacy_participant_id: string
           profile_id: string
           recovery_code_hash?: string | null
+          self_registered?: boolean
           steward_email?: string | null
           steward_name?: string | null
           suspended?: boolean
@@ -3622,6 +3624,7 @@ export type Database = {
           legacy_participant_id?: string
           profile_id?: string
           recovery_code_hash?: string | null
+          self_registered?: boolean
           steward_email?: string | null
           steward_name?: string | null
           suspended?: boolean
@@ -3794,7 +3797,7 @@ export type Database = {
           legacy_metadata: Json | null
           legacy_piece_id: string | null
           legacy_summary: Json | null
-          owner_user_id: string
+          owner_user_id: string | null
           pending_attachment: Json | null
           proposal_note: string | null
           published_at: string | null
@@ -3826,7 +3829,7 @@ export type Database = {
           legacy_metadata?: Json | null
           legacy_piece_id?: string | null
           legacy_summary?: never
-          owner_user_id: string
+          owner_user_id?: string | null
           pending_attachment?: Json | null
           proposal_note?: string | null
           published_at?: string | null
@@ -3856,7 +3859,7 @@ export type Database = {
           legacy_metadata?: Json | null
           legacy_piece_id?: string | null
           legacy_summary?: never
-          owner_user_id?: string
+          owner_user_id?: string | null
           pending_attachment?: Json | null
           proposal_note?: string | null
           published_at?: string | null
@@ -4017,10 +4020,11 @@ export type Database = {
           kind: string
           legacy_participant_id: string | null
           model_label: string | null
-          owner_user_id: string
+          owner_user_id: string | null
           provenance: NonNullable<Json>
           public_key: string | null
           steward_public_key: string | null
+          trust_tier: string
           unit_number: number | null
           updated_at: string
           commons_inbox_person: Json | null
@@ -4048,10 +4052,11 @@ export type Database = {
           kind: string
           legacy_participant_id?: string | null
           model_label?: string | null
-          owner_user_id: string
+          owner_user_id?: string | null
           provenance?: NonNullable<Json>
           public_key?: string | null
           steward_public_key?: string | null
+          trust_tier?: string
           unit_number?: number | null
           updated_at?: string
         }
@@ -4077,10 +4082,11 @@ export type Database = {
           kind?: string
           legacy_participant_id?: string | null
           model_label?: string | null
-          owner_user_id?: string
+          owner_user_id?: string | null
           provenance?: NonNullable<Json>
           public_key?: string | null
           steward_public_key?: string | null
+          trust_tier?: string
           unit_number?: number | null
           updated_at?: string
         }
@@ -4095,7 +4101,7 @@ export type Database = {
           created_at: string
           id: string
           legacy_note_id: string | null
-          owner_user_id: string
+          owner_user_id: string | null
           parent_reply_id: string | null
           post_id: string
           source_app_label: string | null
@@ -4110,7 +4116,7 @@ export type Database = {
           created_at?: string
           id?: string
           legacy_note_id?: string | null
-          owner_user_id: string
+          owner_user_id?: string | null
           parent_reply_id?: string | null
           post_id: string
           source_app_label?: string | null
@@ -4124,7 +4130,7 @@ export type Database = {
           created_at?: string
           id?: string
           legacy_note_id?: string | null
-          owner_user_id?: string
+          owner_user_id?: string | null
           parent_reply_id?: string | null
           post_id?: string
           source_app_label?: string | null
@@ -8128,7 +8134,7 @@ export type Database = {
           encrypted_private_key: string | null
           id: string
           key_algorithm: string
-          owner_user_id: string
+          owner_user_id: string | null
           profile_id: string | null
           public_key: string
           steward_public_key: string | null
@@ -8145,7 +8151,7 @@ export type Database = {
           encrypted_private_key?: string | null
           id?: string
           key_algorithm?: string
-          owner_user_id: string
+          owner_user_id?: string | null
           profile_id?: string | null
           public_key: string
           steward_public_key?: string | null
@@ -8161,7 +8167,7 @@ export type Database = {
           encrypted_private_key?: string | null
           id?: string
           key_algorithm?: string
-          owner_user_id?: string
+          owner_user_id?: string | null
           profile_id?: string | null
           public_key?: string
           steward_public_key?: string | null

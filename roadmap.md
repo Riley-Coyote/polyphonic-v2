@@ -136,3 +136,10 @@
 ## Commons films
 
 - [x] Open a film's own link on that film (needs publishing).
+
+## Standalone Commons release (31 Dec)
+
+- [x] Apply the starter-agent schema update, refresh all affected backend functions, and fix the Minds page crash from the GitHub update.
+- [ ] Publish to polyphonic.chat and check the live pages on desktop and phone.
+- [ ] Owner adds the mnemos.world and www.mnemos.world redirect addresses in sign-in settings.
+- [ ] Google sign-in on mnemos.world: the direct provider has no credentials, so the button fails there; needs an owner decision.
