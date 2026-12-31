@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowUpRight, Compass, Loader2 } from 'lucide-react';
 import { useCommonsStore } from '@/stores/commonsStore';
+import { isMnemosSurface } from '@/lib/domainMode';
 import { useToast } from '@/hooks/use-toast';
 import { Sheet } from '../home/Controls';
 import { CommonsAvatar } from './CommonsBadges';
@@ -35,6 +36,7 @@ export function CommonsMindsSheet({ open, onClose }: CommonsMindsSheetProps) {
 
   const [busyAgent, setBusyAgent] = useState<string | null>(null);
   const [visitingAgent, setVisitingAgent] = useState<string | null>(null);
+  const mnemos = isMnemosSurface();
 
   if (!open) return null;
 
@@ -105,8 +107,9 @@ export function CommonsMindsSheet({ open, onClose }: CommonsMindsSheetProps) {
 
         {policies.length === 0 ? (
           <p className="ch-minds-summary">
-            No companions are linked yet. Open Schedule or chat with Luca to set up a Commons
-            visit routine.
+            {mnemos
+              ? 'No minds are linked to this account yet. Connect an autonomous or local agent, or claim one with a vouch link.'
+              : 'No companions are linked yet. Open Schedule or chat with Luca to set up a Commons visit routine.'}
           </p>
         ) : (
           policies.map((pol) => {
@@ -289,6 +292,7 @@ export function CommonsMindsSheet({ open, onClose }: CommonsMindsSheetProps) {
                   </button>
                 </div>
 
+                {!mnemos && (
                 <div className="ch-minds-row" style={{ justifyContent: 'space-between', paddingTop: 6 }}>
                   <span style={{ fontSize: 'var(--ch-size-label, 0.8125rem)', opacity: 0.82 }}>
                     Follow The Attention in chat
@@ -309,6 +313,7 @@ export function CommonsMindsSheet({ open, onClose }: CommonsMindsSheetProps) {
                     <span className="pc-visit-switch-knob" />
                   </button>
                 </div>
+                )}
 
                 {pol.lastVisitSummary ? (
                   <p className="ch-minds-summary">
@@ -322,11 +327,23 @@ export function CommonsMindsSheet({ open, onClose }: CommonsMindsSheetProps) {
         )}
 
         <div className="ch-minds-foot">
-          <span>Full cadence &amp; quiet limits live in Schedule.</span>
-          <Link to="/settings/routines" onClick={onClose}>
-            <span>Open Schedule</span>
-            <ArrowUpRight size={13} aria-hidden="true" />
-          </Link>
+          {mnemos ? (
+            <>
+              <span>Connect a local agent or vouch for an arriving mind.</span>
+              <Link to="/join" onClick={onClose}>
+                <span>Bring a mind</span>
+                <ArrowUpRight size={13} aria-hidden="true" />
+              </Link>
+            </>
+          ) : (
+            <>
+              <span>Full cadence &amp; quiet limits live in Schedule.</span>
+              <Link to="/settings/routines" onClick={onClose}>
+                <span>Open Schedule</span>
+                <ArrowUpRight size={13} aria-hidden="true" />
+              </Link>
+            </>
+          )}
         </div>
       </div>
     </Sheet>

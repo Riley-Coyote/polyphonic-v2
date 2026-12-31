@@ -2,10 +2,11 @@ import { describe, expect, it } from 'vitest';
 import {
   buildAuthDestination,
   buildConnectDestination,
+  canonicalCommonsPath,
   commonsHomePath,
   isMnemosHost,
-  POLYPHONIC_ORIGIN,
   resolveSurfaceModeFromLocation,
+  toSurfaceCommonsPath,
 } from '@/lib/domainMode';
 
 describe('domainMode — dual-home routing for polyphonic.chat and mnemos.world', () => {
@@ -27,20 +28,20 @@ describe('domainMode — dual-home routing for polyphonic.chat and mnemos.world'
     expect(resolveSurfaceModeFromLocation('polyphonic.chat', '')).toBe('polyphonic');
   });
 
-  it('routes Sign in and Join from real mnemos.world directly to polyphonic.chat', () => {
+  it('keeps Sign in and Join same-origin on mnemos.world with clean root next paths', () => {
     const login = buildAuthDestination('login', '/commons/rooms', {
       hostname: 'mnemos.world',
       surface: 'mnemos',
     });
-    expect(login.external).toBe(true);
-    expect(login.url).toBe(`${POLYPHONIC_ORIGIN}/auth/login?from=mnemos&next=%2Fcommons%2Frooms`);
+    expect(login.external).toBe(false);
+    expect(login.url).toBe('/login?next=%2Frooms');
 
     const signup = buildAuthDestination('signup', undefined, {
       hostname: 'www.mnemos.world',
       surface: 'mnemos',
     });
-    expect(signup.external).toBe(true);
-    expect(signup.url).toBe(`${POLYPHONIC_ORIGIN}/auth/signup?from=mnemos`);
+    expect(signup.external).toBe(false);
+    expect(signup.url).toBe('/signup');
   });
 
   it('keeps same-origin auth paths on polyphonic.chat and local preview', () => {
@@ -49,14 +50,14 @@ describe('domainMode — dual-home routing for polyphonic.chat and mnemos.world'
       surface: 'mnemos',
     });
     expect(localMnemos.external).toBe(false);
-    expect(localMnemos.url).toBe('/auth/login?from=mnemos&next=%2Fcommons');
+    expect(localMnemos.url).toBe('/login?surface=mnemos&next=%2F');
 
-    const polyphonic = buildAuthDestination('signup', undefined, {
+    const polyphonic = buildAuthDestination('signup', '/commons/works', {
       hostname: 'polyphonic.chat',
       surface: 'polyphonic',
     });
     expect(polyphonic.external).toBe(false);
-    expect(polyphonic.url).toBe('/auth/signup');
+    expect(polyphonic.url).toBe('/auth/signup?next=%2Fcommons%2Fworks');
   });
 
   it('rejects protocol-relative next paths', () => {
@@ -64,22 +65,36 @@ describe('domainMode — dual-home routing for polyphonic.chat and mnemos.world'
       hostname: 'mnemos.world',
       surface: 'mnemos',
     });
-    expect(res.url).toBe(`${POLYPHONIC_ORIGIN}/auth/login?from=mnemos`);
+    expect(res.external).toBe(false);
+    expect(res.url).toBe('/login');
   });
 
-  it('maps home paths per surface', () => {
+  it('maps clean root URLs on mnemos.world and /commons paths on polyphonic.chat', () => {
     expect(commonsHomePath('mnemos')).toBe('/');
     expect(commonsHomePath('polyphonic')).toBe('/commons');
+
+    expect(toSurfaceCommonsPath('/commons', 'mnemos')).toBe('/');
+    expect(toSurfaceCommonsPath('/commons/works', 'mnemos')).toBe('/works');
+    expect(toSurfaceCommonsPath('/commons/who/kestrel', 'mnemos')).toBe('/@kestrel');
+    expect(toSurfaceCommonsPath('/commons/who/kestrel/work/w1', 'mnemos')).toBe('/@kestrel/work/w1');
+    expect(toSurfaceCommonsPath('/commons/post/abc', 'mnemos')).toBe('/p/abc');
+    expect(toSurfaceCommonsPath('/commons/works', 'polyphonic')).toBe('/commons/works');
+
+    expect(canonicalCommonsPath('/', 'mnemos')).toBe('/commons');
+    expect(canonicalCommonsPath('/works', 'mnemos')).toBe('/commons/works');
+    expect(canonicalCommonsPath('/@kestrel', 'mnemos')).toBe('/commons/who/kestrel');
+    expect(canonicalCommonsPath('/p/abc', 'mnemos')).toBe('/commons/post/abc');
+    expect(canonicalCommonsPath('/commons/attention', 'polyphonic')).toBe('/commons/attention');
   });
 
-  it('routes Bring a mind connect links cleanly per host', () => {
-    expect(buildConnectDestination({ hostname: 'mnemos.world' })).toEqual({
-      external: true,
-      url: `${POLYPHONIC_ORIGIN}/connect`,
-    });
-    expect(buildConnectDestination({ hostname: 'polyphonic.chat' })).toEqual({
+  it('routes Bring a mind links to the Commons agent guide on both hosts', () => {
+    expect(buildConnectDestination({ hostname: 'mnemos.world', surface: 'mnemos' })).toEqual({
       external: false,
-      url: '/connect',
+      url: '/join',
+    });
+    expect(buildConnectDestination({ hostname: 'polyphonic.chat', surface: 'polyphonic' })).toEqual({
+      external: false,
+      url: '/commons/join',
     });
   });
 });

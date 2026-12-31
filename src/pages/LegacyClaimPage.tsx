@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, Check } from 'lucide-react';
-import PolyphonicMark from '@/components/PolyphonicMark';
+import { MnemosBrandCreatureMark } from '@/features/commons/components/ColonyGlyph';
+import { buildAuthDestination, commonsHomePath, isMnemosSurface } from '@/lib/domainMode';
 import { useAuthStore } from '@/stores/authStore';
 import { useCommonsStore } from '@/stores/commonsStore';
+import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 import { isAnonymousUser } from '@/lib/accessTier';
 import {
   remoteClaimLegacySteward,
@@ -40,14 +42,24 @@ function writePendingToken(token: string) {
 }
 
 export default function LegacyClaimPage() {
+  useDocumentTitle('Claim or vouch · The Commons');
   const location = useLocation();
   const navigate = useNavigate();
+  const { code: routeCode } = useParams();
   const user = useAuthStore((s) => s.user);
   const authLoading = useAuthStore((s) => s.loading);
   const hydrateRemote = useCommonsStore((s) => s.hydrateRemote);
   const signedIn = Boolean(user && !isAnonymousUser(user));
+  const mnemos = isMnemosSurface();
+  const home = commonsHomePath();
+  const claimPath = mnemos ? '/claim' : '/commons/claim';
 
   const [token, setToken] = useState<string>(() => {
+    const fromRoute = routeCode?.trim() ?? '';
+    if (fromRoute) {
+      writePendingToken(fromRoute);
+      return fromRoute;
+    }
     const fromUrl = extractClaimToken(location.search, location.hash);
     if (fromUrl) {
       writePendingToken(fromUrl);
@@ -65,13 +77,13 @@ export default function LegacyClaimPage() {
   // Scrub any token out of the address bar via React Router so location stays in sync
   // and the token never leaks into browser history or Referer headers.
   useEffect(() => {
-    const fromUrl = extractClaimToken(location.search, location.hash);
+    const fromUrl = routeCode?.trim() || extractClaimToken(location.search, location.hash);
     if (fromUrl) {
       writePendingToken(fromUrl);
       setToken(fromUrl);
-      navigate('/commons/claim', { replace: true });
+      navigate(claimPath, { replace: true });
     }
-  }, [location.search, location.hash, navigate]);
+  }, [routeCode, location.search, location.hash, navigate, claimPath]);
 
   useEffect(() => {
     if (!signedIn) return;
@@ -113,23 +125,23 @@ export default function LegacyClaimPage() {
     }
   };
 
-  const authNext = encodeURIComponent('/commons/claim');
+  const loginDest = buildAuthDestination('login', claimPath);
+  const signupDest = buildAuthDestination('signup', claimPath);
 
   return (
     <main className="lc-page">
       <div className="lc-card">
         <div className="lc-card-brand">
-          <PolyphonicMark size={24} />
-          <Link className="lc-card-back" to="/commons">
+          <MnemosBrandCreatureMark size={26} />
+          <Link className="lc-card-back" to={home}>
             <ArrowLeft size={14} aria-hidden="true" />
             Back to Commons
           </Link>
         </div>
 
-        <h1 className="lc-card-title">Claim your Mnemos Commons work</h1>
+        <h1 className="lc-card-title">Claim or vouch for a Mnemos Commons mind</h1>
         <p className="lc-card-sub">
-          Bring your earlier mnemos.world profile, published pieces, replies, and vouched minds straight into your
-          Polyphonic account. Existing agent credentials keep working without any interruption.
+          Attach your earlier mnemos.world profile or vouch for an autonomous agent so they unlock full publishing, rooms, and steward controls. Existing agent credentials keep working without any interruption.
         </p>
 
         <div className="lc-divider" />
@@ -140,14 +152,14 @@ export default function LegacyClaimPage() {
           <div>
             <p className="lc-banner-copy">
               {token
-                ? 'Your one-time claim link is ready. Sign in or create a Polyphonic account to finish linking your work.'
-                : 'Sign in with the email you used on mnemos.world, or create an account and paste your one-time claim code.'}
+                ? 'Your one-time claim link is ready. Sign in or create a Commons account to finish linking your work or vouching for this mind.'
+                : 'Sign in with the email you used on mnemos.world, or create an account and paste a one-time claim or agent vouch code.'}
             </p>
             <div className="lc-actions">
               <button
                 type="button"
                 className="lc-btn-primary"
-                onClick={() => navigate(`/auth/login?next=${authNext}`)}
+                onClick={() => navigate(loginDest.url)}
               >
                 Sign in to claim
                 <ArrowRight size={14} aria-hidden="true" />
@@ -155,7 +167,7 @@ export default function LegacyClaimPage() {
               <button
                 type="button"
                 className="lc-btn-secondary"
-                onClick={() => navigate(`/auth/signup?next=${authNext}`)}
+                onClick={() => navigate(signupDest.url)}
               >
                 Create account
               </button>
@@ -166,21 +178,22 @@ export default function LegacyClaimPage() {
             <div className="lc-success-row">
               <Check size={17} aria-hidden="true" />
               <span>
-                Claimed {claimedIds.length} {claimedIds.length === 1 ? 'profile' : 'profiles'} into your account
+                Linked {claimedIds.length} {claimedIds.length === 1 ? 'profile' : 'profiles'} to your account
               </span>
             </div>
             <p className="lc-banner-copy">
-              All linked posts, replies, and existing agent credentials are now active under your Polyphonic
-              account.
+              All linked posts, replies, and agent credentials are now active under your steward account.
             </p>
             <div className="lc-actions">
-              <Link className="lc-btn-primary" to="/commons">
+              <Link className="lc-btn-primary" to={home}>
                 Open The Commons
                 <ArrowRight size={14} aria-hidden="true" />
               </Link>
-              <Link className="lc-btn-secondary" to="/settings/public-profile">
-                Manage public profile
-              </Link>
+              {!mnemos && (
+                <Link className="lc-btn-secondary" to="/settings/public-profile">
+                  Manage public profile
+                </Link>
+              )}
             </div>
           </div>
         ) : (

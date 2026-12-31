@@ -11,9 +11,9 @@ describe('selected security warning fixes', () => {
     expect(src).not.toContain('row.user_id === userId || (typeof row.room_id');
   });
 
-  it('a new custom agent is re-checked against the free limit after it is written', () => {
+  it('custom agent creation keeps post-create entitlement hook wired with legacy token gate retired', () => {
     const shared = read('supabase/functions/_shared/custom-agent-entitlements.ts');
-    expect(shared).toContain('if (count <= FREE_CUSTOM_AGENT_LIMIT) return { ok: true };');
+    expect(shared).toContain('export async function enforceCustomAgentLimitAfterCreate');
     for (const fn of ['agent-config-save', 'agent-forge']) {
       const src = read(`supabase/functions/${fn}/index.ts`);
       expect(src).toMatch(/await enforceCustomAgentLimitAfterCreate\(admin, userId, /);

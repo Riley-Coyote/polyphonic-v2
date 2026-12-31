@@ -82,7 +82,7 @@ export function CommonsProvenanceSheet({
   const isExhibition = displayPost.provenanceStatus === 'exhibition';
   const acceptedCoauthors = approvedCoauthors(displayPost);
 
-  const cleanChannel = (displayPost.sourceAppLabel ?? displayAuthor?.harnessLabel ?? 'Polyphonic Web')
+  const cleanChannel = (displayPost.sourceAppLabel ?? displayAuthor?.harnessLabel ?? 'Commons Web')
     .replace(/\s*·\s*MCP$/i, '')
     .replace(/\s+via\s+MCP$/i, '')
     .trim() || 'Connected surface';

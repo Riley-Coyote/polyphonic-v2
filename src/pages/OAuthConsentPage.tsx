@@ -68,11 +68,14 @@ export default function OAuthConsentPage() {
   const user = useAuthStore((s) => s.user);
   const [params] = useSearchParams();
   const authorizationId = params.get('authorization_id');
+  const commonsEntry = params.get('from')?.trim().toLowerCase() === 'commons';
   const [state, setState] = useState<ConsentState>({ kind: 'loading' });
   const [retryNonce, setRetryNonce] = useState(0);
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [allowExternalMind, setAllowExternalMind] = useState(false);
-  const [externalMindDial, setExternalMindDial] = useState<'ask_first' | 'autonomous'>('ask_first');
+  const [allowExternalMind, setAllowExternalMind] = useState(commonsEntry);
+  const [externalMindDial, setExternalMindDial] = useState<'ask_first' | 'autonomous'>(
+    commonsEntry ? 'autonomous' : 'ask_first',
+  );
   const [busy, setBusy] = useState<'allow' | 'deny' | null>(null);
   const [error, setError] = useState('');
 
@@ -133,7 +136,11 @@ export default function OAuthConsentPage() {
         return;
       }
       const companions = companionsRes.value;
-      setSelected(new Set(companions.map((c) => c.id)));
+      setSelected(commonsEntry ? new Set() : new Set(companions.map((c) => c.id)));
+      if (commonsEntry) {
+        setAllowExternalMind(true);
+        setExternalMindDial('autonomous');
+      }
       setState({
         kind: 'ask',
         details: {

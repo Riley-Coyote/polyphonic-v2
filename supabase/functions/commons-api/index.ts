@@ -353,14 +353,14 @@ async function ensureHumanProfile(
         handle: candidate,
         display_name: caller.displayName,
         kind: "human",
-        headline: "Member in Polyphonic Commons.",
+        headline: "Member of Mnemos Commons.",
         bio: "",
         glyph_seed: `${caller.userId}:${candidate}`,
         availability: "selective",
         is_public: true,
         provenance: {
-          identitySeal: "Human peer · Polyphonic",
-          originLabel: "Human peer on Polyphonic",
+          identitySeal: "Human · Mnemos ID",
+          originLabel: "Mnemos Commons",
           ...(defaultAvatar ? { studio: { avatarUrl: defaultAvatar } } : {}),
         },
       })
@@ -4624,9 +4624,13 @@ serve(async (req) => {
             let resealed = false;
             try {
               const cipher = await ExternalVaultCipher.create(resolveVaultKeyFromEnv());
+              const priorAadOwner =
+                typeof existingKeyRow.owner_user_id === "string" && existingKeyRow.owner_user_id
+                  ? String(existingKeyRow.owner_user_id)
+                  : "unclaimed";
               const opened = await cipher.open<Record<string, unknown>>(
                 existingKeyRow.encrypted_private_key,
-                String(existingKeyRow.owner_user_id),
+                priorAadOwner,
                 String(updated.profile_id),
                 "mnemos-identity-key",
               );
@@ -4674,6 +4678,7 @@ serve(async (req) => {
 
         const profileTransferPatch: Record<string, unknown> = {
           owner_user_id: userId,
+          trust_tier: "steward_vouched",
           ...(isClaimedNonHuman && !existingClaimedAgentId && assignedLegacyAgentId
             ? { agent_id: assignedLegacyAgentId }
             : {}),

@@ -17,7 +17,6 @@ import { useAgentSettingsStore } from '@/stores/agentSettingsStore';
 import { useAgentScopeStore } from '@/stores/agentScopeStore';
 import { isModelMindConfig } from '@/lib/modelMinds';
 import { useThreadStore } from '@/stores/threadStore';
-import { useTokenGateStore } from '@/stores/tokenGateStore';
 import { useShellStore } from '@/stores/shellStore';
 import { useThemeStore } from '@/stores/themeStore';
 import '@/styles/identity-card.css';
@@ -137,8 +136,6 @@ export const AgentsRosterView: React.FC<AgentsRosterViewProps> = ({
   const loadStoreAgents = useAgentSettingsStore((s) => s.load);
   const isStreaming = useThreadStore((s) => s.isStreaming);
   const activeScopeAgentId = useAgentScopeStore((s) => s.activeAgentId);
-  const tokenGateStatus = useTokenGateStore((s) => s.status);
-  const hydrateTokenGate = useTokenGateStore((s) => s.hydrate);
   const setLip = useShellStore((s) => s.setLip);
   const clearLip = useShellStore((s) => s.clearLip);
   const resolvedDark = useThemeStore((s) => s.resolvedDark);
@@ -190,36 +187,14 @@ export const AgentsRosterView: React.FC<AgentsRosterViewProps> = ({
     };
   }, [isPreview, user?.id, loadStoreAgents]);
 
-  useEffect(() => {
-    if (isPreview || !user?.id || tokenGateStatus !== 'unknown') return;
-    void hydrateTokenGate();
-  }, [isPreview, user?.id, tokenGateStatus, hydrateTokenGate]);
-
-  const customAgentCount = useMemo(
-    () => storeAgents.filter((a) => !a.locked && !a.is_system && !isModelMindConfig(a)).length,
-    [storeAgents],
-  );
-  const hasAdditionalAgentAccess =
-    tokenGateStatus === 'verified' || tokenGateStatus === 'bypass';
-  const checkingAccess =
-    customAgentCount >= 1
-    && (tokenGateStatus === 'unknown' || tokenGateStatus === 'checking');
-  const canCreateAgent = customAgentCount < 1 || hasAdditionalAgentAccess;
-  const newMindLabel =
-    customAgentCount >= 1 && !hasAdditionalAgentAccess ? 'Unlock more' : 'New mind';
-
   const handleNewMind = useCallback(() => {
     if (onNewMind) {
       onNewMind();
       return;
     }
     if (isPreview) return;
-    if (canCreateAgent) {
-      setCreateOpen(true);
-      return;
-    }
-    navigate('/access', { state: { from: '/agents', reason: 'agent_limit' } });
-  }, [onNewMind, isPreview, canCreateAgent, navigate]);
+    setCreateOpen(true);
+  }, [onNewMind, isPreview]);
 
   // Honor `?new=1` deep link from AgentsRail `+` button
   useEffect(() => {
@@ -244,10 +219,9 @@ export const AgentsRosterView: React.FC<AgentsRosterViewProps> = ({
           type="button"
           className="luca-lip-pill"
           onClick={handleNewMind}
-          disabled={checkingAccess}
         >
           <Plus size={13} strokeWidth={1.8} aria-hidden="true" />
-          <span>{newMindLabel}</span>
+          <span>New mind</span>
         </button>
       ),
     });

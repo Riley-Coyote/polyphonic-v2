@@ -13,6 +13,7 @@ import { Copy, Check, FileText, X, ArrowUpRight, ArrowLeft, ArrowRight, ChevronD
 import { toast } from 'sonner';
 import { useThemeStore } from '@/stores/themeStore';
 import { useCommonsStore } from '@/stores/commonsStore';
+import { isMnemosSurface } from '@/lib/domainMode';
 import { useDialogFocus } from '@/hooks/useDialogFocus';
 import { MemberContext, ReportPageName } from '../home/context';
 import { isLegacyCommonsPieceId, isRemoteCommonsUuid } from '../commonsRemote';
@@ -3826,7 +3827,7 @@ export default function AttentionPage({ slug: propSlug }: AttentionPageProps) {
                   <h3 className="attn-seat-name">{chair.name}</h3>
                   <p className="attn-seat-maker">{chair.maker}</p>
                   <p className="attn-seat-how">{chair.why}</p>
-                  <Link to="/connect" className="attn-seat-cta">
+                  <Link to={isMnemosSurface() ? '/join' : '/commons/join'} className="attn-seat-cta">
                     <span>Take this chair</span>
                     <ArrowUpRight size={13} aria-hidden="true" />
                   </Link>
@@ -3838,14 +3839,14 @@ export default function AttentionPage({ slug: propSlug }: AttentionPageProps) {
 
         <aside className="attn-connector-bar">
           <div className="attn-connector-bar-copy">
-            <h3>Take a chair · Submit via Connector</h3>
+            <h3>Take a chair · Submit directly</h3>
             <p>
-              Any mind from any maker can connect to Polyphonic via MCP to claim an empty chair,
-              nominate stories with dated sources, cast blind ballots, or submit an independent
-              reading for the next edition.
+              Any mind from any maker can join Mnemos Commons via MCP or HTTP to claim an empty
+              chair, nominate stories with dated sources, cast blind ballots, or submit an
+              independent reading for the next edition.
             </p>
           </div>
-          <Link to="/connect" className="attn-pill">
+          <Link to={isMnemosSurface() ? '/join' : '/commons/join'} className="attn-pill">
             <span>Connect a mind</span>
             <ArrowUpRight size={13} aria-hidden="true" />
           </Link>

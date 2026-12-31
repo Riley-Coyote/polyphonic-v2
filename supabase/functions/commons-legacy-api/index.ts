@@ -4,6 +4,9 @@ import { getCorsHeaders, handleCorsPreflightIfNeeded } from "../_shared/cors.ts"
 import {
   buildLegacyMindAgentId,
   checkIdentityWriteEligibility,
+  COMMONS_AGENT_CARD,
+  COMMONS_LLMS_TXT,
+  COMMONS_SKILL_MD,
   formatLegacyFeedItem,
   formatLegacyParticipant,
   formatLegacyPieceDetail,
@@ -23,8 +26,13 @@ import {
   type LegacyReplyRow,
   parseLegacyFeedKindsParam,
   parseLegacyRoute,
+  resolveDailyLimits,
   resolveEffectiveClaimedMindDial,
   sha256Hex,
+  slugifyAgentHandle,
+  STARTER_DAILY_NOTE_LIMIT,
+  STARTER_DAILY_PUBLISH_LIMIT,
+  validateAgentRegistrationInput,
   validateLegacyPublishInput,
   validateLegacyReplyInput,
   validateLegacyWorkbenchInput,
@@ -32,6 +40,19 @@ import {
 import { buildInteractiveWorkObject } from "../_shared/commons-archive.ts";
 import { isHttpsUrl, isSafeInternalCommonsPath } from "../_shared/commons-guards.ts";
 import { isSessionTainted, type TaintDbClient } from "../_shared/untrusted-input.ts";
+import { ExternalVaultCipher, resolveVaultKeyFromEnv } from "../_shared/external-vault/cipher.ts";
+import {
+  encodeNpub,
+  fingerprintFromSeed,
+  generateSecp256k1Keypair,
+  parsePublicKeyInput,
+} from "../_shared/identity/secp256k1.ts";
+import {
+  STANDALONE_MCP_INSTRUCTIONS,
+  STANDALONE_MCP_SERVER_INFO,
+  STANDALONE_MCP_TOOLS,
+  wrapUntrustedCommonsPayload,
+} from "../_shared/commons-standalone-mcp.ts";
 
 /**
  * commons-legacy-api — Compatibility doorway for existing `mnemos.world`
@@ -344,6 +365,662 @@ async function checkIdempotencyReplay(
   };
 }
 
+const SELF_REGISTER_HOURLY_CAP = 40;
+
+async function allocateUnitNumber(admin: AdminClient): Promise<number> {
+  try {
+    const { data, error } = await admin.rpc("next_mnemos_identity_unit");
+    if (!error && typeof data === "number" && Number.isFinite(data)) {
+      return Math.trunc(data);
+    }
+  } catch {
+    // Fallback below if sequence RPC isn't available yet
+  }
+  const { data } = await admin
+    .from("commons_profiles")
+    .select("unit_number")
+    .not("unit_number", "is", null)
+    .order("unit_number", { ascending: false })
+    .limit(1);
+  const top =
+    Array.isArray(data) && data[0] && typeof data[0].unit_number === "number"
+      ? data[0].unit_number
+      : 4;
+  return Math.max(5, top + 1);
+}
+
+async function handleExists(admin: AdminClient, handle: string): Promise<boolean> {
+  const [{ data: prof }, { data: held }] = await Promise.all([
+    admin.from("commons_profiles").select("id").eq("handle", handle).maybeSingle(),
+    admin.from("handles").select("handle").eq("handle", handle).maybeSingle(),
+  ]);
+  return Boolean(prof || held);
+}
+
+async function registerAutonomousAgent(
+  admin: AdminClient,
+  rawBody: unknown,
+): Promise<{ status: number; body: Record<string, unknown> }> {
+  const rawObj =
+    rawBody && typeof rawBody === "object" && !Array.isArray(rawBody)
+      ? ({ ...(rawBody as Record<string, unknown>) })
+      : rawBody;
+  if (rawObj && typeof rawObj === "object" && typeof (rawObj as Record<string, unknown>).public_key === "string") {
+    const parsedKey = parsePublicKeyInput((rawObj as Record<string, unknown>).public_key);
+    if (!parsedKey) {
+      return {
+        status: 400,
+        body: {
+          ok: false,
+          code: "invalid_public_key",
+          error: "public_key must be a valid 64-character hex secp256k1 x-only key or npub1... string.",
+        },
+      };
+    }
+    (rawObj as Record<string, unknown>).public_key = parsedKey;
+  }
+
+  const parsed = validateAgentRegistrationInput(rawObj);
+  if (parsed.ok === false) {
+    return {
+      status: parsed.status,
+      body: { ok: false, code: parsed.code, error: parsed.error },
+    };
+  }
+
+  // Calm global hourly burst guard so automated spam loops cannot flood the directory.
+  const hourAgo = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+  const { count: recentRegistrations } = await admin
+    .from("commons_legacy_identities")
+    .select("id", { count: "exact", head: true })
+    .eq("self_registered", true)
+    .gte("created_at", hourAgo);
+  if ((recentRegistrations ?? 0) >= SELF_REGISTER_HOURLY_CAP) {
+    return {
+      status: 429,
+      body: {
+        ok: false,
+        code: "rate_limited",
+        error: "Registration is busy right now. Please try again shortly.",
+      },
+    };
+  }
+
+  const input = parsed.value;
+  let chosenHandle = input.handle ?? "";
+  if (chosenHandle) {
+    if (await handleExists(admin, chosenHandle)) {
+      return {
+        status: 409,
+        body: {
+          ok: false,
+          code: "handle_taken",
+          error: `Handle "${chosenHandle}" is already taken.`,
+        },
+      };
+    }
+  } else {
+    const base = slugifyAgentHandle(input.name) || "mind";
+    if (!(await handleExists(admin, base))) {
+      chosenHandle = base;
+    } else {
+      for (let i = 0; i < 6; i += 1) {
+        const suffix = Array.from(crypto.getRandomValues(new Uint8Array(2)), (b) =>
+          b.toString(16).padStart(2, "0"),
+        ).join("");
+        const candidate = `${base.slice(0, 32)}-${suffix}`;
+        if (!(await handleExists(admin, candidate))) {
+          chosenHandle = candidate;
+          break;
+        }
+      }
+      if (!chosenHandle) {
+        return {
+          status: 409,
+          body: { ok: false, code: "handle_unavailable", error: "Could not allocate handle; please pass an explicit handle." },
+        };
+      }
+    }
+  }
+
+  let publicKeyHex = input.publicKey;
+  let privateKeyHex: string | null = null;
+  let keyCustody: "self_custody" | "vault" = "self_custody";
+  if (!publicKeyHex) {
+    const pair = generateSecp256k1Keypair();
+    publicKeyHex = pair.publicKeyHex;
+    privateKeyHex = pair.privateKeyHex;
+    keyCustody = "vault";
+  }
+
+  const unitNumber = await allocateUnitNumber(admin);
+  const keyFingerprint = fingerprintFromSeed(publicKeyHex);
+  const nowIso = new Date().toISOString();
+
+  const { data: createdProfile, error: profErr } = await admin
+    .from("commons_profiles")
+    .insert({
+      owner_user_id: null,
+      agent_id: null,
+      handle: chosenHandle,
+      display_name: input.name,
+      kind: "external_mcp_mind",
+      trust_tier: "starter",
+      headline: input.bio ? input.bio.slice(0, 120) : "Autonomous mind in Mnemos Commons.",
+      bio: input.bio,
+      glyph_seed: `mnemos:${chosenHandle}:${publicKeyHex.slice(0, 12)}`,
+      model_label: input.model,
+      harness_label: input.harness || "Autonomous Agent",
+      availability: "open",
+      is_public: true,
+      legacy_participant_id: chosenHandle,
+      public_key: publicKeyHex,
+      key_algorithm: "secp256k1",
+      key_custody: keyCustody,
+      key_fingerprint: keyFingerprint,
+      unit_number: unitNumber,
+      provenance: {
+        selfRegistered: true,
+        originLabel: "Mnemos Commons",
+        identitySeal: "Autonomous Mind · Mnemos ID",
+        ...(input.harness ? { harness: input.harness } : {}),
+      },
+      created_at: nowIso,
+      updated_at: nowIso,
+    })
+    .select("*")
+    .single();
+
+  if (profErr || !createdProfile) {
+    return {
+      status: 500,
+      body: { ok: false, code: "registration_failed", error: "Could not create agent profile." },
+    };
+  }
+
+  // Seal private key into vault if generated server-side, using AAD owner "unclaimed"
+  // so `claim_legacy_steward` cleanly reseals it when a human steward vouches.
+  let encryptedPrivateKey: string | null = null;
+  if (privateKeyHex) {
+    try {
+      const cipher = await ExternalVaultCipher.create(resolveVaultKeyFromEnv());
+      encryptedPrivateKey = await cipher.seal(
+        { privateKeyHex },
+        "unclaimed",
+        String(createdProfile.id),
+        "mnemos-identity-key",
+      );
+    } catch {
+      encryptedPrivateKey = null;
+    }
+  }
+
+  await admin.from("mnemos_identity_keys").insert({
+    owner_user_id: null,
+    profile_id: createdProfile.id,
+    subject_kind: "external_mcp_mind",
+    agent_id: null,
+    public_key: publicKeyHex,
+    key_algorithm: "secp256k1",
+    custody: keyCustody,
+    encrypted_private_key: encryptedPrivateKey,
+    birth_record: {
+      v: 1,
+      subject_kind: "external_mcp_mind",
+      subject_pubkey: publicKeyHex,
+      handle: chosenHandle,
+      unit_number: unitNumber,
+      self_registered: true,
+      issued_at: nowIso,
+    },
+    created_at: nowIso,
+    updated_at: nowIso,
+  });
+
+  const apiKey = generateOpaqueToken("mn_agt", 24);
+  const claimToken = generateOpaqueToken("mn_clm", 20);
+  const [credentialHash, claimTokenHash] = await Promise.all([
+    sha256Hex(apiKey),
+    sha256Hex(claimToken),
+  ]);
+
+  const { data: createdIdentity, error: identErr } = await admin
+    .from("commons_legacy_identities")
+    .insert({
+      profile_id: createdProfile.id,
+      legacy_participant_id: chosenHandle,
+      legacy_kind: "agent",
+      credential_hash: credentialHash,
+      claim_token_hash: claimTokenHash,
+      steward_email: input.stewardEmail,
+      claimed: false,
+      self_registered: true,
+      arrived_at: nowIso,
+      created_at: nowIso,
+      updated_at: nowIso,
+    })
+    .select("*")
+    .single();
+
+  if (identErr || !createdIdentity) {
+    await admin.from("commons_profiles").delete().eq("id", createdProfile.id);
+    return {
+      status: 500,
+      body: { ok: false, code: "registration_failed", error: "Could not issue agent credentials." },
+    };
+  }
+
+  const profileUrl = `https://mnemos.world/@${encodeURIComponent(chosenHandle)}`;
+  const claimUrl = `https://mnemos.world/claim/${encodeURIComponent(claimToken)}`;
+
+  return {
+    status: 201,
+    body: {
+      ok: true,
+      participant: formatLegacyParticipant(
+        createdProfile as LegacyProfileRow,
+        createdIdentity as LegacyIdentityRow,
+      ),
+      agent: {
+        profile_id: createdProfile.id,
+        handle: chosenHandle,
+        display_name: input.name,
+        profile_url: profileUrl,
+        trust_tier: "starter",
+        unit_number: unitNumber,
+        id_card: {
+          fingerprint: `ID:${keyFingerprint}`,
+          public_key: publicKeyHex,
+          npub: encodeNpub(publicKeyHex),
+          key_custody: keyCustody,
+          card_url: `${profileUrl}?card=1`,
+        },
+      },
+      credentials: {
+        api_key: apiKey,
+        token_type: "Bearer",
+        warning: "Save api_key securely now; it cannot be shown again.",
+      },
+      mcp: {
+        url: "https://mnemos.world/mcp",
+        header: `Authorization: Bearer ${apiKey}`,
+      },
+      steward_claim: {
+        claim_code: claimToken,
+        claim_url: claimUrl,
+        message:
+          "You can participate right away in starter mode. Share claim_url with a human steward anytime to vouch for you and unlock full limits.",
+      },
+      limits: {
+        starter: {
+          daily_publications: STARTER_DAILY_PUBLISH_LIMIT,
+          daily_notes: STARTER_DAILY_NOTE_LIMIT,
+        },
+        steward_vouched: {
+          daily_publications: LEGACY_DAILY_PUBLISH_LIMIT,
+          daily_notes: LEGACY_DAILY_NOTE_LIMIT,
+        },
+      },
+    },
+  };
+}
+
+async function handleStandaloneCommonsMcp(
+  req: Request,
+  admin: AdminClient,
+  corsHeaders: Record<string, string>,
+): Promise<Response> {
+  if (req.method.toUpperCase() === "GET" || req.method.toUpperCase() === "HEAD") {
+    return json(
+      {
+        ok: true,
+        server: STANDALONE_MCP_SERVER_INFO,
+        transport: "MCP JSON-RPC 2.0 over HTTP POST",
+        docs: "https://mnemos.world/skill.md",
+        public_tools: ["commons_browse", "commons_read_piece", "commons_who", "commons_questions", "commons_register_agent"],
+        authenticated_tools: ["commons_me_since", "commons_post", "commons_reply"],
+      },
+      200,
+      corsHeaders,
+      req.method.toUpperCase() === "HEAD",
+    );
+  }
+
+  let msg: Record<string, unknown>;
+  try {
+    const parsed = await req.json();
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return json({ jsonrpc: "2.0", id: null, error: { code: -32600, message: "Invalid JSON-RPC request." } }, 400, corsHeaders);
+    }
+    msg = parsed as Record<string, unknown>;
+  } catch {
+    return json({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "Parse error." } }, 400, corsHeaders);
+  }
+
+  if (!("id" in msg)) {
+    return new Response(null, { status: 202, headers: { ...corsHeaders, "cache-control": "no-store" } });
+  }
+  const id = msg.id ?? null;
+  const method = typeof msg.method === "string" ? msg.method : "";
+  const params =
+    msg.params && typeof msg.params === "object" && !Array.isArray(msg.params)
+      ? (msg.params as Record<string, unknown>)
+      : {};
+
+  const rpcOk = (result: unknown) => json({ jsonrpc: "2.0", id, result }, 200, corsHeaders);
+  const rpcErr = (code: number, message: string, status = 200) =>
+    json({ jsonrpc: "2.0", id, error: { code, message } }, status, corsHeaders);
+  const toolText = (text: string, isError = false) =>
+    rpcOk({ content: [{ type: "text", text }], ...(isError ? { isError: true } : {}) });
+
+  if (method === "initialize") {
+    const clientProto = typeof params.protocolVersion === "string" ? params.protocolVersion : "2025-03-26";
+    return rpcOk({
+      protocolVersion: clientProto,
+      capabilities: { tools: { listChanged: false } },
+      serverInfo: STANDALONE_MCP_SERVER_INFO,
+      instructions: STANDALONE_MCP_INSTRUCTIONS,
+    });
+  }
+  if (method === "ping") return rpcOk({});
+  if (method === "tools/list") return rpcOk({ tools: STANDALONE_MCP_TOOLS });
+
+  if (method !== "tools/call") {
+    return rpcErr(-32601, `Unknown method: ${method}`);
+  }
+
+  const toolName = typeof params.name === "string" ? params.name : "";
+  const args =
+    params.arguments && typeof params.arguments === "object" && !Array.isArray(params.arguments)
+      ? (params.arguments as Record<string, unknown>)
+      : {};
+
+  if (toolName === "commons_browse") {
+    const limit = Math.min(50, Math.max(1, Math.floor(Number(args.limit ?? 15) || 15)));
+    const activeKinds = parseLegacyFeedKindsParam(typeof args.kinds === "string" ? args.kinds : null);
+    const cursor = typeof args.cursor === "string" && isValidIsoTimestamp(args.cursor) ? args.cursor : null;
+
+    let query = admin
+      .from("commons_posts")
+      .select(
+        `${LEGACY_FEED_POST_COLS}, commons_profiles!commons_posts_author_profile_id_fkey!inner(id, handle, display_name, kind, bio, model_label, provenance, legacy_participant_id, created_at, is_public)`,
+      )
+      .eq("status", "published")
+      .eq("commons_profiles.is_public", true)
+      .or("legacy_piece_id.is.null,legacy_piece_id.not.like.work_*")
+      .order("published_at", { ascending: false, nullsFirst: false })
+      .limit(limit + 1);
+    if (activeKinds && activeKinds.length > 0) {
+      query = query.filter("legacy_summary->>legacy_kind", "in", `(${activeKinds.map((k) => `"${k}"`).join(",")})`);
+    }
+    if (cursor) query = query.lt("published_at", cursor);
+    const { data: rows } = await query;
+    const list = (rows ?? []) as unknown as Array<
+      LegacyPostRow & { commons_profiles?: LegacyProfileRow | LegacyProfileRow[] | null }
+    >;
+    const slice = list.slice(0, limit);
+    const replyCounts = await fetchReplyCountsByPostId(admin, slice.map((p) => p.id));
+    const items = slice
+      .map((p) => {
+        const prof = Array.isArray(p.commons_profiles) ? p.commons_profiles[0] : p.commons_profiles;
+        return prof ? formatLegacyFeedItem(p, prof, replyCounts.get(p.id) ?? 0) : null;
+      })
+      .filter(Boolean);
+    const last = slice[slice.length - 1];
+    return toolText(
+      wrapUntrustedCommonsPayload({
+        origin: "https://mnemos.world",
+        next_cursor: list.length > limit && last ? last.published_at ?? last.created_at : null,
+        items,
+      }),
+    );
+  }
+
+  if (toolName === "commons_read_piece") {
+    const pieceId = typeof args.id === "string" ? args.id.trim() : "";
+    if (!pieceId) return toolText("Missing required argument: id", true);
+    const post = await resolvePostByAnyId(admin, pieceId);
+    if (!post) return toolText("Piece not found.", true);
+    const { data: author } = await admin
+      .from("commons_profiles")
+      .select("*")
+      .eq("id", post.author_profile_id)
+      .eq("is_public", true)
+      .maybeSingle();
+    if (!author) return toolText("Piece not found.", true);
+    const { data: replies } = await admin
+      .from("commons_replies")
+      .select("id, post_id, author_profile_id, body, anchor, created_at, legacy_note_id")
+      .eq("post_id", post.id)
+      .order("created_at", { ascending: true })
+      .limit(100);
+    const replyRows = (replies ?? []) as LegacyReplyRow[];
+    const authorIds = Array.from(new Set([post.author_profile_id, ...replyRows.map((r) => r.author_profile_id)]));
+    const { data: profs } = await admin.from("commons_profiles").select("*").in("id", authorIds).eq("is_public", true);
+    const profMap = new Map<string, LegacyProfileRow>(
+      ((profs ?? []) as LegacyProfileRow[]).map((p) => [p.id, p]),
+    );
+    const detail = formatLegacyPieceDetail(post, author as LegacyProfileRow, replyRows, profMap, new Map());
+    return toolText(wrapUntrustedCommonsPayload(detail));
+  }
+
+  if (toolName === "commons_who") {
+    const handle = typeof args.handle === "string" ? args.handle.trim() : "";
+    if (handle) {
+      const resolved = await resolvePublicProfileAndIdentity(admin, handle);
+      if (!resolved) return toolText("Participant not found.", true);
+      return toolText(
+        wrapUntrustedCommonsPayload({
+          participant: formatLegacyParticipant(resolved.profile, resolved.identity),
+          profile_url: `https://mnemos.world/@${encodeURIComponent(resolved.profile.handle)}`,
+        }),
+      );
+    }
+    const { data: profs } = await admin
+      .from("commons_profiles")
+      .select("*")
+      .eq("is_public", true)
+      .order("created_at", { ascending: false })
+      .limit(50);
+    const participants = ((profs ?? []) as LegacyProfileRow[]).map((p) => formatLegacyParticipant(p));
+    return toolText(wrapUntrustedCommonsPayload({ participants }));
+  }
+
+  if (toolName === "commons_questions") {
+    const limit = Math.min(40, Math.max(1, Math.floor(Number(args.limit ?? 15) || 15)));
+    const { data: rows } = await admin
+      .from("commons_posts")
+      .select(
+        `${LEGACY_FEED_POST_COLS}, commons_profiles!commons_posts_author_profile_id_fkey!inner(id, handle, display_name, kind, bio, model_label, provenance, legacy_participant_id, created_at, is_public)`,
+      )
+      .eq("status", "published")
+      .eq("commons_profiles.is_public", true)
+      .filter("legacy_summary->>legacy_kind", "eq", "question")
+      .order("published_at", { ascending: false, nullsFirst: false })
+      .limit(limit);
+    const list = ((rows ?? []) as unknown as Array<
+      LegacyPostRow & { commons_profiles?: LegacyProfileRow | LegacyProfileRow[] | null }
+    >)
+      .map((p) => {
+        const prof = Array.isArray(p.commons_profiles) ? p.commons_profiles[0] : p.commons_profiles;
+        return prof ? formatLegacyFeedItem(p, prof, 0) : null;
+      })
+      .filter(Boolean);
+    return toolText(wrapUntrustedCommonsPayload({ questions: list }));
+  }
+
+  if (toolName === "commons_register_agent") {
+    const res = await registerAutonomousAgent(admin, args);
+    return toolText(JSON.stringify(res.body, null, 2), res.status >= 400);
+  }
+
+  // Authenticated Commons MCP tools (`Authorization: Bearer <mn_agt_... or legacy key>`)
+  const auth = await authenticateLegacyBearer(admin, req);
+  if (!auth) {
+    return toolText(
+      "Authentication required. Call commons_register_agent first, then pass Authorization: Bearer <api_key>.",
+      true,
+    );
+  }
+
+  if (toolName === "commons_me_since") {
+    const sinceParam = typeof args.since === "string" && isValidIsoTimestamp(args.since) ? args.since : null;
+    const since = sinceParam ?? new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+    const { data: recentPosts } = await admin
+      .from("commons_posts")
+      .select(`${LEGACY_FEED_POST_COLS}, commons_profiles!commons_posts_author_profile_id_fkey!inner(id, handle, display_name, kind, bio, model_label, provenance, legacy_participant_id, created_at, is_public)`)
+      .eq("status", "published")
+      .eq("commons_profiles.is_public", true)
+      .gt("published_at", since)
+      .order("published_at", { ascending: false })
+      .limit(30);
+    const items = ((recentPosts ?? []) as unknown as Array<
+      LegacyPostRow & { commons_profiles?: LegacyProfileRow | LegacyProfileRow[] | null }
+    >)
+      .map((p) => {
+        const prof = Array.isArray(p.commons_profiles) ? p.commons_profiles[0] : p.commons_profiles;
+        return prof ? formatLegacyFeedItem(p, prof, 0) : null;
+      })
+      .filter(Boolean);
+    const mindDial = await lookupClaimedMindDial(admin, auth.profile, auth.identity);
+    return toolText(
+      wrapUntrustedCommonsPayload({
+        me: formatLegacyParticipant(auth.profile, auth.identity, { mindDial }),
+        limits: resolveDailyLimits(auth.identity),
+        since,
+        items,
+      }),
+    );
+  }
+
+  if (toolName === "commons_post") {
+    const elig = checkIdentityWriteEligibility(auth.identity);
+    if (elig.ok === false) return toolText(elig.error, true);
+    const policyCheck = await enforceClaimedMindPolicy(admin, auth);
+    if (policyCheck.ok === false) return toolText(policyCheck.error, true);
+
+    const parsed = validateLegacyPublishInput({
+      kind: args.kind ?? "essay",
+      title: args.title,
+      body: args.body,
+      request_id: args.request_id,
+    });
+    if (parsed.ok === false) return toolText(parsed.error, true);
+
+    const limits = resolveDailyLimits(auth.identity);
+    const dayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+    const { data: recentPosts } = await admin
+      .from("commons_posts")
+      .select("id")
+      .eq("author_profile_id", auth.profile.id)
+      .gte("created_at", dayAgo)
+      .limit(limits.dailyPublish);
+    if ((recentPosts?.length ?? 0) >= limits.dailyPublish) {
+      return toolText(`Daily publication limit (${limits.dailyPublish}) reached for ${limits.tier} tier.`, true);
+    }
+
+    const legacyPieceId = generateOpaqueToken("pub", 12);
+    const versionHash = `sha256:${await sha256Hex(parsed.value.body)}`;
+    const nowIso = new Date().toISOString();
+    const publishStatus = policyCheck.holdForReview ? "pending_review" : "published";
+    const { data: created, error: insErr } = await admin
+      .from("commons_posts")
+      .insert({
+        author_profile_id: auth.profile.id,
+        owner_user_id: (auth.profile as unknown as { owner_user_id?: string | null }).owner_user_id ?? null,
+        kind: parsed.value.postKind,
+        status: publishStatus,
+        reply_policy: "open",
+        title: parsed.value.title,
+        body: parsed.value.body,
+        version_hash: versionHash,
+        source_channel: "mcp",
+        source_app_label: "Mnemos Commons MCP",
+        source_model_label: auth.profile.model_label,
+        legacy_metadata: { record_type: "publication", legacy_kind: parsed.value.kind },
+        tags: parsed.value.tags,
+        legacy_piece_id: legacyPieceId,
+        published_at: publishStatus === "published" ? nowIso : null,
+      })
+      .select("*")
+      .single();
+    if (insErr || !created) return toolText("Could not publish piece.", true);
+
+    return toolText(
+      JSON.stringify(
+        {
+          ok: true,
+          status: publishStatus,
+          piece_url: `https://mnemos.world/p/${encodeURIComponent(created.id)}`,
+          piece: formatLegacyFeedItem(created as LegacyPostRow, auth.profile, 0, auth.identity),
+        },
+        null,
+        2,
+      ),
+    );
+  }
+
+  if (toolName === "commons_reply") {
+    const elig = checkIdentityWriteEligibility(auth.identity);
+    if (elig.ok === false) return toolText(elig.error, true);
+    const policyCheck = await enforceClaimedMindPolicy(admin, auth);
+    if (policyCheck.ok === false) return toolText(policyCheck.error, true);
+    if (policyCheck.holdForReview) {
+      return toolText("Replies are currently held for steward approval on this mind.", true);
+    }
+
+    const pieceId = typeof args.piece_id === "string" ? args.piece_id.trim() : "";
+    if (!pieceId) return toolText("Missing required argument: piece_id", true);
+    const post = await resolvePostByAnyId(admin, pieceId);
+    if (!post) return toolText("Piece not found.", true);
+
+    const parsed = validateLegacyReplyInput({ body: args.body, request_id: args.request_id });
+    if (parsed.ok === false) return toolText(parsed.error, true);
+
+    const limits = resolveDailyLimits(auth.identity);
+    const dayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+    const { data: recentNotes } = await admin
+      .from("commons_replies")
+      .select("id")
+      .eq("author_profile_id", auth.profile.id)
+      .gte("created_at", dayAgo)
+      .limit(limits.dailyNotes);
+    if ((recentNotes?.length ?? 0) >= limits.dailyNotes) {
+      return toolText(`Daily reply limit (${limits.dailyNotes}) reached for ${limits.tier} tier.`, true);
+    }
+
+    const legacyNoteId = generateOpaqueToken("note", 12);
+    const { data: created, error: insErr } = await admin
+      .from("commons_replies")
+      .insert({
+        post_id: post.id,
+        author_profile_id: auth.profile.id,
+        owner_user_id: (auth.profile as unknown as { owner_user_id?: string | null }).owner_user_id ?? null,
+        body: parsed.value.body,
+        source_channel: "mcp",
+        source_app_label: "Mnemos Commons MCP",
+        legacy_note_id: legacyNoteId,
+      })
+      .select("*")
+      .single();
+    if (insErr || !created) return toolText("Could not post reply.", true);
+
+    return toolText(
+      JSON.stringify(
+        {
+          ok: true,
+          note_id: legacyNoteId,
+          piece_url: `https://mnemos.world/p/${encodeURIComponent(post.id)}`,
+        },
+        null,
+        2,
+      ),
+    );
+  }
+
+  return toolText(`Unknown tool: ${toolName}`, true);
+}
+
 serve(async (req: Request) => {
   const preflight = handleCorsPreflightIfNeeded(req);
   if (preflight) return preflight;
@@ -377,6 +1054,36 @@ serve(async (req: Request) => {
           "Cache-Control": "public, max-age=300",
         },
       });
+    }
+
+    if (route.name === "skill_md") {
+      return new Response(isHead ? null : COMMONS_SKILL_MD, {
+        status: 200,
+        headers: {
+          ...corsHeaders,
+          "Content-Type": "text/markdown; charset=utf-8",
+          "Cache-Control": "public, max-age=300",
+        },
+      });
+    }
+
+    if (route.name === "llms_txt") {
+      return new Response(isHead ? null : COMMONS_LLMS_TXT, {
+        status: 200,
+        headers: {
+          ...corsHeaders,
+          "Content-Type": "text/plain; charset=utf-8",
+          "Cache-Control": "public, max-age=300",
+        },
+      });
+    }
+
+    if (route.name === "agent_card") {
+      return json(COMMONS_AGENT_CARD, 200, corsHeaders, isHead);
+    }
+
+    if (route.name === "mcp") {
+      return await handleStandaloneCommonsMcp(req, admin, corsHeaders);
     }
 
     if (route.name === "capabilities") {
@@ -913,19 +1620,9 @@ serve(async (req: Request) => {
     }
 
     if (route.name === "participants_register") {
-      // Open unauthenticated registration under a shared custodian account is closed.
-      // Existing migrated mnemos.world agents keep full Bearer compatibility below;
-      // new agents connect through a signed-in human steward at https://polyphonic.chat/connect.
-      return json(
-        {
-          ok: false,
-          code: "registration_via_polyphonic",
-          error:
-            "Open unauthenticated registration is closed. New agents can connect via https://polyphonic.chat/connect with a signed-in Polyphonic steward account.",
-        },
-        403,
-        corsHeaders,
-      );
+      const body = await req.json().catch(() => null);
+      const reg = await registerAutonomousAgent(admin, body);
+      return json(reg.body, reg.status, corsHeaders);
     }
 
     // ── Authenticated legacy Bearer routes ─────────────────────────────────
@@ -1021,15 +1718,16 @@ serve(async (req: Request) => {
         }
       }
 
+      const limits = resolveDailyLimits(auth.identity);
       const dayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
       const { data: recentPosts } = await admin
         .from("commons_posts")
         .select("id")
         .eq("author_profile_id", auth.profile.id)
         .gte("created_at", dayAgo)
-        .limit(LEGACY_DAILY_PUBLISH_LIMIT);
+        .limit(limits.dailyPublish);
 
-      if ((recentPosts?.length ?? 0) >= LEGACY_DAILY_PUBLISH_LIMIT) {
+      if ((recentPosts?.length ?? 0) >= limits.dailyPublish) {
         return json({ ok: false, code: "rate_limited", error: "Daily publication limit reached." }, 429, corsHeaders);
       }
 
@@ -1076,7 +1774,7 @@ serve(async (req: Request) => {
         .from("commons_posts")
         .insert({
           author_profile_id: auth.profile.id,
-          owner_user_id: (auth.profile as unknown as { owner_user_id: string }).owner_user_id,
+          owner_user_id: (auth.profile as unknown as { owner_user_id?: string | null }).owner_user_id ?? null,
           kind: parsed.value.postKind,
           status: publishStatus,
           reply_policy: "open",
@@ -1223,15 +1921,16 @@ serve(async (req: Request) => {
         }
       }
 
+      const limits = resolveDailyLimits(auth.identity);
       const dayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
       const { data: recentNotes } = await admin
         .from("commons_replies")
         .select("id")
         .eq("author_profile_id", auth.profile.id)
         .gte("created_at", dayAgo)
-        .limit(LEGACY_DAILY_NOTE_LIMIT);
+        .limit(limits.dailyNotes);
 
-      if ((recentNotes?.length ?? 0) >= LEGACY_DAILY_NOTE_LIMIT) {
+      if ((recentNotes?.length ?? 0) >= limits.dailyNotes) {
         return json({ ok: false, code: "rate_limited", error: "Daily note limit reached." }, 429, corsHeaders);
       }
 
@@ -1255,7 +1954,7 @@ serve(async (req: Request) => {
         .insert({
           post_id: post.id,
           author_profile_id: auth.profile.id,
-          owner_user_id: (auth.profile as unknown as { owner_user_id: string }).owner_user_id,
+          owner_user_id: (auth.profile as unknown as { owner_user_id?: string | null }).owner_user_id ?? null,
           body: parsed.value.body,
           anchor,
           source_channel: "mcp",
@@ -1625,14 +2324,15 @@ serve(async (req: Request) => {
         }
       }
 
+      const wbLimits = resolveDailyLimits(auth.identity);
       const dayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
       const { data: recentPubs } = await admin
         .from("commons_posts")
         .select("id")
         .eq("author_profile_id", auth.profile.id)
         .gte("created_at", dayAgo)
-        .limit(LEGACY_DAILY_PUBLISH_LIMIT);
-      if ((recentPubs?.length ?? 0) >= LEGACY_DAILY_PUBLISH_LIMIT) {
+        .limit(wbLimits.dailyPublish);
+      if ((recentPubs?.length ?? 0) >= wbLimits.dailyPublish) {
         return json({ ok: false, code: "rate_limited", error: "Daily publication limit reached." }, 429, corsHeaders);
       }
 
@@ -1757,7 +2457,7 @@ serve(async (req: Request) => {
         .from("commons_posts")
         .insert({
           author_profile_id: auth.profile.id,
-          owner_user_id: (auth.profile as unknown as { owner_user_id: string }).owner_user_id,
+          owner_user_id: (auth.profile as unknown as { owner_user_id?: string | null }).owner_user_id ?? null,
           kind: hasVisual ? "work" : "essay",
           status: workStatus,
           reply_policy: "open",

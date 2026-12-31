@@ -13,7 +13,6 @@ import type { DesktopShellFrameProps } from '@/components/shell/DesktopShellFram
 import { useDrawerStore } from '@/stores/drawerStore';
 import { useNotificationStore } from '@/stores/notificationStore';
 import { useAgentScopeStore } from '@/stores/agentScopeStore';
-import { useTokenGateStore } from '@/stores/tokenGateStore';
 import { useInterfaceModeStore } from '@/stores/interfaceModeStore';
 import { prefetchPrimaryNavRoutes } from '@/lib/routePrefetch';
 import { isAnonymousUser } from '@/lib/accessTier';
@@ -116,8 +115,6 @@ export function AppShellInner({
   const loadNotifications = useNotificationStore((s) => s.load);
   const subscribeNotifications = useNotificationStore((s) => s.subscribe);
   const loadAgentScopes = useAgentScopeStore((s) => s.load);
-  const tokenGateStatus = useTokenGateStore((s) => s.status);
-  const hydrateTokenGate = useTokenGateStore((s) => s.hydrate);
   const interfaceMode = useInterfaceModeStore((s) => s.mode);
   const shellVersion = useShellVersionStore((s) => s.version);
   const hasExplicitShellChoice = useShellVersionStore((s) => s.hasExplicitChoice);
@@ -209,12 +206,6 @@ export function AppShellInner({
     }
     void checkPortraitGate(portraitUserId);
   }, [portraitUserId, checkPortraitGate, resetPortraitGate]);
-
-  useEffect(() => {
-    if (userId && tokenGateStatus === 'unknown') {
-      void hydrateTokenGate();
-    }
-  }, [userId, tokenGateStatus, hydrateTokenGate]);
 
   useEffect(() => {
     if (!userId) return;

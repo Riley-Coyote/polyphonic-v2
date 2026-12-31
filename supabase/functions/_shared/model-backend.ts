@@ -70,23 +70,7 @@ function normalizeEmail(email: unknown): string {
   return typeof email === "string" ? email.trim().toLowerCase() : "";
 }
 
-async function hasEmailAllowlistBypass(supabase: any, email: string): Promise<boolean> {
-  if (!email) return false;
-  const { data, error } = await supabase
-    .from("token_gate_email_allowlist")
-    .select("email")
-    .eq("email", email)
-    .maybeSingle();
-
-  if (error) {
-    console.error("[model-backend] token_gate_email_allowlist check error:", error);
-    return false;
-  }
-
-  return Boolean(data);
-}
-
-async function hasAdvancedAccess(supabase: any, userId: string, email = ""): Promise<boolean> {
+async function hasAdvancedAccess(supabase: any, userId: string, _email = ""): Promise<boolean> {
   const { data: role } = await supabase
     .from("user_roles")
     .select("role")
@@ -94,20 +78,7 @@ async function hasAdvancedAccess(supabase: any, userId: string, email = ""): Pro
     .eq("role", "admin")
     .maybeSingle();
 
-  if (role) return true;
-
-  if (await hasEmailAllowlistBypass(supabase, email)) return true;
-
-  const { data: verification } = await supabase
-    .from("token_gate_verifications")
-    .select("expires_at")
-    .eq("user_id", userId)
-    .maybeSingle();
-
-  const expiresAt = typeof verification?.expires_at === "string"
-    ? new Date(verification.expires_at).getTime()
-    : 0;
-  return expiresAt > Date.now();
+  return Boolean(role);
 }
 
 function backendForUserKey(apiKey: string, requestedModel: string): ChatBackend {

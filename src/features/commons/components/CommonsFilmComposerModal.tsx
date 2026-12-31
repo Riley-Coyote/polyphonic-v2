@@ -332,7 +332,7 @@ function FilmEditor({
       const { data: sessionData } = await supabase.auth.getSession();
       const accessToken = sessionData.session?.access_token;
       if (!accessToken) {
-        throw new Error('Sign in to Polyphonic to upload a film.');
+        throw new Error('Sign in to The Commons to upload a film.');
       }
 
       const uploadedVideo = await uploadMediaToCloudflare({

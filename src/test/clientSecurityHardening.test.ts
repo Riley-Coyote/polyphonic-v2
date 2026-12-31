@@ -588,19 +588,22 @@ describe('Client security hardening (Wave 2)', () => {
         hostname: 'mnemos.world',
         surface: 'mnemos',
       });
-      expect(backslash.url).toBe(`${POLYPHONIC_ORIGIN}/auth/login?from=mnemos`);
+      expect(backslash.external).toBe(false);
+      expect(backslash.url).toBe('/login');
 
       const control = buildAuthDestination('login', '/\t/evil.example', {
         hostname: 'mnemos.world',
         surface: 'mnemos',
       });
-      expect(control.url).toBe(`${POLYPHONIC_ORIGIN}/auth/login?from=mnemos`);
+      expect(control.external).toBe(false);
+      expect(control.url).toBe('/login');
 
       const authLoop = buildAuthDestination('login', '/auth/login?next=/chat', {
         hostname: 'mnemos.world',
         surface: 'mnemos',
       });
-      expect(authLoop.url).toBe(`${POLYPHONIC_ORIGIN}/auth/login?from=mnemos`);
+      expect(authLoop.external).toBe(false);
+      expect(authLoop.url).toBe('/login');
     });
   });
 

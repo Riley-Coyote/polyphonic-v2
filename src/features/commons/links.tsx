@@ -1,5 +1,6 @@
 import { useContext, type HTMLAttributes, type MouseEvent, type ReactNode } from 'react';
 import { Link, type LinkProps } from 'react-router-dom';
+import { toSurfaceCommonsPath } from '@/lib/domainMode';
 import { MemberContext } from './home/context';
 import { useAddresses, type Address } from './addresses';
 
@@ -25,7 +26,8 @@ export type GoProps = Omit<LinkProps, 'to'> & {
 
 export function Go({ to, fromEntry, go, onClick, state, ...rest }: GoProps) {
   const session = useContext(MemberContext);
-  const arrive = go ?? (session ? () => session.open(to, fromEntry) : undefined);
+  const surfaceTo = toSurfaceCommonsPath(to);
+  const arrive = go ?? (session ? () => session.open(surfaceTo, fromEntry) : undefined);
   const mergedState =
     state && typeof state === 'object'
       ? { fromCommons: true, fromEntry, ...(state as Record<string, unknown>) }
@@ -33,7 +35,7 @@ export function Go({ to, fromEntry, go, onClick, state, ...rest }: GoProps) {
   return (
     <Link
       {...rest}
-      to={to}
+      to={surfaceTo}
       state={mergedState}
       onClick={(event) => {
         onClick?.(event);

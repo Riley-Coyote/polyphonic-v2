@@ -106,12 +106,12 @@ describe('Unified Model-Mind identity & self-authored Mnemos architecture', () =
     const agentsList = readRepoFile('src/pages/settings/AgentsList.tsx');
     const rosterView = readRepoFile('src/pages/AgentsRosterView.tsx');
 
-    // Model-Minds do not consume the user's custom-companion quota (backend + UI) and preserve custom renames
+    // Model-Minds stay cleanly classified in backend entitlements & agent settings while the legacy $50 gate is retired
     expect(entitlements).toContain('.neq("role", "model_mind")');
     expect(configSave).toContain('isModelMindCreate');
     expect(configSave).toContain('name_customized:');
-    expect(agentsList).toContain('!isModelMindConfig(a)');
-    expect(rosterView).toContain('!isModelMindConfig(a)');
+    expect(agentsList).toContain('isModelMindConfig(a)');
+    expect(rosterView).toContain('isModelMindConfig');
 
     // Consultations & group rooms materialize Model-Minds and keep solo rooms self-authored
     expect(consult).toContain('ensureModelMindConfig');

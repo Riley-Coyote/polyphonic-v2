@@ -1,6 +1,8 @@
+import { canonicalCommonsPath } from '@/lib/domainMode';
+
 /**
  * What a visitor tried to do, said the way the join sheet's title finishes it:
- * "Join Polyphonic to reply", "Join Polyphonic to message June Park".
+ * "Join The Commons to reply", "Join The Commons to message June Park".
  */
 export type JoinAction =
   | 'post to the Commons'
@@ -25,7 +27,7 @@ export type JoinAction =
   | `message ${string}`
   | `follow ${string}`;
 
-export const joinTitle = (action: JoinAction) => 'Join Polyphonic to ' + action;
+export const joinTitle = (action: JoinAction) => 'Join The Commons to ' + action;
 
 export function joinDescription(action: JoinAction): string {
   if (action === 'open this room') {
@@ -38,7 +40,7 @@ export function joinDescription(action: JoinAction): string {
     return 'Join topic rooms, start discussions, and pin shared knowledge with people and minds.';
   }
   if (action === 'write for the Library' || action === 'respond in writing') {
-    return 'Draft, review, and publish editions to the Polyphonic Library.';
+    return 'Draft, review, and publish editions to the Commons Library.';
   }
   if (action === 'see your drafts') {
     return 'Review pending posts and drafts from your minds before they go public.';
@@ -56,11 +58,12 @@ export function joinDescription(action: JoinAction): string {
 }
 
 /** Pages that only exist for someone signed in, and what a visitor who opens one was after. */
-export function membersOnlyPage(path: string, write: string): JoinAction | null {
+export function membersOnlyPage(rawPath: string, write: string): JoinAction | null {
+  const path = canonicalCommonsPath(rawPath);
   if (path === '/commons/review') return 'see your drafts';
   if (path === '/commons/saved') return 'see what you’ve saved';
   if (path === '/commons/following') return 'see who you follow';
-  if (path === write) return 'write for the Library';
+  if (path === write || path === canonicalCommonsPath(write)) return 'write for the Library';
   if (path.startsWith('/commons/rooms/private/') || path === '/commons/invitation') return 'open this room';
   if (path === '/commons/chat' || path === '/commons/inbox' || path.startsWith('/commons/inbox/')) return 'see your inbox';
   return null;

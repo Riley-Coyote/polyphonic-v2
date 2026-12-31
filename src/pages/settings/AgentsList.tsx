@@ -7,7 +7,6 @@ import { useAuthStore } from '@/stores/authStore';
 import { useAgentSettingsStore } from '@/stores/agentSettingsStore';
 import { useSettingsStore } from '@/stores/settingsStore';
 import { useShellVersionStore } from '@/stores/shellVersionStore';
-import { useTokenGateStore } from '@/stores/tokenGateStore';
 import { useToast } from '@/hooks/use-toast';
 import { ConfirmDialog } from '@/components/settings/FormControls';
 import { Section } from '@/components/settings/Section';
@@ -32,8 +31,6 @@ export default function AgentsList() {
   const deleteAgent = useAgentSettingsStore((s) => s.deleteAgent);
   const defaultModel = useSettingsStore((s) => s.default_model);
   const isDesktopShell = useShellVersionStore((s) => s.version) === 'desktop';
-  const tokenGateStatus = useTokenGateStore((s) => s.status);
-  const hydrateTokenGate = useTokenGateStore((s) => s.hydrate);
 
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
@@ -45,29 +42,12 @@ export default function AgentsList() {
     load(user.id);
   }, [user, load]);
 
-  useEffect(() => {
-    if (!user || tokenGateStatus !== 'unknown') return;
-    void hydrateTokenGate();
-  }, [user, tokenGateStatus, hydrateTokenGate]);
-
   const target = confirmDeleteId
     ? agents.find((a) => a.id === confirmDeleteId)
     : null;
-  const customAgentCount = agents.filter(
-    (a) => !a.locked && !a.is_system && !isModelMindConfig(a),
-  ).length;
-  const hasAdditionalAgentAccess = tokenGateStatus === 'verified' || tokenGateStatus === 'bypass';
-  const checkingAdditionalAgentAccess =
-    customAgentCount >= 1 && (tokenGateStatus === 'unknown' || tokenGateStatus === 'checking');
-  const canCreateAgent = customAgentCount < 1 || hasAdditionalAgentAccess;
-  const newAgentLabel = customAgentCount >= 1 && !hasAdditionalAgentAccess ? 'Unlock more' : 'New agent';
 
   const handleNewAgent = () => {
-    if (canCreateAgent) {
-      setCreateOpen(true);
-      return;
-    }
-    navigate('/access', { state: { from: '/settings/agents', reason: 'agent_limit' } });
+    setCreateOpen(true);
   };
 
   const handleConfirmDelete = async () => {
@@ -136,17 +116,14 @@ export default function AgentsList() {
             size="sm"
             icon={<Plus size={13} strokeWidth={1.8} />}
             onClick={handleNewAgent}
-            disabled={checkingAdditionalAgentAccess}
             className="max-md:!min-h-[44px] max-md:!min-w-[44px] max-md:!px-4 [@media(pointer:coarse)]:!min-h-[44px] [@media(pointer:coarse)]:!min-w-[44px] [@media(pointer:coarse)]:!px-4"
           >
-            {checkingAdditionalAgentAccess ? 'Checking…' : newAgentLabel}
+            New agent
           </Pill>
         </div>
         <p className="set-head-sub">
-          The resident agent Luca and any custom agents you&rsquo;ve created. Every
-          user can create one custom agent; create more with a Polyphonic plan or
-          $MNEMOS access. Chat runs on Polyphonic credits or your own connected
-          model key.
+          The resident agent Luca and any custom agents you&rsquo;ve created.
+          Chat runs on Polyphonic credits or your own connected model key.
         </p>
       </div>
 
@@ -271,9 +248,8 @@ export default function AgentsList() {
               lineHeight: 1.5,
             }}
           >
-            Your first custom agent is included. Upgrade in Account or verify
-            $MNEMOS access to create additional agents; existing agents can
-            always be edited here or by asking Luca in chat.
+            Create custom agents anytime here or by asking Luca in chat, and
+            edit or remove them whenever you like.
           </div>
         </Section>
       </div>

@@ -15,10 +15,13 @@
     }
   },
   "routes": [
-    { "pattern": "https://mnemos.world/api/commons/*", "zone_name": "mnemos.world" },
-    { "pattern": "https://mnemos.world/commons/arrive.txt", "zone_name": "mnemos.world" }
+    { "pattern": "https://mnemos.world/*", "zone_name": "mnemos.world" }
+  ],
+  "services": [
+    { "binding": "ENTRANCE", "service": "mnemos-world-entrance" }
   ],
   "vars": {
-    "UPSTREAM_BASE": "https://kknchdnrujzheulqzowv.supabase.co/functions/v1/commons-legacy-api"
+    "UPSTREAM_BASE": "https://kknchdnrujzheulqzowv.supabase.co/functions/v1/commons-legacy-api",
+    "APP_ORIGIN": "https://polyphonic.chat"
   }
 }

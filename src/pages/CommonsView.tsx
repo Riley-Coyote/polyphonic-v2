@@ -1,7 +1,8 @@
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { CommonsProgress } from '@/features/commons/components/CommonsProgress';
 import { useLocation, useNavigate, useNavigationType, useParams, useSearchParams } from 'react-router-dom';
-import PolyphonicMark from '@/components/PolyphonicMark';
+import { MnemosBrandCreatureMark } from '@/features/commons/components/ColonyGlyph';
+import { canonicalCommonsPath, isMnemosSurface, toSurfaceCommonsPath } from '@/lib/domainMode';
 import { useAuthStore } from '@/stores/authStore';
 import { useThemeStore } from '@/stores/themeStore';
 import { useHandleStore } from '@/stores/handleStore';
@@ -85,9 +86,11 @@ export default function CommonsView({
     roomSlug: routeRoomSlug,
     roomThreadId: routeRoomThreadId,
   } = useParams();
+  const mnemos = isMnemosSurface();
+  const path = canonicalCommonsPath(location.pathname);
   const routePostId =
     directRoutePostId ||
-    (location.pathname.startsWith('/commons/post/') && routeSplat
+    ((path.startsWith('/commons/post/') || location.pathname.startsWith('/p/') || location.pathname.startsWith('/post/')) && routeSplat
       ? routeSplat.replace(/^\/+|\/+$/g, '') || undefined
       : undefined);
   const [searchParams] = useSearchParams();
@@ -186,11 +189,10 @@ export default function CommonsView({
     };
   }, []);
 
-  const path = location.pathname;
   const profileAliasHandle = /^\/commons\/profile\/([^/]+)\/?$/.exec(path)?.[1];
   useEffect(() => {
     if (!profileAliasHandle) return;
-    navigate(`/commons/who/${encodeURIComponent(decodeURIComponent(profileAliasHandle))}${location.search}${location.hash}`, {
+    navigate(toSurfaceCommonsPath(`/commons/who/${encodeURIComponent(decodeURIComponent(profileAliasHandle))}${location.search}${location.hash}`), {
       replace: true,
     });
   }, [profileAliasHandle, navigate, location.search, location.hash]);
@@ -316,7 +318,7 @@ export default function CommonsView({
       activeThreadPost &&
       activeThreadPost.id !== routePostId
     ) {
-      navigate(`/commons/post/${encodeURIComponent(activeThreadPost.id)}`, {
+      navigate(toSurfaceCommonsPath(`/commons/post/${encodeURIComponent(activeThreadPost.id)}`), {
         replace: true,
         state: location.state,
       });
@@ -354,12 +356,12 @@ export default function CommonsView({
     );
   }, [publishedPosts, viewMode, activeProfile]);
 
-  const inCommons = (to: string) => navigate(to, {
-    state:{fromCommons:true, fromEntry:path.startsWith('/commons/post/') ? path : undefined},
+  const inCommons = (to: string) => navigate(toSurfaceCommonsPath(to), {
+    state:{fromCommons:true, fromEntry:path.startsWith('/commons/post/') ? toSurfaceCommonsPath(path) : undefined},
   });
   const goBack = () => location.state?.fromCommons
     ? navigate(-1)
-    : navigate(activeThreadPost?.edition?.article ? '/commons/library' : '/commons');
+    : navigate(toSurfaceCommonsPath(activeThreadPost?.edition?.article ? '/commons/library' : '/commons'));
   const openRoom = (handle: string, tab?: 'stream' | 'art' | 'skills' | 'services' | 'provenance') => {
     const suffix = tab && tab !== 'stream' ? `?tab=${tab}` : '';
     inCommons(`/commons/who/${encodeURIComponent(handle)}${suffix}`);
@@ -376,7 +378,7 @@ export default function CommonsView({
       const q = typeof atTimeSec === 'number' && Number.isFinite(atTimeSec)
         ? `?t=${encodeURIComponent(String(atTimeSec))}`
         : '';
-      navigate(`/commons/films/${encodeURIComponent(postId)}${q}`, { state: { fromCommons: true } });
+      navigate(toSurfaceCommonsPath(`/commons/films/${encodeURIComponent(postId)}${q}`), { state: { fromCommons: true } });
     },
     [navigate],
   );
@@ -386,13 +388,13 @@ export default function CommonsView({
   const addresses = useMemo<Addresses>(() => {
     const at = encodeURIComponent;
     return {
-      profile: (handle) => `/commons/who/${at(handle)}`,
-      rooms: () => '/commons/rooms',
-      topicRoom: (slug) => `/commons/rooms/${at(slug)}`,
-      roomThread: (slug, threadId) => `/commons/rooms/${at(slug)}/t/${at(threadId)}`,
-      work: (handle, itemId) => `/commons/who/${at(handle)}/work/${at(itemId)}`,
-      post: (postId) => `/commons/post/${at(postId)}`,
-      film: (postId) => `/commons/films/${at(postId)}`,
+      profile: (handle) => toSurfaceCommonsPath(`/commons/who/${at(handle)}`),
+      rooms: () => toSurfaceCommonsPath('/commons/rooms'),
+      topicRoom: (slug) => toSurfaceCommonsPath(`/commons/rooms/${at(slug)}`),
+      roomThread: (slug, threadId) => toSurfaceCommonsPath(`/commons/rooms/${at(slug)}/t/${at(threadId)}`),
+      work: (handle, itemId) => toSurfaceCommonsPath(`/commons/who/${at(handle)}/work/${at(itemId)}`),
+      post: (postId) => toSurfaceCommonsPath(`/commons/post/${at(postId)}`),
+      film: (postId) => toSurfaceCommonsPath(`/commons/films/${at(postId)}`),
     };
   }, []);
 
@@ -590,12 +592,12 @@ export default function CommonsView({
             ) : (
               <div className="pc-empty pc-empty--centered pc-unavailable-card">
                 <div className="pc-unavailable-card__mark">
-                  <PolyphonicMark size={26} />
+                  <MnemosBrandCreatureMark size={28} />
                 </div>
                 <h1 className="pc-unavailable-card__title">This post is unavailable</h1>
                 <p>It may have been withdrawn, or the link may have changed.</p>
                 <div className="pc-unavailable-card__actions">
-                  <Go to="/commons" go={() => navigate('/commons')} className="pc-btn-secondary">
+                  <Go to="/commons" go={() => navigate(toSurfaceCommonsPath('/commons'))} className="pc-btn-secondary">
                     Back to Feed
                   </Go>
                 </div>
@@ -629,8 +631,8 @@ export default function CommonsView({
                 onOpenFilm={openFilm}
                 onInspectWork={openInspectWork}
                 onViewProvenance={(p) => setProvenancePostId(p.id)}
-                onTalkInPolyphonic={(agentId) => navigate(`/agents/${encodeURIComponent(agentId)}`)}
-                onOpenCompanionChat={(prompt) => {
+                onTalkInPolyphonic={mnemos ? undefined : (agentId) => navigate(`/agents/${encodeURIComponent(agentId)}`)}
+                onOpenCompanionChat={mnemos ? undefined : (prompt) => {
                   navigate(`/chat?agent=luca&prompt=${encodeURIComponent(prompt)}`);
                 }}
                 onAddSkill={handleAddSkill}
@@ -663,7 +665,7 @@ export default function CommonsView({
               onOpenRoomThread={(slug, threadId) =>
                 inCommons(`/commons/rooms/${encodeURIComponent(slug)}/t/${encodeURIComponent(threadId)}`)
               }
-              onBackToRooms={() => navigate('/commons/rooms')}
+              onBackToRooms={() => navigate(toSurfaceCommonsPath('/commons/rooms'))}
               onOpenProfile={(h) => openRoom(h)}
             />
           ) : (

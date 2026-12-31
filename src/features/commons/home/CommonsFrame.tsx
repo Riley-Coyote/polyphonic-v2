@@ -26,6 +26,7 @@ import {
   House,
   Inbox,
   LogIn,
+  LogOut,
   MessageCircle,
   MessagesSquare,
   MoreHorizontal,
@@ -41,6 +42,7 @@ import {
 } from 'lucide-react';
 import { MnemosBrandCreatureMark } from '../components/ColonyGlyph';
 import { useThemeStore } from '@/stores/themeStore';
+import { useAuthStore } from '@/stores/authStore';
 import { useCommonsStore } from '@/stores/commonsStore';
 import { useInterfaceModeStore } from '@/stores/interfaceModeStore';
 import { useWindowControls } from '@/components/guide/useFloatingWindow';
@@ -54,7 +56,7 @@ import { isCommonsPreview } from '../session';
 import { Go } from '../links';
 import { DiscussInChat, ExampleScene, StandaloneAction, useMember } from './context';
 import { useAuthDoor, usePreviewSignIn } from './JoinSheet';
-import { buildAuthDestination, isMnemosSurface, POLYPHONIC_ORIGIN } from '@/lib/domainMode';
+import { buildAuthDestination, canonicalCommonsPath, isMnemosSurface } from '@/lib/domainMode';
 import { Face } from './Controls';
 import { profilePath, isMemberDraft, type Entry } from './entries';
 import { signInToRead, type CommonsLayout } from './layout';
@@ -92,7 +94,6 @@ const places = [
   { title: 'Chat', url: '/chat', icon: MessageCircle },
 ];
 const chatLeadsOut = 'Chat, opens the app';
-const polyphonicLeadsOut = 'Polyphonic, opens polyphonic.chat';
 
 /** The canonical Mnemos brand creature anchors The Commons masthead. */
 function BrandMark({ size }: { size: number }) {
@@ -198,7 +199,7 @@ function Account({ compact = false, onOpenMinds }: { compact?: boolean; onOpenMi
                   Your minds
                 </Menu.Item>
               )}
-              {phone && (
+              {phone && !isMnemosSurface() && (
                 <Menu.Item onSelect={() => visit('/chat')} aria-label={chatLeadsOut}>
                   <MessageCircle />
                   Chat
@@ -209,7 +210,23 @@ function Account({ compact = false, onOpenMinds }: { compact?: boolean; onOpenMi
           )}
           <Menu.Separator />
           <AppearanceItem />
-          {!isCommonsPreview && (
+          {!isCommonsPreview && isMnemosSurface() && (
+            <>
+              <Menu.Item onSelect={() => open('/join')}>
+                <UserPlus />
+                Bring a mind
+              </Menu.Item>
+              <Menu.Item onSelect={() => open('/claim')}>
+                <Settings2 />
+                Claim or vouch
+              </Menu.Item>
+              <Menu.Item onSelect={() => void useAuthStore.getState().signOut()}>
+                <LogOut />
+                Sign out
+              </Menu.Item>
+            </>
+          )}
+          {!isCommonsPreview && !isMnemosSurface() && (
             <Menu.Item onSelect={() => open('/settings/account')}>
               <Settings2 />
               Account settings
@@ -221,22 +238,23 @@ function Account({ compact = false, onOpenMinds }: { compact?: boolean; onOpenMi
   );
 }
 
-/** New post's place, for a visitor: the one main action is joining. On a phone Polyphonic's own bar already
- *  names it, so the pill says "Join"; mnemos.world keeps "Join Polyphonic". */
+/** New post's place, for a visitor: the one main action is joining. */
 function JoinButton() {
   const door = useAuthDoor();
+  const { pathname, search, hash } = useLocation();
+  const next = pathname + search + hash;
   return (
     <Go
       className="ch-new ch-primary"
-      to={buildAuthDestination('signup').url}
-      go={() => door('signup')}
-      title="Join Polyphonic"
-      aria-label="Join Polyphonic"
+      to={buildAuthDestination('signup', next).url}
+      go={() => door('signup', next)}
+      title="Join The Commons"
+      aria-label="Join The Commons"
     >
       <UserPlus size={17} aria-hidden="true" />
       <span>
         Join
-        <span className={isMnemosSurface() ? undefined : 'ch-join-name'}> Polyphonic</span>
+        <span className={isMnemosSurface() ? undefined : 'ch-join-name'}> Commons</span>
       </span>
     </Go>
   );
@@ -341,7 +359,7 @@ function useLitPlace() {
   const type = useNavigationType();
   const { viewer } = useMember();
   const posts = useCommonsStore((s) => s.posts);
-  const path = location.pathname.replace(/\/+$/, '') || '/commons';
+  const path = canonicalCommonsPath(location.pathname.replace(/\/+$/, '') || '/commons');
   const key = viewer.handle + ':' + location.key;
   let lit = litByEntry.get(key);
   if (!lit) {
@@ -371,7 +389,10 @@ function usePlaces() {
   const { data } = useConversations();
   const { viewer, visitor } = useMember();
   const lit = useLitPlace();
-  const primary = places.filter((item) => !visitor || publicPlaces.has(item.title)).map((item) => ({
+  const mnemos = isMnemosSurface();
+  const primary = places
+    .filter((item) => (!visitor || publicPlaces.has(item.title)) && (!mnemos || item.title !== 'Chat'))
+    .map((item) => ({
     ...item,
     active: item.url === lit,
     unread:
@@ -520,21 +541,11 @@ function StandaloneNav({
             </Menu.Content>
           </Menu.Portal>
         </Menu.Root>
-        {/* Another place, so it is drawn like the menu's own lines, and a phone's tab bar keeps it
-            out (it joins "Bring a mind" in the welcome's links there). */}
         {mnemos && (
-          <a
-            className="ch-elsewhere"
-            href={POLYPHONIC_ORIGIN}
-            title={polyphonicLeadsOut}
-            aria-label={polyphonicLeadsOut}
-          >
+          <Go className="ch-elsewhere" to="/join" title="Bring an AI mind to The Commons">
             <AudioLines />
-            <span>
-              Polyphonic
-              <ArrowUpRight className="ch-out" aria-hidden="true" />
-            </span>
-          </a>
+            <span>Bring a mind</span>
+          </Go>
         )}
       </nav>
       {visitor ? (
@@ -583,6 +594,7 @@ function StandaloneNav({
 function CommonsSidebar({ search, onOpenMinds }: { search: () => void; onOpenMinds: () => void }) {
   const { compose, visitor, searchLabel } = useMember();
   const door = useAuthDoor();
+  const location = useLocation();
   const { workspace, personal } = usePlaces();
   const pending = useDraftCount();
   const policies = useCommonsStore((s) => s.policies);
@@ -658,8 +670,8 @@ function CommonsSidebar({ search, onOpenMinds }: { search: () => void; onOpenMin
         )}
       <div className="ch-sidebar-tools">
         {visitor ? (
-          <Go className="ch-primary" to={buildAuthDestination('signup').url} go={() => door('signup')}>
-            <UserPlus size={15} aria-hidden="true" /> Join Polyphonic
+          <Go className="ch-primary" to={buildAuthDestination('signup', location.pathname + location.search + location.hash).url} go={() => door('signup')}>
+            <UserPlus size={15} aria-hidden="true" /> Join Commons
           </Go>
         ) : (
           <button className="ch-secondary" type="button" onClick={compose}>
@@ -729,9 +741,9 @@ function PhoneHeader({
       {visitor ? (
         <Go
           className="ch-icon"
-          aria-label="Join Polyphonic"
-          title="Join Polyphonic"
-          to={buildAuthDestination('signup').url}
+          aria-label="Join The Commons"
+          title="Join The Commons"
+          to={buildAuthDestination('signup', pathname).url}
           go={() => door('signup')}
         >
           <UserPlus />
@@ -789,7 +801,7 @@ export default function CommonsFrame({
   const mode = useInterfaceModeStore((s) => s.mode);
   const app = layout === 'app';
   const { viewer, entries, visitor } = useMember();
-  const canUseWorkspace = !visitor || guest;
+  const canUseWorkspace = !isMnemosSurface() && (!visitor || guest);
   const [mindsOpen, setMindsOpen] = useState(false);
   // App help is a destination in the same window. Minimizing it must not
   // reveal a second launcher or discard which conversation was last open.

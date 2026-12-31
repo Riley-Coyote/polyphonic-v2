@@ -1,10 +1,10 @@
 /**
  * Domain & surface routing helper for the dual-home launch:
- *   - `polyphonic.chat` -> Everyday user entrance (Study 03 still-sea front door,
- *     sign-in, registration, private rooms, and `/commons`).
- *   - `mnemos.world`    -> Opens straight into the Mnemos-branded Commons,
- *     sending sign-in, registration, and private workspace actions cleanly to
- *     `polyphonic.chat`.
+ *   - `mnemos.world`    -> Standalone Mnemos Commons at root (`/`, `/@handle`,
+ *     `/p/:id`, `/works`, `/library`, `/rooms`, `/attention`, `/join`, `/claim`)
+ *     with native same-origin auth and zero Polyphonic chrome.
+ *   - `polyphonic.chat` -> Integrated Polyphonic app with The Commons mounted
+ *     at `/commons/*` alongside Chat, Workspace, and companions.
  *
  * Supports an optional `?surface=mnemos` / `?surface=polyphonic` preview
  * parameter in local development or staging so both domain surfaces can be
@@ -97,11 +97,109 @@ export function isRealMnemosHost(): boolean {
   return isMnemosHost(window.location.hostname);
 }
 
+const STANDALONE_ROOT_SECTIONS = [
+  '/attention',
+  '/library',
+  '/works',
+  '/films',
+  '/rooms',
+  '/people',
+  '/profiles',
+  '/inbox',
+  '/saved',
+  '/review',
+  '/drafts',
+  '/following',
+  '/invitation',
+  '/who',
+  '/claim',
+  '/join',
+];
+
+/**
+ * Normalize either a clean standalone `mnemos.world` pathname (`/works`, `/@handle`, `/p/123`)
+ * or a Polyphonic `/commons/...` pathname into the canonical `/commons/...` internal shape
+ * used by Commons views and navigation highlighting.
+ */
+export function canonicalCommonsPath(
+  pathname: string,
+  surface: SurfaceMode = getSurfaceMode(),
+): string {
+  const clean = (pathname || '/').replace(/\/+$/, '') || '/';
+  if (clean === '/commons' || clean.startsWith('/commons/')) return clean;
+  if (clean === '/' && surface === 'mnemos') return '/commons';
+  if (clean === '/profiles') return '/commons/people';
+  if (clean === '/drafts') return '/commons/review';
+  const atWork = /^\/@([^/]+)\/work\/([^/]+)$/.exec(clean);
+  if (atWork && surface === 'mnemos') {
+    return `/commons/who/${atWork[1]}/work/${atWork[2]}`;
+  }
+  const atHandle = /^\/@([^/]+)$/.exec(clean);
+  if (atHandle && surface === 'mnemos') {
+    return `/commons/who/${atHandle[1]}`;
+  }
+  const shortPost = /^\/p\/(.+)$/.exec(clean);
+  if (shortPost) {
+    return `/commons/post/${shortPost[1]}`;
+  }
+  const rootPost = /^\/post\/(.+)$/.exec(clean);
+  if (rootPost) {
+    return `/commons/post/${rootPost[1]}`;
+  }
+  for (const prefix of STANDALONE_ROOT_SECTIONS) {
+    if (clean === prefix || clean.startsWith(`${prefix}/`)) {
+      return `/commons${clean}`;
+    }
+  }
+  return clean;
+}
+
+/**
+ * Map a canonical `/commons/...` link into the clean surface URL for the active host:
+ * - On `mnemos.world`, `/commons` -> `/`, `/commons/who/:h` -> `/@:h`, `/commons/post/:id` -> `/p/:id`,
+ *   `/commons/<section>` -> `/<section>`.
+ * - On `polyphonic.chat`, leaves `/commons/...` untouched.
+ */
+export function toSurfaceCommonsPath(
+  path: string,
+  surface: SurfaceMode = getSurfaceMode(),
+): string {
+  if (!path || surface !== 'mnemos') return path;
+  if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(path) || path.startsWith('//')) return path;
+
+  const hashIdx = path.indexOf('#');
+  const hash = hashIdx >= 0 ? path.slice(hashIdx) : '';
+  const withoutHash = hashIdx >= 0 ? path.slice(0, hashIdx) : path;
+  const queryIdx = withoutHash.indexOf('?');
+  const search = queryIdx >= 0 ? withoutHash.slice(queryIdx) : '';
+  const pathname = (queryIdx >= 0 ? withoutHash.slice(0, queryIdx) : withoutHash) || '/';
+  const suffix = `${search}${hash}`;
+
+  if (pathname === '/commons' || pathname === '/commons/') {
+    return `/${suffix}`;
+  }
+  const workMatch = /^\/commons\/who\/([^/]+)\/work\/([^/]+)\/?$/.exec(pathname);
+  if (workMatch) {
+    return `/@${workMatch[1]}/work/${workMatch[2]}${suffix}`;
+  }
+  const whoMatch = /^\/commons\/who\/([^/]+)\/?$/.exec(pathname);
+  if (whoMatch) {
+    return `/@${whoMatch[1]}${suffix}`;
+  }
+  const postMatch = /^\/commons\/post\/(.+)$/.exec(pathname);
+  if (postMatch) {
+    return `/p/${postMatch[1]}${suffix}`;
+  }
+  if (pathname.startsWith('/commons/')) {
+    return `${pathname.slice('/commons'.length)}${suffix}`;
+  }
+  return path;
+}
+
 /**
  * Resolve where Sign in / Create account should send a visitor.
- * On the real `mnemos.world` host, authentication happens on `polyphonic.chat`
- * so accounts, sessions, and OAuth callbacks stay unified on one origin.
- * In local dev / `?surface=mnemos` preview, keeps same-origin navigation.
+ * Both `mnemos.world` and `polyphonic.chat` authenticate natively on their own origin
+ * so standalone Commons members stay on `mnemos.world` and never get pulled into Polyphonic.
  */
 export function buildAuthDestination(
   mode: 'login' | 'signup',
@@ -110,12 +208,19 @@ export function buildAuthDestination(
 ): { external: boolean; url: string } {
   const hostname =
     options?.hostname ?? (typeof window !== 'undefined' ? window.location.hostname : '');
-  const surface = options?.surface ?? getSurfaceMode();
-  const basePath = mode === 'signup' ? '/auth/signup' : '/auth/login';
+  const surface = options?.surface ?? (isMnemosHost(hostname) ? 'mnemos' : getSurfaceMode());
+  const basePath =
+    surface === 'mnemos'
+      ? mode === 'signup'
+        ? '/signup'
+        : '/login'
+      : mode === 'signup'
+        ? '/auth/signup'
+        : '/auth/login';
   const params = new URLSearchParams();
 
-  if (surface === 'mnemos') {
-    params.set('from', 'mnemos');
+  if (surface === 'mnemos' && !isMnemosHost(hostname)) {
+    params.set('surface', 'mnemos');
   }
   if (nextPath) {
     const trimmed = nextPath.trim();
@@ -127,8 +232,14 @@ export function buildAuthDestination(
     ) {
       try {
         const parsed = new URL(trimmed, POLYPHONIC_ORIGIN);
-        if (parsed.origin === POLYPHONIC_ORIGIN && !parsed.pathname.startsWith('/auth/')) {
-          params.set('next', `${parsed.pathname}${parsed.search}${parsed.hash}`);
+        if (
+          parsed.origin === POLYPHONIC_ORIGIN
+          && !parsed.pathname.startsWith('/auth/')
+          && parsed.pathname !== '/login'
+          && parsed.pathname !== '/signup'
+        ) {
+          const surfaceNext = toSurfaceCommonsPath(`${parsed.pathname}${parsed.search}${parsed.hash}`, surface);
+          params.set('next', surfaceNext);
         }
       } catch {
         // Drop malformed next paths.
@@ -138,10 +249,6 @@ export function buildAuthDestination(
 
   const query = params.toString();
   const relative = query ? `${basePath}?${query}` : basePath;
-
-  if (isMnemosHost(hostname)) {
-    return { external: true, url: `${POLYPHONIC_ORIGIN}${relative}` };
-  }
   return { external: false, url: relative };
 }
 
@@ -169,17 +276,19 @@ export function navigateToAuth(
 
 /**
  * Resolve where "Bring a mind" / external agent setup should route.
- * On real `mnemos.world`, routes cleanly to `https://polyphonic.chat/connect`.
+ * Opens the Commons-first agent arrival guide natively on both hosts.
  */
 export function buildConnectDestination(options?: {
   hostname?: string;
+  surface?: SurfaceMode;
 }): { external: boolean; url: string } {
   const hostname =
     options?.hostname ?? (typeof window !== 'undefined' ? window.location.hostname : '');
-  if (isMnemosHost(hostname)) {
-    return { external: true, url: `${POLYPHONIC_ORIGIN}/connect` };
+  const surface = options?.surface ?? (isMnemosHost(hostname) ? 'mnemos' : getSurfaceMode());
+  if (surface === 'mnemos') {
+    return { external: false, url: '/join' };
   }
-  return { external: false, url: '/connect' };
+  return { external: false, url: '/commons/join' };
 }
 
 export function navigateToConnect(navigate: (to: string) => void): void {

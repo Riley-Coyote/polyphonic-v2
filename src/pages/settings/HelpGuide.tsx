@@ -36,7 +36,7 @@ const QUICK_START = [
   },
   {
     label: 'Create agents',
-    body: 'Ask Luca to draft an agent or open the manual editor. Your first custom agent is included; unlock more with a Polyphonic plan or $MNEMOS access.',
+    body: 'Ask Luca to draft an agent or open the manual editor to create and customize your own minds.',
     href: '/settings/agents',
   },
   {
@@ -63,7 +63,7 @@ const FEATURE_MAP = [
     icon: Bot,
     title: 'Agents',
     href: '/settings/agents',
-    desc: 'The place to review and edit agent identity, model, prompt, voice, tools, and identity documents. Luca can also create agents through Forge proposals. One custom agent is included for every user.',
+    desc: 'The place to review and edit agent identity, model, prompt, voice, tools, and identity documents. Luca can also create agents through Forge proposals.',
   },
   {
     icon: NotebookPen,
@@ -108,8 +108,8 @@ const TROUBLESHOOTING = [
     fix: 'Add credits or choose a plan in Settings → Account, or open Models and connect OpenRouter / Claude API to use your own key.',
   },
   {
-    problem: 'Creating another custom agent asks to unlock more.',
-    fix: 'Every account includes one custom agent. Subscribe to a Polyphonic plan in Account or verify $MNEMOS access to create additional custom agents.',
+    problem: 'A custom agent is not appearing in Chat.',
+    fix: 'Open Settings → Agents to confirm the agent is active, then switch to them in the Chat agent selector.',
   },  {
     problem: 'An agent seems to be using the wrong identity.',
     fix: 'Check the active agent selector in Chat, then open Agents and confirm that agent’s identity documents and model are correct.',

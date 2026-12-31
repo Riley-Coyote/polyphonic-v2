@@ -29,7 +29,7 @@ import { ConversationDialogs } from '../conversations/Dialogs';
 import { WorkContact } from '../conversations/People';
 import '../conversations/conversations.css';
 import { actionOrigin, hasOpenOverlay } from '../overlays';
-import { isMnemosSurface } from '@/lib/domainMode';
+import { canonicalCommonsPath, isMnemosSurface, toSurfaceCommonsPath } from '@/lib/domainMode';
 import './home.css';
 import './type.css';
 
@@ -122,7 +122,7 @@ function PageName({
   const name = reported || (room ? roomTitle : undefined) || title;
   useEffect(() => {
     const old = document.title;
-    document.title = name + (isMnemosSurface() ? ' · Mnemos' : ' · Polyphonic');
+    document.title = name + (isMnemosSurface() ? ' · The Commons' : ' · Polyphonic');
     return () => {
       document.title = old;
     };
@@ -164,7 +164,7 @@ export function CommonsHome({
   const visitor = !member;
   const viewer = member ?? nobody;
   // The workspace is the app around the Commons: a member's, or a guest's who is already in the app.
-  const layout = visitor && !guest ? 'standalone' : chosenLayout;
+  const layout = isMnemosSurface() || (visitor && !guest) ? 'standalone' : chosenLayout;
   const allProfiles = useCommonsStore((s) => s.profiles);
   const posts = useCommonsStore((s) => s.posts);
   const topicRooms = useCommonsStore((s) => s.topicRooms);
@@ -191,9 +191,10 @@ export function CommonsHome({
   const entries = useMemo(() => buildStream(posts, allProfiles), [posts, allProfiles]);
   const location = useLocation();
   const navigate = useNavigate();
-  const path = location.pathname.replace(/\/+$/, '');
+  const rawPath = location.pathname.replace(/\/+$/, '');
+  const path = canonicalCommonsPath(rawPath);
   // The Mnemos doorway and the old reading addresses open the feed.
-  const home = !path || /^\/(?:read|field)(?:\/|$)/.test(path);
+  const home = !rawPath || path === '/commons' || /^\/(?:read|field)(?:\/|$)/.test(rawPath);
   const {
     handle,
     itemId,
@@ -310,7 +311,7 @@ export function CommonsHome({
   const profileAliasMatch = /^\/commons\/profile\/([^/]+)$/.exec(path);
   useEffect(() => {
     if (!profileAliasMatch) return;
-    navigate(`/commons/who/${encodeURIComponent(decodeURIComponent(profileAliasMatch[1]))}${location.search}${location.hash}`, {
+    navigate(toSurfaceCommonsPath(`/commons/who/${encodeURIComponent(decodeURIComponent(profileAliasMatch[1]))}${location.search}${location.hash}`), {
       replace: true,
     });
   }, [profileAliasMatch, navigate, location.search, location.hash]);
@@ -328,8 +329,8 @@ export function CommonsHome({
   const membersOnly = visitor ? membersOnlyPage(path, writePath) : null;
   useEffect(() => {
     if (!membersOnly) return;
-    navigate('/commons', { replace: true });
-    join(membersOnly, path);
+    navigate(toSurfaceCommonsPath('/commons'), { replace: true });
+    join(membersOnly, toSurfaceCommonsPath(path));
   }, [membersOnly, navigate, join, path]);
   const privateRoom = path.startsWith('/commons/rooms/private/') || path === '/commons/invitation';
   const conversation = path.startsWith('/commons/inbox') || privateRoom || path === '/commons/chat';
@@ -396,19 +397,21 @@ export function CommonsHome({
   );
 
   const open = useCallback(
-    (to: string, fromEntry?: string) => {
+    (rawTo: string, fromEntry?: string) => {
+      const to = toSurfaceCommonsPath(rawTo);
       setFind(false);
       const loc = locationRef.current;
       const curPath = pathRef.current;
+      const curSurfacePath = toSurfaceCommonsPath(curPath);
       const current = new URLSearchParams(loc.search);
       current.delete('layout');
-      if (to === curPath + (current.size ? '?' + current : '')) {
+      if (to === curSurfacePath + (current.size ? '?' + current : '') || to === curPath + (current.size ? '?' + current : '')) {
         scroll.current?.scrollTo({ top: 0 });
         return;
       }
       const inboxOrigin =
-        curPath.startsWith('/commons/inbox') && to.startsWith('/commons/rooms/private/')
-          ? curPath + loc.search
+        curPath.startsWith('/commons/inbox') && canonicalCommonsPath(to).startsWith('/commons/rooms/private/')
+          ? curSurfacePath + loc.search
           : undefined;
       const origin = actionOrigin();
       const row = origin?.closest<HTMLElement>(rowSelector);
@@ -428,7 +431,7 @@ export function CommonsHome({
     [navigate, rememberPosition],
   );
   const back = useCallback(
-    () => (locationRef.current.state?.fromCommons ? navigate(-1) : navigate('/commons')),
+    () => (locationRef.current.state?.fromCommons ? navigate(-1) : navigate(toSurfaceCommonsPath('/commons'))),
     [navigate],
   );
   const copyLink = useCallback(async (to: string, inline = false) => {
@@ -490,7 +493,7 @@ export function CommonsHome({
     next.delete('compose');
     setParams(next, { replace: true });
     if (visitor) {
-      join('post to the Commons', '/commons?compose=1');
+      join('post to the Commons', toSurfaceCommonsPath('/commons?compose=1'));
     } else {
       compose();
     }

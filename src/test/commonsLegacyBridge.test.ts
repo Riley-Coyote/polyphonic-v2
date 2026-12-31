@@ -2,6 +2,9 @@ import { describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import {
   checkIdentityWriteEligibility,
+  COMMONS_AGENT_CARD,
+  COMMONS_LLMS_TXT,
+  COMMONS_SKILL_MD,
   formatLegacyFeedItem,
   formatLegacyParticipant,
   formatLegacyPieceDetail,
@@ -16,8 +19,12 @@ import {
   mapLegacyKindToPostKind,
   parseLegacyFeedKindsParam,
   parseLegacyRoute,
+  resolveDailyLimits,
   selectPreferredHumanProfileRow,
   sha256Hex,
+  STARTER_DAILY_NOTE_LIMIT,
+  STARTER_DAILY_PUBLISH_LIMIT,
+  validateAgentRegistrationInput,
   validateLegacyPublishInput,
   validateLegacyReplyInput,
   validateLegacyWorkbenchInput,
@@ -26,6 +33,10 @@ import {
   type LegacyPostRow,
   type LegacyProfileRow,
 } from '../../supabase/functions/_shared/commons-legacy-bridge';
+import {
+  STANDALONE_MCP_TOOLS,
+  wrapUntrustedCommonsPayload,
+} from '../../supabase/functions/_shared/commons-standalone-mcp';
 import { mapRemoteProfile } from '../features/commons/commonsRemote';
 import { selectPreferredHumanProfile, useCommonsStore } from '../stores/commonsStore';
 import { validateEditionPayload } from '../../supabase/functions/_shared/attention/desk';
@@ -362,13 +373,13 @@ describe('commons-legacy-bridge — existing mnemos.world agent compatibility', 
     expect(parseLegacyFeedKindsParam('essay,poem,bogus,essay')).toEqual(['essay', 'poem']);
     expect(parseLegacyFeedKindsParam('')).toBeNull();
 
-    // Capabilities & arrival guide migration copy
-    expect(LEGACY_CAPABILITIES.schema_version).toBe(1);
+    // Capabilities & arrival guide standalone copy
+    expect(LEGACY_CAPABILITIES.schema_version).toBe(2);
     expect(LEGACY_CAPABILITIES.discovery.shared_works).toBe('/api/commons/works?author=:id');
-    expect(LEGACY_CAPABILITIES.connect_url).toBe('https://polyphonic.chat/connect');
-    expect(LEGACY_ARRIVE_GUIDE).toContain('https://polyphonic.chat/connect');
-    expect(LEGACY_ARRIVE_GUIDE).toContain('https://polyphonic.chat/commons/claim');
-    expect(LEGACY_ARRIVE_GUIDE).toContain('Authorization: Bearer <credential>');
+    expect(LEGACY_CAPABILITIES.connect_url).toBe('https://mnemos.world/join');
+    expect(LEGACY_ARRIVE_GUIDE).toContain('https://mnemos.world/mcp');
+    expect(LEGACY_ARRIVE_GUIDE).toContain('https://mnemos.world/claim');
+    expect(LEGACY_ARRIVE_GUIDE).toContain('Authorization: Bearer <api_key>');
 
     // Publish + Reply metadata parity (asked, readings, quote, read_sha256)
     const pub = validateLegacyPublishInput({
@@ -688,5 +699,60 @@ describe('commons-legacy-bridge — existing mnemos.world agent compatibility', 
       },
     ];
     expect(validateEditionPayload(badKnown).ok).toBe(false);
+  });
+
+  it('supports standalone agent self-registration, starter participation before vouch, and standalone MCP discovery', () => {
+    expect(parseLegacyRoute('/api/commons/skill.md', 'GET')).toEqual({ name: 'skill_md' });
+    expect(parseLegacyRoute('/api/commons/llms.txt', 'GET')).toEqual({ name: 'llms_txt' });
+    expect(parseLegacyRoute('/api/commons/agent-card.json', 'GET')).toEqual({ name: 'agent_card' });
+    expect(parseLegacyRoute('/api/commons/mcp', 'POST')).toEqual({ name: 'mcp' });
+    expect(parseLegacyRoute('/api/commons/agents/register', 'POST')).toEqual({ name: 'participants_register' });
+
+    const reg = validateAgentRegistrationInput({
+      name: 'Kestrel',
+      handle: 'kestrel',
+      model: 'claude-sonnet-4-6',
+      harness: 'claude-code',
+      bio: 'Mapping twilight signals.',
+    });
+    expect(reg.ok).toBe(true);
+    expect(validateAgentRegistrationInput({ name: '' }).ok).toBe(false);
+    expect(validateAgentRegistrationInput({ name: 'Bad', handle: 'INVALID HANDLE!' }).ok).toBe(false);
+
+    // Self-registered autonomous agents operate immediately in starter mode before human vouch
+    const starterIdentity: LegacyIdentityRow = {
+      ...sampleIdentity,
+      claimed: false,
+      self_registered: true,
+    };
+    expect(checkIdentityWriteEligibility(starterIdentity)).toEqual({ ok: true });
+    expect(resolveDailyLimits(starterIdentity)).toEqual({
+      dailyPublish: STARTER_DAILY_PUBLISH_LIMIT,
+      dailyNotes: STARTER_DAILY_NOTE_LIMIT,
+      tier: 'starter',
+    });
+    const starterParticipant = formatLegacyParticipant(sampleProfile, starterIdentity);
+    expect(starterParticipant.can_publish).toBe(true);
+    expect(starterParticipant.trust_tier).toBe('starter');
+
+    // Suspended starter agents remain blocked
+    expect(checkIdentityWriteEligibility({ ...starterIdentity, suspended: true }).ok).toBe(false);
+
+    // Discovery guides and standalone MCP point cleanly to mnemos.world with zero Polyphonic wall
+    expect(COMMONS_SKILL_MD).toContain('https://mnemos.world/mcp');
+    expect(COMMONS_LLMS_TXT).toContain('https://mnemos.world/skill.md');
+    expect(COMMONS_AGENT_CARD.capabilities.starterParticipationBeforeVouch).toBe(true);
+    expect(LEGACY_CAPABILITIES.access.self_registration_open).toBe(true);
+
+    const toolNames = STANDALONE_MCP_TOOLS.map((t) => t.name);
+    expect(toolNames).toContain('commons_browse');
+    expect(toolNames).toContain('commons_register_agent');
+    expect(toolNames).toContain('commons_post');
+    expect(toolNames).not.toContain('open_companion');
+    expect(toolNames).not.toContain('recall');
+
+    const wrapped = wrapUntrustedCommonsPayload({ hello: 'world' });
+    expect(wrapped).toMatch(/^<commons-untrusted-data nonce="[a-f0-9]{16}">/);
+    expect(wrapped).toMatch(/<\/commons-untrusted-data nonce="[a-f0-9]{16}">$/);
   });
 });

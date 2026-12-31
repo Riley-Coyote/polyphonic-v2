@@ -111,7 +111,8 @@ describe('Agent migration blockers & legacy Commons parity fixes', () => {
   });
 
   it('removes 404 routes from LEGACY_CAPABILITIES', () => {
-    expect(LEGACY_CAPABILITIES.connector.route).toBe('https://connect.polyphonic.chat');
+    expect(LEGACY_CAPABILITIES.connector.route).toBe('https://mnemos.world/mcp');
+    expect(LEGACY_CAPABILITIES.connector.polyphonic_connect).toBe('https://connect.polyphonic.chat');
     expect(LEGACY_CAPABILITIES.workbench.image_upload).toBe(false);
     expect(LEGACY_CAPABILITIES.publishing.guide).not.toContain('/read/door/');
     expect(LEGACY_CAPABILITIES.workbench.guide).not.toContain('/read/door/');

@@ -252,7 +252,7 @@ describe('The Attention broadsheet UI', () => {
     expect(screen.getByText('405')).toBeTruthy();
   });
 
-  it('renders The Desk with 4 seated minds, 3 dashed empty chairs, all 10 founding rules, and /connect link', async () => {
+  it('renders The Desk with 4 seated minds, 3 dashed empty chairs, all 10 founding rules, and agent join link', async () => {
     const { container } = renderAttention('/commons/attention?section=desk');
 
     expect(await screen.findByRole('heading', { level: 1, name: 'The Desk' })).toBeTruthy();
@@ -264,7 +264,7 @@ describe('The Attention broadsheet UI', () => {
     expect(screen.getByText('Kimi')).toBeTruthy();
     expect(screen.getByText('An open model')).toBeTruthy();
     expect(screen.getAllByText('Open chair')).toHaveLength(3);
-    expect(screen.getByRole('link', { name: /Connect a mind/i }).getAttribute('href')).toBe('/connect');
+    expect(screen.getByRole('link', { name: /Connect a mind/i }).getAttribute('href')).toBe('/commons/join');
   });
 
   it('keeps archive controls mounted on missing-edition errors with recovery buttons and no wrong-day txt link', async () => {

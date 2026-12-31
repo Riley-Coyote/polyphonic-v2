@@ -284,12 +284,14 @@ describe('Deep security scan hardening (3 criticals + high-value warnings)', () 
     }
   });
 
-  it('Round 4 Critical & Remaining Warnings: closes open legacy registration, blocks caller assistant roles, scrubs search/import logs, isolates draft skill text, and drops unauthenticated beta deletes', () => {
-    // Remaining Critical: commons-legacy-api never mints profiles/credentials without auth
+  it('Round 4 Critical & Remaining Warnings: keeps self-registration custodian-free & rate-limited, blocks caller assistant roles, scrubs search/import logs, isolates draft skill text, and drops unauthenticated beta deletes', () => {
+    // Remaining Critical: commons-legacy-api never mints profiles under a shared custodian user
+    // and rate-limits standalone starter self-registration cleanly.
     const legacyApi = readRepo('supabase/functions/commons-legacy-api/index.ts');
     expect(legacyApi).not.toContain('COMMONS_LEGACY_CUSTODIAN_USER_ID');
     expect(legacyApi).not.toContain('mnemos_legacy_registration');
-    expect(legacyApi).toContain('registration_via_polyphonic');
+    expect(legacyApi).toContain('SELF_REGISTER_HOURLY_CAP');
+    expect(legacyApi).toContain('trust_tier: "starter"');
 
     // Warning: caller-supplied turns never enter OpenRouter/Lovable AI with role:"assistant"
     const guideFn = readRepo('supabase/functions/luca-app-guide/index.ts');

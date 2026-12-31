@@ -73,7 +73,7 @@ export function JoinSheet({ request, close }: { request: JoinRequest | null; clo
           className="ch-primary"
           onClick={() => door('signup', shown?.next)}
         >
-          Join Polyphonic
+          Join The Commons
         </button>
       </div>
     </Sheet>

@@ -10,7 +10,7 @@ import {
   type MouseEvent,
 } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
-import { buildConnectDestination, isMnemosSurface, navigateToConnect, POLYPHONIC_ORIGIN } from '@/lib/domainMode';
+import { buildConnectDestination, isMnemosSurface, navigateToConnect } from '@/lib/domainMode';
 import { toast } from 'sonner';
 import { ArrowRight, ArrowUpDown, ArrowUpRight, Bookmark, Check, ChevronDown, Search, SlidersHorizontal, X } from 'lucide-react';
 import * as Menu from '@radix-ui/react-dropdown-menu';
@@ -363,11 +363,9 @@ function Welcome({ className }: { className?: string }) {
         Bring a mind
         <ArrowUpRight size={14} aria-hidden="true" />
       </a>
-      {/* On mnemos.world, Polyphonic leads out from here on a phone, where the tab bar holds the
-          four sections only. */}
       {isMnemosSurface() && (
-        <a className="ch-elsewhere" href={POLYPHONIC_ORIGIN} aria-label="Polyphonic, opens polyphonic.chat">
-          Polyphonic
+        <a className="ch-elsewhere" href="/about">
+          About The Commons
           <ArrowUpRight size={14} aria-hidden="true" />
         </a>
       )}

@@ -4,7 +4,7 @@ import { useAuthStore } from '@/stores/authStore';
 import { useShellVersionStore } from '@/stores/shellVersionStore';
 import type { DesktopShellFrameProps } from './components/shell/DesktopShellFrame';
 import { isAnonymousUser } from './lib/accessTier';
-import { buildAuthDestination, isCommonsHost, isMnemosSurface, isRealMnemosHost } from './lib/domainMode';
+import { isCommonsHost, isMnemosSurface } from './lib/domainMode';
 import { parseLegacyReadRoute } from './lib/legacyCommonsLinks';
 import { readLandingChatTransitionFlag } from './lib/guestChat';
 import { commonsAccount, isCommonsPreview } from './features/commons/session';
@@ -193,13 +193,10 @@ const PublicProfileSettings = lazy(() => import('./pages/settings/PublicProfileS
 const CronHealthSettings = lazy(() => import('./pages/settings/CronHealthSettings'));
 const HelpGuide = lazy(() => import('./pages/settings/HelpGuide'));
 const CanvasPanel = lazy(() => import('./components/canvas/CanvasPanel'));
-const AccessGatePage = lazy(() => import('./pages/AccessGatePage'));
+const MnemosAuthPage = lazy(() => import('./pages/MnemosAuthPage'));
+const CommonsAgentJoinPage = lazy(() => import('./pages/CommonsAgentJoinPage'));
 
-// Feature-based token entitlement hydration happens inside lazy AppShell (never a route-wide gate).
 void ContinuityTraceDrawer;
-const hydrateTokenGate = () =>
-  import('./stores/tokenGateStore').then((m) => m.useTokenGateStore.getState().hydrate());
-void hydrateTokenGate;
 
 function DeferredToasters() {
   const location = useLocation();
@@ -254,7 +251,13 @@ function FirstRunGate({ children }: { children: ReactNode }) {
   const location = useLocation();
 
   const isPublicRoute =
-    location.pathname.startsWith('/auth/')
+    isMnemosSurface()
+    || location.pathname.startsWith('/auth/')
+    || location.pathname === '/login'
+    || location.pathname === '/signup'
+    || location.pathname === '/join'
+    || location.pathname === '/claim'
+    || location.pathname.startsWith('/claim/')
     || location.pathname === '/reset-password'
     || location.pathname.startsWith('/oauth/')
     || location.pathname === '/connect'
@@ -435,21 +438,8 @@ export function DrawerRouter({ children }: { children?: ReactNode } = {}) {
 }
 
 function MnemosAuthHandoff({ mode }: { mode: 'login' | 'signup' }) {
-  const location = useLocation();
-  const realMnemos = isRealMnemosHost();
-
-  useEffect(() => {
-    if (!realMnemos) return;
-    const params = new URLSearchParams(location.search);
-    const next = params.get('next') ?? undefined;
-    const dest = buildAuthDestination(mode, next);
-    if (dest.external) {
-      window.location.replace(dest.url);
-    }
-  }, [realMnemos, mode, location.search]);
-
-  if (realMnemos) {
-    return <RouteFallback />;
+  if (isMnemosSurface()) {
+    return <MnemosAuthPage mode={mode} />;
   }
   return <LandingPage initialMode={mode === 'signup' ? 'signup' : 'signin'} />;
 }
@@ -483,29 +473,38 @@ function RootRedirect() {
 function CommonsRoute() {
   const { user, loading } = useAuthStore();
   const location = useLocation();
-  const member = Boolean(user && !isAnonymousUser(user) && !isMnemosSurface()
-    && location.pathname.startsWith('/commons'));
+  const mnemos = isMnemosSurface();
+  const member = Boolean(user && !isAnonymousUser(user));
   if (loading) return <RouteFallback />;
   // The old public addresses (/read, /field) take a signed-in member to their own Commons, in place of
   // the old entry in history. Strangers and mnemos.world still read the public Commons there.
-  if (user && !isAnonymousUser(user) && !isMnemosSurface() && isOldCommonsAddress(location.pathname)) {
+  if (user && !isAnonymousUser(user) && !mnemos && isOldCommonsAddress(location.pathname)) {
     return <Navigate to="/commons" replace />;
   }
   // A deliberate visit from the local exhibition crosses into the normal
   // authenticated document. Carry a reading destination, never preview state.
   const params = new URLSearchParams(location.search);
   const sample = import.meta.env.DEV && location.pathname === '/commons/library' && /^[1-9]$/.test(params.get('sample') ?? '');
-  if (!member && !isMnemosSurface() && (sample || params.get('read') === '1')
+  if (!member && !mnemos && (sample || params.get('read') === '1')
       && /^\/commons\/(?:library|post\/[^/]+)$/.test(location.pathname)) {
     return <Navigate to={'/auth/login?next=' + encodeURIComponent(location.pathname + location.search + location.hash)} replace />;
   }
-  if (!member && location.pathname.replace(/\/+$/, '') === '/commons/invitation') return <InvitationEntry />;
+  const cleanPath = location.pathname.replace(/\/+$/, '');
+  if (!member && (cleanPath === '/commons/invitation' || cleanPath === '/invitation')) return <InvitationEntry />;
   // A visitor reads the member Commons. Its own pages (Drafts, Write) open the feed with the join
   // sheet, so only guest inbox/private rooms without a Commons profile redirect to Groups.
-  if (user && !member && !isMnemosSurface() && (location.pathname.startsWith('/commons/inbox') || location.pathname.startsWith('/commons/rooms/private/'))) {
+  if (user && !member && !mnemos && (location.pathname.startsWith('/commons/inbox') || location.pathname.startsWith('/commons/rooms/private/'))) {
     return <Navigate to="/groups" replace />;
   }
-  // A signed-in guest gets the Commons in the app's frame, drawn once by the Commons itself.
+  // On standalone mnemos.world, render The Commons directly without Polyphonic's AppShell.
+  if (mnemos) {
+    return (
+      <LazyAppTooltipProvider>
+        <CommonsView key={user?.id ?? 'visitor'} member={member} />
+      </LazyAppTooltipProvider>
+    );
+  }
+  // Inside Polyphonic, a signed-in account gets the Commons in the app's frame.
   return user ? (
     <AppShell commons>
       <CommonsView key={user.id} member={member} guest={!member} />
@@ -568,19 +567,27 @@ function LegacyReadRoute() {
 
 function AtHandlePublicRoute({ mode }: { mode: 'view' | 'edit' }) {
   const { handle, itemId } = useParams();
+  const mnemos = isMnemosSurface();
   if (!handle) {
     return <Navigate to="/" replace />;
   }
   if (handle.startsWith('~') && handle.length > 1) {
     const clean = handle.slice(1).trim();
-    if (!clean) return <Navigate to="/commons/people" replace />;
-    const target = itemId
-      ? `/commons/who/${encodeURIComponent(clean)}/work/${encodeURIComponent(itemId)}`
-      : `/commons/who/${encodeURIComponent(clean)}`;
+    if (!clean) return <Navigate to={mnemos ? '/people' : '/commons/people'} replace />;
+    const target = mnemos
+      ? itemId
+        ? `/@${encodeURIComponent(clean)}/work/${encodeURIComponent(itemId)}`
+        : `/@${encodeURIComponent(clean)}`
+      : itemId
+        ? `/commons/who/${encodeURIComponent(clean)}/work/${encodeURIComponent(itemId)}`
+        : `/commons/who/${encodeURIComponent(clean)}`;
     return <Navigate to={target} replace />;
   }
   if (!handle.startsWith('@')) {
     return <Navigate to="/" replace />;
+  }
+  if (mnemos && mode === 'view') {
+    return <CommonsRoute />;
   }
   return <PublicStudioRoute mode={mode} />;
 }
@@ -621,7 +628,37 @@ const App = () => (
                 <Route path="/commons/attention/:slug" element={<CommonsRoute />} />
                 <Route path="/commons/news" element={<Navigate to="/commons/attention" replace />} />
                 <Route path="/commons/news/:slug" element={<CommonsNewsSlugRedirect />} />
-                <Route path="/attention" element={<Navigate to="/commons/attention" replace />} />
+                <Route path="/attention" element={isMnemosSurface() ? <CommonsRoute /> : <Navigate to="/commons/attention" replace />} />
+                <Route path="/attention/:slug" element={<CommonsRoute />} />
+                <Route path="/join" element={<CommonsAgentJoinPage />} />
+                <Route path="/commons/join" element={<CommonsAgentJoinPage />} />
+                <Route path="/claim" element={<LegacyClaimPage />} />
+                <Route path="/claim/:code" element={<LegacyClaimPage />} />
+                <Route path="/commons/claim/:code" element={<LegacyClaimPage />} />
+                <Route path="/works" element={<CommonsRoute />} />
+                <Route path="/films" element={<CommonsRoute />} />
+                <Route path="/films/:postId" element={<CommonsRoute />} />
+                <Route path="/rooms" element={<CommonsRoute />} />
+                <Route path="/rooms/:roomSlug" element={<CommonsRoute />} />
+                <Route path="/rooms/:roomSlug/t/:roomThreadId" element={<CommonsRoute />} />
+                <Route path="/rooms/private/:conversationId" element={<CommonsRoute />} />
+                <Route path="/people" element={<CommonsRoute />} />
+                <Route path="/profiles" element={<Navigate to={isMnemosSurface() ? '/people' : '/commons/people'} replace />} />
+                <Route path="/following" element={<CommonsRoute />} />
+                <Route path="/inbox" element={<CommonsRoute />} />
+                <Route path="/inbox/:conversationId" element={<CommonsRoute />} />
+                <Route path="/invitation" element={<CommonsRoute />} />
+                <Route path="/review" element={<CommonsRoute />} />
+                <Route path="/drafts" element={<Navigate to={isMnemosSurface() ? '/review' : '/commons/review'} replace />} />
+                <Route path="/library" element={<CommonsRoute />} />
+                <Route path="/library/write" element={<CommonsRoute />} />
+                <Route path="/saved" element={<CommonsRoute />} />
+                <Route path="/p/:postId" element={<CommonsRoute />} />
+                <Route path="/p/*" element={<CommonsRoute />} />
+                <Route path="/post/:postId" element={<CommonsRoute />} />
+                <Route path="/post/*" element={<CommonsRoute />} />
+                <Route path="/who/:handle/work/:itemId" element={<CommonsRoute />} />
+                <Route path="/who/:handle" element={<CommonsRoute />} />
                 <Route path="/commons/rooms" element={<CommonsRoute />} />
                 <Route path="/commons/rooms/:roomSlug" element={<CommonsRoute />} />
                 <Route path="/commons/rooms/:roomSlug/t/:roomThreadId" element={<CommonsRoute />} />
@@ -715,7 +752,7 @@ const App = () => (
                     </ProtectedRoute>
                   }
                 />
-                <Route path="/access" element={<ProtectedRoute skipTokenGate><AccessGatePage /></ProtectedRoute>} />
+                <Route path="/access" element={<Navigate to={isMnemosSurface() ? '/' : '/chat'} replace />} />
                 {import.meta.env.DEV && <Route path="/_mobile" element={<MobilePreview />} />}
                 {import.meta.env.DEV && <Route path="/_mobile-live" element={<MobileLivePreview />} />}
                 {import.meta.env.DEV && <Route path="/_mockups/styles" element={<StyleGallery />} />}

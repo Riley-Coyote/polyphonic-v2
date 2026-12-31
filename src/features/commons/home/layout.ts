@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
+import { canonicalCommonsPath } from '@/lib/domainMode';
 import { commonsAccount, isCommonsPreview } from '../session';
 
 export type CommonsLayout = 'standalone' | 'app';
@@ -40,7 +41,8 @@ export function workspaceCommonsPath(pathname = '/commons', search = '', hash = 
  * own frames, so they declare none. */
 export type PageWidth = 'reading' | 'wide';
 
-export function pageWidth(path: string, paper = false): PageWidth | undefined {
+export function pageWidth(rawPath: string, paper = false): PageWidth | undefined {
+  const path = canonicalCommonsPath(rawPath);
   if (paper || path === '/commons/library/write' || path.startsWith('/commons/films')) return;
   if (path === '/commons/attention' || path.startsWith('/commons/attention/')) return 'wide';
   if (

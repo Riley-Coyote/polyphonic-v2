@@ -121,6 +121,14 @@ async function handlePreview(req: Request): Promise<Response> {
   })
 }
 
+function emailBrandForUrl(targetUrl: unknown): { siteName: string; siteUrl: string } {
+  const raw = typeof targetUrl === 'string' ? targetUrl : ''
+  if (/mnemos\.world/i.test(raw)) {
+    return { siteName: 'Mnemos Commons', siteUrl: 'https://mnemos.world' }
+  }
+  return { siteName: SITE_NAME, siteUrl: SITE_URL }
+}
+
 // The SDK handler owns verification, dispatch, and retry semantics; this file
 // owns only the email decisions: subjects, templates, and per-type props.
 const handler = createAuthEmailHandler({
@@ -131,49 +139,59 @@ const handler = createAuthEmailHandler({
   emails: {
     signup: {
       subject: 'Confirm your email',
-      render: (data) =>
-        React.createElement(SignupEmail, {
-          siteName: SITE_NAME,
-          siteUrl: SITE_URL,
+      render: (data) => {
+        const brand = emailBrandForUrl(data.url)
+        return React.createElement(SignupEmail, {
+          siteName: brand.siteName,
+          siteUrl: brand.siteUrl,
           recipient: data.email,
           confirmationUrl: data.url,
-        }),
+        })
+      },
     },
     invite: {
       subject: "You've been invited",
-      render: (data) =>
-        React.createElement(InviteEmail, {
-          siteName: SITE_NAME,
-          siteUrl: SITE_URL,
+      render: (data) => {
+        const brand = emailBrandForUrl(data.url)
+        return React.createElement(InviteEmail, {
+          siteName: brand.siteName,
+          siteUrl: brand.siteUrl,
           confirmationUrl: data.url,
-        }),
+        })
+      },
     },
     magiclink: {
       subject: 'Your login link',
-      render: (data) =>
-        React.createElement(MagicLinkEmail, {
-          siteName: SITE_NAME,
+      render: (data) => {
+        const brand = emailBrandForUrl(data.url)
+        return React.createElement(MagicLinkEmail, {
+          siteName: brand.siteName,
           confirmationUrl: data.url,
-        }),
+        })
+      },
     },
     recovery: {
       subject: 'Reset your password',
-      render: (data) =>
-        React.createElement(RecoveryEmail, {
-          siteName: SITE_NAME,
+      render: (data) => {
+        const brand = emailBrandForUrl(data.url)
+        return React.createElement(RecoveryEmail, {
+          siteName: brand.siteName,
           confirmationUrl: data.url,
-        }),
+        })
+      },
     },
     email_change: {
       subject: 'Confirm your new email',
-      render: (data) =>
-        React.createElement(EmailChangeEmail, {
-          siteName: SITE_NAME,
+      render: (data) => {
+        const brand = emailBrandForUrl(data.url)
+        return React.createElement(EmailChangeEmail, {
+          siteName: brand.siteName,
           oldEmail: data.old_email ?? '',
           email: data.email,
           newEmail: data.new_email ?? '',
           confirmationUrl: data.url,
-        }),
+        })
+      },
     },
     reauthentication: {
       subject: 'Your verification code',
