@@ -1242,9 +1242,10 @@ function CommonsDraftInlineCard({
           slug: card.target_room_slug,
           title: cleanTitle || undefined,
           body: cleanBody,
+          authorAgentId: card.author_agent_id || undefined,
         });
         if (!res.ok) {
-          setError('Could not publish note to topic room.');
+          setError(res.error || 'Could not publish note to topic room.');
           return;
         }
         setPublishedHref(`/commons/rooms/${encodeURIComponent(card.target_room_slug)}`);

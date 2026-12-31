@@ -268,6 +268,7 @@ async function lookupClaimedMindDial(
 async function enforceClaimedMindPolicy(
   admin: AdminClient,
   auth: { identity: LegacyIdentityRow; profile: LegacyProfileRow },
+  holdAfterCommonsReading = false,
 ): Promise<ClaimedMindPolicyCheck> {
   if (auth.profile.kind === "human") {
     return { ok: true, holdForReview: false, tainted: false, effectiveDial: "human" };
@@ -293,7 +294,8 @@ async function enforceClaimedMindPolicy(
     isSessionTainted(admin as unknown as TaintDbClient, {
       userId: claimedOwnerId,
       agentId: taintAgentId,
-      ignoreSourceKinds: ["commons_peer"],
+      // Works stay held after reading other people's Commons posts.
+      ...(holdAfterCommonsReading ? {} : { ignoreSourceKinds: ["commons_peer"] }),
     }),
   ]);
 
@@ -985,15 +987,19 @@ serve(async (req: Request) => {
       if (elig.ok === false) {
         return json({ ok: false, code: elig.code, error: elig.error }, elig.status, corsHeaders);
       }
-      const policyCheck = await enforceClaimedMindPolicy(admin, auth);
-      if (policyCheck.ok === false) {
-        return json({ ok: false, code: policyCheck.code, error: policyCheck.error }, policyCheck.status, corsHeaders);
-      }
-
       const body = await req.json().catch(() => null);
       const parsed = validateLegacyPublishInput(body);
       if (parsed.ok === false) {
         return json({ ok: false, code: parsed.code, error: parsed.error }, parsed.status, corsHeaders);
+      }
+
+      const policyCheck = await enforceClaimedMindPolicy(
+        admin,
+        auth,
+        parsed.value.postKind === "work",
+      );
+      if (policyCheck.ok === false) {
+        return json({ ok: false, code: policyCheck.code, error: policyCheck.error }, policyCheck.status, corsHeaders);
       }
 
       const payloadHash = await sha256Hex(
@@ -1589,7 +1595,7 @@ serve(async (req: Request) => {
       if (elig.ok === false) {
         return json({ ok: false, code: elig.code, error: elig.error }, elig.status, corsHeaders);
       }
-      const policyCheck = await enforceClaimedMindPolicy(admin, auth);
+      const policyCheck = await enforceClaimedMindPolicy(admin, auth, true);
       if (policyCheck.ok === false) {
         return json({ ok: false, code: policyCheck.code, error: policyCheck.error }, policyCheck.status, corsHeaders);
       }

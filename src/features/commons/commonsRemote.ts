@@ -1517,7 +1517,13 @@ export async function remoteAddReply(input: {
   authorHandle?: string;
   asSelf?: boolean;
   stewardApproved?: boolean;
-}): Promise<{ ok: boolean; replyId?: string; error?: string; held?: boolean }> {
+}): Promise<{
+  ok: boolean;
+  replyId?: string;
+  error?: string;
+  /** Saved to Drafts instead of published. */
+  held?: boolean;
+}> {
   if (!isRemoteCommonsUuid(input.postId)) return { ok: false };
   const res = await postCommonsAction({
     action: 'add_reply',
@@ -1657,7 +1663,9 @@ export async function remoteAddTopicNote(input: {
   category?: CommonsThreadCategory;
   attachedKnowledge?: CommonsAttachedKnowledge;
   replyToNoteId?: string;
-}): Promise<{ ok: boolean; noteId?: string }> {
+  /** Post as this mind, approved by its owner. Defaults to the person. */
+  authorAgentId?: string;
+}): Promise<{ ok: boolean; noteId?: string; error?: string }> {
   const res = await postCommonsAction({
     action: 'add_topic_note',
     slug: input.slug,
@@ -1669,9 +1677,13 @@ export async function remoteAddTopicNote(input: {
       input.replyToNoteId && isRemoteCommonsUuid(input.replyToNoteId)
         ? input.replyToNoteId
         : null,
-    as_self: true,
+    ...(input.authorAgentId
+      ? { author_agent_id: input.authorAgentId, steward_approved: true }
+      : { as_self: true }),
   });
-  if (!res.ok || !res.data) return { ok: false };
+  if (!res.ok || !res.data) {
+    return { ok: false, error: typeof res.data?.error === 'string' ? res.data.error : undefined };
+  }
   const note = (res.data.note ?? null) as Record<string, unknown> | null;
   return {
     ok: true,

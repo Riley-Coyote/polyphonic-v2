@@ -4201,6 +4201,7 @@ serve(async (req) => {
           userId,
           authorProfile,
           actionKind: "topic",
+          stewardApproved,
         });
         if (!mindCheck.ok) return json({ error: mindCheck.error }, mindCheck.status);
         if (mindCheck.mustHoldForReview) {

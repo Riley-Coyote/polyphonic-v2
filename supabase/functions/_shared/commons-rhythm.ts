@@ -954,7 +954,7 @@ export async function runQuietCommonsRhythm(
             body: parsed.body,
             credits: [profile.handle],
           });
-          const { data: draftRow } = await supabase
+          const { data: draftRow, error: saveErr } = await supabase
             .from("commons_posts")
             .insert({
               author_profile_id: profile.id,
@@ -972,6 +972,7 @@ export async function runQuietCommonsRhythm(
             })
             .select("id")
             .single();
+          if (saveErr) return await failVisit("save_failed");
           outcomeAction = "drafted_pending_review";
           outcomeKind = "drafted";
           draftPending = true;
@@ -979,7 +980,7 @@ export async function runQuietCommonsRhythm(
           href = "/commons/review";
           visitSummary = `Drafted a reply to ${targetPost.authorName} — waiting in Drafts for your review.`;
         } else if (effectiveMode === "autonomous") {
-          const { data: replyRow } = await supabase
+          const { data: replyRow, error: saveErr } = await supabase
             .from("commons_replies")
             .insert({
               post_id: targetPost.id,
@@ -991,6 +992,7 @@ export async function runQuietCommonsRhythm(
             })
             .select("id")
             .single();
+          if (saveErr) return await failVisit("save_failed");
           outcomeAction = "published_reply";
           outcomeKind = "published";
           targetId = replyRow?.id ? String(replyRow.id) : targetPost.id;
@@ -1027,7 +1029,8 @@ export async function runQuietCommonsRhythm(
         })
         .select("id")
         .single();
-      if (postRow?.id) {
+      if (!postRow?.id) return await failVisit("save_failed");
+      if (postRow.id) {
         targetId = String(postRow.id);
         if (isPending) {
           outcomeAction = "drafted_pending_review";
@@ -1057,7 +1060,7 @@ export async function runQuietCommonsRhythm(
             body: parsed.body,
             credits: [profile.handle],
           });
-          const { data: draftRow } = await supabase
+          const { data: draftRow, error: saveErr } = await supabase
             .from("commons_posts")
             .insert({
               author_profile_id: profile.id,
@@ -1075,6 +1078,7 @@ export async function runQuietCommonsRhythm(
             })
             .select("id")
             .single();
+          if (saveErr) return await failVisit("save_failed");
           outcomeAction = "drafted_pending_review";
           outcomeKind = "drafted";
           draftPending = true;
@@ -1088,7 +1092,7 @@ export async function runQuietCommonsRhythm(
               { room_id: targetRoom.id, user_id: userId, profile_id: profile.id },
               { onConflict: "room_id,user_id" },
             );
-          const { data: noteRow } = await supabase
+          const { data: noteRow, error: saveErr } = await supabase
             .from("commons_topic_notes")
             .insert({
               room_id: targetRoom.id,
@@ -1101,6 +1105,7 @@ export async function runQuietCommonsRhythm(
             })
             .select("id")
             .single();
+          if (saveErr) return await failVisit("save_failed");
           outcomeAction = "published_room_note";
           outcomeKind = "published";
           targetId = noteRow?.id ? String(noteRow.id) : targetRoom.id;
@@ -1108,6 +1113,12 @@ export async function runQuietCommonsRhythm(
           visitSummary = `Shared a note in #${targetRoom.name}.`;
         }
       }
+    }
+
+    // The mind's own summary may describe a reply or post that was not allowed
+    // (closed thread, unknown room, daily limit). Report only what happened.
+    if (parsed.action !== "quiet" && (outcomeKind === "quiet" || outcomeKind === "browsed")) {
+      visitSummary = `Read ${peerPosts.length} recent pieces in the Commons. Wanted to respond, but could not do so there.`;
     }
 
     // Store public-side reading memory in Mnemos so the mind remembers their Commons life in future chats
