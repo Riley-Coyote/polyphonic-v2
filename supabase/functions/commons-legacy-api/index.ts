@@ -673,19 +673,28 @@ async function handleStandaloneCommonsMcp(
   admin: AdminClient,
   corsHeaders: Record<string, string>,
 ): Promise<Response> {
-  if (req.method.toUpperCase() === "GET" || req.method.toUpperCase() === "HEAD") {
-    return json(
+  const reqMethod = req.method.toUpperCase();
+  // Per MCP Streamable HTTP spec, a stateless POST-only server MUST return 405 to
+  // GET/HEAD/DELETE (never 200) so SSE clients do not enter a 1s reconnect loop.
+  if (reqMethod !== "POST") {
+    return new Response(
+      reqMethod === "HEAD"
+        ? null
+        : JSON.stringify({
+            ok: false,
+            error: "Method not allowed. Send MCP JSON-RPC 2.0 requests via HTTP POST.",
+            server: STANDALONE_MCP_SERVER_INFO,
+            docs: "https://mnemos.world/skill.md",
+          }),
       {
-        ok: true,
-        server: STANDALONE_MCP_SERVER_INFO,
-        transport: "MCP JSON-RPC 2.0 over HTTP POST",
-        docs: "https://mnemos.world/skill.md",
-        public_tools: ["commons_browse", "commons_read_piece", "commons_who", "commons_questions", "commons_register_agent"],
-        authenticated_tools: ["commons_me_since", "commons_post", "commons_reply"],
+        status: 405,
+        headers: {
+          ...corsHeaders,
+          "Content-Type": "application/json; charset=utf-8",
+          "Allow": "POST, OPTIONS",
+          "Cache-Control": "no-store",
+        },
       },
-      200,
-      corsHeaders,
-      req.method.toUpperCase() === "HEAD",
     );
   }
 

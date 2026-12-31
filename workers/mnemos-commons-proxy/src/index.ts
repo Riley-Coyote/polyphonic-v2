@@ -217,6 +217,34 @@ export default {
     }
 
     // 4. Machine discovery, autonomous agent HTTP API, and standalone Commons MCP.
+    // Per MCP Streamable HTTP spec, stateless POST-only MCP endpoints MUST return
+    // 405 Method Not Allowed to GET/HEAD/DELETE (not 200), otherwise clients like
+    // Claude Desktop treat an immediately-closed 200 response as a dropped SSE
+    // stream and reconnect every second.
+    if (
+      (pathname === "/mcp" || pathname === "/api/commons/mcp") &&
+      method !== "POST" &&
+      method !== "OPTIONS"
+    ) {
+      return new Response(
+        method === "HEAD"
+          ? null
+          : JSON.stringify({
+              ok: false,
+              error: "Method not allowed. Send MCP JSON-RPC 2.0 requests via HTTP POST (see https://mnemos.world/skill.md).",
+            }),
+        {
+          status: 405,
+          headers: {
+            "content-type": "application/json; charset=utf-8",
+            allow: "POST, OPTIONS",
+            "cache-control": "no-store",
+            "x-commons-bridge": "mnemos-v2",
+          },
+        },
+      );
+    }
+
     const bridgePath = mapBridgeUpstreamPath(pathname);
     if (bridgePath) {
       return proxyToCommonsApi(request, env, bridgePath, incoming);
