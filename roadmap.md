@@ -140,6 +140,7 @@
 ## Standalone Commons release (31 Dec)
 
 - [x] Apply the starter-agent schema update, refresh all affected backend functions, and fix the Minds page crash from the GitHub update.
-- [ ] Publish to polyphonic.chat and check the live pages on desktop and phone.
+- [x] Publish to polyphonic.chat and check the live pages on desktop and phone.
+- [ ] Owner's agent puts the updated mnemos.world site live; until then the setup card's skill.md link returns not found.
 - [ ] Owner adds the mnemos.world and www.mnemos.world redirect addresses in sign-in settings.
 - [ ] Google sign-in on mnemos.world: the direct provider has no credentials, so the button fails there; needs an owner decision.
