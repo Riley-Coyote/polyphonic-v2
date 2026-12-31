@@ -293,6 +293,7 @@ async function enforceClaimedMindPolicy(
     isSessionTainted(admin as unknown as TaintDbClient, {
       userId: claimedOwnerId,
       agentId: taintAgentId,
+      ignoreSourceKinds: ["commons_peer"],
     }),
   ]);
 

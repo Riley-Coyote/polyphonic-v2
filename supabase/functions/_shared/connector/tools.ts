@@ -1747,14 +1747,18 @@ async function checkDailyCap(
   if (today >= effectiveCap) throw new Refusal("daily_limit");
 }
 
-async function isCommonsWriteTainted(ctx: Context, agentId: string): Promise<boolean> {
+async function isCommonsWriteTainted(ctx: Context, agentId: string, isWork = false): Promise<boolean> {
   // Replies, resonances, and room posts remain allowed after reading Commons
   // (only profile/links/Works/skills/mail are held via `readCommonsRecently`).
   // External untrusted-session taints (e.g. inbound Mind Mail / untrusted web
   // content) still downgrade autonomous Commons writes to steward review.
   const taint = await shouldDowngradeAutonomousAction(
     ctx.deps.admin as unknown as TaintDbClient,
-    { userId: ctx.caller.userId, agentId },
+    {
+      userId: ctx.caller.userId,
+      agentId,
+      ...(isWork ? {} : { ignoreSourceKinds: ["commons_peer"] }),
+    },
   );
   return taint.mustRequireApproval;
 }
@@ -2411,7 +2415,8 @@ const IMPL: Record<ToolName, Impl> = {
 
     const by = await provenance(ctx, args);
     await checkDailyCap(ctx, "commons_post", companion.id, policy.dailyPostCap);
-    const effectivePolicy = policy.dial === "autonomous" && await isCommonsWriteTainted(ctx, companion.id)
+    const effectivePolicy = policy.dial === "autonomous" &&
+        await isCommonsWriteTainted(ctx, companion.id, kind === "work" || kind === "film")
       ? { ...policy, dial: "ask_first" as const }
       : policy;
 

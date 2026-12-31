@@ -558,9 +558,20 @@ async function assertMindCanWriteCommons(
     authorProfile: Record<string, unknown>;
     actionKind: MindWriteActionKind;
     requireNativePublish?: boolean;
+    /** The signed-in owner pressed Approve on this exact text. */
+    stewardApproved?: boolean;
+    /** Works stay held after the mind has read other people's Commons posts. */
+    holdAfterCommonsReading?: boolean;
   },
 ): Promise<MindWriteGuardResult> {
-  const { userId, authorProfile, actionKind, requireNativePublish = false } = opts;
+  const {
+    userId,
+    authorProfile,
+    actionKind,
+    requireNativePublish = false,
+    stewardApproved = false,
+    holdAfterCommonsReading = actionKind === "skill",
+  } = opts;
   if (authorProfile.kind === "human") {
     return { ok: true, mustHoldForReview: false, tainted: false, dial: "human" };
   }
@@ -631,6 +642,12 @@ async function assertMindCanWriteCommons(
     };
   }
 
+  // Same rule as approving from Drafts: the owner's own decision is not subject
+  // to the review hold or to the cap on what a mind posts by itself.
+  if (stewardApproved) {
+    return { ok: true, mustHoldForReview: false, tainted: false, dial: effectiveDial };
+  }
+
   const since24h = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
   const isReplyOrTopic = actionKind === "reply" || actionKind === "topic";
   const dailyCap = isReplyOrTopic
@@ -667,6 +684,7 @@ async function assertMindCanWriteCommons(
     isSessionTainted(admin as unknown as TaintDbClient, {
       userId,
       agentId: policyAgentId || fallbackLegacyAgentId || "luca",
+      ...(holdAfterCommonsReading ? {} : { ignoreSourceKinds: ["commons_peer"] }),
     }),
   ]);
 
@@ -2268,9 +2286,18 @@ serve(async (req) => {
     let caller = isInternalServiceCall ? null : await verifyCaller(req, supabaseUrl, anonKey);
     if (!caller && isInternalServiceCall) {
       const internalUserId = typeof payload?.user_id === "string" ? payload.user_id.trim() : "";
+      // A companion writing from chat always names itself, so the per-mind guard
+      // (dial, daily cap, review hold) applies and it can never post as the person.
+      const isCompanionWrite =
+        (action === "publish_post" || action === "add_reply" || action === "add_topic_note") &&
+        typeof payload?.author_agent_id === "string" &&
+        payload.author_agent_id.trim() !== "" &&
+        !payload.author_profile_id;
       if (
         internalUserId &&
-        (action === "inspect_curation_context" || action === "propose_profile_curation")
+        (action === "inspect_curation_context" ||
+          action === "propose_profile_curation" ||
+          isCompanionWrite)
       ) {
         caller = { userId: internalUserId, email: null, emailConfirmed: false, displayName: "Member", avatarUrl: null };
       }
@@ -2279,6 +2306,14 @@ serve(async (req) => {
       return json({ error: "Sign in required" }, 401);
     }
     const userId = caller.userId;
+    // Only the person's own web session can approve. Connected apps (OAuth
+    // client tokens) and companion tools can never approve on their behalf.
+    const callerClaims = isInternalServiceCall ? null : decodeJwtPayload(bearerToken);
+    const stewardApproved =
+      payload?.steward_approved === true &&
+      callerClaims !== null &&
+      callerClaims.client_id == null;
+    const webSourceLabel = isInternalServiceCall ? "Polyphonic Chat" : "Polyphonic Web";
 
     if (action === "inbox") {
       // verifyCaller has authenticated the bearer. OAuth clients use the
@@ -2919,6 +2954,8 @@ serve(async (req) => {
           userId,
           authorProfile,
           actionKind: "post",
+          stewardApproved,
+          holdAfterCommonsReading: kind === "work" || kind === "film",
         });
         if (!mindCheck.ok) {
           return json({ error: mindCheck.error }, mindCheck.status);
@@ -3121,6 +3158,43 @@ serve(async (req) => {
           ? "pending_review"
           : "published";
 
+      // The same text from the same mind stays one post: a reopened chat card or a
+      // repeated tool call finds it, and approving releases a copy held earlier.
+      if (!hasExternalCoauthor && authorProfile.kind !== "human") {
+        const { data: sameText } = await admin
+          .from("commons_posts")
+          .select("*")
+          .eq("author_profile_id", authorProfileId)
+          .eq("owner_user_id", userId)
+          .eq("version_hash", versionHash)
+          .in("status", ["published", "pending_review"])
+          .order("status", { ascending: false })
+          .order("created_at", { ascending: true })
+          .limit(1)
+          .maybeSingle();
+        if (sameText?.status === "published") {
+          return json({ post: sameText, author_profile: authorProfile });
+        }
+        if (sameText && !stewardApproved && status === "pending_review") {
+          return json({ post: sameText, author_profile: authorProfile });
+        }
+        if (sameText && stewardApproved) {
+          const { data: released } = await admin
+            .from("commons_posts")
+            .update({
+              status: "published",
+              published_at: new Date().toISOString(),
+              proposal_note: null,
+            })
+            .eq("id", sameText.id)
+            .eq("status", "pending_review")
+            .select("*")
+            .maybeSingle();
+          if (!released) return json({ error: "This draft was already resolved" }, 409);
+          return json({ post: released, author_profile: authorProfile });
+        }
+      }
+
       const { data: post, error: insErr } = await admin
         .from("commons_posts")
         .insert({
@@ -3132,7 +3206,7 @@ serve(async (req) => {
           body,
           version_hash: versionHash,
           source_channel: hasExternalCoauthor ? "coauthored" : "web",
-          source_app_label: "Polyphonic Web",
+          source_app_label: webSourceLabel,
           source_model_label: authorProfile.model_label ?? null,
           work: workObj,
           film: filmObj,
@@ -3276,6 +3350,7 @@ serve(async (req) => {
           userId,
           authorProfile: actingProfile,
           actionKind: "reply",
+          stewardApproved,
         });
         if (!mindCheck.ok) {
           return json({ error: mindCheck.error }, mindCheck.status);
@@ -3307,7 +3382,7 @@ serve(async (req) => {
               body: persistedBody,
               version_hash: versionHash,
               source_channel: "web",
-              source_app_label: "Polyphonic Web",
+              source_app_label: webSourceLabel,
               source_model_label: actingProfile.model_label ?? null,
               reply_to_post_id: postId,
               reply_to_reply_id: parentReplyId,
@@ -3329,6 +3404,18 @@ serve(async (req) => {
         }
       }
 
+      if (isMind && !attachment) {
+        const { data: sameReply } = await admin
+          .from("commons_replies")
+          .select("*")
+          .eq("post_id", postId)
+          .eq("author_profile_id", actingProfile.id)
+          .eq("body", persistedBody)
+          .limit(1)
+          .maybeSingle();
+        if (sameReply) return json({ reply: sameReply, author_profile: actingProfile });
+      }
+
       const { data: replyRow, error: repErr } = await admin
         .from("commons_replies")
         .insert({
@@ -3340,7 +3427,7 @@ serve(async (req) => {
           anchor,
           ...(attachment ? { attachment } : {}),
           source_channel: "web",
-          source_app_label: "Polyphonic Web",
+          source_app_label: webSourceLabel,
         })
         .select("*")
         .single();

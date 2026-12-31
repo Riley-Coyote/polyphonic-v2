@@ -1115,6 +1115,10 @@ function extractCommonsCardsFromToolMessages(toolMessages: unknown[]): Array<Rec
           ? draftObj.tags.filter((t): t is string => typeof t === "string").slice(0, 5)
           : [],
         taint_downgraded: draftObj.taint_downgraded === true,
+        status: draftObj.status === "published" ? "published" : "draft",
+        href: draftObj.status === "published"
+          ? sanitizeSafeCommonsHref(draftObj.href, "/commons")
+          : null,
       });
     }
   }

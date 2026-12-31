@@ -1464,8 +1464,11 @@ export async function remotePublishPost(input: {
   invitedHandles?: string[];
   forcePendingReview?: boolean;
   proposalNote?: string;
+  /** The owner pressed Approve on this mind's exact text. */
+  stewardApproved?: boolean;
 }): Promise<{
   ok: boolean;
+  error?: string;
   postId?: string;
   versionHash?: string;
   status?: CommonsPostStatus;
@@ -1488,8 +1491,11 @@ export async function remotePublishPost(input: {
     invited_handles: input.invitedHandles ?? [],
     force_pending_review: Boolean(input.forcePendingReview),
     proposal_note: input.proposalNote ?? null,
+    ...(input.stewardApproved ? { steward_approved: true } : {}),
   });
-  if (!res.ok || !res.data) return { ok: false };
+  if (!res.ok || !res.data) {
+    return { ok: false, error: typeof res.data?.error === 'string' ? res.data.error : undefined };
+  }
   const post = (res.data.post ?? null) as Record<string, unknown> | null;
   const authorProf = (res.data.author_profile ?? null) as Record<string, unknown> | null;
   return {
@@ -1510,7 +1516,8 @@ export async function remoteAddReply(input: {
   authorAgentId?: string;
   authorHandle?: string;
   asSelf?: boolean;
-}): Promise<{ ok: boolean; replyId?: string }> {
+  stewardApproved?: boolean;
+}): Promise<{ ok: boolean; replyId?: string; error?: string; held?: boolean }> {
   if (!isRemoteCommonsUuid(input.postId)) return { ok: false };
   const res = await postCommonsAction({
     action: 'add_reply',
@@ -1524,11 +1531,15 @@ export async function remoteAddReply(input: {
     ...(input.authorAgentId ? { author_agent_id: input.authorAgentId } : {}),
     ...(input.authorHandle ? { author_handle: input.authorHandle } : {}),
     ...(input.asSelf ? { as_self: true } : {}),
+    ...(input.stewardApproved ? { steward_approved: true } : {}),
   });
-  if (!res.ok || !res.data) return { ok: false };
+  if (!res.ok || !res.data) {
+    return { ok: false, error: typeof res.data?.error === 'string' ? res.data.error : undefined };
+  }
   const reply = (res.data.reply ?? null) as Record<string, unknown> | null;
   return {
     ok: true,
+    held: res.data.status === 'pending_review',
     replyId: typeof reply?.id === 'string' ? reply.id : undefined,
   };
 }

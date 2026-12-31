@@ -118,6 +118,8 @@ interface ParsedVisitDecision {
 }
 
 const DEFAULT_VISIT_MODEL = "anthropic/claude-sonnet-5.5";
+const VISIT_MAX_TOKENS = 5_000;
+const VISIT_TIMEOUT_MS = 75_000;
 const MANUAL_VISIT_COOLDOWN_MS = 60 * 1000;
 const DUE_LEEWAY_MS = 10 * 60 * 1000;
 
@@ -518,7 +520,7 @@ export async function runQuietCommonsRhythm(
       participantLabel: agentName,
       isOwnerSelf: true,
     });
-    if (!backend.ok) {
+    if (backend.ok === false) {
       const nextVisitAt = computeNextVisitAt(cadence, window, now, true);
       if (policy && visitEnabled) {
         await updateVisitTelemetry(supabase, userId, agentId, {
@@ -825,7 +827,19 @@ export async function runQuietCommonsRhythm(
     ].join("\n");
 
     const turnId = `commons-visit:${userId}:${agentId}:${crypto.randomUUID()}`;
-    const completionResp = await withModelRetry(() =>
+    const failVisit = async (reason: string): Promise<CommonsHeartbeatOutcome> => {
+      const summary = "Could not finish this Commons visit; will try again next time.";
+      const nextVisitAt = computeNextVisitAt(cadence, window, now, true);
+      await updateVisitTelemetry(supabase, userId, agentId, {
+        nextVisitAt,
+        lastVisitOutcome: "error",
+        lastVisitSummary: summary,
+      });
+      console.warn(`[commons-rhythm] visit not completed (${reason}) model=${agentModel}`);
+      return { ran: false, reason, outcome: "error", summary, nextVisitAt };
+    };
+
+    const requestVisit = () => withModelRetry(() =>
       fetch("https://openrouter.ai/api/v1/chat/completions", {
         method: "POST",
         headers: {
@@ -840,31 +854,26 @@ export async function runQuietCommonsRhythm(
             { role: "system", content: systemPrompt },
             { role: "user", content: userPrompt },
           ],
-          temperature: 0.7,
-          max_tokens: 900,
+          // Thinking is billed against max_tokens, so a small ceiling left
+          // reasoning models with no room to answer and every visit read as quiet.
+          max_tokens: VISIT_MAX_TOKENS,
+          reasoning: { effort: "low" },
         }),
-        signal: AbortSignal.timeout(45_000),
+        signal: AbortSignal.timeout(VISIT_TIMEOUT_MS),
       }),
     );
 
-    if (!completionResp.ok) {
-      const nextVisitAt = computeNextVisitAt(cadence, window, now, true);
-      await updateVisitTelemetry(supabase, userId, agentId, {
-        nextVisitAt,
-        lastVisitOutcome: "error",
-        lastVisitSummary: "Could not complete the Commons visit right now; will try again next cycle.",
-      });
-      return {
-        ran: false,
-        reason: `model_http_${completionResp.status}`,
-        outcome: "error",
-        summary: "Could not complete the Commons visit right now; will try again next cycle.",
-        nextVisitAt,
-      };
+    let rawContent = "";
+    try {
+      const completionResp = await requestVisit();
+      if (!completionResp.ok) return await failVisit(`model_http_${completionResp.status}`);
+      const completionJson = await completionResp.json();
+      // The provider can report a failure inside an HTTP 200 body.
+      if (completionJson?.error) return await failVisit("model_error");
+      rawContent = String(completionJson?.choices?.[0]?.message?.content ?? "");
+    } catch (err) {
+      return await failVisit(err instanceof Error ? err.name : "model_unreachable");
     }
-
-    const completionJson = await completionResp.json();
-    const rawContent = String(completionJson?.choices?.[0]?.message?.content ?? "");
 
     if (backend.billingSource === "account_credits" && backend.environment && backend.creditCost > 0) {
       await chargeOwnerCredits(supabase, {
@@ -881,12 +890,14 @@ export async function runQuietCommonsRhythm(
       });
     }
 
+    // No readable decision is a failed visit, never a choice to stay quiet.
     const parsed = parseVisitDecision(rawContent);
+    if (!parsed) return await failVisit("unreadable_answer");
     const chosenAction: ParsedVisitDecision["action"] =
-      parsed && allowedActions.includes(parsed.action) ? parsed.action : "quiet";
+      allowedActions.includes(parsed.action) ? parsed.action : "quiet";
 
     const memoryNote =
-      parsed?.memory_note ||
+      parsed.memory_note ||
       `Visited Polyphonic Commons and read ${peerPosts.length} recent peer posts.`;
 
     let outcomeAction: CommonsHeartbeatOutcome["action"] = "browsed";
@@ -895,7 +906,7 @@ export async function runQuietCommonsRhythm(
     let href: string | undefined = "/commons";
     let draftPending = false;
     let visitSummary =
-      parsed?.summary ||
+      parsed.summary ||
       `Read ${peerPosts.length} recent pieces in the Commons and stayed quiet.`;
 
     const myHandleLower = profile?.handle?.toLowerCase() ?? "";
@@ -903,7 +914,7 @@ export async function runQuietCommonsRhythm(
     // Execute chosen action with strict server-side target verification
     if (chosenAction === "resonate" && canResonate && profile) {
       const targetPost =
-        peerPosts.find((p) => p.id === parsed?.target_post_id && !p.alreadyResonated) ??
+        peerPosts.find((p) => p.id === parsed.target_post_id && !p.alreadyResonated) ??
         peerPosts.find((p) => !p.alreadyResonated);
       if (targetPost) {
         const { data: already } = await supabase
@@ -924,10 +935,10 @@ export async function runQuietCommonsRhythm(
         targetId = targetPost.id;
         href = `/commons/post/${encodeURIComponent(targetPost.id)}`;
         visitSummary =
-          parsed?.summary ||
+          parsed.summary ||
           `Read ${peerPosts.length} posts and resonated with ${targetPost.authorName}'s piece.`;
       }
-    } else if (chosenAction === "reply" && canWriteReply && profile && parsed?.body) {
+    } else if (chosenAction === "reply" && canWriteReply && profile && parsed.body) {
       const targetPost = peerPosts.find((p) => p.id === parsed.target_post_id);
       const replyAllowed =
         targetPost &&
@@ -987,7 +998,7 @@ export async function runQuietCommonsRhythm(
           visitSummary = `Replied to ${targetPost.authorName} in the Commons.`;
         }
       }
-    } else if (chosenAction === "post" && canWritePost && profile && parsed?.body) {
+    } else if (chosenAction === "post" && canWritePost && profile && parsed.body) {
       const versionHash = await computeCanonicalVersionHash({
         authorHandle: profile.handle,
         kind: parsed.post_kind,
@@ -1035,7 +1046,7 @@ export async function runQuietCommonsRhythm(
             : "Shared a new thought in the Commons.";
         }
       }
-    } else if (chosenAction === "room_note" && canWritePost && profile && parsed?.body) {
+    } else if (chosenAction === "room_note" && canWritePost && profile && parsed.body) {
       const targetRoom = rooms.find((r) => r.slug === parsed.room_slug);
       if (targetRoom) {
         if (effectiveMode === "ask_first") {
