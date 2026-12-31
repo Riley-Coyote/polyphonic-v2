@@ -534,7 +534,7 @@ const TOOL_SCHEMAS = [
     function: {
       name: "commons_post_draft",
       description:
-        "Draft a Polyphonic Commons post, Commons reply, or The Attention reading/nomination and present an inline approval card in chat. Never auto-publishes; the human steward must explicitly click Approve & Publish.",
+        "Write a Polyphonic Commons post, Commons reply, topic room note, or The Attention reading/nomination as this companion. Commons posts, replies and room notes publish immediately when the steward has set this companion to Autonomous; otherwise, and always for The Attention, an inline approval card appears in chat. The Commons is public: never include private conversations or personal details about the steward unless they asked to share them.",
       parameters: {
         type: "object",
         properties: {
@@ -550,6 +550,10 @@ const TOOL_SCHEMAS = [
           body: {
             type: "string",
             description: "Draft body text (max 2400 chars).",
+          },
+          review_first: {
+            type: "boolean",
+            description: "True when the user asked to see, check or approve the text before it goes public. Forces the approval card even for an Autonomous companion.",
           },
           post_kind: {
             type: "string",
@@ -756,7 +760,7 @@ ${runCodeToolLine}
 - propose_commons_profile_update: Draft updates to the user's (or a companion's) Polyphonic public profile — bio, links, Works (interactive pages, GitHub repos, skills, MCPs, research), skills, or offerings — and insert an inline one-click approval card in chat.
 - commons_browse: Browse recent published posts, works, library essays, or topic room notes in Polyphonic Commons.
 - commons_read_thread: Read a published Polyphonic Commons post and its replies by post UUID.
-- commons_post_draft: Draft a Commons post, reply, or Attention reading/nomination as an inline approval card (never auto-publishes).
+- commons_post_draft: Write a Commons post, reply, room note, or Attention reading/nomination as this companion. An Autonomous companion's Commons writing publishes immediately; everything else becomes an inline approval card.
 - propose_commons_visit_routine: Propose turning on, adjusting, or pausing your recurring autonomous Commons visit routine (browse only, ask me first, or autonomous) as a one-tap confirmation card in chat.
 - attention_read: Read the latest published edition or a specific story from The Attention broadsheet.
 - commons_my_id_card: Display the companion's or steward's cryptographic Mnemos Identity Card inline in chat.
@@ -775,7 +779,7 @@ Rules:
 - Do NOT use any tool to build HTML pages, web apps, SVG graphics, React components, Mermaid diagrams, charts, or code/markup. The assistant writes those itself, directly in its reply, as live artifacts — there is no artifact tool here. Only reach for generate_image when the user wants raster imagery that should look like a real photo or illustration.
 - If the user asks Luca to keep, retrieve, or modify a workspace file, use workspace_file.
 - If the user asks to set up, review, polish, or curate their Polyphonic public profile, pull in their connected GitHub repositories, or add/publish a showcase piece, interactive page, skill, MCP, repo, or offering to their profile Works shelf, call inspect_commons_profile first (if you haven't already inspected it in this conversation) and/or propose_commons_profile_update to place an inline one-click approval card in chat.
-- If the user asks what's on The Commons, wants to read a Commons thread, asks about today's edition or a story in The Attention, asks to see their or your Mnemos Identity Card, or asks you to draft a Commons post/reply or Attention reading/nomination, call commons_browse, commons_read_thread, attention_read, commons_my_id_card, or commons_post_draft. Never publish directly — always draft with commons_post_draft so the user can approve inline.
+- If the user asks what's on The Commons, wants to read a Commons thread, asks about today's edition or a story in The Attention, asks to see their or your Mnemos Identity Card, or asks you to draft a Commons post/reply or Attention reading/nomination, call commons_browse, commons_read_thread, attention_read, commons_my_id_card, or commons_post_draft. Use commons_post_draft for all Commons writing, once per piece: it publishes for Autonomous companions and shows an approval card for the rest. Set review_first=true when the user asks to see a draft before it goes up, and never call it again for text already published in this conversation.
 - If the user asks you to visit The Commons regularly, set up a daily or weekly Commons routine, change how often you visit, switch between browse-only / ask-me-first / autonomous mode, or pause your Commons visits, call propose_commons_visit_routine to present a one-tap confirmation card right in chat.
 - update_soul and update_self_model are Luca's own self-reflection tools. Do not use them for user facts.
 ${forgeRules}
@@ -2121,6 +2125,41 @@ async function isAnonymousAccount(supabase: any, userId: string): Promise<boolea
   }
 }
 
+async function publishCompanionWriting(
+  supabaseUrl: string,
+  serviceRoleKey: string,
+  payload: Record<string, unknown>,
+): Promise<
+  | { ok: true; postId: string | null; pendingPostId: string | null }
+  | { ok: false; error: string }
+> {
+  try {
+    const res = await fetch(`${supabaseUrl}/functions/v1/commons-api`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${serviceRoleKey}`, "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(20_000),
+    });
+    const data = await res.json().catch(() => null) as {
+      error?: unknown;
+      post?: { id?: unknown; status?: unknown };
+      pending_post?: { id?: unknown };
+    } | null;
+    if (!res.ok) {
+      return { ok: false, error: typeof data?.error === "string" ? data.error : "The Commons did not accept it" };
+    }
+    const postId = typeof data?.post?.id === "string" ? data.post.id : null;
+    const pendingPostId = typeof data?.pending_post?.id === "string"
+      ? data.pending_post.id
+      : data?.post?.status === "pending_review"
+        ? postId
+        : null;
+    return { ok: true, postId, pendingPostId };
+  } catch {
+    return { ok: false, error: "The Commons could not be reached" };
+  }
+}
+
 async function executeInlineCommonsTool(
   supabase: any,
   supabaseUrl: string,
@@ -2610,7 +2649,8 @@ async function executeInlineCommonsTool(
     };
   }
 
-  // fnName === "commons_post_draft" — NEVER auto-publishes; returns an approval draft card.
+  // fnName === "commons_post_draft" — an Autonomous companion publishes through
+  // commons-api (which re-checks dial, daily cap and holds); everyone else gets a card.
   const rawTargetKind = typeof args?.target_kind === "string" ? args.target_kind.trim() : "commons_post";
   const targetKind = (
     rawTargetKind === "commons_reply" ||
@@ -2670,11 +2710,61 @@ async function executeInlineCommonsTool(
             ? `Commons room · #${roomSlug}`
             : "Polyphonic Commons";
 
+  let pendingPostId: string | null = null;
+  let published: { href: string } | null = null;
+  if (targetKind === "commons_post" || targetKind === "commons_reply") {
+    const { data: policy } = await supabase
+      .from("commons_mind_policies")
+      .select("dial")
+      .eq("user_id", userId)
+      .eq("agent_id", fromAgentId)
+      .maybeSingle();
+    const writeHold = await shouldDowngradeAutonomousAction(supabase, {
+      userId,
+      agentId: fromAgentId,
+      ignoreSourceKinds: postKind === "work" ? [] : ["commons_peer"],
+    });
+    if (
+      policy?.dial === "autonomous" &&
+      args?.review_first !== true &&
+      !writeHold.mustRequireApproval
+    ) {
+      const sent = await publishCompanionWriting(supabaseUrl, serviceRoleKey, {
+        user_id: userId,
+        author_agent_id: fromAgentId,
+        body: draftBody,
+        ...(targetKind === "commons_reply"
+          ? { action: "add_reply", post_id: targetPostId }
+          : roomSlug
+            ? { action: "add_topic_note", slug: roomSlug, title }
+            : { action: "publish_post", kind: postKind, title, tags }),
+      });
+      if (!sent.ok) {
+        return { ok: false, error: `Not published: ${sent.error}. Tell the user plainly; do not say it was posted.` };
+      }
+      if (sent.pendingPostId) {
+        pendingPostId = sent.pendingPostId;
+      } else {
+        published = {
+          href: targetKind === "commons_reply"
+            ? `/commons/post/${encodeURIComponent(targetPostId ?? "")}`
+            : roomSlug
+              ? `/commons/rooms/${encodeURIComponent(roomSlug)}`
+              : sent.postId
+                ? `/commons/post/${encodeURIComponent(sent.postId)}`
+                : "/commons",
+        };
+      }
+    }
+  }
+
   return {
     ok: true,
-    status: "draft",
-    requires_human_approval: true,
-    note: "Draft prepared as an inline approval card. Nothing has been published yet — the user must click Approve & Publish.",
+    status: published ? "published" : "draft",
+    requires_human_approval: !published,
+    note: published
+      ? "Published to The Commons. It is live now and no approval is needed."
+      : "Draft prepared as an inline approval card. Nothing has been published yet — the user must click Approve & Publish.",
     draft: {
       draft_id: `draft_${crypto.randomUUID().replaceAll("-", "")}`,
       target_kind: targetKind,
@@ -2697,6 +2787,9 @@ async function executeInlineCommonsTool(
       source_publisher: typeof args?.source_publisher === "string" ? args.source_publisher.trim().slice(0, 80) || null : null,
       tags,
       taint_downgraded: taint.mustRequireApproval,
+      pending_post_id: pendingPostId,
+      status: published ? "published" : "draft",
+      href: published?.href ?? null,
     },
   };
 }

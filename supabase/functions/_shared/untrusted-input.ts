@@ -39,6 +39,7 @@ export interface TaintQuery {
   insert(value: Record<string, unknown>): PromiseLike<{ data?: unknown; error: unknown }>;
   eq(column: string, value: unknown): TaintQuery;
   in(column: string, values: unknown[]): TaintQuery;
+  neq?(column: string, value: unknown): TaintQuery;
   gt(column: string, value: unknown): TaintQuery;
   order(column: string, opts?: { ascending?: boolean }): TaintQuery;
   limit(count: number): PromiseLike<{ data: unknown; error: unknown }>;
@@ -122,6 +123,12 @@ export interface TaintCheckInput {
   userId: string;
   agentId?: string;
   sessionKey?: string;
+  /**
+   * Source kinds that do not count for this action. Autonomous minds may write
+   * in the Commons after reading it, so those writes skip `commons_peer`; every
+   * other source (mail, web, chat apps) still holds them.
+   */
+  ignoreSourceKinds?: readonly UntrustedExternalSource[];
   now?: Date;
 }
 
@@ -201,6 +208,11 @@ export async function isSessionTainted(
         }
       }
       query = query.in("session_key", sessionKeys);
+    }
+
+    for (const kind of input.ignoreSourceKinds ?? []) {
+      // Fail closed: a client without `neq` keeps every taint in the result.
+      if (query.neq) query = query.neq("source_kind", kind);
     }
 
     const { data, error } = await query

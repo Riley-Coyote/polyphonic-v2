@@ -16,21 +16,14 @@
       "id": "commons-chat-opens-guide",
       "lane": "drop-off",
       "title": "Let Commons visitors ask the Guide without signing in",
-      "status": "open",
-      "why": "504 of 1039 visits started in the Commons and 20 of them reached a chat.",
-      "problem": "Few Commons visitors reach a chat with a companion",
-      "cause": "Chat in the Commons menu sends visitors who aren't signed in to the sign-in page, while the home page lets them ask the Guide with no sign-in.",
+      "status": "done",
+      "date": "2026-12-30",
       "kind": "change",
       "source": "code",
       "target": {
         "metric": "Assistant replies delivered to users each day",
         "window_days": 14
-      },
-      "cta": "Open the Guide from Commons",
-      "change": "Make Commons' Chat open the Guide with no sign-in, so visitors can ask a first question.",
-      "message": "Make Chat in the Commons menu open the Polyphonic Guide with no sign-in, the way the home page box does: 504 of 1039 visits started in the Commons last week and only 20 reached a chat. Step commons-chat-opens-guide in .lovable/north-star/next-steps.json.",
-      "journey_step": "Opened the chat",
-      "context": "Visits 2026-12-22 to 2026-12-29: 1039 human visits (6 automated left out); 504 started on a Commons page, 20 of those opened any chat page, 3 went to the home page. Home page starters: 198, 23 reached a chat. In code, StandaloneNav in src/features/commons/home/CommonsFrame.tsx keeps Chat in More for visitors and calls usePlaceNavigation('/chat'); /chat is wrapped in ProtectedRoute in src/App.tsx, which sends a visitor with no session to /auth/login. The home composer in src/pages/LandingPage.tsx calls ensureGuideSession, opens the guide store and sends the first message before going to /chat?guide=1. Project memory: never require sign-in before the first message; after 20 questions a day visitors are invited to make an account. Test end to end as a signed-out visitor and as a signed-in person."
+      }
     },
     {
       "id": "crash-5d82a120427bff5b1ffb7fb158b9c103",

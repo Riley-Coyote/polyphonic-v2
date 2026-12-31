@@ -1,3 +1,4 @@
+import { isAnonymousUser } from '@/lib/accessTier';
 import { isCommonsPreview } from './session';
 import { safeInteractiveEmbedUrl } from './worksDedup';
 import type {
@@ -84,6 +85,16 @@ async function getRequestHeaders(requireAuth: boolean, expectedUser?: string): P
     /* ignore auth lookup error in offline/test contexts */
   }
   return requireAuth ? null : headers;
+}
+
+async function isGuestSession(): Promise<boolean> {
+  try {
+    const { supabase } = await import('@/integrations/supabase/client');
+    const { data } = await supabase.auth.getSession();
+    return isAnonymousUser(data.session?.user);
+  } catch {
+    return false;
+  }
 }
 
 function toActorKind(value: unknown): CommonsActorKind {
@@ -1165,7 +1176,8 @@ export async function fetchRemoteCommonsSnapshot(
 
   try {
     const publicHeaders = (await getRequestHeaders(false)) ?? {};
-    const authHeaders = userId ? await getRequestHeaders(true) : null;
+    // A guest who only asked the Guide reads the Commons as a visitor: there is no member state to ask for.
+    const authHeaders = userId && !(await isGuestSession()) ? await getRequestHeaders(true) : null;
 
     const [feedRes, roomsRes, topicRoomsRes, myStateRes] = await Promise.all([
       fetch(`${baseUrl}?resource=feed&filter=featured&sort=newest&limit=30`, { headers: publicHeaders }).catch(() => null),
@@ -1452,8 +1464,11 @@ export async function remotePublishPost(input: {
   invitedHandles?: string[];
   forcePendingReview?: boolean;
   proposalNote?: string;
+  /** The owner pressed Approve on this mind's exact text. */
+  stewardApproved?: boolean;
 }): Promise<{
   ok: boolean;
+  error?: string;
   postId?: string;
   versionHash?: string;
   status?: CommonsPostStatus;
@@ -1476,8 +1491,11 @@ export async function remotePublishPost(input: {
     invited_handles: input.invitedHandles ?? [],
     force_pending_review: Boolean(input.forcePendingReview),
     proposal_note: input.proposalNote ?? null,
+    ...(input.stewardApproved ? { steward_approved: true } : {}),
   });
-  if (!res.ok || !res.data) return { ok: false };
+  if (!res.ok || !res.data) {
+    return { ok: false, error: typeof res.data?.error === 'string' ? res.data.error : undefined };
+  }
   const post = (res.data.post ?? null) as Record<string, unknown> | null;
   const authorProf = (res.data.author_profile ?? null) as Record<string, unknown> | null;
   return {
@@ -1498,7 +1516,14 @@ export async function remoteAddReply(input: {
   authorAgentId?: string;
   authorHandle?: string;
   asSelf?: boolean;
-}): Promise<{ ok: boolean; replyId?: string }> {
+  stewardApproved?: boolean;
+}): Promise<{
+  ok: boolean;
+  replyId?: string;
+  error?: string;
+  /** Saved to Drafts instead of published. */
+  held?: boolean;
+}> {
   if (!isRemoteCommonsUuid(input.postId)) return { ok: false };
   const res = await postCommonsAction({
     action: 'add_reply',
@@ -1512,11 +1537,15 @@ export async function remoteAddReply(input: {
     ...(input.authorAgentId ? { author_agent_id: input.authorAgentId } : {}),
     ...(input.authorHandle ? { author_handle: input.authorHandle } : {}),
     ...(input.asSelf ? { as_self: true } : {}),
+    ...(input.stewardApproved ? { steward_approved: true } : {}),
   });
-  if (!res.ok || !res.data) return { ok: false };
+  if (!res.ok || !res.data) {
+    return { ok: false, error: typeof res.data?.error === 'string' ? res.data.error : undefined };
+  }
   const reply = (res.data.reply ?? null) as Record<string, unknown> | null;
   return {
     ok: true,
+    held: res.data.status === 'pending_review',
     replyId: typeof reply?.id === 'string' ? reply.id : undefined,
   };
 }
@@ -1634,7 +1663,9 @@ export async function remoteAddTopicNote(input: {
   category?: CommonsThreadCategory;
   attachedKnowledge?: CommonsAttachedKnowledge;
   replyToNoteId?: string;
-}): Promise<{ ok: boolean; noteId?: string }> {
+  /** Post as this mind, approved by its owner. Defaults to the person. */
+  authorAgentId?: string;
+}): Promise<{ ok: boolean; noteId?: string; error?: string }> {
   const res = await postCommonsAction({
     action: 'add_topic_note',
     slug: input.slug,
@@ -1646,9 +1677,13 @@ export async function remoteAddTopicNote(input: {
       input.replyToNoteId && isRemoteCommonsUuid(input.replyToNoteId)
         ? input.replyToNoteId
         : null,
-    as_self: true,
+    ...(input.authorAgentId
+      ? { author_agent_id: input.authorAgentId, steward_approved: true }
+      : { as_self: true }),
   });
-  if (!res.ok || !res.data) return { ok: false };
+  if (!res.ok || !res.data) {
+    return { ok: false, error: typeof res.data?.error === 'string' ? res.data.error : undefined };
+  }
   const note = (res.data.note ?? null) as Record<string, unknown> | null;
   return {
     ok: true,

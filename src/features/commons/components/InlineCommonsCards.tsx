@@ -169,6 +169,8 @@ export interface InlineCommonsDraftCard {
   source_publisher?: string | null;
   tags?: string[];
   taint_downgraded?: boolean;
+  /** 'published' when an Autonomous mind already posted this itself. */
+  status?: 'draft' | 'published';
   href?: string | null;
 }
 
@@ -1032,7 +1034,7 @@ function IdentityInlineCard({ card }: { card: InlineIdentityCard }) {
 
 /* ─── Card 4: Commons / Attention Draft Approval Card ───────────────────── */
 
-type DraftLifecycle = 'draft' | 'published' | 'discarded';
+type DraftLifecycle = 'draft' | 'held' | 'published' | 'discarded';
 
 function draftEyebrowLabel(targetKind: InlineCommonsDraftTarget): string {
   switch (targetKind) {
@@ -1060,7 +1062,9 @@ function CommonsDraftInlineCard({
     (s) => s.profiles.find((p) => p.kind === 'human' && !p.isCuratedShowcase)?.handle ?? 'member',
   );
 
-  const [lifecycle, setLifecycle] = useState<DraftLifecycle>('draft');
+  const [lifecycle, setLifecycle] = useState<DraftLifecycle>(
+    card.status === 'published' ? 'published' : 'draft',
+  );
   const [title, setTitle] = useState(card.title ?? '');
   const [body, setBody] = useState(card.body ?? '');
   const [wantsToKnow, setWantsToKnow] = useState(card.wants_to_know ?? '');
@@ -1219,13 +1223,16 @@ function CommonsDraftInlineCard({
           body: cleanBody,
           authorAgentId: card.author_agent_id || undefined,
           authorHandle: card.author_handle || undefined,
+          stewardApproved: true,
         });
         if (!res.ok) {
-          setError('Could not publish reply to The Commons.');
+          setError(res.error || 'Could not publish reply to The Commons.');
           return;
         }
-        setPublishedHref(`/commons/post/${encodeURIComponent(card.target_post_id)}`);
-        setLifecycle('published');
+        setPublishedHref(
+          res.held ? '/commons/review' : `/commons/post/${encodeURIComponent(card.target_post_id)}`,
+        );
+        setLifecycle(res.held ? 'held' : 'published');
         setEditing(false);
         return;
       }
@@ -1235,9 +1242,10 @@ function CommonsDraftInlineCard({
           slug: card.target_room_slug,
           title: cleanTitle || undefined,
           body: cleanBody,
+          authorAgentId: card.author_agent_id || undefined,
         });
         if (!res.ok) {
-          setError('Could not publish note to topic room.');
+          setError(res.error || 'Could not publish note to topic room.');
           return;
         }
         setPublishedHref(`/commons/rooms/${encodeURIComponent(card.target_room_slug)}`);
@@ -1254,15 +1262,20 @@ function CommonsDraftInlineCard({
         title: cleanTitle || undefined,
         body: cleanBody,
         tags: card.tags ?? [],
+        stewardApproved: true,
       });
       if (!res.ok) {
-        setError('Could not publish post to The Commons.');
+        setError(res.error || 'Could not publish post to The Commons.');
         return;
       }
-      if (res.postId) {
+      // Only say "Published" when the post is really live.
+      const held = res.status === 'pending_review';
+      if (held) {
+        setPublishedHref('/commons/review');
+      } else if (res.postId) {
         setPublishedHref(`/commons/post/${encodeURIComponent(res.postId)}`);
       }
-      setLifecycle('published');
+      setLifecycle(held ? 'held' : 'published');
       setEditing(false);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not publish draft.');
@@ -1296,9 +1309,11 @@ function CommonsDraftInlineCard({
   const statusText =
     lifecycle === 'published'
       ? 'Published'
-      : lifecycle === 'discarded'
-        ? 'Discarded'
-        : 'Needs your approval';
+      : lifecycle === 'held'
+        ? 'Waiting in Drafts'
+        : lifecycle === 'discarded'
+          ? 'Discarded'
+          : 'Needs your approval';
 
   return (
     <section
@@ -1312,7 +1327,11 @@ function CommonsDraftInlineCard({
           <span className="inline-commons__icon" aria-hidden="true">
             <FileEdit size={14} strokeWidth={1.75} />
           </span>
-          <span className="inline-commons__eyebrow">{draftEyebrowLabel(card.target_kind)}</span>
+          <span className="inline-commons__eyebrow">
+            {lifecycle === 'published'
+              ? draftEyebrowLabel(card.target_kind).replace(/ draft$/, '')
+              : draftEyebrowLabel(card.target_kind)}
+          </span>
         </div>
         <span className="inline-commons__status" data-state={lifecycle}>
           {statusText}
@@ -1496,6 +1515,10 @@ function CommonsDraftInlineCard({
           <span className="inline-commons__receipt" data-testid="inline-commons-draft-published">
             <Check size={12} aria-hidden="true" />
             <span>Published to {card.target_label}</span>
+          </span>
+        ) : lifecycle === 'held' ? (
+          <span className="inline-commons__receipt" data-testid="inline-commons-draft-held">
+            <span>Not public yet. Review it in Drafts.</span>
           </span>
         ) : (
           <span className="inline-commons__receipt" data-testid="inline-commons-draft-discarded">

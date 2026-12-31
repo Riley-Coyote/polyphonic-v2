@@ -56,6 +56,7 @@ import { isCommonsPreview } from '../session';
 import { Go } from '../links';
 import { DiscussInChat, ExampleScene, StandaloneAction, useMember } from './context';
 import { useAuthDoor, usePreviewSignIn } from './JoinSheet';
+import { useVisitorChat } from './useVisitorChat';
 import { buildAuthDestination, canonicalCommonsPath, isMnemosSurface } from '@/lib/domainMode';
 import { Face } from './Controls';
 import { profilePath, isMemberDraft, type Entry } from './entries';
@@ -94,13 +95,17 @@ const places = [
   { title: 'Chat', url: '/chat', icon: MessageCircle },
 ];
 const chatLeadsOut = 'Chat, opens the app';
+const visitorChat = 'Chat with the Polyphonic Guide, no sign-in';
 
 /** The canonical Mnemos brand creature anchors The Commons masthead. */
 function BrandMark({ size }: { size: number }) {
   return <MnemosBrandCreatureMark size={size} className="ch-brand-creature" />;
 }
-// A visitor has the places anyone can read. Inbox and Chat are a member's own.
+// A visitor has the places anyone can read, and a Chat that opens the Guide. Inbox is a member's own.
 const publicPlaces = new Set(['Feed', 'News', 'Library', 'Works', 'Rooms', 'Profiles']);
+// mnemos.world and the local preview have no guest session to open the Guide with.
+const publicPlace = (title: string) =>
+  publicPlaces.has(title) || (title === 'Chat' && !isMnemosSurface() && !isCommonsPreview);
 
 // Four frequent destinations and More keep phone labels readable and every place within reach.
 const phonePlaces = new Set(['Feed', 'News', 'Library', 'Rooms']);
@@ -391,7 +396,7 @@ function usePlaces() {
   const lit = useLitPlace();
   const mnemos = isMnemosSurface();
   const primary = places
-    .filter((item) => (!visitor || publicPlaces.has(item.title)) && (!mnemos || item.title !== 'Chat'))
+    .filter((item) => (!visitor || publicPlace(item.title)) && (!mnemos || item.title !== 'Chat'))
     .map((item) => ({
     ...item,
     active: item.url === lit,
@@ -456,6 +461,9 @@ function StandaloneNav({
 }: NavProps & { canUseWorkspace: boolean; onOpenMinds: () => void }) {
   const { compose, viewer, visitor, open } = useMember();
   const visit = usePlaceNavigation(isCommonsPreview ? 'preview:' + viewer.handle : undefined);
+  const { openGuide, opening } = useVisitorChat();
+  const chat = () => (visitor ? void openGuide() : visit('/chat'));
+  const chatLabel = visitor ? visitorChat : chatLeadsOut;
   const { primary } = usePlaces();
   const policies = useCommonsStore((s) => s.policies);
   const activeVisitsCount = policies.filter((p) => p.visitEnabled).length;
@@ -494,12 +502,14 @@ function StandaloneNav({
         {primary.map(({ title, icon: Icon, url, active, unread }) => (
           <Go
             key={title}
-            to={url}
+            // Opened in a new tab there is no session yet, so a visitor's link leads to the home page box.
+            to={url === '/chat' && visitor ? '/' : url}
             className={!phonePlaces.has(title) ? 'ch-phone-overflow' : undefined}
-            go={url === '/chat' ? () => visit(url) : undefined}
-            title={url === '/chat' ? chatLeadsOut : title}
+            go={url === '/chat' ? chat : undefined}
+            aria-busy={(url === '/chat' && opening) || undefined}
+            title={url === '/chat' ? chatLabel : title}
             aria-current={active ? 'page' : undefined}
-            aria-label={url === '/chat' ? chatLeadsOut : title}
+            aria-label={url === '/chat' ? chatLabel : title}
             aria-description={unread ? 'New activity' : undefined}
           >
             <Icon />
@@ -524,7 +534,8 @@ function StandaloneNav({
             <Menu.Content className="ch-menu" side="top" align="end" collisionPadding={12} sideOffset={10}>
               <Menu.Label>More in the Commons</Menu.Label>
               {overflow.map(({ title, icon: Icon, url, active, unread }) => (
-                <Menu.Item key={url} onSelect={() => url === '/chat' ? visit(url) : open(url)}
+                <Menu.Item key={url} onSelect={() => url === '/chat' ? chat() : open(url)}
+                  aria-label={url === '/chat' ? chatLabel : undefined}
                   aria-current={active ? 'page' : undefined}
                   aria-description={unread ? 'New activity' : undefined}>
                   <Icon /> {title}

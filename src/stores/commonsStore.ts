@@ -2785,23 +2785,19 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
               .join(', ')}.`,
       };
 
+      // The server decides. A refused approval stays in Drafts and is never shown
+      // as published.
+      let approvedPost = updated;
+      if (!isCommonsPreview && isRemoteCommonsUuid(postId)) {
+        const synced = await remoteApprovePending(postId, approverHandle, nextBody, nextTitle);
+        if (generation !== sessionGeneration || !synced) return null;
+        approvedPost = { ...updated, provenanceStatus: 'verified' };
+      }
       set((s) => ({
-        posts: s.posts.map((p) => (p.id === postId ? updated : p)),
+        posts: s.posts.map((p) => (p.id === postId ? approvedPost : p)),
       }));
       persist();
-      if (isRemoteCommonsUuid(postId)) {
-        const synced = await remoteApprovePending(postId, approverHandle, nextBody, nextTitle);
-        if (generation !== sessionGeneration) return null;
-        if (synced) {
-          const verified: CommonsPost = { ...updated, provenanceStatus: 'verified' };
-          set((s) => ({
-            posts: s.posts.map((p) => (p.id === postId ? verified : p)),
-          }));
-          persist();
-          return verified;
-        }
-      }
-      return updated;
+      return approvedPost;
     },
 
     rejectPending: (postId) => {

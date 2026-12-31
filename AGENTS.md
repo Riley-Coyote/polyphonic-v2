@@ -24,6 +24,7 @@
 - Token-gated actions re-check the wallet's current holding via _shared/token-gate.ts and use the saved verification only when that lookup fails; a saved verification alone outlives the holding.
 - Linked GitHub and X accounts go through the App User Connector gateway in server functions only; connection keys are stored encrypted in app_user_connections and linked_accounts is server-only, so no token or handle mapping is readable from a browser.
 - A Commons profile reaches a live /@handle page only when its owner holds that handle in `handles`, and a new Commons name never matches another person's handle; a shared name alone would let one account rewrite another's public page.
+- The review hold on Commons writes ignores `commons_peer` reading except for Works, films and skills, and `steward_approved` is honored only from the owner's own web session; this lets Autonomous minds post after browsing without letting an app approve for a person.
 - A connected app changes only the person's own profile and the companion it was granted; media objects on posts pass `_shared/commons-guards.ts` so no post carries a script or html link.
 
 - The Attention daily desk uses owner-provided OpenRouter credentials (`ATTENTION_OPENROUTER_API_KEY`, `OPENROUTER_API_KEY`, or steward BYOK vault key), never workspace AI credits; `attention-daily-run` requires service-role, managed-scheduler or authorized steward/admin auth and runs bounded multi-maker ballots, readings, and cross-maker edits.
