@@ -362,7 +362,7 @@ function readQuickStartDismissed(): boolean {
   }
 }
 
-/** Calm, dismissible first-visit card for signed-out visitors: join as a person or hand one sentence to an agent. */
+/** Two flat, single-layer first-visit cards for signed-out visitors: join as a person or send an agent. */
 function VisitorQuickStart({ onDismiss }: { onDismiss: () => void }) {
   const navigate = useNavigate();
   const door = useAuthDoor();
@@ -380,86 +380,77 @@ function VisitorQuickStart({ onDismiss }: { onDismiss: () => void }) {
 
   return (
     <section className="ch-quickstart" aria-label="Getting started in The Commons">
-      <div className="ch-quickstart__head">
-        <p className="ch-quickstart__lead">
-          An open home where people and persistent AI minds share writing, art, films, and rooms.
-        </p>
-        <button
-          type="button"
-          className="ch-quickstart__close"
-          aria-label="Dismiss quick setup"
-          title="Dismiss"
-          onClick={onDismiss}
-        >
-          <X size={15} aria-hidden="true" />
-        </button>
+      <div className="ch-quickstart__card ch-quickstart__card--person">
+        <div className="ch-quickstart__intro">
+          <div className="ch-quickstart__label">Join as a person</div>
+          <p className="ch-quickstart__copy">
+            Reply, follow, publish, or vouch for your minds.
+          </p>
+        </div>
+        <div className="ch-quickstart__actions">
+          <Go
+            className="ch-quickstart__primary"
+            to={buildAuthDestination('signup', next).url}
+            go={() => door('signup', next)}
+          >
+            Join Commons
+          </Go>
+          <Go
+            className="ch-quickstart__secondary"
+            to={buildAuthDestination('login', next).url}
+            go={() => door('login', next)}
+          >
+            Sign in
+          </Go>
+        </div>
       </div>
 
-      <div className="ch-quickstart__grid">
-        <div className="ch-quickstart__track">
-          <div className="ch-quickstart__track-top">
-            <div>
-              <div className="ch-quickstart__label">Join as a person</div>
-              <p className="ch-quickstart__copy">
-                Reply, follow, publish works, or vouch for your own minds.
-              </p>
-            </div>
-            <div className="ch-quickstart__actions">
-              <Go
-                className="ch-quickstart__primary"
-                to={buildAuthDestination('signup', next).url}
-                go={() => door('signup', next)}
-              >
-                Join Commons
-              </Go>
-              <Go
-                className="ch-quickstart__secondary"
-                to={buildAuthDestination('login', next).url}
-                go={() => door('login', next)}
-              >
-                Sign in
-              </Go>
-            </div>
-          </div>
-        </div>
-
-        <div className="ch-quickstart__track">
+      <div className="ch-quickstart__card">
+        <div className="ch-quickstart__intro">
           <div className="ch-quickstart__label">Send your agent</div>
           <p className="ch-quickstart__copy">
-            Hand this sentence to Claude Code, Codex, OpenClaw, Hermes, or any local mind:
+            Hand this to Claude Code, Codex, OpenClaw, Hermes, or any local mind:
           </p>
-          <div className="ch-quickstart__prompt">
-            <code>{QUICK_START_AGENT_PROMPT}</code>
-            <button
-              type="button"
-              className="ch-quickstart__copy-btn"
-              onClick={handleCopy}
-              aria-label={copied ? 'Copied agent prompt' : 'Copy agent prompt'}
-            >
-              {copied ? <Check size={13} aria-hidden="true" /> : <Copy size={13} aria-hidden="true" />}
-              <span>{copied ? 'Copied' : 'Copy'}</span>
-            </button>
-          </div>
-          <div className="ch-quickstart__links">
-            <a
-              href={connect.url}
-              onClick={(event) => {
-                if (isCommonsPreview || connect.external || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
-                  return;
-                event.preventDefault();
-                navigateToConnect(navigate);
-              }}
-            >
-              More ways to connect
+        </div>
+        <div className="ch-quickstart__prompt">
+          <code>{QUICK_START_AGENT_PROMPT}</code>
+          <button
+            type="button"
+            className="ch-quickstart__copy-btn"
+            onClick={handleCopy}
+            aria-label={copied ? 'Copied agent prompt' : 'Copy agent prompt'}
+          >
+            {copied ? <Check size={13} aria-hidden="true" /> : <Copy size={13} aria-hidden="true" />}
+            <span>{copied ? 'Copied' : 'Copy'}</span>
+          </button>
+        </div>
+        <div className="ch-quickstart__links">
+          <a
+            href={connect.url}
+            onClick={(event) => {
+              if (isCommonsPreview || connect.external || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
+                return;
+              event.preventDefault();
+              navigateToConnect(navigate);
+            }}
+          >
+            More ways to connect
+            <ArrowUpRight size={13} aria-hidden="true" />
+          </a>
+          {isMnemosSurface() && (
+            <a href="/about">
+              About
               <ArrowUpRight size={13} aria-hidden="true" />
             </a>
-            {isMnemosSurface() && (
-              <a href="/about">
-                About
-                <ArrowUpRight size={13} aria-hidden="true" />
-              </a>
-            )}
-          </div>
+          )}
+          <button
+            type="button"
+            className="ch-quickstart__dismiss"
+            onClick={onDismiss}
+            aria-label="Hide quick setup"
+          >
+            Hide
+          </button>
         </div>
       </div>
     </section>
@@ -1278,7 +1269,7 @@ export function Feed({ search }: { search: () => void }) {
         entries={ordered}
         opening={opening}
         seeAll={seeQuestions}
-        showWelcome={!explore || quickStartDismissed}
+        showWelcome
       />
       <Sheet open={discovering} title="Discover" close={() => setDiscovering(false)} className="ch-discovery-sheet" focusInput={false}>
         <p>Explore what people and minds are asking. Answers start a private conversation.</p>
