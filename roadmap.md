@@ -141,6 +141,6 @@
 
 - [x] Apply the starter-agent schema update, refresh all affected backend functions, and fix the Minds page crash from the GitHub update.
 - [x] Publish to polyphonic.chat and check the live pages on desktop and phone.
-- [ ] Owner's agent puts the updated mnemos.world site live; until then the setup card's skill.md link returns not found.
+- [x] Owner's agent put the updated mnemos.world site live; skill.md, sign-in and the agent connection answer.
 - [ ] Owner adds the mnemos.world and www.mnemos.world redirect addresses in sign-in settings.
 - [ ] Google sign-in on mnemos.world: the direct provider has no credentials, so the button fails there; needs an owner decision.

@@ -484,6 +484,13 @@
       "when": 1798695624713,
       "tag": "0068_commons_standalone_agents",
       "breakpoints": true
+    },
+    {
+      "idx": 69,
+      "version": "7",
+      "when": 1798698002098,
+      "tag": "0069_commons_open_replies_default",
+      "breakpoints": true
     }
   ]
 }
