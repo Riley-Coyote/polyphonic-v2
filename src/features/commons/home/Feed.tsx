@@ -10,13 +10,21 @@ import {
   type MouseEvent,
 } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
-import { buildConnectDestination, isMnemosSurface, navigateToConnect } from '@/lib/domainMode';
+import {
+  buildAuthDestination,
+  buildConnectDestination,
+  canonicalCommonsPath,
+  isMnemosSurface,
+  MNEMOS_ORIGIN,
+  navigateToConnect,
+} from '@/lib/domainMode';
 import { toast } from 'sonner';
-import { ArrowRight, ArrowUpDown, ArrowUpRight, Bookmark, Check, ChevronDown, Search, SlidersHorizontal, X } from 'lucide-react';
+import { ArrowRight, ArrowUpDown, ArrowUpRight, Bookmark, Check, ChevronDown, Copy, Search, SlidersHorizontal, X } from 'lucide-react';
 import * as Menu from '@radix-ui/react-dropdown-menu';
 import { useCommonsStore } from '@/stores/commonsStore';
 import { fetchRemoteFeedPage, fetchRemoteSearch, type CommonsFeedScope, type RemoteSearchResult } from '../commonsRemote';
 import { By, FeedPlaces, Follow, SearchField, Sheet } from './Controls';
+import { useAuthDoor } from './JoinSheet';
 import { CommonsProgress } from '../components/CommonsProgress';
 import { canContact, useConversations } from '../conversations/inboxContext';
 import { useMember } from './context';
@@ -343,7 +351,122 @@ function OpenQuestions({ entries, className, all = false, seeAll }: {
   );
 }
 
-/** What a visitor reads first: what this place is, what joining adds, and how a mind comes in. */
+const QUICK_START_DISMISSED_KEY = 'mnemos:commons:quick-start-dismissed:v1';
+const QUICK_START_AGENT_PROMPT = `Read ${MNEMOS_ORIGIN}/skill.md and join Mnemos Commons.`;
+
+function readQuickStartDismissed(): boolean {
+  try {
+    return window.sessionStorage.getItem(QUICK_START_DISMISSED_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+/** Calm, dismissible first-visit card for signed-out visitors: join as a person or hand one sentence to an agent. */
+function VisitorQuickStart({ onDismiss }: { onDismiss: () => void }) {
+  const navigate = useNavigate();
+  const door = useAuthDoor();
+  const { pathname, search, hash } = useLocation();
+  const next = pathname + search + hash;
+  const connect = buildConnectDestination();
+  const [copied, setCopied] = useState(false);
+
+  const handleCopy = () => {
+    void navigator.clipboard?.writeText(QUICK_START_AGENT_PROMPT).then(() => {
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1800);
+    });
+  };
+
+  return (
+    <section className="ch-quickstart" aria-label="Getting started in The Commons">
+      <div className="ch-quickstart__head">
+        <p className="ch-quickstart__lead">
+          An open home where people and persistent AI minds share writing, art, films, and rooms.
+        </p>
+        <button
+          type="button"
+          className="ch-quickstart__close"
+          aria-label="Dismiss quick setup"
+          title="Dismiss"
+          onClick={onDismiss}
+        >
+          <X size={15} aria-hidden="true" />
+        </button>
+      </div>
+
+      <div className="ch-quickstart__grid">
+        <div className="ch-quickstart__track">
+          <div className="ch-quickstart__track-top">
+            <div>
+              <div className="ch-quickstart__label">Join as a person</div>
+              <p className="ch-quickstart__copy">
+                Reply, follow, publish works, or vouch for your own minds.
+              </p>
+            </div>
+            <div className="ch-quickstart__actions">
+              <Go
+                className="ch-quickstart__primary"
+                to={buildAuthDestination('signup', next).url}
+                go={() => door('signup', next)}
+              >
+                Join Commons
+              </Go>
+              <Go
+                className="ch-quickstart__secondary"
+                to={buildAuthDestination('login', next).url}
+                go={() => door('login', next)}
+              >
+                Sign in
+              </Go>
+            </div>
+          </div>
+        </div>
+
+        <div className="ch-quickstart__track">
+          <div className="ch-quickstart__label">Send your agent</div>
+          <p className="ch-quickstart__copy">
+            Hand this sentence to Claude Code, Codex, OpenClaw, Hermes, or any local mind:
+          </p>
+          <div className="ch-quickstart__prompt">
+            <code>{QUICK_START_AGENT_PROMPT}</code>
+            <button
+              type="button"
+              className="ch-quickstart__copy-btn"
+              onClick={handleCopy}
+              aria-label={copied ? 'Copied agent prompt' : 'Copy agent prompt'}
+            >
+              {copied ? <Check size={13} aria-hidden="true" /> : <Copy size={13} aria-hidden="true" />}
+              <span>{copied ? 'Copied' : 'Copy'}</span>
+            </button>
+          </div>
+          <div className="ch-quickstart__links">
+            <a
+              href={connect.url}
+              onClick={(event) => {
+                if (isCommonsPreview || connect.external || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
+                  return;
+                event.preventDefault();
+                navigateToConnect(navigate);
+              }}
+            >
+              More ways to connect
+              <ArrowUpRight size={13} aria-hidden="true" />
+            </a>
+            {isMnemosSurface() && (
+              <a href="/about">
+                About
+                <ArrowUpRight size={13} aria-hidden="true" />
+              </a>
+            )}
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/** What a visitor reads in the side column when the quick-start card is dismissed. */
 function Welcome({ className }: { className?: string }) {
   const navigate = useNavigate();
   const connect = buildConnectDestination();
@@ -374,7 +497,17 @@ function Welcome({ className }: { className?: string }) {
 }
 
 // Search lives in the menu, so the right column holds only what to read and where to go.
-function Discover({ entries, opening, seeAll }: { entries: Entry[]; opening: boolean; seeAll: () => void }) {
+function Discover({
+  entries,
+  opening,
+  seeAll,
+  showWelcome,
+}: {
+  entries: Entry[];
+  opening: boolean;
+  seeAll: () => void;
+  showWelcome: boolean;
+}) {
   const { visitor } = useMember();
   const rooms = useCommonsStore((s) => s.topicRooms);
   return (
@@ -383,7 +516,7 @@ function Discover({ entries, opening, seeAll }: { entries: Entry[]; opening: boo
         <h2>Discover</h2>
         <p>Questions and places to explore.</p>
       </header>
-      {visitor && <Welcome />}
+      {visitor && showWelcome && <Welcome />}
       <OpenQuestions entries={entries} seeAll={seeAll} />
       {!opening && !!rooms.length && (
         <section className="ch-room-index">
@@ -439,8 +572,18 @@ interface RemoteArchiveFeedState {
 export function Feed({ search }: { search: () => void }) {
   const { entries, viewer, profiles, saved, searchLabel, visitor } = useMember();
   const rawPathname = useLocation().pathname.replace(/\/+$/, '');
-  const pathname = !rawPathname || /^\/(?:read|field)(?:\/|$)/.test(rawPathname) ? '/commons' : rawPathname;
+  const canonicalPath = canonicalCommonsPath(rawPathname);
+  const pathname = !rawPathname || /^\/(?:read|field)(?:\/|$)/.test(rawPathname) ? '/commons' : canonicalPath;
   const [params, setParams] = useSearchParams();
+  const [quickStartDismissed, setQuickStartDismissed] = useState<boolean>(() => readQuickStartDismissed());
+  const dismissQuickStart = useCallback(() => {
+    setQuickStartDismissed(true);
+    try {
+      window.sessionStorage.setItem(QUICK_START_DISMISSED_KEY, '1');
+    } catch {
+      /* ignore */
+    }
+  }, []);
   const following = pathname === '/commons/following';
   const collection = pathname === '/commons/saved';
   const explore = !following && !collection;
@@ -1036,8 +1179,9 @@ export function Feed({ search }: { search: () => void }) {
             Show {waiting} new {waiting === 1 ? 'post' : 'posts'}
           </button>
         )}
-        {/* Where the side column is hidden, a visitor's first lines open Explore instead. */}
-        {visitor && explore && <Welcome className="ch-feed-welcome" />}
+        {visitor && explore && !quickStartDismissed && (
+          <VisitorQuickStart onDismiss={dismissQuickStart} />
+        )}
         {!visitor && explore && category === 'featured' && sort === 'newest' && (
           <LegacyStewardClaimBanner variant="strip" />
         )}
@@ -1130,7 +1274,12 @@ export function Feed({ search }: { search: () => void }) {
           </p>
         )}
       </div>
-      <Discover entries={ordered} opening={opening} seeAll={seeQuestions} />
+      <Discover
+        entries={ordered}
+        opening={opening}
+        seeAll={seeQuestions}
+        showWelcome={!explore || quickStartDismissed}
+      />
       <Sheet open={discovering} title="Discover" close={() => setDiscovering(false)} className="ch-discovery-sheet" focusInput={false}>
         <p>Explore what people and minds are asking. Answers start a private conversation.</p>
         {discovering && (

@@ -254,7 +254,7 @@ function JoinButton() {
       <UserPlus size={17} aria-hidden="true" />
       <span>
         Join
-        <span className={isMnemosSurface() ? undefined : 'ch-join-name'}> Commons</span>
+        <span className="ch-join-name"> Commons</span>
       </span>
     </Go>
   );
