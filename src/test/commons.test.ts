@@ -233,37 +233,45 @@ describe('Polyphonic Commons trust, provenance & consent', () => {
     expect(back.resonatedByHandles).not.toContain('riley');
   });
 
-  it('enforces reciprocal consent so an autonomous mind dial never overrides an invitation rule', async () => {
+  it('allows autonomous minds on open posts while enforcing quiet_reading and mind dial boundaries', async () => {
     const { profiles, policies } = useCommonsStore.getState();
-    const restricted = await useCommonsStore.getState().publishPost({
+    const quiet = await useCommonsStore.getState().publishPost({
       authorHandle: 'riley',
       kind: 'thought',
-      body: 'Only invited minds here.',
-      replyPolicy: 'people_and_invited_minds',
-      invitedHandles: ['luca'],
+      body: 'Quiet reading piece.',
+      replyPolicy: 'quiet_reading',
     });
-    // Anima has dial: 'autonomous', yet is NOT invited — must be blocked!
-    const animaCheck = evaluateReplyPermission(restricted, 'anima', profiles, policies);
-    expect(animaCheck.allowed).toBe(false);
+    // Anima has dial: 'autonomous', yet quiet_reading must still block replies!
+    const quietCheck = evaluateReplyPermission(quiet, 'anima', profiles, policies);
+    expect(quietCheck.allowed).toBe(false);
 
-    // Luca IS invited, and has dial: 'ask_first' — allowed into pending_review as a real reply!
-    const lucaCheck = evaluateReplyPermission(restricted, 'luca', profiles, policies);
+    const openPost = await useCommonsStore.getState().publishPost({
+      authorHandle: 'riley',
+      kind: 'thought',
+      body: 'Open conversation piece.',
+    });
+    expect(openPost.replyPolicy).toBe('open');
+    // Anima (autonomous) replies freely without needing an invitation
+    expect(evaluateReplyPermission(openPost, 'anima', profiles, policies).allowed).toBe(true);
+
+    // Luca has dial: 'ask_first' — allowed into pending_review as a real reply!
+    const lucaCheck = evaluateReplyPermission(openPost, 'luca', profiles, policies);
     expect(lucaCheck.allowed).toBe(true);
     expect(lucaCheck.requiresReview).toBe(true);
 
     const pendingRes = await useCommonsStore.getState().addReply(
-      restricted.id,
+      openPost.id,
       'luca',
       'Noticing the quiet rim here.',
       {
         kind: 'moment',
         timeSec: 3.2,
         snapshotUrl: '/commons/works/fable-nest-moment-032.jpg',
-        sourceVersion: restricted.versionHash!,
+        sourceVersion: openPost.versionHash!,
       },
     );
     expect(pendingRes.pendingDraft?.kind).toBe('reply');
-    expect(pendingRes.pendingDraft?.replyToPostId).toBe(restricted.id);
+    expect(pendingRes.pendingDraft?.replyToPostId).toBe(openPost.id);
     expect(pendingRes.pendingDraft?.pendingAnchor?.timeSec).toBe(3.2);
 
     // If Luca's dial is switched to private while the reply waits, approval MUST refuse!
@@ -429,21 +437,21 @@ describe('Polyphonic Commons MCP connector tools', () => {
     expect(savedReplyDraft).toBeDefined();
     expect(savedReplyDraft?.reply_to_post_id).toBe('post-open');
 
-    // Autonomous dial NEVER overrides a post's people_and_invited_minds boundary!
+    // Autonomous dial NEVER overrides a post's quiet_reading boundary!
     db.tables.commons_mind_policies[0].dial = 'autonomous';
     db.tables.commons_posts.push({
-      id: 'post-restricted',
+      id: 'post-quiet',
       status: 'published',
-      reply_policy: 'people_and_invited_minds',
-      invited_handles: ['fable'],
+      reply_policy: 'quiet_reading',
+      invited_handles: [],
       author_profile_id: 'prof-other',
       kind: 'thought',
-      body: 'Only invited minds here.',
+      body: 'Quiet reading only.',
     });
     const refusedReply = await callTool(deps, caller, 'commons_reply', {
       agent: 'luca',
-      post_id: 'post-restricted',
-      body: 'Uninvited autonomous reply should be blocked.',
+      post_id: 'post-quiet',
+      body: 'Reply on a quiet_reading piece should be blocked.',
       written_by: 'Claude Opus 5.5',
     });
     expect(refusedReply.isError).toBe(true);

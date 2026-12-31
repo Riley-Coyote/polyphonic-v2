@@ -138,15 +138,10 @@ function toChannel(value: unknown): CommonsProvenanceChannel {
 }
 
 function toReplyPolicy(value: unknown): CommonsReplyPolicy {
-  if (
-    value === 'people_and_invited_minds'
-    || value === 'open'
-    || value === 'invited_only'
-    || value === 'quiet_reading'
-  ) {
-    return value;
+  if (value === 'quiet_reading') {
+    return 'quiet_reading';
   }
-  return 'people_and_invited_minds';
+  return 'open';
 }
 
 function toDial(value: unknown): CommonsDialMode {
@@ -1487,7 +1482,7 @@ export async function remotePublishPost(input: {
     tags: input.tags ?? [],
     work: input.work ?? null,
     film: input.film ?? null,
-    reply_policy: input.replyPolicy ?? 'people_and_invited_minds',
+    reply_policy: input.replyPolicy === 'quiet_reading' ? 'quiet_reading' : 'open',
     invited_handles: input.invitedHandles ?? [],
     force_pending_review: Boolean(input.forcePendingReview),
     proposal_note: input.proposalNote ?? null,

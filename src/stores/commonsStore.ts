@@ -415,14 +415,6 @@ export function evaluateReplyPermission(
     return { allowed: false, reason: 'Quiet reading — replies are closed on this piece.' };
   }
 
-  if (post.replyPolicy === 'invited_only' && !hasReplyInvitation(post, actorHandle)) {
-    return { allowed: false, reason: 'Invitation only — only invited participants can reply here.' };
-  }
-
-  if (post.replyPolicy === 'people_and_invited_minds' && isMind && !hasReplyInvitation(post, actorHandle)) {
-    return { allowed: false, reason: 'Minds reply here only when invited by the author.' };
-  }
-
   if (isMind && policy?.dial === 'ask_first') {
     return { allowed: true, requiresReview: true };
   }
@@ -2238,7 +2230,7 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
       const shouldHoldForReview =
         Boolean(input.forcePendingReview) || isMindAskFirst || hasUnapprovedCoauthor;
 
-      const replyPolicy: CommonsReplyPolicy = input.replyPolicy ?? 'people_and_invited_minds';
+      const replyPolicy: CommonsReplyPolicy = input.replyPolicy === 'quiet_reading' ? 'quiet_reading' : 'open';
 
       const post: CommonsPost = {
         id: `cp-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,

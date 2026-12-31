@@ -1,6 +1,5 @@
 import type { CommonsPost, CommonsReplyAttachment, CommonsWorkAttachment } from './types';
 import type { CommonsMemberActions } from './home/context';
-import { hasReplyInvitation } from './home/entries';
 import { safeInteractiveEmbedUrl } from './worksDedup';
 
 // A page can identify a place only inside the work the visitor already opened.
@@ -17,7 +16,6 @@ export function pageReplyAction(
   if (!actions?.pageReply || actions.visitor || post.work?.displayMode !== 'page' ||
       post.replyPolicy === 'quiet_reading') return;
   const { viewer, pageReply, open } = actions;
-  if (post.replyPolicy === 'invited_only' && !hasReplyInvitation(post, viewer.handle)) return;
   return (place?: CommonsReplyAttachment) => {
     pageReply.current = { postId: post.id, path, viewer: viewer.handle, place };
     open(path);

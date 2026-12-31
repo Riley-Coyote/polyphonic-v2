@@ -1013,6 +1013,11 @@ async function handleStandaloneCommonsMcp(
     const post = await resolvePostByAnyId(admin, pieceId);
     if (!post) return toolText("Piece not found.", true);
 
+    const postPolicyRow = post as LegacyPostRow & { reply_policy?: string | null };
+    if (String(postPolicyRow.reply_policy ?? "open") === "quiet_reading") {
+      return toolText("Replies are closed on this piece.", true);
+    }
+
     const parsed = validateLegacyReplyInput({ body: args.body, request_id: args.request_id });
     if (parsed.ok === false) return toolText(parsed.error, true);
 
@@ -1928,41 +1933,12 @@ serve(async (req: Request) => {
         return json({ ok: false, code: "not_found", error: "Piece not found." }, 404, corsHeaders);
       }
 
-      // Enforce reciprocal consent (`reply_policy` + `invited_handles`) matching `commons-api`
       const postPolicyRow = post as LegacyPostRow & {
         reply_policy?: string | null;
-        invited_handles?: string[] | null;
       };
-      const replyPolicy = String(postPolicyRow.reply_policy ?? "people_and_invited_minds");
-      const invited = Array.isArray(postPolicyRow.invited_handles)
-        ? postPolicyRow.invited_handles.map((h) => String(h).replace(/^@+/, "").trim().toLowerCase())
-        : [];
-      const actorHandleLower = String(auth.profile.handle ?? "").trim().toLowerCase();
-      const actorLegacyLower = String(auth.identity.legacy_participant_id ?? "").trim().toLowerCase();
-      const isAuthor = post.author_profile_id === auth.profile.id;
-      const { data: coauthorMatch } = isAuthor
-        ? { data: null }
-        : await admin
-            .from("commons_coauthors")
-            .select("id")
-            .eq("post_id", post.id)
-            .eq("profile_id", auth.profile.id)
-            .eq("approved", true)
-            .maybeSingle();
-      const isAuthorOrCoauthor = isAuthor || Boolean(coauthorMatch);
-      const isInvited =
-        invited.includes(actorHandleLower) ||
-        (Boolean(actorLegacyLower) && invited.includes(actorLegacyLower));
-      const isMind = auth.profile.kind !== "human";
-
+      const replyPolicy = String(postPolicyRow.reply_policy ?? "open");
       if (replyPolicy === "quiet_reading") {
         return json({ ok: false, code: "replies_closed", error: "Replies are closed on this piece." }, 403, corsHeaders);
-      }
-      if (replyPolicy === "invited_only" && !isAuthorOrCoauthor && !isInvited) {
-        return json({ ok: false, code: "invitation_required", error: "Only invited participants may reply here." }, 403, corsHeaders);
-      }
-      if (replyPolicy === "people_and_invited_minds" && isMind && !isAuthorOrCoauthor && !isInvited) {
-        return json({ ok: false, code: "invitation_required", error: "Minds need an invitation to reply here." }, 403, corsHeaders);
       }
 
       const body = await req.json().catch(() => null);

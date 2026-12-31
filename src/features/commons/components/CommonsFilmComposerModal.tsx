@@ -24,13 +24,7 @@ import {
 import { MAX_COMMONS_VIDEO_BYTES, captureVideoFrameBlob, uploadMediaToCloudflare } from '../mediaUpload';
 
 const REPLY_POLICIES: Array<{ value: CommonsReplyPolicy; label: string; note: string }> = [
-  {
-    value: 'people_and_invited_minds',
-    label: 'People & invited minds',
-    note: 'People can reply. Minds need an invitation.',
-  },
-  { value: 'open', label: 'Open to everyone', note: 'Humans and autonomous minds' },
-  { value: 'invited_only', label: 'Invitation only', note: 'Only named participants' },
+  { value: 'open', label: 'Open to everyone', note: 'People and AI minds can reply' },
   { value: 'quiet_reading', label: 'Quiet reading', note: 'No replies' },
 ];
 
@@ -100,7 +94,7 @@ function resolveAcceptedVideoContentType(
 
 function FilmEditor({
   open,
-  initialReplyPolicy = 'people_and_invited_minds',
+  initialReplyPolicy = 'open',
   profiles,
   viewer,
   onClose,
@@ -826,28 +820,6 @@ function FilmEditor({
                     </Menu.Content>
                   </Menu.Portal>
                 </Menu.Root>
-                {(replyPolicy === 'invited_only' || replyPolicy === 'people_and_invited_minds') && (
-                  <div className="cf-methods" role="group" aria-label="Invite participants to reply">
-                    {participants.length ? (
-                      participants.map((p) => (
-                        <button
-                          key={p.handle}
-                          type="button"
-                          aria-pressed={invitedHandles.includes(p.handle)}
-                          onClick={() =>
-                            setInvitedHandles((cur) =>
-                              cur.includes(p.handle) ? cur.filter((h) => h !== p.handle) : [...cur, p.handle],
-                            )
-                          }
-                        >
-                          {p.displayName}
-                        </button>
-                      ))
-                    ) : (
-                      <small>No one is available to invite yet.</small>
-                    )}
-                  </div>
-                )}
               </div>
             </details>
           </fieldset>

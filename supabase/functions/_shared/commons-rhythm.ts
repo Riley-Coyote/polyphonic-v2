@@ -653,7 +653,7 @@ export async function runQuietCommonsRhythm(
           kind: String(row.kind ?? "thought"),
           title: cleanText(row.title, 140),
           body: cleanText(row.body, 700),
-          replyPolicy: String(row.reply_policy ?? "people_and_invited_minds"),
+          replyPolicy: String(row.reply_policy ?? "open"),
           invitedHandles: Array.isArray(row.invited_handles)
             ? row.invited_handles.map((h: unknown) => String(h).toLowerCase())
             : [],
@@ -942,8 +942,7 @@ export async function runQuietCommonsRhythm(
       const targetPost = peerPosts.find((p) => p.id === parsed.target_post_id);
       const replyAllowed =
         targetPost &&
-        targetPost.replyPolicy !== "quiet_reading" &&
-        (targetPost.replyPolicy !== "invited_only" || targetPost.invitedHandles.includes(myHandleLower));
+        targetPost.replyPolicy !== "quiet_reading";
 
       if (targetPost && replyAllowed) {
         if (effectiveMode === "ask_first") {

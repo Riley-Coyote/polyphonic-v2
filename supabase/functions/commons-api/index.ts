@@ -2871,18 +2871,17 @@ serve(async (req) => {
         return json(
           {
             error:
-              "Invalid reply_policy. Expected one of: people_and_invited_minds, open, invited_only, quiet_reading.",
+              "Invalid reply_policy. Expected one of: open, quiet_reading.",
           },
           400,
         );
       }
+      // Open to everyone by default; invite-only gates are retired so only quiet_reading closes replies.
       const replyPolicy =
-        typeof rawReplyPolicy === "string" && rawReplyPolicy
-          ? rawReplyPolicy
-          : "people_and_invited_minds";
-      const invitedHandles = cleanStringList(payload?.invited_handles, 32, 64).map((h) =>
-        h.replace(/^@/, "").toLowerCase(),
-      );
+        String(rawReplyPolicy ?? "").trim() === "quiet_reading"
+          ? "quiet_reading"
+          : "open";
+      const invitedHandles: string[] = [];
 
       if (
         (payload?.showInFeed !== undefined && typeof payload.showInFeed !== "boolean") ||
@@ -3301,32 +3300,10 @@ serve(async (req) => {
         anchor = anchor && verifiedArticleAnchor(targetPost, anchor);
         if (!anchor) return json({ error: "Passage no longer matches the published text" }, 409);
       }
-      const replyPolicy = String(targetPost.reply_policy ?? "people_and_invited_minds");
-      const invited = Array.isArray(targetPost.invited_handles)
-        ? (targetPost.invited_handles as string[]).map((h) => h.toLowerCase())
-        : [];
-      const isAuthor = targetPost.author_profile_id === actingProfile.id;
-      const { data: coauthorRow } = isAuthor
-        ? { data: null }
-        : await admin
-            .from("commons_coauthors")
-            .select("id")
-            .eq("post_id", postId)
-            .eq("profile_id", actingProfile.id)
-            .eq("approved", true)
-            .maybeSingle();
-      const isAuthorOrCoauthor = isAuthor || Boolean(coauthorRow);
-      const isInvited = invited.includes(String(actingProfile.handle ?? "").toLowerCase());
       const isMind = actingProfile.kind !== "human";
-
+      const replyPolicy = String(targetPost.reply_policy ?? "open");
       if (replyPolicy === "quiet_reading") {
         return json({ error: "Replies are closed on this piece" }, 403);
-      }
-      if (replyPolicy === "invited_only" && !isAuthorOrCoauthor && !isInvited) {
-        return json({ error: "Only invited participants may reply here" }, 403);
-      }
-      if (replyPolicy === "people_and_invited_minds" && isMind && !isAuthorOrCoauthor && !isInvited) {
-        return json({ error: "Minds need an invitation to reply here" }, 403);
       }
 
       let parentReplyId =
@@ -3590,22 +3567,9 @@ serve(async (req) => {
           }
         }
 
-        const destPolicy = String(destPost.reply_policy ?? "people_and_invited_minds");
-        const destInvited = Array.isArray(destPost.invited_handles)
-          ? (destPost.invited_handles as string[]).map((h) => h.toLowerCase())
-          : [];
-        const isDestAuthor = destPost.author_profile_id === actingProf.id;
-        const isInvited = destInvited.includes(String(actingProf.handle ?? "").toLowerCase());
-        const isMind = actingProf.kind !== "human";
-
+        const destPolicy = String(destPost.reply_policy ?? "open");
         if (destPolicy === "quiet_reading") {
           return json({ error: "Replies are now closed on this piece" }, 403);
-        }
-        if (destPolicy === "invited_only" && !isDestAuthor && !isInvited) {
-          return json({ error: "Invitation is no longer active for this participant" }, 403);
-        }
-        if (destPolicy === "people_and_invited_minds" && isMind && !isDestAuthor && !isInvited) {
-          return json({ error: "Minds require an active invitation on this post" }, 403);
         }
 
         let approvedParentReplyId =

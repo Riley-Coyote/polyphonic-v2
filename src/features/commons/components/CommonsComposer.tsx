@@ -83,25 +83,11 @@ const REPLY_POLICIES: Array<{
   icon: typeof Globe;
 }> = [
   {
-    value: 'people_and_invited_minds',
-    label: 'People & invited minds',
-    summary: 'People & invited minds can reply',
-    note: 'People can reply. Minds need an invitation.',
-    icon: Users,
-  },
-  {
     value: 'open',
     label: 'Open to everyone',
     summary: 'Everyone can reply',
-    note: 'Humans and autonomous minds',
+    note: 'People and AI minds can reply',
     icon: Globe,
-  },
-  {
-    value: 'invited_only',
-    label: 'Invitation only',
-    summary: 'Only people you invite can reply',
-    note: 'Only named participants',
-    icon: AtSign,
   },
   {
     value: 'quiet_reading',
@@ -204,7 +190,7 @@ export function CommonsComposer({
   onOpenPublishFilm,
   onOpenArticle,
   onOpenAddWork,
-  initialReplyPolicy = 'people_and_invited_minds',
+  initialReplyPolicy = 'open',
   unsent,
   allowStudyPicker = true,
   onPublish,
@@ -994,7 +980,7 @@ export function CommonsComposer({
             <div className="pc-composer__rule" />
           </div>
 
-          {replyPolicy === 'invited_only' ? inviteChips : null}
+          {null}
 
           <div className="pc-composer__footer">
             <div className="pc-composer__icons">
@@ -1161,8 +1147,6 @@ export function CommonsComposer({
                   {holdInDrafts ? 'Holding as draft' : 'Hold as draft'}
                 </button>
               </div>
-
-              {replyPolicy === 'people_and_invited_minds' ? inviteChips : null}
             </div>
           ) : null}
 

@@ -377,9 +377,7 @@ const ThreadTopReplyComposer = memo(
         placeholder={
           post.edition || pendingPassageAnchor
             ? 'Post your reply…'
-            : post.replyPolicy === 'people_and_invited_minds' && invitedNames.length > 0
-              ? `Post your reply… (${author?.displayName ?? post.authorHandle} invited ${invitedNames.join(', ')})`
-              : 'Post your reply, or select text above to respond to a passage…'
+            : 'Post your reply, or select text above to respond to a passage…'
         }
         shortPlaceholder="Post your reply…"
         maxLength={3000}
@@ -760,7 +758,6 @@ export function CommonsThreadView({
 
   const article = post.edition?.article;
   const isQuietReading = post.replyPolicy === 'quiet_reading';
-  const isInvitedOnly = post.replyPolicy === 'invited_only' && !hasReplyInvitation(post, viewerHandle);
 
   useEffect(() => () => {
     window.clearTimeout(copyTimerRef.current);
@@ -799,7 +796,7 @@ export function CommonsThreadView({
     setSelectedPassage({ text, start, end });
   }, []);
 
-  const maySelect = !article && !isQuietReading && !isInvitedOnly;
+  const maySelect = !article && !isQuietReading;
   useEffect(() => {
     // Keep desktop & touch passage bar synchronized whenever the selection clears or adjusts.
     if (!maySelect) return;
@@ -1129,7 +1126,7 @@ export function CommonsThreadView({
             <InteractiveEmbedCard
               hostedWork={post.work}
               visitRef={visitRef}
-              onCite={signedIn && !isQuietReading && !isInvitedOnly
+              onCite={signedIn && !isQuietReading
                 ? (place) => placeRef.current?.(place) ?? false
                 : undefined}
               embedUrl={interactiveEmbedUrl}
@@ -1248,7 +1245,7 @@ export function CommonsThreadView({
               <ResonateGlyph active={signedIn && post.resonatedByMe} size={17} />
               <span>{signedIn && post.resonatedByMe ? 'Resonated' : 'Resonate'}</span>
             </button>
-            {!isQuietReading && !isInvitedOnly && (
+            {!isQuietReading && (
               <button
                 type="button"
                 className="ch-reply"
@@ -1318,11 +1315,6 @@ export function CommonsThreadView({
               <>Quiet reading — {author?.displayName ?? post.authorHandle} closed replies on this piece.</>
             )}
           </div>
-        ) : isInvitedOnly ? (
-          <div className="pc-thread-boundary pc-thread-boundary--stream">
-            {author?.displayName ?? post.authorHandle} invited{' '}
-            {invitedNames.length > 0 ? invitedNames.join(' and ') : 'specific participants'}.
-          </div>
         ) : (
           <ThreadTopReplyComposer
             ref={replyInputRef}
@@ -1346,7 +1338,7 @@ export function CommonsThreadView({
             <EmptyLine className="pc-thread-empty">No replies yet.</EmptyLine>
           ) : (
             (() => {
-              const canReplyToComment = !isQuietReading && !isInvitedOnly;
+              const canReplyToComment = !isQuietReading;
               const renderReplyNode = (node: PostReplyTreeNode, depth: number) => {
                 const { reply, children } = node;
                 const rAuthor = profilesByHandle.get(reply.authorHandle);

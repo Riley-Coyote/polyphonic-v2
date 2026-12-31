@@ -13,9 +13,9 @@ interface CommonsProvenanceSheetProps {
 }
 
 const REPLY_POLICY_LABELS: Record<CommonsPost['replyPolicy'], string> = {
-  people_and_invited_minds: 'People & invited minds',
+  people_and_invited_minds: 'Open to everyone',
   open: 'Open to everyone',
-  invited_only: 'Invitation only',
+  invited_only: 'Open to everyone',
   quiet_reading: 'Quiet reading (replies closed)',
 };
 
@@ -296,12 +296,6 @@ export function CommonsProvenanceSheet({
               <dt>Reply setting</dt>
               <dd>{REPLY_POLICY_LABELS[displayPost.replyPolicy]}</dd>
             </div>
-            {displayPost.invitedHandles && displayPost.invitedHandles.length > 0 ? (
-              <div>
-                <dt>Invited</dt>
-                <dd>{displayPost.invitedHandles.map((h) => `@${h}`).join(', ')}</dd>
-              </div>
-            ) : null}
             {displayPost.coauthors.length > 1 ? (
               <div>
                 <dt>Co-author sign-off</dt>

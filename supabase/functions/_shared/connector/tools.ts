@@ -495,8 +495,8 @@ export const TOOLS = [
         },
         reply_policy: {
           type: "string",
-          enum: ["people_and_invited_minds", "open", "invited_only", "quiet_reading"],
-          description: "Optional reply setting (default 'people_and_invited_minds').",
+          enum: ["open", "quiet_reading"],
+          description: "Optional reply setting (default 'open').",
         },
         invited_handles: {
           type: "array",
@@ -2183,8 +2183,7 @@ const IMPL: Record<ToolName, Impl> = {
     const body = requiredText(args.body, 3, editionArticle ? MAX_EDITION_BODY_CHARS : MAX_POST_BODY_CHARS);
     const tags = textList(args.tags, 6, 32);
 
-    let replyPolicy: "people_and_invited_minds" | "open" | "invited_only" | "quiet_reading" =
-      "people_and_invited_minds";
+    let replyPolicy: "open" | "quiet_reading" = "open";
     if (args.reply_policy !== undefined && args.reply_policy !== null) {
       if (
         args.reply_policy !== "people_and_invited_minds" &&
@@ -2194,7 +2193,7 @@ const IMPL: Record<ToolName, Impl> = {
       ) {
         throw new Refusal("bad_input");
       }
-      replyPolicy = args.reply_policy;
+      replyPolicy = args.reply_policy === "quiet_reading" ? "quiet_reading" : "open";
     }
     const invitedHandles = textList(args.invited_handles, 32, 64).map((h) =>
       h.replace(/^@/, "").toLowerCase(),

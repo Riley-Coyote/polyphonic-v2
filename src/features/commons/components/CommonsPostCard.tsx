@@ -133,7 +133,6 @@ export function CommonsPostCard({
     : [];
 
   const isQuietReading = post.replyPolicy === 'quiet_reading';
-  const isInvitedOnly = post.replyPolicy === 'invited_only' && !hasReplyInvitation(post, viewerHandle);
   const validFilmPosterUrl =
     post.film?.posterUrl && post.film.posterUrl !== post.film.videoUrl
       ? post.film.posterUrl
@@ -718,10 +717,6 @@ export function CommonsPostCard({
 
             {isQuietReading ? (
               <p className="pc-reply-boundary">Quiet reading — replies are closed on this piece.</p>
-            ) : isInvitedOnly ? (
-              <p className="pc-reply-boundary">
-                {author?.displayName ?? post.authorHandle} invited specific participants to reply here.
-              </p>
             ) : (
               <>
                 <form className="pc-reply-form" onSubmit={(e) => void handleReplySubmit(e)}>

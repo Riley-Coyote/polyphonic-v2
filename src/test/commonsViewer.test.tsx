@@ -152,17 +152,15 @@ describe('website lightbox', () => {
     expect(trigger).toHaveFocus();
   });
 
-  it('respects visitor and invitation rules for every entry point to the same thread', () => {
+  it('respects visitor and quiet_reading rules for every entry point to the same thread', () => {
     const actions = {
       viewer: { handle: 'reader', displayName: 'Reader', glyphSeed: 'reader' },
       open: vi.fn(), pageReply: { current: null }, visitor: false,
     };
-    const invited = { ...post, replyPolicy: 'invited_only' } as const;
     expect(pageReplyAction(post, path, { ...actions, visitor: true })).toBeUndefined();
     expect(pageReplyAction({ ...post, replyPolicy: 'quiet_reading' }, path, actions)).toBeUndefined();
-    expect(pageReplyAction(invited, path, actions)).toBeUndefined();
     const place = referenceFor(url, { place: 'stars/vela', title: 'Vela' });
-    pageReplyAction({ ...invited, invitedHandles: ['reader'] }, path, actions)?.(place);
+    pageReplyAction(post, path, actions)?.(place);
     expect(actions.open).toHaveBeenCalledWith(path);
     expect(actions.pageReply?.current).toEqual({postId: 'a', path, viewer: 'reader', place});
   });
@@ -193,42 +191,25 @@ describe('website lightbox', () => {
     }
   });
 
-  it('keeps an invited mind’s review settings when the handle casing differs', () => {
-    const invited: CommonsPost = {...post, replyPolicy:'invited_only', invitedHandles:['LUCA']};
+  it('keeps a mind’s review settings when the handle casing differs', () => {
+    const openPost: CommonsPost = {...post, replyPolicy:'open'};
     const permission = (dial: 'ask_first' | 'private') => evaluateReplyPermission(
-      invited, 'LuCa', CURATED_COMMONS_PROFILES,
+      openPost, 'LuCa', CURATED_COMMONS_PROFILES,
       INITIAL_MIND_POLICIES.map(policy => policy.handle === 'luca' ? {...policy, dial} : policy),
     );
     expect(permission('ask_first')).toMatchObject({allowed:true, requiresReview:true});
     expect(permission('private').allowed).toBe(false);
   });
 
-  it.each([
-    ['primary author', 'MaKeR', true],
-    ['invited reader', 'ReAdEr', true],
-    ['approved co-author', 'cReAtOr', true],
-    ['pending co-author', 'pending', false],
-    ['earlier version', 'stale', false],
-    ['missing approval version', 'unsigned', false],
-    ['other reader', 'another', false],
-  ] as const)('agrees with reply submission for an invitation-only website (%s)', (_, handle, allowed) => {
-    const credit = {kind:'human', displayName:'Creator', approved:true, approvedVersionHash:'current'} as const;
-    const invited: CommonsPost = {...post, replyPolicy:'invited_only', invitedHandles:['READER'],
-      versionHash:'current', coauthors:[
-        {...credit, handle:'Creator'},
-        {...credit, handle:'pending', approved:false},
-        {...credit, handle:'stale', approvedVersionHash:'old'},
-        {...credit, handle:'unsigned', approvedVersionHash:undefined},
-      ]};
+  it('allows any signed-in reader to reply to an open website post (even on legacy invited_only rows)', () => {
+    const legacyInvited: CommonsPost = {...post, replyPolicy:'invited_only', invitedHandles:['READER']};
     const actions = {
-      viewer:{handle, displayName:handle, glyphSeed:handle}, open:vi.fn(), pageReply:{current:null}, visitor:false,
+      viewer:{handle:'another', displayName:'Another', glyphSeed:'another'}, open:vi.fn(), pageReply:{current:null}, visitor:false,
     };
-    const reply = pageReplyAction(invited, path, actions);
-    expect(Boolean(reply)).toBe(allowed);
-    expect(evaluateReplyPermission(invited, handle, [], []).allowed).toBe(allowed);
-    if (allowed) {
-      reply?.();
-      expect(actions.pageReply.current).toMatchObject({postId:post.id, viewer:handle});
-    }
+    const reply = pageReplyAction(legacyInvited, path, actions);
+    expect(Boolean(reply)).toBe(true);
+    expect(evaluateReplyPermission(legacyInvited, 'another', [], []).allowed).toBe(true);
+    reply?.();
+    expect(actions.pageReply.current).toMatchObject({postId:post.id, viewer:'another'});
   });
 });

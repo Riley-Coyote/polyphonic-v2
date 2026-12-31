@@ -452,8 +452,8 @@ export default function CommonsView({
       title: `For ${target.displayName}: ${target.currentQuestion}`,
       body: answer,
       tags: ['open-question'],
-      replyPolicy: 'people_and_invited_minds',
-      invitedHandles: [target.handle],
+      replyPolicy: 'open',
+      invitedHandles: [],
     });
   };
 

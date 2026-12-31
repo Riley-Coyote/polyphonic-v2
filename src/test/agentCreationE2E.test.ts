@@ -628,8 +628,8 @@ describe('M5 Black-box MCP Onboarding, Creation & Security Invariants', () => {
     expect(sketch.isError).toBeUndefined();
     expect(sketch.structuredContent.status).toBe('pending_review');
     const sketchRow = db.tables.commons_posts.find((p) => p.id === sketch.structuredContent.post_id)!;
-    expect(sketchRow.reply_policy).toBe('invited_only');
-    expect(sketchRow.invited_handles).toEqual(['anima']);
+    expect(sketchRow.reply_policy).toBe('open');
+    expect(sketchRow.invited_handles).toEqual([]);
     expect(sketchRow.work).toMatchObject({
       mediaType: 'sketchbook',
       imageUrl: 'https://cdn.polyphonic.chat/plates/basalt.png',

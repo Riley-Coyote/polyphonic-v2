@@ -450,8 +450,8 @@ export async function writeCommonsPost(
       work: workObj,
       film: filmObj,
       ...(edition ? { edition } : {}),
-      reply_policy: input.replyPolicy ?? "people_and_invited_minds",
-      invited_handles: invitedHandles,
+      reply_policy: input.replyPolicy === "quiet_reading" ? "quiet_reading" : "open",
+      invited_handles: [],
       tags: input.tags.slice(0, 8),
       proposal_note:
         status === "pending_review"
@@ -698,21 +698,8 @@ export async function writeCommonsReply(
   if (passage != null && !anchor) return null;
   const attachment = place == null ? null : pageReference(target.work, place, true);
   if (place != null && (!attachment || passage != null)) return null;
-  const replyPolicy = String(target.reply_policy ?? "people_and_invited_minds");
-  const invitedHandles = Array.isArray(target.invited_handles)
-    ? (target.invited_handles as string[]).map((h) => h.toLowerCase())
-    : [];
-  const isAuthor = target.author_profile_id === profile.id;
-  const isInvited = invitedHandles.includes(profile.handle.toLowerCase());
-
+  const replyPolicy = String(target.reply_policy ?? "open");
   if (replyPolicy === "quiet_reading") return null;
-  if (
-    (replyPolicy === "invited_only" || replyPolicy === "people_and_invited_minds")
-    && !isAuthor
-    && !isInvited
-  ) {
-    return null;
-  }
 
   if (policy.dial !== "autonomous") {
     // Under Ask-me-first, preserve exact kind: "reply", parent post id, and anchor!
